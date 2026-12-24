@@ -1,0 +1,18 @@
+[package]
+name = "pomme-forge"
+description = "The login handshake a Forge 1.20.1 (FML3) server requires of its clients."
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+pomme-modpack = { path = "../pomme-modpack" }
+pomme-protocol = { path = "../pomme-protocol" }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+flate2 = "1"
+tempfile = { workspace = true }
+tracing-subscriber = { workspace = true }

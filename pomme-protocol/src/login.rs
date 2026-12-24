@@ -14,6 +14,9 @@ const MAX_NAME_LENGTH: usize = 16;
 /// `ByteBufCodecs.GAME_PROFILE_PROPERTIES`' `readCount`.
 const MAX_PROPERTIES: usize = 16;
 
+/// `ClientboundCustomQueryPacket.MAX_PAYLOAD_SIZE`.
+pub const MAX_QUERY_PAYLOAD: usize = 0x10_0000;
+
 /// What the client sends while logging in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ServerboundLogin {
@@ -25,9 +28,12 @@ pub enum ServerboundLogin {
         key: Vec<u8>,
         encrypted_challenge: Vec<u8>,
     },
-    /// `ServerboundCustomQueryAnswerPacket` with no payload, the answer
-    /// vanilla gives every query.
-    CustomQueryAnswer { transaction_id: i32 },
+    /// `ServerboundCustomQueryAnswerPacket`; vanilla answers every query with
+    /// no payload.
+    CustomQueryAnswer {
+        transaction_id: i32,
+        payload: Option<Vec<u8>>,
+    },
     /// `ServerboundLoginAcknowledgedPacket`.
     LoginAcknowledged,
     /// `ServerboundCookieResponsePacket`.
@@ -66,9 +72,14 @@ impl ServerboundLogin {
                 byte_array(&mut buf, key);
                 byte_array(&mut buf, encrypted_challenge);
             }
-            Self::CustomQueryAnswer { transaction_id } => {
+            Self::CustomQueryAnswer {
+                transaction_id,
+                payload,
+            } => {
                 write_varint(&mut buf, *transaction_id as u32);
-                buf.push(0);
+                buf.push(u8::from(payload.is_some()));
+                // The payload runs to the end of the frame, with no length.
+                buf.extend_from_slice(payload.as_deref().unwrap_or_default());
             }
             Self::LoginAcknowledged => {}
             Self::CookieResponse { key, payload } => {
@@ -105,9 +116,13 @@ pub enum LoginPacket {
     Finished(Finished),
     /// The size from which frames are compressed; negative for never.
     Compression(i32),
-    /// `ClientboundCustomQueryPacket`; vanilla discards the payload too.
+    /// `ClientboundCustomQueryPacket`. Vanilla discards the payload, and
+    /// refuses one over [`MAX_QUERY_PAYLOAD`]; callers check that, since large
+    /// mod packs send bigger ones to clients that allow it.
     CustomQuery {
         transaction_id: i32,
+        channel: String,
+        payload: Vec<u8>,
     },
     /// The key of the cookie asked for.
     CookieRequest(String),
@@ -187,18 +202,13 @@ fn finished(r: &mut Reader) -> DecodeResult<Finished> {
 }
 
 /// `ClientboundCustomQueryPacket.readUnknownPayload`: the channel, then
-/// whatever is left, skipped.
+/// whatever is left.
 fn custom_query(r: &mut Reader) -> DecodeResult<LoginPacket> {
-    /// `ClientboundCustomQueryPacket.MAX_PAYLOAD_SIZE`.
-    const MAX_PAYLOAD: usize = 0x10_0000;
-
-    let transaction_id = r.var_i32()?;
-    r.identifier()?;
-    if r.remaining() > MAX_PAYLOAD {
-        return Err(r.error("payload over its maximum"));
-    }
-    r.bytes(r.remaining())?;
-    Ok(LoginPacket::CustomQuery { transaction_id })
+    Ok(LoginPacket::CustomQuery {
+        transaction_id: r.var_i32()?,
+        channel: r.identifier()?.to_owned(),
+        payload: r.bytes(r.remaining())?.to_vec(),
+    })
 }
 
 #[cfg(test)]
@@ -223,6 +233,7 @@ mod tests {
             },
             ServerboundLogin::CustomQueryAnswer {
                 transaction_id: 300,
+                payload: None,
             },
             ServerboundLogin::LoginAcknowledged,
             ServerboundLogin::CookieResponse {
@@ -298,16 +309,27 @@ mod tests {
             read_frame(&frame("login_compression")),
             Ok(LoginPacket::Compression(256))
         );
-        assert_eq!(
+        assert!(matches!(
             read_frame(&frame("custom_query")),
             Ok(LoginPacket::CustomQuery {
-                transaction_id: 300
+                transaction_id: 300,
+                ..
             })
-        );
+        ));
         assert_eq!(
             read_frame(&frame("cookie_request")),
             Ok(LoginPacket::CookieRequest("minecraft:session".into()))
         );
+    }
+
+    #[test]
+    fn a_query_answer_payload_follows_its_flag() {
+        let frame = ServerboundLogin::CustomQueryAnswer {
+            transaction_id: 5,
+            payload: Some(vec![7, 8]),
+        }
+        .encode();
+        assert_eq!(frame[1..], [5, 1, 7, 8]);
     }
 
     #[test]

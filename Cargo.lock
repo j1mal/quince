@@ -4147,9 +4147,11 @@ dependencies = [
  "pomme-auth",
  "pomme-block",
  "pomme-dirs",
+ "pomme-forge",
  "pomme-gpu-allocator",
  "pomme-install",
  "pomme-item",
+ "pomme-modpack",
  "pomme-protocol",
  "pomme-registry",
  "pomme-singleplayer",
@@ -4191,6 +4193,19 @@ version = "0.1.0"
 dependencies = [
  "directories",
  "serde_json",
+]
+
+[[package]]
+name = "pomme-forge"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "pomme-modpack",
+ "pomme-protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

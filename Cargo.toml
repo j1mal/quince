@@ -14,6 +14,7 @@ members = [
     "pomme-item",
     "pomme-dirs",
     "pomme-modpack",
+    "pomme-forge",
     "pomme-protocol",
     "pomme-singleplayer",
     "tools/blockgen",

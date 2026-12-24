@@ -51,6 +51,9 @@ pub enum ConnectionError {
     #[error("{}", crate::lang::translate(.0).unwrap_or(.0))]
     ClientDisconnect(&'static str),
 
+    #[error(transparent)]
+    Forge(#[from] pomme_forge::Error),
+
     #[error("joining {0} servers is not supported yet")]
     Unjoinable(String),
 }
@@ -188,7 +191,8 @@ pub async fn connect_to_server(
         );
     }
 
-    let profile_id = login_sequence(&mut conn, &uuid, access_token.as_deref()).await?;
+    let forge = pomme_forge::pack_for(wire).map(pomme_forge::Handshake::new);
+    let profile_id = login_sequence(&mut conn, &uuid, access_token.as_deref(), forge).await?;
 
     // 1.20.1 and older have no configuration phase: the server enters play as
     // soon as it has sent the profile, and the registries ride in the game
@@ -204,7 +208,9 @@ pub async fn connect_to_server(
 
     let joined = if no_config {
         tracing::info!("Skipping configuration phase");
-        read_inline_registries(&mut conn).await?
+        let payloads = pomme_forge::pack_for(wire).map_or(0, |_| MAX_EARLY_PAYLOADS);
+        let login = first_game_frame(&mut conn, wire, payloads).await?;
+        read_inline_registries(&conn, login)?
     } else {
         tracing::info!("Entering configuration phase");
         Joined {
@@ -266,13 +272,38 @@ struct Configured {
     dialogs: std::sync::Arc<DialogRegistry>,
 }
 
+/// How many custom payloads a Forge server may send ahead of the game `login`.
+const MAX_EARLY_PAYLOADS: usize = 1024;
+
+/// The first game frame. A Forge server announces its channels ahead of it, so
+/// up to `payloads` custom payloads are skipped; the game loop ignores that
+/// packet too.
+async fn first_game_frame(
+    conn: &mut Conn,
+    wire: i32,
+    payloads: usize,
+) -> Result<Box<[u8]>, ConnectionError> {
+    let table = PacketTable::for_protocol(wire);
+    for _ in 0..payloads {
+        let frame = conn.reader.read().await?;
+        super::capture::record(Phase::Game, &frame);
+        let name = pomme_protocol::wire::read_varint(&frame, &mut 0)
+            .zip(table)
+            .and_then(|(id, table)| table.name_of(Phase::Game, Direction::Clientbound, id));
+        if name != Some("custom_payload") {
+            return Ok(frame);
+        }
+    }
+    let frame = conn.reader.read().await?;
+    super::capture::record(Phase::Game, &frame);
+    Ok(frame)
+}
+
 /// Reads the registries a pre-configuration-phase server ships inside its game
 /// `login` packet, returning them with the untranslated login frame for the
 /// game loop to replay. That frame is the first the server sends after the
 /// profile (`PlayerList.placeNewPlayer`), with no acknowledgement in between.
-async fn read_inline_registries(conn: &mut Conn) -> Result<Joined, ConnectionError> {
-    let login = conn.reader.read().await?;
-    super::capture::record(Phase::Game, &login);
+fn read_inline_registries(conn: &Conn, login: Box<[u8]>) -> Result<Joined, ConnectionError> {
     let translation = conn
         .translation
         .as_deref()
@@ -391,6 +422,7 @@ async fn login_sequence(
     conn: &mut Conn,
     uuid: &uuid::Uuid,
     access_token: Option<&str>,
+    mut forge: Option<pomme_forge::Handshake<'_>>,
 ) -> Result<uuid::Uuid, ConnectionError> {
     loop {
         // Older-version layouts are rewritten before the decode (26.1's
@@ -412,6 +444,9 @@ async fn login_sequence(
                 tracing::info!("Compression enabled (threshold: {threshold})");
             }
             LoginPacket::Finished(finished) => {
+                if let Some(forge) = &forge {
+                    forge.finish()?;
+                }
                 let id = uuid::Uuid::from_u128(finished.profile.id);
                 tracing::info!("Login success: {} ({id})", finished.profile.name);
                 return Ok(id);
@@ -433,8 +468,34 @@ async fn login_sequence(
             }
             // Vanilla `handleCustomQuery`: every query is answered as not
             // understood, which a server waiting on one needs to carry on.
-            LoginPacket::CustomQuery { transaction_id } => {
-                send_login(conn, ServerboundLogin::CustomQueryAnswer { transaction_id }).await?;
+            LoginPacket::CustomQuery {
+                transaction_id,
+                channel,
+                payload,
+            } => {
+                let payload = match &mut forge {
+                    Some(forge) => match forge.answer(&channel, &payload)? {
+                        pomme_forge::Answer::Payload(payload) => Some(payload),
+                        pomme_forge::Answer::NotUnderstood => None,
+                        pomme_forge::Answer::Silent => continue,
+                    },
+                    None if payload.len() > login::MAX_QUERY_PAYLOAD => {
+                        return Err(pomme_protocol::codec::DecodeError {
+                            what: "payload over its maximum",
+                            at: raw.len() - payload.len(),
+                        }
+                        .into());
+                    }
+                    None => None,
+                };
+                send_login(
+                    conn,
+                    ServerboundLogin::CustomQueryAnswer {
+                        transaction_id,
+                        payload,
+                    },
+                )
+                .await?;
             }
         }
     }
@@ -1364,6 +1425,175 @@ mod tests {
     #[tokio::test]
     async fn joins_a_server_that_turns_encryption_on() {
         joins_over_the_pipe(true).await;
+    }
+
+    /// A Forge login over an in-memory pipe, against a server that plays its
+    /// side of the handshake and then accepts the player.
+    #[tokio::test]
+    async fn logs_in_to_a_forge_server() {
+        assert_eq!(forge_login(1).await.unwrap(), uuid::Uuid::from_u128(7));
+    }
+
+    #[tokio::test]
+    async fn refuses_a_forge_server_with_other_ids() {
+        let error = forge_login(2).await.unwrap_err();
+        assert!(matches!(
+            error,
+            ConnectionError::Forge(pomme_forge::Error::RegistryMismatch(_))
+        ));
+    }
+
+    /// Logs in with an export whose only block and item are air, 0, and
+    /// `testmod:gear`, 1, to a server that calls `testmod:gear` `gear_id`.
+    async fn forge_login(gear_id: u8) -> Result<uuid::Uuid, ConnectionError> {
+        use pomme_forge::messages::{HANDSHAKE_CHANNEL, WRAPPER_CHANNEL, acknowledge, wrap};
+        use pomme_protocol::codec::Reader;
+        use pomme_protocol::wire::{write_utf, write_varint};
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("pack.json"),
+            r#"{"format":1,"minecraft":"1.20.1","protocol":763,"loader":"forge",
+            "loader_version":"47.4.0","mods":[]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("registries.json"),
+            r#"{"registries":{"block":["air","testmod:gear"],"item":["air","testmod:gear"]}}"#,
+        )
+        .unwrap();
+        let pack = pomme_modpack::Pack::load(dir.path()).unwrap();
+
+        // The mod list: one mod, one channel, no registries.
+        let mut mod_list = vec![1, 1];
+        write_utf(&mut mod_list, "testmod");
+        mod_list.push(1);
+        write_utf(&mut mod_list, "testmod:main");
+        write_utf(&mut mod_list, "1");
+        mod_list.extend([0, 0]);
+        let registry = |name: &str| {
+            let mut out = vec![3];
+            write_utf(&mut out, name);
+            out.extend([1, 2]);
+            write_utf(&mut out, "minecraft:air");
+            out.push(0);
+            write_utf(&mut out, "testmod:gear");
+            out.extend([gear_id, 0, 0, 0]);
+            out
+        };
+        let messages = [
+            mod_list,
+            registry("minecraft:block"),
+            registry("minecraft:item"),
+        ];
+
+        let (client_end, server_end) = crate::net::conn::memory_pipes();
+        let mut peer = Conn::from_memory(server_end);
+        let server = tokio::spawn(async move {
+            for (id, message) in (0u8..).zip(messages) {
+                let mut query = Vec::new();
+                write_varint(&mut query, u32::from(id));
+                write_utf(&mut query, WRAPPER_CHANNEL);
+                query.extend(wrap(HANDSHAKE_CHANNEL, &message));
+                let query = frame(Phase::Login, "custom_query", &query);
+                peer.writer.write(&query).await.unwrap();
+
+                let answer = peer.reader.read().await.unwrap();
+                let mut r = Reader::new(&answer);
+                r.varint().unwrap();
+                assert_eq!(r.u8(), Ok(id));
+                assert_eq!(r.bool(), Ok(true));
+                let payload = r.bytes(r.remaining()).unwrap();
+                assert_eq!(payload == acknowledge(), id != 0);
+            }
+            let mut finished = uuid::Uuid::from_u128(7).as_bytes().to_vec();
+            write_utf(&mut finished, "Steve");
+            finished.push(0);
+            finished.extend([0; 16]);
+            let finished = frame(Phase::Login, "login_finished", &finished);
+            peer.writer.write(&finished).await.unwrap();
+        });
+
+        let mut conn = Conn::from_memory(client_end);
+        let handshake = pomme_forge::Handshake::new(&pack);
+        let result = login_sequence(&mut conn, &uuid::Uuid::nil(), None, Some(handshake)).await;
+        if result.is_ok() {
+            server.await.unwrap();
+        } else {
+            // Still waiting for an answer: a pipe doesn't show the hang-up.
+            server.abort();
+        }
+        result
+    }
+
+    /// Forge's early payloads are skipped up to the limit, and never without
+    /// one.
+    #[tokio::test]
+    async fn payloads_ahead_of_the_game_login_are_skipped() {
+        const WIRE: i32 = 763;
+        let table = PacketTable::for_protocol(WIRE).unwrap();
+        let id = |name: &str| {
+            let id = (0..256)
+                .find(|&id| table.name_of(Phase::Game, Direction::Clientbound, id) == Some(name));
+            u8::try_from(id.unwrap()).unwrap()
+        };
+        let (payload, login) = ([id("custom_payload"), 0], [id("login"), 0]);
+        for (limit, expected) in [(0, payload), (1, payload), (2, login), (9, login)] {
+            let (client_end, server_end) = crate::net::conn::memory_pipes();
+            let (mut conn, mut peer) =
+                (Conn::from_memory(client_end), Conn::from_memory(server_end));
+            for frame in [payload, payload, login] {
+                peer.writer.write(&frame).await.unwrap();
+            }
+            let frame = first_game_frame(&mut conn, WIRE, limit).await.unwrap();
+            assert_eq!(*frame, expected, "limit {limit}");
+        }
+    }
+
+    /// Joins a running Forge server as the game does and stays for a while.
+    /// Run alone, since it selects the process's pack export:
+    /// `POMME_FORGE_PACK=<dir> POMME_FORGE_SERVER=<host:port> cargo test -p
+    /// pomme-client joins_a_live_forge_server -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a running Forge server and its pack export"]
+    fn joins_a_live_forge_server() {
+        let pack = std::env::var("POMME_FORGE_PACK").unwrap();
+        assert!(pomme_modpack::activate(
+            pomme_modpack::Pack::load(pack).unwrap()
+        ));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let connection = spawn_connection(
+            &rt,
+            ConnectArgs {
+                transport: Transport::Remote {
+                    server: std::env::var("POMME_FORGE_SERVER").unwrap(),
+                    protocol: None,
+                },
+                username: "PommeTest".to_owned(),
+                uuid: uuid::Uuid::nil(),
+                access_token: None,
+                view_distance: 4,
+                chat_options: crate::ui::chat::ChatOptions::default(),
+                skin_options: crate::ui::menu::SkinOptions::default(),
+            },
+        );
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let (mut connected, mut chunks, mut events) = (false, 0, 0);
+        while std::time::Instant::now() < end {
+            let wait = std::time::Duration::from_millis(100);
+            let Ok(event) = connection.event_rx.recv_timeout(wait) else {
+                continue;
+            };
+            events += 1;
+            match event {
+                NetworkEvent::Connected => connected = true,
+                NetworkEvent::ChunkLoaded { .. } => chunks += 1,
+                NetworkEvent::Disconnected { reason } => panic!("disconnected: {reason}"),
+                _ => {}
+            }
+        }
+        println!("{events} events, {chunks} chunks");
+        assert!(connected && chunks > 0);
     }
 
     /// The whole join over an in-memory pipe, against a peer that sends only
