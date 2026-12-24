@@ -215,14 +215,18 @@ impl Recording {
                 texture: u16::try_from(self.first_texture + index).ok()?,
                 blend: part.blend,
                 looks: looks
-                    .chunks_exact(LOOK_SIZE)
+                    .as_chunks::<LOOK_SIZE>()
+                    .0
+                    .iter()
                     .map(|v| {
                         let uv = Vec2::new(float(&v[0..4]), float(&v[4..8]));
                         (uv, [v[8], v[9], v[10], v[11]])
                     })
                     .collect(),
                 positions: positions
-                    .chunks_exact(POSITION_SIZE)
+                    .as_chunks::<POSITION_SIZE>()
+                    .0
+                    .iter()
                     .map(|p| [short(&p[0..2]), short(&p[2..4]), short(&p[4..6])])
                     .collect(),
             })
