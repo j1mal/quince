@@ -2598,7 +2598,9 @@ fn tick_item_physics(
     // above the item's feet, sampled at the position block.
     let fluid_height = block_y as f64 + fluid.height() as f64 - entity.position.y;
     match fluid.kind {
-        FluidKind::Water if fluid_height > 0.1 => apply_item_fluid_movement(entity, 0.99),
+        kind if kind.swims_like_water() && fluid_height > 0.1 => {
+            apply_item_fluid_movement(entity, 0.99)
+        }
         FluidKind::Lava if fluid_height > 0.1 => apply_item_fluid_movement(entity, 0.95),
         // `Entity.applyGravity`, none under `NoGravity`.
         _ if !entity.no_gravity => entity.velocity.y -= ITEM_GRAVITY,

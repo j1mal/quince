@@ -139,6 +139,7 @@ impl BlockStateTable {
             FluidKind::Empty => return BlockState::AIR,
             FluidKind::Water => "water",
             FluidKind::Lava => "lava",
+            FluidKind::Modded(fluid) => fluid.block(),
         };
         // `FlowingFluid.getLegacyLevel`.
         let level = if fluid.amount == 8 && !fluid.falling {

@@ -5749,6 +5749,7 @@ pub fn update_game(
             + f64::from(game.player.eye_height)
             < horizon
             && !game.player.eyes_in_water,
+        fluid_fog: game.player.eyes_in_mod_fluid.map(|fluid| fluid.fog()),
         cardinal_light: game.cardinal_light,
         ..game.sky_state.clone()
     };

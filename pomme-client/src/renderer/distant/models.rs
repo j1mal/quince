@@ -346,6 +346,8 @@ impl ModelFactory {
             Tint::Constant(rgb) => ModelTint::Constant(to_bytes(int_to_rgb(rgb as i32))),
             Tint::Redstone => ModelTint::Constant(to_bytes(data.redstone_wire_rgb())),
             Tint::Stem => ModelTint::Constant(to_bytes(data.stem_rgb())),
+            // TODO: one colour stands for the whole wave.
+            Tint::HueWave(wave) => ModelTint::Constant(to_bytes(wave.rgb(0, 0))),
         };
         let is_fluid = data.is_fluid_block();
         // A block holding a fluid draws the fluid's model around it.

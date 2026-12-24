@@ -671,7 +671,7 @@ pub struct CameraUniform {
 // start -8, end 96. Vanilla scales end by getWaterVision() (min 0.25); we use
 // vision = 1.0. TODO: water-vision ramp (fog brightens as the eyes adjust) and
 // lava fog.
-pub const WATER_FOG_COLOR: [f32; 3] = [5.0 / 255.0, 5.0 / 255.0, 51.0 / 255.0];
+
 const WATER_FOG_START: f32 = -8.0;
 const WATER_FOG_END: f32 = 96.0;
 
@@ -710,8 +710,10 @@ impl CameraUniform {
                 blocks,
                 WATER_FOG_START,
                 WATER_FOG_END,
-                WATER_FOG_COLOR,
+                sky.attributes.water_fog_color.to_array(),
             )
+        } else if let Some(fog) = sky.fluid_fog {
+            (blocks - span, blocks, fog.start, fog.end, fog_color)
         } else {
             let attributes = &sky.attributes;
             (

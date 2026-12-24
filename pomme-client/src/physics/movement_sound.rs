@@ -117,11 +117,12 @@ pub(super) fn emit(
     if support_pos != effect_pos {
         stepped |= step_on(player, world, tags, support_pos, support, false, mv);
     }
-    if stepped || player.in_water {
+    let in_water = player.in_water && !player.in_mod_fluid;
+    if stepped || in_water {
         let sounds = &mut player.movement_sounds;
         sounds.next_step = (sounds.move_dist as i32 + 1) as f32;
     }
-    if !stepped && player.in_water {
+    if !stepped && in_water {
         water_swim_sound(player, mv.velocity);
     }
 }
@@ -169,7 +170,7 @@ fn play_step_sound(
     mv: Move,
 ) {
     let table = world.block_state_table;
-    if player.in_water {
+    if player.in_water && !player.in_mod_fluid {
         water_swim_sound(player, mv.velocity);
         muffled_step(&mut player.movement_sounds, table, on);
         return;

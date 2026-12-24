@@ -5,6 +5,7 @@ use glam::{Mat4, Vec3, Vec4};
 use crate::renderer::camera::Camera;
 use crate::renderer::{rhi, shader, util};
 use crate::resources::{ResourceManager, resource_id};
+use crate::world::block::compat::FluidFog;
 use crate::world::block::model::CardinalLightType;
 use crate::world::environment::{EnvAttributes, Skybox};
 
@@ -131,6 +132,9 @@ pub struct SkyState {
     /// The frame's fog colour (sRGB), which the renderer computes from the
     /// rest ([`crate::renderer::fog::fog_color`]).
     pub fog_color: Vec3,
+    /// The fog of the modded fluid the eyes are in, which hides everything
+    /// else.
+    pub fluid_fog: Option<FluidFog>,
     /// The dimension's directional light, vanilla `Lighting.updateLevel`.
     pub cardinal_light: CardinalLightType,
 }
@@ -148,6 +152,7 @@ impl SkyState {
             void_darkness: 0.0,
             dark_disc: false,
             fog_color: Vec3::ZERO,
+            fluid_fog: None,
             cardinal_light: CardinalLightType::Default,
         }
     }

@@ -470,6 +470,7 @@ fn tint_color(
             .block_state_table
             .block_state_data(state)
             .stem_rgb(),
+        Tint::HueWave(wave) => wave.rgb(x, z),
     };
     pack_tint_shifted(color)
 }
@@ -2031,7 +2032,7 @@ fn mesh_chunk_snapshot(
                             &mut sink, block_pos, state, snapshot, registry, uv_map, bx, by, bz,
                             step,
                         );
-                        if matches!(kind, MeshKind::Water | MeshKind::Lava) {
+                        if kind.fluid().is_some() {
                             model_start = sink.vertices.len();
                         }
                     } else {
@@ -2419,6 +2420,7 @@ fn fluid_mesh_kind(kind: FluidKind) -> Option<MeshKind> {
     match kind {
         FluidKind::Water => Some(MeshKind::Water),
         FluidKind::Lava => Some(MeshKind::Lava),
+        FluidKind::Modded(fluid) => Some(MeshKind::ModFluid(fluid)),
         FluidKind::Empty => None,
     }
 }
@@ -2551,11 +2553,7 @@ fn fluid_model_tint(
     by: i32,
     bz: i32,
 ) -> Option<(&'static FluidModel, u32)> {
-    let model = FluidModel::of(match kind {
-        MeshKind::Water => FluidKind::Water,
-        MeshKind::Lava => FluidKind::Lava,
-        MeshKind::Air | MeshKind::Solid => return None,
-    })?;
+    let model = FluidModel::of(kind.fluid()?)?;
     let tint = if model.water_tint {
         pack_tint_shifted(snapshot.water_tint(bx, by, bz))
     } else {
@@ -2661,7 +2659,7 @@ fn emit_fluid(
     let block_state_table = snapshot.block_state_table;
     let block_state_data = block_state_table.block_state_data(state);
     let fluid_kind = block_state_data.fluid().kind;
-    debug_assert!(matches!(fluid_kind, FluidKind::Water | FluidKind::Lava));
+    debug_assert!(fluid_kind != FluidKind::Empty);
     let above = snapshot.get_block_state(bx, by + 1, bz);
     let below = snapshot.get_block_state(bx, by - 1, bz);
 
@@ -2828,10 +2826,7 @@ fn emit_lod_cube(
 ) {
     let block_state_table = snapshot.block_state_table;
     let block_state_data = block_state_table.block_state_data(state);
-    let is_fluid = matches!(
-        block_state_data.render().mesh_kind,
-        MeshKind::Water | MeshKind::Lava
-    );
+    let is_fluid = block_state_data.render().mesh_kind.fluid().is_some();
     // We have to do this otherwise there becomes a visible seam at the LOD
     // border
     let fluid_top = if is_fluid {
@@ -2856,13 +2851,12 @@ fn emit_lod_cube(
             continue;
         }
         if is_fluid
-            && matches!(
-                block_state_table
-                    .block_state_data(neighbor)
-                    .render()
-                    .mesh_kind,
-                MeshKind::Water | MeshKind::Lava
-            )
+            && block_state_table
+                .block_state_data(neighbor)
+                .render()
+                .mesh_kind
+                .fluid()
+                .is_some()
         {
             continue;
         }
