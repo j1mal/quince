@@ -217,6 +217,8 @@ pub struct PlayerPreview {
     pub model_scale: f32,
     pub cursor: (f32, f32),
     pub armor: [Option<ArmorRenderInfo>; 4],
+    /// See [`EntityRenderInfo::curios`].
+    pub curios: Vec<ArmorRenderInfo>,
 }
 
 /// The enchanting table's 3D book box: where to draw it and the
@@ -1545,6 +1547,15 @@ impl Renderer {
     /// Camera position used for rendering (eye plus any third-person offset).
     pub fn camera_render_position(&self) -> glam::DVec3 {
         *self.camera.position + self.camera.third_person_offset().as_dvec3()
+    }
+
+    /// See [`EntityRenderer::limb_frames`].
+    pub fn limb_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<[glam::Mat4; 6]> {
+        self.entity_renderer.limb_frames(info, anchor)
     }
 
     /// `CameraRenderState.orientation`.
@@ -3352,12 +3363,14 @@ impl Renderer {
                         )
                     });
                     let preview = self.skin_preview.draw_in_box(
+                        &self.ctx.device,
                         &mut pass,
                         frame,
                         p,
                         sw,
                         sh,
                         &self.entity_renderer,
+                        &self.custom_geometry_pipeline,
                         arm_poses,
                     );
                     let hands: Vec<_> = (0..2)

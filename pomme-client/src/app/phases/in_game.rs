@@ -46,7 +46,7 @@ use crate::renderer::chunk::mesh_source::MeshSource;
 use crate::renderer::chunk::mesher::{BiomeClimate, ChunkMeshData, MeshDispatcher};
 use crate::renderer::chunk::occlusion_graph::{self, section_mask};
 use crate::renderer::distant::gpu::View as DistantView;
-use crate::renderer::entity_model::{lerp, triangle_wave};
+use crate::renderer::entity_model::{PlayerArms, lerp, triangle_wave};
 use crate::renderer::pipelines::block_entity;
 use crate::renderer::pipelines::block_entity::PotRender;
 use crate::renderer::pipelines::entity_renderer::{
@@ -457,6 +457,7 @@ pub struct GameState {
     pub tick_rate: TickRateManager,
     pub item_entity_store: ItemEntityStore,
     pub non_living_store: crate::entity::non_living::NonLivingStore,
+    pub curios: crate::net::curios::Wearers,
     pub particle_store: crate::particle::ParticleStore,
     pub level_runtime: crate::world::level::LevelRuntime,
     pub block_entity_anim: BlockEntityAnimStore,
@@ -652,6 +653,7 @@ impl GameState {
             tick_rate: TickRateManager::default(),
             item_entity_store: ItemEntityStore::new(),
             non_living_store: crate::entity::non_living::NonLivingStore::new(),
+            curios: Default::default(),
             particle_store: {
                 let (grass, foliage, dry_foliage) = mesh_dispatcher.colormaps();
                 crate::particle::ParticleStore::new(
@@ -5553,6 +5555,7 @@ pub fn update_game(
                     entity_kind: e.entity_type,
                     player_uuid: e.player_uuid,
                     armor: e.armor.clone(),
+                    curios: game.curios.shown(entity_id),
                     variant_index: e
                         .look
                         .map_or(extras.variant_index, |look| look.texture_variant()),
@@ -5650,6 +5653,7 @@ pub fn update_game(
                     layer_block: layer_block(e, game.block_registry.block_state_table()),
                     age_in_ticks: e.age_in_ticks as f32 + partial_tick,
                     attack_time: e.swing_progress(partial_tick),
+                    player_arms: player_arms(e, partial_tick),
                     // `EnderDragonRenderer.affectedByCulling`, and a guardian's
                     // beam drawing off screen
                     // (`GuardianRenderer.shouldRender`).
@@ -5703,6 +5707,10 @@ pub fn update_game(
 
         let (radius, strength) =
             crate::entity::shadow::of_player(&game.player.attributes, game.player.invisible);
+        let hands = game
+            .player
+            .inventory
+            .hand_stacks(core.input.selected_slot());
         entity_renders.push(EntityRenderInfo {
             position: interp_pos,
             skin_parts: game.player.skin_parts,
@@ -5758,6 +5766,23 @@ pub fn update_game(
                 crate::entity::dimensions::EntityDimensions::scalable(size.x as f32, size.y as f32)
             }),
             armor: armor_render_infos(game.player.inventory.armor_slots()),
+            curios: game.curios.shown(game.player.entity_id),
+            held_items: if core.menu.main_hand_right() {
+                [hands[0], hands[1]]
+            } else {
+                [hands[1], hands[0]]
+            }
+            .map(Option::<&ItemStackData>::cloned),
+            player_arms: PlayerArms::new(
+                hands,
+                game.interaction.using_hand(partial_tick),
+                game.interaction.arm_swinging(),
+                !core.menu.main_hand_right(),
+            ),
+            attack_time: game
+                .interaction
+                .swing_progress(InteractionHand::MainHand, partial_tick),
+            age_in_ticks: game.tick_count as f32 + partial_tick,
             has_red_overlay: has_red_overlay(game.player.hurt_time, game.player.death_time),
             death_time: render_death_time(game.player.death_time, partial_tick),
             skip_cull: true,
@@ -5892,6 +5917,7 @@ pub fn update_game(
     let anchor = gfx.renderer.camera_anchor();
     for info in &entity_renders {
         let relative = (*info.position - anchor).as_vec3();
+        super::worn::push(&mut custom_quads, &gfx.renderer, info, anchor);
         if let Some(size) = info.flame {
             flames.push(&mut custom_quads, relative, size, info.light);
         }
@@ -6407,7 +6433,10 @@ pub fn update_game(
         },
         effective_rd,
         distant_terrain,
-        player_preview,
+        player_preview.map(|preview| crate::renderer::PlayerPreview {
+            curios: game.curios.shown(game.player.entity_id),
+            ..preview
+        }),
         book_preview,
         entity_preview,
         game.player.eyes_in_water,
@@ -7255,6 +7284,20 @@ fn spawner_renders(
             })
         })
         .collect()
+}
+
+fn player_arms(entity: &LivingEntity, partial_tick: f32) -> PlayerArms {
+    if entity.entity_type != EntityKind::Player {
+        return PlayerArms::default();
+    }
+    let hands = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+        .map(|slot| entity.equipment(slot).and_then(ItemStack::as_present));
+    let using = entity.use_item_ticks.map(|ticks| {
+        let hand = usize::from(entity.uses_offhand);
+        (hand, ticks as f32 + partial_tick)
+    });
+    let swinging = entity.swing_progress(partial_tick) < 1.0;
+    PlayerArms::new(hands, using, swinging, entity.left_handed)
 }
 
 fn main_hand_kind(entity: &LivingEntity) -> Option<ItemKind> {
@@ -8493,7 +8536,7 @@ fn sky_partial_tick(core: &AppCore) -> f32 {
 
 /// Vanilla `LightmapRenderStateExtractor.extract`, which samples the
 /// attribute probe at the frame's partial tick.
-/// TODO: night vision, darkness, boss fog and the end flash.
+/// TODO: darkness, boss fog and the end flash.
 fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> LightmapInfo {
     let attributes = game.environment_probe.at(partial_tick);
     let with = |rgb: glam::Vec3, w: f32| rgb.extend(w).to_array();
@@ -8501,7 +8544,10 @@ fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> Lightm
         block_light_tint: with(attributes.block_light_tint, game.block_light_flicker + 1.4),
         sky_light_color: with(attributes.sky_light_color, attributes.sky_light_factor),
         ambient_color: with(attributes.ambient_light_color, brightness),
-        night_vision_color: with(attributes.night_vision_color, 0.0),
+        night_vision_color: with(
+            attributes.night_vision_color,
+            game.player.effects.night_vision_scale(partial_tick),
+        ),
         ..bytemuck::Zeroable::zeroed()
     }
 }

@@ -37,6 +37,7 @@ use crate::world::block::sound::{BlockSounds, block_sounds_for_id};
 use crate::world::block::{BlockStateData, BlockStateTable, particles};
 use crate::world::chunk::ChunkStore;
 
+mod modded;
 mod place_entity;
 use place_entity::{
     PlaceWorld, is_boat_item, is_item_frame_item, is_minecart_item, is_spawn_egg_item,
@@ -1373,6 +1374,10 @@ impl InteractionState {
             return UseResult::Success { swing: true };
         }
 
+        if let Some(result) = modded::hold(self, hand, stack, creative || held.projectile) {
+            return result;
+        }
+
         let Some(consumable) = stack.component::<Consumable>() else {
             if let Some(block) = block_use(hand, stack) {
                 self.using_item = Some(block);
@@ -1659,6 +1664,14 @@ impl InteractionState {
             }),
             _ => None,
         }
+    }
+
+    /// The hand holding the item in use, 0 for the main one, and
+    /// `getTicksUsingItem`.
+    pub fn using_hand(&self, partial_tick: f32) -> Option<(usize, f32)> {
+        let active = self.using_item.as_ref()?;
+        let hand = usize::from(active.hand != InteractionHand::MainHand);
+        Some((hand, active.ticks_using() as f32 + partial_tick))
     }
 
     /// How long a bow has been drawn, which narrows the FOV.

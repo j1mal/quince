@@ -129,6 +129,13 @@ final class ClientExport {
             BlockCapture blocks = new BlockCapture(warnings::add, entities, vanilla);
             blocks.run(game);
             new ModelCapture(warnings::add, blocks, vanilla).run(game);
+            DataLayout.run(game, warnings::add, out.resolve("entity_data.json"));
+            new ItemCapture(warnings::add, entities, blocks).run(game);
+            try {
+                new WornCapture(game, warnings::add, entities, vanilla).run(out.resolve("worn.json"), out.resolve("worn.bin"));
+            } catch (Throwable e) {
+                warnings.add("worn items: " + e);
+            }
             entities.run(game);
             Thread files = new Thread(() -> {
                 try {

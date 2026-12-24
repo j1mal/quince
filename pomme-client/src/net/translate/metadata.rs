@@ -11,9 +11,11 @@ use super::*;
 /// always be walked without full component codecs — the remainder is copied
 /// verbatim, which is correct unless a shifted serializer or a lifted index
 /// follows one. `lift` is how the entity's wire numbers its values other than
-/// 26.3 (`SessionState::index_lifts`); `minecart`
+/// 26.3 (`SessionState::index_lifts`), once what mods `added` is out;
+/// `minecart`
 /// the display of a minecart synced in the layout before 1.21.5
-/// ([`translate_legacy_minecart`]); `placeholder` that its type is a mod's.
+/// ([`translate_legacy_minecart`]); `placeholder` what is
+/// known of one whose type is a mod's.
 /// TODO: an item frame's rotation after an unwalkable stack (1.20.4 and
 /// older) keeps its wire index, where it reads as the frame's item and is
 /// ignored; the item itself still lands.
@@ -23,14 +25,16 @@ use super::*;
 /// id through 1.20.6 (an unsynced registry before 1.21), an inline variant
 /// without title and author on 1.21/1.21.1. Read as 26.2's holder, a
 /// painting misreads its packet or draws nothing.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn translate_entity_data(
     id: u32,
     payload: &[u8],
     ids: &GameIds,
     remaps: &RegistryRemaps,
     lift: Option<IndexShift>,
+    added: modded::AddedData,
     mut minecart: Option<&mut LegacyMinecartDisplay>,
-    placeholder: bool,
+    mut placeholder: Option<&mut modded::Placeholder>,
 ) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
     varint_span(&mut cur)?; // entity id
@@ -40,17 +44,28 @@ pub(super) fn translate_entity_data(
     out.extend_from_slice(&payload[..cur.position() as usize]);
     let mut unwanted = None;
     loop {
-        if let Some(entry) = unwanted.take() {
+        if let Some((entry, index, value)) = unwanted.take() {
             out.truncate(entry);
+            if let Some(placeholder) = placeholder.as_deref_mut() {
+                placeholder.set(index, &payload[value..cur.position() as usize]);
+            }
         }
         let entry = out.len();
         let index = read_u8(&mut cur)?;
         if index == 0xFF {
+            if let Some(placeholder) = placeholder {
+                placeholder.write_look(&mut out);
+            }
             out.push(index);
             break;
         }
-        unwanted = (placeholder && modded::is_mod_entity_data(index)).then_some(entry);
         let old = var_u32(&mut cur)?;
+        let value_at = cur.position() as usize;
+        let own = added.vanilla(index);
+        if own.is_none() || placeholder.is_some() && modded::is_mod_entity_data(index) {
+            unwanted = Some((entry, index, value_at));
+        }
+        let index = own.unwrap_or(index);
         let Some(new) = ids.serializer_map.to_native(old) else {
             if ids
                 .serializer_map
@@ -72,7 +87,15 @@ pub(super) fn translate_entity_data(
                 varint_span(&mut cur)?;
                 continue;
             }
-            return modded::end_entity_data(out, entry);
+            // A mod's own serializer, of which only recorded values are known.
+            if let Some(length) = placeholder
+                .as_deref()
+                .and_then(|placeholder| placeholder.known_value(index, &payload[value_at..]))
+            {
+                advance(&mut cur, length)?;
+                continue;
+            }
+            return modded::end_entity_data(out, entry, placeholder);
         };
         if let Some(cart) = minecart.as_deref_mut()
             && translate_legacy_minecart(index, new, &mut cur, cart, &mut out)?
@@ -81,7 +104,6 @@ pub(super) fn translate_entity_data(
         }
         out.push(lift.map_or(index, |lift| lift.native(index)));
         wire::write_varint(&mut out, new);
-        let value_at = cur.position() as usize;
         if ids.v764.is_some() && matches!(new, 5 | 6) {
             // 764 component values are JSON strings; a skip would desync
             // the rest of the list, so a bad one drops the packet.
@@ -109,7 +131,7 @@ pub(super) fn translate_entity_data(
         if new == 16 || new == 17 {
             let mut particles = Vec::new();
             if translate_particles(&mut cur, &mut particles, ids, remaps, new == 17).is_none() {
-                return modded::end_entity_data(out, entry);
+                return modded::end_entity_data(out, entry, placeholder);
             }
             out.extend_from_slice(&particles);
             continue;

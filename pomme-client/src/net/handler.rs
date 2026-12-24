@@ -189,6 +189,14 @@ pub(crate) fn decode_raw_game_packet(
     }
 
     let payload = &raw[cur.position() as usize..];
+    if is_custom_payload(packet_id)
+        && let Some(event) = super::curios::event(payload)
+    {
+        return claimed(
+            "curios",
+            Some(event.map(|event| send_ordered(event_tx, event))),
+        );
+    }
     claimed(
         "container",
         super::container_wire::handle_raw_container_packet(packet_id, payload, event_tx),
@@ -374,6 +382,14 @@ const IGNORED_PACKETS: &[&str] = &[
     "test_instance_block_status",
     "transfer",
 ];
+
+fn is_custom_payload(packet_id: u32) -> bool {
+    use pomme_protocol::{Direction, PacketTable, Phase};
+
+    pomme_modpack::active().is_some()
+        && PacketTable::native().name_of(Phase::Game, Direction::Clientbound, packet_id)
+            == Some("custom_payload")
+}
 
 fn ignored(packet_id: u32) -> bool {
     use pomme_protocol::{Direction, PacketTable, Phase};

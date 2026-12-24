@@ -311,6 +311,12 @@ impl CustomGeometryPipeline {
         self.end_portal = Some(end_portal);
     }
 
+    /// The image a recording's quads give as `index`.
+    pub fn recorded_texture(&self, index: u16) -> Option<rhi::backend::BindGroup> {
+        let texture = self.textures.get(&CustomTexture::Recorded(index))?;
+        Some(texture.set)
+    }
+
     fn insert_texture(
         &mut self,
         device: &rhi::backend::Device,

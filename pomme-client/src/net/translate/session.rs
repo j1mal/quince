@@ -19,7 +19,10 @@ pub(super) struct SessionState {
     /// 11 and a flag at 13 (before 1.21.5), by id.
     pub(super) legacy_minecarts: std::collections::HashMap<u32, LegacyMinecartDisplay>,
     /// Entities of a mod's type, whose data only the mod can read.
-    pub(super) placeholders: std::collections::HashSet<u32>,
+    pub(super) placeholders: std::collections::HashMap<u32, modded::Placeholder>,
+    /// Where mods added entity data, for each entity spawned while a pack is
+    /// active.
+    pub(super) added_data: std::collections::HashMap<u32, modded::AddedData>,
 }
 
 /// How an entity's data indices differ from its native kind's.
@@ -65,6 +68,7 @@ impl SessionState {
         self.tnt_minecarts.remove(&entity);
         self.legacy_minecarts.remove(&entity);
         self.placeholders.remove(&entity);
+        self.added_data.remove(&entity);
     }
 
     /// Drops what the session tracks for every entity.
@@ -73,6 +77,7 @@ impl SessionState {
         self.tnt_minecarts.clear();
         self.legacy_minecarts.clear();
         self.placeholders.clear();
+        self.added_data.clear();
     }
 }
 

@@ -3,7 +3,8 @@
 Updated 2026-12-24. Keep this short and true: it is what the next session starts from.
 
 **Goal:** play the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server, properly.
-**Now:** it joins, and its blocks, mobs and many of its screens work. Only short scripted bits of survival were tried.
+**Now:** it joins, looks right beside the real client, and the basics of survival work in scripted tests: crafting,
+sleeping, fighting, modded tools and armour, structures and their loot. Nobody has played it for an evening yet.
 **Priority (owner):** what is needed to play comes first, client-side extras later. Of those, a JEI-like recipe
 viewer and a minimap with a world map are wanted most.
 
@@ -13,20 +14,34 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 
 | Area | State |
 |---|---|
-| Joining | Works on a local server, offline mode. About 25 s from start to in game, terrain a second after joining |
+| Joining | Works on a local server, offline mode. About 25 s from start to in game, terrain a second after joining. The first join of a new world restarts the game by itself for that world's numbering, about 20 s more |
 | Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
-| Mobs | 765 recorded with an idle and a walk loop. 14 seen in game. No attack or special animations |
+| Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. No attack or special animations |
+| Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
+| Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Screens | 47 of 80 menu types recorded. 7 of 8 tried opened; Chipped's workbench didn't. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
-| Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, hitting a vanilla and a modded mob, visiting the Nether and the End |
+| Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 
 The pack protects a player for 30 seconds after joining, during which their hits do nothing: wait it out in tests.
 
-Seen beside the real client in a normally generated world (owner's screenshots): terrain, trees and code-drawn
-furniture match. Not matching: players show no armour, held items or worn extras, and a dragon was drawn as another
-variant (black instead of a pale skeleton), as a mob type has one recording whatever its variant. Falling leaves were
-missing too.
+Seen beside the real client in a normally generated world: terrain, trees, a village, the sea and code-drawn furniture
+match. Falling leaves were missing in the owner's screenshots and weren't looked at since. Scripted tests draw no clouds or
+particles on purpose (`deterministic`).
+
+Smaller differences still there:
+
+- Recorded mobs don't show what they hold or wear. Dragons stand where the real ones flap.
+- Code-drawn items don't move. A code-drawn shield doesn't change its angle in first person when raised.
+- A mob's looks are capped at 160, and a value the exporter didn't try shows the usual look.
+- Blue Skies' shadow armour and two trinkets draw nothing. Llama carpets aren't shown.
+- Gear is recorded on the wide player model and used on slim ones too; its size on babies is a guess.
+- Modded crossbows don't show loading. Item models that change with something other than use (a clock's time, a flask's
+  level) keep one picture.
+- Whether a modded weapon may start being used is the mod's own rule; ours always starts, except a bow without arrows.
+- In the real pack zombies and husks don't show the item they hold (some mod's doing, not traced). Ours do, as in vanilla.
+- Night vision brightens blocks but not the sky's fog.
 
 Known gaps: item NBT in inventory clicks; menus of changing size show only the recorded slots; canvas sign textures
 (Farmer's Delight); `caxton` fonts; `zeta:main`'s login message is only acknowledged.
@@ -54,13 +69,11 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-1. Armour and held items on other players and on the player's own model, then mob variants (a recording per texture).
-2. Restart by itself after saving a new world's numbering; today the first join ends with a message to restart.
-3. Play BMC4 in survival for longer: crafting, sleeping, mobs that fight back, modded armour and tools, structures.
-4. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
-5. Item NBT in inventory clicks.
-6. A recipe viewer, then a minimap and world map.
-7. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
+1. An evening of real play by the owner; fix what stops it.
+2. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
+3. Item NBT in inventory clicks.
+4. A recipe viewer, then a minimap and world map.
+5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried
 

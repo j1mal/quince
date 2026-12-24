@@ -23,6 +23,7 @@ pub mod vehicle;
 pub mod villager;
 pub mod warden;
 pub mod wither;
+pub mod worn;
 
 use std::collections::HashMap;
 
@@ -968,6 +969,8 @@ pub struct LivingEntity {
     /// `getTicksUsingItem`: whole ticks since `DATA_LIVING_ENTITY_FLAGS`
     /// started a use, `None` while it isn't using an item.
     pub use_item_ticks: Option<u32>,
+    /// Whether that item is in the offhand.
+    pub uses_offhand: bool,
     /// Vanilla `isVehicle`: carrying a passenger, from `SetPassengers`.
     pub is_vehicle: bool,
     /// `Strider.DATA_SUFFOCATING`: cold, out of lava.
@@ -1496,6 +1499,7 @@ impl LivingEntity {
             spell_id: 0,
             is_dancing: false,
             use_item_ticks: None,
+            uses_offhand: false,
             is_leash_holder: false,
             is_vehicle: false,
             is_suffocating: false,
@@ -2766,9 +2770,13 @@ impl EntityStore {
             // using an item.
             (_, 8, Byte(f)) => {
                 entity.use_item_ticks = (f & 0x01 != 0).then(|| entity.use_item_ticks.unwrap_or(0));
+                entity.uses_offhand = f & 0x02 != 0;
             }
             (_, 9, Float(h)) => entity.health = h,
             (EntityKind::Player, 16, Byte(parts)) => entity.skin_parts = parts,
+            // `HumanoidArm`: 0 is left. Newer versions send it as its own type.
+            // TODO: that type, which the packet reader drops.
+            (EntityKind::Player, 15, Byte(arm)) => entity.left_handed = arm == 0,
             // Mob flags byte: 0x01 no AI, 0x02 left-handed, 0x04 aggressive.
             // Players aren't mobs; their 15 is Avatar's main hand (a byte on
             // 1.21.9-1.21.10).

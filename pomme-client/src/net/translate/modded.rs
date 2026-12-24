@@ -17,7 +17,9 @@
 //! TODO: `container_click` hashes its stacks, so 1.20.1 gets them without
 //! their NBT and answers by sending the slots again.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use pomme_modpack::Pack;
 use pomme_registry::builtin::{EntityKind, MobEffect};
@@ -182,6 +184,93 @@ pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> 
     entity::recorded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
 }
 
+/// An entity of a mod's type: the data only the mod reads, which picks one of
+/// the looks its recording has.
+pub(super) struct Placeholder {
+    recording: Option<&'static entity::recorded::Recording>,
+    data: HashMap<u8, Vec<u8>>,
+    look: usize,
+}
+
+impl Placeholder {
+    /// The longest value kept; none that picks a look is near it.
+    const MAX_VALUE: usize = 1024;
+
+    /// For an entity of type `id`, in native numbering.
+    pub(super) fn new(id: u32) -> Self {
+        let name = RegistryTable::native().name_of(ClientRegistry::EntityType, id);
+        Self {
+            recording: name.and_then(entity::recorded::of_type),
+            data: HashMap::new(),
+            look: 0,
+        }
+    }
+
+    pub(super) fn set(&mut self, index: u8, value: &[u8]) {
+        if self.recording.is_some() && value.len() <= Self::MAX_VALUE {
+            self.data.insert(index, value.to_vec());
+        }
+    }
+
+    /// See [`entity::recorded::Recording::known_value`].
+    pub(super) fn known_value(&self, index: u8, data: &[u8]) -> Option<usize> {
+        self.recording?.known_value(index, data)
+    }
+
+    /// Adds the look to native entity data if it has changed.
+    pub(super) fn write_look(&mut self, out: &mut Vec<u8>) {
+        let Some(recording) = self.recording else {
+            return;
+        };
+        let look = recording.look_for(&self.data);
+        if look != self.look {
+            self.look = look;
+            out.extend_from_slice(&[entity::modded::VARIANT_INDEX, INT_SERIALIZER]);
+            wire::write_varint(out, look as u32);
+        }
+    }
+}
+
+/// The numbers of the entity data mods add to a vanilla entity, in order.
+#[derive(Clone, Copy)]
+pub(super) struct AddedData(&'static [u8]);
+
+impl AddedData {
+    /// For an entity of type `id`, in native numbering.
+    pub(super) fn of_type(id: u32) -> Self {
+        let native = RegistryTable::native();
+        let name = native.name_of(ClientRegistry::EntityType, id);
+        Self::of(name.unwrap_or_default())
+    }
+
+    pub(super) fn of(name: &str) -> Self {
+        static ALL: OnceLock<HashMap<String, Vec<u8>>> = OnceLock::new();
+        let Some(pack) = pomme_modpack::active() else {
+            return Self(&[]);
+        };
+        let load = || pack.optional_table("entity_data").unwrap_or_default();
+        let name = if name.contains(':') {
+            Cow::Borrowed(name)
+        } else {
+            Cow::Owned(format!("minecraft:{name}"))
+        };
+        Self(ALL.get_or_init(load).get(&*name).map_or(&[], Vec::as_slice))
+    }
+
+    /// The number vanilla has for the data at `index`, `None` if a mod added
+    /// it.
+    pub(super) fn vanilla(self, index: u8) -> Option<u8> {
+        if self.0.contains(&index) {
+            return None;
+        }
+        let before = self.0.iter().filter(|added| **added < index).count();
+        index.checked_sub(u8::try_from(before).ok()?)
+    }
+}
+
+/// Native `EntityDataSerializers.INT`.
+const INT_SERIALIZER: u8 = 1;
+
 /// Whether entity data at `index` means nothing on a placeholder.
 pub(super) fn is_mod_entity_data(index: u8) -> bool {
     index >= ENTITY_DATA_END
@@ -189,12 +278,19 @@ pub(super) fn is_mod_entity_data(index: u8) -> bool {
 
 /// Ends the entity data in `out` before the entry begun at `entry`, which
 /// can't be read past. `None`, failing the packet, without a pack.
-pub(super) fn end_entity_data(mut out: Vec<u8>, entry: usize) -> Option<Vec<u8>> {
+pub(super) fn end_entity_data(
+    mut out: Vec<u8>,
+    entry: usize,
+    placeholder: Option<&mut Placeholder>,
+) -> Option<Vec<u8>> {
     if !has_pack() {
         return None;
     }
     tracing::debug!("Leaving out entity data from an entry only a mod can read");
     out.truncate(entry);
+    if let Some(placeholder) = placeholder {
+        placeholder.write_look(&mut out);
+    }
     out.push(0xFF);
     Some(out)
 }

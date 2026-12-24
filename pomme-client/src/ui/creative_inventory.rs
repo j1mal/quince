@@ -461,6 +461,7 @@ pub fn player_preview(
         model_scale: 20.0,
         cursor,
         armor: armor_render_infos(inventory.armor_slots()),
+        curios: Vec::new(),
     })
 }
 

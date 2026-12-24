@@ -20,6 +20,8 @@ water.json         optional: blocks always full of water
 uses.json          optional: blocks that take a click
 tints.json         client: each block's tint colours
 entities/          client: recordings of the modded entities
+entity_data.json   client: the synced values mods add to vanilla's entities
+worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
 resources/         a resource pack: pack.mcmeta and assets/<namespace>/...
 resources.zip      client: a fuller pack in one file, read instead of resources/ when present
@@ -57,7 +59,7 @@ Rules:
 
 Forge numbers content per world, so another server running the same pack uses
 other ids. It sends them at login: when they differ the client saves them as
-`server-ids.json` in the export, and asks for a restart, after which its tables
+`server-ids.json` in the export and starts itself again, after which its tables
 follow that server. A server with content the export lacks is refused.
 
 ## Optional tables
@@ -80,13 +82,15 @@ nothing). One that doesn't parse is logged and treated as missing.
     "rarity": "rare",
     "food": {"nutrition": 4, "saturation_modifier": 0.3, "always_edible": false},
     "consume": {"ticks": 32, "animation": "eat", "sound": "entity.generic.eat"},
+    "hold": {"ticks": 72000, "animation": "bow", "needs_ammo": true},
     "tool": {"speeds": {"mineable/pickaxe": 6.0}, "level": 2},
     "equipment": {"slot": "head", "sound": "item.armor.equip_iron"},
     "record": {"sound": "mod:music_disc.name", "ticks": 5780}
   }
   ```
 
-  A sword's `tool` is `{"sword": true}`.
+  A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
+  as a bow or a shield; crossbows are left out.
 - `particles.json`: `{name: {"simple", "always_show"}}`. `simple` is a type with
   no options on the wire. The client can't size any other of a mod's, so it
   drops the packet, or the rest of the entity's data, that has one.
@@ -135,7 +139,28 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   Four vertices make a quad. The entity faces yaw 0. The idle frames spread over
   `idle_ticks`; the walking ones over `walk_length` of vanilla's walk animation
   position, at full speed. An animation whose frames draw different quads is cut
-  to its first frame or left out.
+  to its first frame or left out. A part with `positions` has them there instead,
+  as looks share what is equal.
+- An entity's `looks` are the ways it is drawn when its synced data differs from a
+  new one's: its variant, being a baby. Each has the keys above and `when`:
+  `{"<data index>": ["<value as a server writes it, in hexadecimal>", ...]}`, all of
+  which must match. The exporter finds them by trying values: both of a boolean,
+  each bit and 0 to 15 of a byte, 0 to 47 of a number, every constant of an enum
+  and every entry of the registry a value is from. A text that is unset gets the
+  names in the mod's own registries. Then it tries the field with the most images
+  together with each other one. At most 160 looks are kept.
+- `entity_data.json`: `{type: [indices]}` of the synced values mods add to vanilla's
+  classes. One added to `LivingEntity` moves up every later value of every mob, so
+  the client takes these out first.
+- `worn.json`: by item, `worn` (in its armour `slot`) and `curio` (drawn by a Curios
+  renderer), lists of `{"texture", "blend", "vertices", "offset", "dye"}`. At
+  `offset` in `worn.bin` each vertex has `x y z u v` as `f32`, in blocks with Y down
+  on a wide player standing straight, four colour bytes, the limb it follows (head,
+  body, right arm, left arm, right leg, left leg) and three unused bytes. The limb
+  is found by moving each in turn. `dye` is the colour when undyed.
+- Items a renderer draws, and those with another model in the hand than in the
+  inventory, become `forge:obj` meshes in `models/item/pomme_export/` and an item
+  definition that selects by `minecraft:display_context`. They don't move.
 - `screens.json`, by menu type: `width`, `height`, `title`, `slots` (`[x, y, the
   player inventory index or -1, active]`), `images` (`{"texture", "rect": [x, y,
   w, h], "uv": [u0, v0, u1, v1]}`) and `texts`, all from the panel's corner.

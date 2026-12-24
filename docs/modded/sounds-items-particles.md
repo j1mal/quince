@@ -12,7 +12,16 @@ before those moved to other registries gets.
 - `pomme-item/src/modded.rs` turns an `items.json` row into the default
   components 26.3 has for the same behaviour, so prediction has one path. A tool
   is 1.20.1's `DiggerItem`: tag rules, with the `needs_*_tool` tags by level.
-  Items that override their speed or use in code are not covered.
+  Items that override their speed in code are not covered.
+- `hold` in the same file is a modded bow, shield or spear: `interaction/modded.rs` starts
+  holding it, slowed as vanilla's are, and other players' arms take its pose. A guess: the
+  mod always lets its item start. Only a bow's need for ammo is known, so an item with
+  another condition is held here while the server ignores it.
+- A model's 1.20.1 `overrides` for an item in use (`pulling`, `pull`, `blocking`, `throwing`)
+  become a newer item definition in the export. `pull` is taken to go up by 1 a second, as a
+  bow's does. Overrides on other properties are left out: the item keeps its plain model.
+- `steady_view` in a compat file lists speed changes that a mod keeps out of the field of
+  view, by the modifier's UUID. Shield Expansion triples a blocking player's speed attribute.
 
 ## Particles
 

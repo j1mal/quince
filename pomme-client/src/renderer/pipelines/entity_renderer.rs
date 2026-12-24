@@ -76,7 +76,11 @@ pub fn armor_render_info(item: Option<&ItemStack>, slot: EquipmentSlot) -> Optio
 /// (vanilla `LlamaDecorLayer` checks only `assetId().isPresent()`).
 pub fn equipment_render_info(item: &ItemStack) -> Option<ArmorRenderInfo> {
     let equippable = item.component::<Equippable>()?;
-    let asset_id = equippable.asset_id.as_ref()?.to_string().into();
+    let asset_id = match &equippable.asset_id {
+        Some(asset) => asset.to_string().into(),
+        // 1.20.1 has no assets: a mod's own layer draws its item.
+        None => crate::entity::worn::asset_of(item)?,
+    };
     let dyed_color = item
         .component::<DyedColor>()
         .map(|color| color.rgb as u32 & 0x00ff_ffff);
@@ -210,6 +214,8 @@ pub struct EntityRenderInfo {
     pub player_uuid: Option<uuid::Uuid>,
     /// Indexed like [`ARMOR_SLOTS`].
     pub armor: [Option<ArmorRenderInfo>; 4],
+    /// What Curios' slots show, by item name.
+    pub curios: Vec<ArmorRenderInfo>,
     /// Vanilla `ArmedEntityRenderState`'s right then left hand items.
     pub held_items: [Option<pomme_item::ItemStackData>; 2],
     /// The block its block layer draws.
@@ -339,6 +345,7 @@ pub struct EntityRenderInfo {
     pub age_in_ticks: f32,
     /// Arm-swing progress 0..1; drives the zombie attack swing.
     pub attack_time: f32,
+    pub player_arms: entity_model::PlayerArms,
     /// Skip frustum/distance culling: the 3rd-person self entity, which sits at
     /// the camera and must never blink out, and the dragon.
     pub skip_cull: bool,
@@ -372,6 +379,7 @@ impl EntityRenderInfo {
 impl Default for EntityRenderInfo {
     fn default() -> Self {
         Self {
+            curios: Vec::new(),
             position: Position::new(0.0, 0.0, 0.0),
             head_x_rot_deg: 0.0,
             head_y_rot_deg: 0.0,
@@ -467,6 +475,7 @@ impl Default for EntityRenderInfo {
             gui_pose: None,
             age_in_ticks: 0.0,
             attack_time: 0.0,
+            player_arms: Default::default(),
             skip_cull: false,
             outline_color: None,
             visibility: Visibility::Visible,
@@ -3578,6 +3587,26 @@ impl EntityRenderer {
                 info.flap,
                 info.flap_speed,
             ),
+            AnimationType::Humanoid if info.entity_kind == EntityKind::Player => {
+                entity_model::compute_player_anim(
+                    model,
+                    &entity_model::PlayerState {
+                        // `HumanoidModel.setupAnim` pins a glider's head at
+                        // -45.
+                        head_x_rot_deg: info.fall_flying.map_or(info.head_x_rot_deg, |_| -45.0),
+                        local_head_y_rot_deg: local_head_y,
+                        walk_pos: info.walk_anim_pos,
+                        walk_speed: info.walk_anim_speed
+                            / info.fall_flying.map_or(1.0, |glide| glide.speed_value),
+                        age_in_ticks: info.age_in_ticks,
+                        swing: info.swing_animation(),
+                        is_baby: info.is_baby,
+                        is_crouching: info.is_crouching,
+                        is_passenger: info.is_passenger,
+                        arms: info.player_arms,
+                    },
+                )
+            }
             AnimationType::Humanoid => entity_model::compute_humanoid_anim(
                 model,
                 // `HumanoidModel.setupAnim` pins a glider's head at -45.
@@ -4089,7 +4118,8 @@ impl EntityRenderer {
         }
         if !matches!(
             info.entity_kind,
-            EntityKind::Zombie
+            EntityKind::Player
+                | EntityKind::Zombie
                 | EntityKind::Husk
                 | EntityKind::Drowned
                 | EntityKind::ZombieVillager
@@ -4110,7 +4140,7 @@ impl EntityRenderer {
         ) {
             return None;
         }
-        let [right, left] = self.part_frames(info, anchor, ["right_arm", "left_arm"])?;
+        let [right, left] = self.part_frames(info, anchor, ["right_arm", "left_arm"], true)?;
         // `ItemInHandLayer.useBabyOffset`: never for an armor stand.
         let baby_offset = info.is_baby && info.entity_kind != EntityKind::ArmorStand;
         let to_hand = |right_arm: bool| {
@@ -4126,14 +4156,28 @@ impl EntityRenderer {
         ])
     }
 
+    /// Where each of [`crate::entity::worn::LIMBS`] is, for a wearer of modded
+    /// gear.
+    pub fn limb_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<[glam::Mat4; 6]> {
+        if !wears_wings(info.entity_kind) {
+            return None;
+        }
+        self.part_frames(info, anchor, crate::entity::worn::LIMBS, false)
+    }
+
     /// `ModelPart.translateAndRotate` for each of `names`, posed as `info`
     /// draws: where a layer attached to that part starts, relative to
-    /// `anchor`, in vanilla's frame.
+    /// `anchor`, in vanilla's frame. `holding` is for an item in the hand.
     fn part_frames<const N: usize>(
         &self,
         info: &EntityRenderInfo,
         anchor: glam::DVec3,
         names: [&str; N],
+        holding: bool,
     ) -> Option<[glam::Mat4; N]> {
         let entry = self.mobs.get(&info.entity_kind)?;
         let variant = entry.base_variant(info.is_baby, self.effective_variant_index(info));
@@ -4142,9 +4186,18 @@ impl EntityRenderer {
         if info.entity_kind == EntityKind::ArmorStand {
             anim.scale.retain(|&(_, scale)| scale != glam::Vec3::ZERO);
         }
-        // `SkeletonModel.translateToHand` moves each thin arm a pixel in.
-        if matches!(entry.anim, AnimationType::Skeleton) {
-            for (name, x) in [("right_arm", 1.0), ("left_arm", -1.0)] {
+        // `SkeletonModel.translateToHand` moves each thin arm a pixel in, and
+        // `PlayerModel.translateToHand` a slim one half a pixel.
+        let slim = info.entity_kind == EntityKind::Player
+            && self.effective_variant_index(info) < default_skin::SLIM_COUNT as u32;
+        let inward = match entry.anim {
+            _ if !holding => 0.0,
+            AnimationType::Skeleton => 1.0,
+            _ if slim => 0.5,
+            _ => 0.0,
+        };
+        if inward != 0.0 {
+            for (name, x) in [("right_arm", inward), ("left_arm", -inward)] {
                 let Some(part) = variant.model.parts.iter().position(|p| p.name == name) else {
                     continue;
                 };
@@ -4204,7 +4257,7 @@ impl EntityRenderer {
             ],
             EntityKind::Mooshroom if !info.is_baby && shown => {
                 let body = root() * Mat4::from_translation(Vec3::new(0.2, -0.35, 0.5));
-                let head = self.part_frames(info, anchor, ["head"]);
+                let head = self.part_frames(info, anchor, ["head"], false);
                 [
                     Some(body * rot_y(-48.0) * mushroom),
                     Some(
@@ -4224,7 +4277,7 @@ impl EntityRenderer {
                 .collect()
             }
             EntityKind::SnowGolem if shown => self
-                .part_frames(info, anchor, ["head"])
+                .part_frames(info, anchor, ["head"], false)
                 .map(|[head]| {
                     head * Mat4::from_translation(Vec3::new(0.0, -0.34375, 0.0))
                         * rot_y(180.0)

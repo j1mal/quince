@@ -2,6 +2,16 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-24: predict that a mod's held item always starts.** Its real rule is in the mod's code. A wrong guess only
+  shows a raised arm and slows the player, which the server allows; waiting for the server would make every bow lag.
+- **2026-12-24: find limbs and variants by trying, not by knowing.** The exporter moves one limb of a real player and
+  sees which corners of a mod's armour follow, and sets a mob's synced values to see which change the drawing. Both work
+  for any mod. The cost: a look that needs two unusual values at once, or a value nobody would guess, isn't found, and
+  Better MC's mob recordings grew from 207 to about 650 MB.
+- **2026-12-24: a new numbering restarts the client by itself, once per server.** Rebuilding every table in place would
+  touch much of Pomme. The same server failing the same way twice ends with the message, so it can't loop.
+- **2026-12-24: Curios is named in the client's code.** It is a library most trinket and backpack mods build on, and only
+  its own messages say what a player wears there. What the items look like still comes from the export.
 - **2026-12-24: record client-only content from a real game instead of rebuilding it per mod.** Better MC has 891 modded
   entity types from dozens of mods and several animation libraries; writing each by hand never ends. A recording of the
   drawn quads works for all of them. The cost: a mob shows one look and two motions (idle, walking), not its variants,

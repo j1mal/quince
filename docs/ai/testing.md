@@ -35,6 +35,7 @@ exports **outside the repository**. [modded/README.md](../../modded/README.md) h
 modded/run-server.sh <server> <export>               # write the export, then stop
 modded/run-server.sh <server>                        # run it; type `stop` to end
 modded/run-client.sh <export> <script.toml> [port]   # join, run a script, PASS or FAIL; port 25570 if left out
+PLAYER=Other modded/run-client.sh ...              # a second client at the same time, under another name
 ```
 
 Gradle needs JDK 17, not a newer one. `run-server.sh` finds it at the path above, or in `JAVA_17`, and copies the

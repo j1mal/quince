@@ -1,0 +1,301 @@
+//! The player's third-person pose (vanilla `HumanoidModel.setupAnim` with the
+//! arm poses `AvatarRenderer.getArmPose` picks): held items, using them and
+//! the attack swing.
+// TODO: `setupSwimAnimation`, the `SPEAR` pose and the `STAB` swing.
+
+// Vanilla's radian literals are kept verbatim, not swapped for `consts`.
+#![allow(clippy::approx_constant)]
+
+use std::f32::consts::PI;
+
+use pomme_item::ItemStackData;
+use pomme_item::components::ItemUseAnimation;
+use pomme_registry::builtin::ItemKind;
+
+use super::animation_utils::{animate_crossbow_charge, animate_crossbow_hold, bob_arms};
+use super::piglin::{Parts, humanoid_attack};
+use super::{BakedEntityModel, HumanoidArmPose, ModelPose, PartAnim};
+use crate::physics::movement::mth_cos;
+
+/// Vanilla `HumanoidModel.ArmPose`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlayerArmPose {
+    #[default]
+    Empty,
+    Item,
+    Block,
+    BowAndArrow,
+    ThrowTrident,
+    CrossbowCharge,
+    CrossbowHold,
+    Spyglass,
+    TootHorn,
+    Brush,
+}
+
+impl PlayerArmPose {
+    /// `AvatarRenderer.getArmPose` for a hand holding `stack`, `using` it, in
+    /// an arm that is `swinging`.
+    pub fn for_hand(stack: Option<&ItemStackData>, using: bool, swinging: bool) -> Self {
+        let Some(stack) = stack else {
+            return Self::Empty;
+        };
+        if using {
+            if let Some(held) = pomme_item::modded::held_use(stack.kind) {
+                return Self::for_use(held.animation);
+            }
+            match stack.kind {
+                ItemKind::Bow => return Self::BowAndArrow,
+                ItemKind::Trident => return Self::ThrowTrident,
+                ItemKind::Crossbow => return Self::CrossbowCharge,
+                ItemKind::Spyglass => return Self::Spyglass,
+                ItemKind::GoatHorn => return Self::TootHorn,
+                ItemKind::Brush => return Self::Brush,
+                _ if stack
+                    .component::<pomme_item::components::BlocksAttacks>()
+                    .is_some() =>
+                {
+                    return Self::Block;
+                }
+                _ => {}
+            }
+        } else if !swinging && crate::player::interaction::is_charged_crossbow(stack) {
+            return Self::CrossbowHold;
+        }
+        Self::Item
+    }
+
+    /// 1.20.1's `getArmPose`, which goes by the item's `UseAnim`.
+    fn for_use(animation: ItemUseAnimation) -> Self {
+        match animation {
+            ItemUseAnimation::Block => Self::Block,
+            ItemUseAnimation::Bow => Self::BowAndArrow,
+            ItemUseAnimation::Trident => Self::ThrowTrident,
+            ItemUseAnimation::Crossbow => Self::CrossbowCharge,
+            ItemUseAnimation::Spyglass => Self::Spyglass,
+            ItemUseAnimation::TootHorn => Self::TootHorn,
+            ItemUseAnimation::Brush => Self::Brush,
+            _ => Self::Item,
+        }
+    }
+
+    fn is_two_handed(self) -> bool {
+        matches!(
+            self,
+            Self::BowAndArrow | Self::CrossbowCharge | Self::CrossbowHold
+        )
+    }
+}
+
+/// What a player's hands do.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlayerArms {
+    /// The main hand's then the offhand's.
+    pub poses: [PlayerArmPose; 2],
+    pub left_handed: bool,
+    pub ticks_using_item: f32,
+}
+
+impl PlayerArms {
+    /// `AvatarRenderer.extractRenderState`, given the hands' stacks, main hand
+    /// first, and which of them is in use for how long.
+    pub fn new(
+        hands: [Option<&ItemStackData>; 2],
+        using: Option<(usize, f32)>,
+        swinging: bool,
+        left_handed: bool,
+    ) -> Self {
+        let mut poses = [0, 1].map(|hand| {
+            let used = using.is_some_and(|(used, _)| used == hand);
+            PlayerArmPose::for_hand(hands[hand], used, swinging)
+        });
+        if poses[0].is_two_handed() {
+            poses[1] = PlayerArmPose::for_hand(hands[1], false, true);
+        }
+        Self {
+            poses,
+            left_handed,
+            ticks_using_item: using.map_or(0.0, |(_, ticks)| ticks),
+        }
+    }
+
+    fn pose(&self, right_arm: bool) -> PlayerArmPose {
+        self.poses[usize::from(right_arm == self.left_handed)]
+    }
+}
+
+pub struct PlayerState {
+    pub head_x_rot_deg: f32,
+    pub local_head_y_rot_deg: f32,
+    pub walk_pos: f32,
+    /// Divided by `HumanoidRenderState.speedValue`.
+    pub walk_speed: f32,
+    pub age_in_ticks: f32,
+    /// 0 while no swing runs.
+    pub swing: f32,
+    pub is_baby: bool,
+    pub is_crouching: bool,
+    pub is_passenger: bool,
+    pub arms: PlayerArms,
+}
+
+/// Poses the player's body, or armour on it.
+pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAnim {
+    let mut m = ModelPose::new(model);
+    let Some(p) = Parts::find(model) else {
+        return m.emit(model);
+    };
+    m.rot[p.head].x = s.head_x_rot_deg.to_radians();
+    m.rot[p.head].y = s.local_head_y_rot_deg.to_radians();
+    let (pos, speed) = (s.walk_pos * 0.6662, s.walk_speed);
+    m.rot[p.right_arm].x = mth_cos(pos + PI) * speed;
+    m.rot[p.left_arm].x = mth_cos(pos) * speed;
+    m.rot[p.right_leg].x = mth_cos(pos) * 1.4 * speed;
+    m.rot[p.left_leg].x = mth_cos(pos + PI) * 1.4 * speed;
+    if s.is_passenger {
+        for (arm, leg, side) in [
+            (p.right_arm, p.right_leg, 1.0),
+            (p.left_arm, p.left_leg, -1.0),
+        ] {
+            m.rot[arm].x += -0.62831855;
+            m.rot[leg] = glam::Vec3::new(-1.4137167, 0.31415927 * side, 0.07853982 * side);
+        }
+    }
+    let main_right = !s.arms.left_handed;
+    // The arm posed last wins where a pose moves both.
+    let first_right = if s.arms.pose(!main_right).is_two_handed() {
+        main_right
+    } else {
+        !main_right
+    };
+    for right in [first_right, !first_right] {
+        pose_arm(&mut m, &p, s, right);
+    }
+    humanoid_attack(&mut m, &p, s.swing, main_right, s.is_baby);
+    if s.is_crouching {
+        m.rot[p.body].x = 0.5;
+        for arm in [p.right_arm, p.left_arm] {
+            m.rot[arm].x += 0.4;
+            m.pos[arm].y += 3.2;
+        }
+        for leg in [p.right_leg, p.left_leg] {
+            m.pos[leg].z += 4.0;
+        }
+        m.pos[p.head].y += 4.2;
+        m.pos[p.body].y += 3.2;
+    }
+    let steady = [true, false].map(|right| s.arms.pose(right) == PlayerArmPose::Spyglass);
+    let held = [p.right_arm, p.left_arm].map(|arm| m.rot[arm]);
+    bob_arms(&mut m, p.arms(), s.age_in_ticks);
+    for (i, arm) in [p.right_arm, p.left_arm].into_iter().enumerate() {
+        if steady[i] {
+            m.rot[arm] = held[i];
+        }
+    }
+    m.emit(model)
+}
+
+/// `poseRightArm` and `poseLeftArm`.
+fn pose_arm(m: &mut ModelPose, p: &Parts, s: &PlayerState, right: bool) {
+    let arm = p.arm(right);
+    let head = m.rot[p.head];
+    let side = if right { 1.0 } else { -1.0 };
+    let shared = |m: &mut ModelPose, pose: HumanoidArmPose| {
+        m.rot[arm] = pose.pose(m.rot[arm], right, head.truncate());
+    };
+    match s.arms.pose(right) {
+        PlayerArmPose::Empty => m.rot[arm].y = 0.0,
+        PlayerArmPose::Item => shared(m, HumanoidArmPose::Item),
+        PlayerArmPose::Block => shared(m, HumanoidArmPose::Block),
+        PlayerArmPose::BowAndArrow => {
+            let other = p.arm(!right);
+            m.rot[arm].y = -0.1 * side + head.y;
+            m.rot[other].y = 0.5 * side + head.y;
+            m.rot[arm].x = -1.5707964 + head.x;
+            m.rot[other].x = -1.5707964 + head.x;
+        }
+        PlayerArmPose::ThrowTrident => {
+            m.rot[arm].x = m.rot[arm].x * 0.5 - PI;
+            m.rot[arm].y = 0.0;
+        }
+        PlayerArmPose::CrossbowCharge => {
+            animate_crossbow_charge(m, p.arms(), s.arms.ticks_using_item, right);
+        }
+        PlayerArmPose::CrossbowHold => animate_crossbow_hold(m, p.arms(), p.head, right),
+        PlayerArmPose::Spyglass => {
+            let crouch = if s.is_crouching { 0.2617994 } else { 0.0 };
+            m.rot[arm].x = (head.x - 1.9198622 - crouch).clamp(-2.4, 3.3);
+            m.rot[arm].y = head.y - 0.2617994 * side;
+        }
+        PlayerArmPose::TootHorn => {
+            m.rot[arm].x = head.x.clamp(-1.2, 1.2) - 1.4835298;
+            m.rot[arm].y = head.y - 0.5235988 * side;
+        }
+        PlayerArmPose::Brush => {
+            m.rot[arm].x = m.rot[arm].x * 0.5 - 0.62831855;
+            m.rot[arm].y = 0.0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::renderer::entity_model::{HumanoidArmorSlot, bake_humanoid_armor_model};
+
+    fn state(arms: PlayerArms) -> PlayerState {
+        PlayerState {
+            head_x_rot_deg: 0.0,
+            local_head_y_rot_deg: 0.0,
+            walk_pos: 0.0,
+            walk_speed: 0.0,
+            age_in_ticks: 0.0,
+            swing: 0.0,
+            is_baby: false,
+            is_crouching: false,
+            is_passenger: false,
+            arms,
+        }
+    }
+
+    /// `[right, left]` arm x rotations.
+    fn arms(s: &PlayerState) -> [f32; 2] {
+        let model = bake_humanoid_armor_model(HumanoidArmorSlot::Chest);
+        let anim = compute_player_anim(&model, s);
+        ["right_arm", "left_arm"].map(|name| anim.rotation_of(&model, name).x)
+    }
+
+    #[test]
+    fn a_held_item_raises_the_arm_holding_it() {
+        let sword = ItemStackData::new(ItemKind::DiamondSword, 1);
+        let holding = |left_handed| PlayerArms::new([Some(&sword), None], None, false, left_handed);
+        assert_eq!(arms(&state(holding(false))), [-0.31415927, 0.0]);
+        assert_eq!(arms(&state(holding(true))), [0.0, -0.31415927]);
+    }
+
+    #[test]
+    fn a_drawn_bow_takes_both_arms_in_either_hand() {
+        let bow = ItemStackData::new(ItemKind::Bow, 1);
+        let apple = ItemStackData::new(ItemKind::Apple, 1);
+        let main = PlayerArms::new([Some(&bow), Some(&apple)], Some((0, 5.0)), false, false);
+        assert_eq!(
+            main.poses,
+            [PlayerArmPose::BowAndArrow, PlayerArmPose::Item]
+        );
+        assert_eq!(arms(&state(main)), [-1.5707964; 2]);
+        let off = PlayerArms::new([Some(&apple), Some(&bow)], Some((1, 5.0)), false, false);
+        assert_eq!(arms(&state(off)), [-1.5707964; 2]);
+    }
+
+    #[test]
+    fn a_shield_blocks_only_while_used() {
+        let shield = ItemStackData::new(ItemKind::Shield, 1);
+        let pose = |using| PlayerArmPose::for_hand(Some(&shield), using, false);
+        assert_eq!(pose(true), PlayerArmPose::Block);
+        assert_eq!(pose(false), PlayerArmPose::Item);
+        assert_eq!(
+            PlayerArmPose::for_hand(None, true, false),
+            PlayerArmPose::Empty
+        );
+    }
+}

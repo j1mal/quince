@@ -12,20 +12,25 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.RecordItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.TieredItem;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraftforge.common.ToolAction;
 import net.minecraftforge.common.ToolActions;
+import net.minecraftforge.coremod.api.ASMAPI;
 
 /**
  * What the client predicts from a block's or an item's own code rather than from data the
@@ -35,6 +40,14 @@ import net.minecraftforge.common.ToolActions;
 final class PropertyTables {
     /** The event an intentionally silent action plays. */
     private static final String SILENT = "intentionally_empty";
+
+    /**
+     * What later versions call the way an item is held while in use. A crossbow is left out: whether
+     * it starts depends on what is loaded.
+     */
+    private static final Map<UseAnim, String> HELD = Map.of(UseAnim.BLOCK, "block", UseAnim.BOW, "bow",
+            UseAnim.SPEAR, "trident", UseAnim.SPYGLASS, "spyglass", UseAnim.TOOT_HORN, "toot_horn",
+            UseAnim.BRUSH, "brush");
 
     private record Mining(ToolAction action, Block sample, String tag) {}
 
@@ -122,6 +135,13 @@ final class PropertyTables {
         }
     }
 
+    /** Whether the item's class does something of its own when used. {@code Item}'s only eats. */
+    private static boolean startsUse(Item item) throws NoSuchMethodException {
+        return item.getClass()
+                .getMethod(ASMAPI.mapMethod("m_7203_"), Level.class, Player.class, InteractionHand.class)
+                .getDeclaringClass() != Item.class;
+    }
+
     Map<String, JsonObject> items() {
         Map<String, JsonObject> rows = new TreeMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
@@ -162,6 +182,12 @@ final class PropertyTables {
                 SoundEvent sound = animation == UseAnim.EAT ? stack.getEatingSound() : stack.getDrinkingSound();
                 consume.addProperty("sound", event(sound));
                 r.add("consume", consume);
+            } else if (HELD.containsKey(animation) && stack.getUseDuration() > 0 && startsUse(item)) {
+                JsonObject hold = new JsonObject();
+                hold.addProperty("ticks", stack.getUseDuration());
+                hold.addProperty("animation", HELD.get(animation));
+                hold.addProperty("needs_ammo", item instanceof BowItem);
+                r.add("hold", hold);
             }
         });
         part(name, "tool", row, r -> {

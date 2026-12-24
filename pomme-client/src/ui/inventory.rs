@@ -76,6 +76,7 @@ pub fn push_inventory_background(
         model_scale: 30.0,
         cursor,
         armor: armor_render_infos(inventory.armor_slots()),
+        curios: Vec::new(),
     };
     elements.push(MenuElement::PictureInPicture);
     (panel, preview)

@@ -240,7 +240,7 @@ fn push_entity(
         _ if let Some(recording) = e.recording => {
             recorded(&mut out.quads, recording, e, relative, partial, light());
             if recording.living {
-                push_shadow(out, e, position, (recording.width / 2.0, 1.0));
+                push_shadow(out, e, position, (recording.size(e.look).0 / 2.0, 1.0));
             }
         }
         _ if e.display.is_some() => {
@@ -509,7 +509,7 @@ fn recorded(
         return;
     }
     let age = e.tick_count as f32 + partial;
-    for quad in recording.pose(age, &e.walk, partial, e.lerped_y_rot(partial)) {
+    for quad in recording.pose(e.look, age, &e.walk, partial, e.lerped_y_rot(partial)) {
         let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
         let normal = pack_normal((c - a).cross(d - b));
         let light = match quad.blend {

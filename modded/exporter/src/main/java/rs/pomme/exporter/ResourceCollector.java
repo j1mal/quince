@@ -162,17 +162,12 @@ final class ResourceCollector {
     private void define(ResourceLocation item, JsonArray tints) {
         Path assets = out.resolve("assets").resolve(item.getNamespace());
         Path definition = assets.resolve("items/" + item.getPath() + ".json");
-        if (Files.exists(definition) || !Files.exists(assets.resolve("models/item/" + item.getPath() + ".json"))) {
+        Path file = assets.resolve("models/item/" + item.getPath() + ".json");
+        if (Files.exists(definition) || !Files.exists(file)) {
             return;
         }
-        JsonObject model = new JsonObject();
-        model.addProperty("type", "minecraft:model");
-        model.addProperty("model", item.getNamespace() + ":item/" + item.getPath());
-        if (tints != null) {
-            model.add("tints", tints);
-        }
         JsonObject root = new JsonObject();
-        root.add("model", model);
+        root.add("model", UseOverrides.convert(item.getNamespace() + ":item/" + item.getPath(), file, tints));
         try {
             Files.createDirectories(definition.getParent());
             Files.writeString(definition, root.toString());

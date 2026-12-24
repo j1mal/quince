@@ -32,6 +32,7 @@ mod position;
 mod recipe;
 mod renderer;
 pub(crate) mod resources;
+mod restart;
 mod shaderpack;
 mod singleplayer;
 #[cfg(test)]
@@ -230,7 +231,11 @@ pub fn run(args: LaunchArgs, platform: Platform) {
     // A harness script stays off the user's Discord profile, and phones have
     // no Discord client to talk to.
     #[cfg(feature = "test-harness")]
-    let discord = args.harness_script.is_none();
+    let harnessed = args.harness_script.is_some();
+    #[cfg(not(feature = "test-harness"))]
+    let harnessed = false;
+    #[cfg(feature = "test-harness")]
+    let discord = !harnessed;
     #[cfg(not(feature = "test-harness"))]
     let discord = cfg!(not(mobile));
     let presence = discord
@@ -299,6 +304,7 @@ pub fn run(args: LaunchArgs, platform: Platform) {
     // kept; then waited for, the window already gone.
     drop(app);
     crate::renderer::distant::worker::wait_for_stopped(std::time::Duration::from_secs(30));
+    let code = restart::restart(harnessed).or(code);
     if let Some(code) = code {
         std::process::exit(code);
     }
