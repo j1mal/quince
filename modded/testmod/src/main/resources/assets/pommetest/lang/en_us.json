@@ -1,0 +1,10 @@
+{
+  "block.pommetest.cube": "Test Cube",
+  "block.pommetest.panel": "Test Panel",
+  "block.pommetest.pedestal": "Test Pedestal",
+  "block.pommetest.glow": "Test Glow Block",
+  "block.pommetest.crate": "Test Crate",
+  "block.pommetest.fussy": "Test Fussy Block",
+  "item.pommetest.gear": "Test Gear",
+  "itemGroup.pommetest": "Pomme Test"
+}

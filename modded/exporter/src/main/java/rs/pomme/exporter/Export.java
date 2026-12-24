@@ -1,0 +1,260 @@
+package rs.pomme.exporter;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.loading.FMLLoader;
+
+/** One run of the export: every file in docs/modded/pack-format.md. */
+final class Export {
+    private static final Gson JSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    private final Path out;
+    private final List<String> warnings = new ArrayList<>();
+
+    Export(Path out) {
+        this.out = out;
+    }
+
+    void run() throws IOException {
+        Files.createDirectories(out);
+        // Written last, so a folder with a pack.json is a finished export.
+        Files.deleteIfExists(out.resolve("pack.json"));
+
+        List<BlockEntry> blocks = blocks();
+        int states = blocks.stream().mapToInt(b -> b.states().size()).sum();
+        writeBlocks(blocks, states);
+        try (BufferedWriter w = Files.newBufferedWriter(out.resolve("state.json"))) {
+            new StateTable(this::warn).write(w, version(), blocks, states);
+        }
+        writePiston(blocks);
+        writeBehavior(blocks);
+        writeRegistries();
+        new ResourceCollector(out.resolve("resources"), this::warn).collect();
+        Files.write(out.resolve("warnings.txt"), warnings);
+        writeManifest();
+        ExporterMod.LOG.info("Exported {} blocks, {} states, {} warnings", blocks.size(), states, warnings.size());
+    }
+
+    record BlockEntry(String name, Block block, int firstId, List<BlockState> states) {}
+
+    private void warn(String warning) {
+        warnings.add(warning);
+    }
+
+    private static String version() {
+        return SharedConstants.getCurrentVersion().getName();
+    }
+
+    /** {@code minecraft} entries go without their namespace. */
+    static String name(ResourceLocation id) {
+        return id.getNamespace().equals("minecraft") ? id.getPath() : id.toString();
+    }
+
+    /** Blocks in state id order. A state id is what the server sends for a state. */
+    private List<BlockEntry> blocks() {
+        List<BlockEntry> blocks = new ArrayList<>();
+        int size = Block.BLOCK_STATE_REGISTRY.size();
+        for (int id = 0; id < size;) {
+            BlockState first = Block.BLOCK_STATE_REGISTRY.byId(id);
+            if (first == null) {
+                throw new IllegalStateException("state ids aren't dense: nothing at " + id);
+            }
+            Block block = first.getBlock();
+            List<BlockState> states = block.getStateDefinition().getPossibleStates();
+            for (int i = 0; i < states.size(); i++) {
+                if (Block.BLOCK_STATE_REGISTRY.byId(id + i) != states.get(i)) {
+                    throw new IllegalStateException(block + ": states aren't contiguous from " + id);
+                }
+            }
+            String name = name(BuiltInRegistries.BLOCK.getKey(block));
+            checkPropertyOrder(name, block, states);
+            blocks.add(new BlockEntry(name, block, id, states));
+            id += states.size();
+        }
+        return blocks;
+    }
+
+    /** The client rebuilds each state's properties from its offset, last property fastest. */
+    private void checkPropertyOrder(String name, Block block, List<BlockState> states) {
+        Collection<Property<?>> properties = block.getStateDefinition().getProperties();
+        int count = 1;
+        for (Property<?> property : properties) {
+            count *= property.getPossibleValues().size();
+        }
+        if (count != states.size()) {
+            throw new IllegalStateException(name + ": " + states.size() + " states, expected " + count);
+        }
+        for (int i = 0; i < count; i++) {
+            int stride = count;
+            for (Property<?> property : properties) {
+                List<?> values = List.copyOf(property.getPossibleValues());
+                stride /= values.size();
+                if (!values.get(i / stride % values.size()).equals(states.get(i).getValue(property))) {
+                    warn(name + ": properties don't follow the id order");
+                    return;
+                }
+            }
+        }
+    }
+
+    private void writeBlocks(List<BlockEntry> blocks, int states) throws IOException {
+        try (BufferedWriter w = Files.newBufferedWriter(out.resolve("blocks.json"))) {
+            w.write("{\n  \"version\": " + JSON.toJson(version()) + ",\n  \"state_count\": " + states
+                    + ",\n  \"blocks\": [\n");
+            for (int i = 0; i < blocks.size(); i++) {
+                BlockEntry entry = blocks.get(i);
+                JsonObject row = new JsonObject();
+                row.addProperty("name", entry.name());
+                row.addProperty("first_id", entry.firstId());
+                row.addProperty("default_id",
+                        Block.BLOCK_STATE_REGISTRY.getId(entry.block().defaultBlockState()));
+                JsonArray props = new JsonArray();
+                for (Property<?> property : entry.block().getStateDefinition().getProperties()) {
+                    JsonArray pair = new JsonArray();
+                    pair.add(property.getName());
+                    pair.add(valueNames(property));
+                    props.add(pair);
+                }
+                if (!props.isEmpty()) {
+                    row.add("props", props);
+                }
+                w.write("    " + JSON.toJson(row) + (i + 1 < blocks.size() ? ",\n" : "\n"));
+            }
+            w.write("  ]\n}\n");
+        }
+    }
+
+    private static <T extends Comparable<T>> JsonArray valueNames(Property<T> property) {
+        JsonArray names = new JsonArray();
+        for (T value : property.getPossibleValues()) {
+            names.add(property.getName(value));
+        }
+        return names;
+    }
+
+    /** Lists only blocks that aren't a plain NORMAL block without a block entity. */
+    private void writePiston(List<BlockEntry> blocks) throws IOException {
+        Map<String, JsonObject> rows = new TreeMap<>();
+        for (BlockEntry entry : blocks) {
+            BlockState state = entry.block().defaultBlockState();
+            String reaction = "normal";
+            try {
+                reaction = state.getPistonPushReaction().name().toLowerCase(Locale.ROOT);
+            } catch (Throwable e) {
+                warn(entry.name() + ": push reaction: " + e);
+            }
+            if (reaction.equals("normal") && !state.hasBlockEntity()) {
+                continue;
+            }
+            JsonObject row = new JsonObject();
+            row.addProperty("push_reaction", reaction);
+            row.addProperty("has_block_entity", state.hasBlockEntity());
+            rows.put(entry.name(), row);
+        }
+        writeRows("piston.json", rows);
+    }
+
+    private void writeBehavior(List<BlockEntry> blocks) throws IOException {
+        Map<String, JsonObject> rows = new TreeMap<>();
+        for (BlockEntry entry : blocks) {
+            BlockState state = entry.block().defaultBlockState();
+            float destroyTime = 0;
+            try {
+                destroyTime = state.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+            } catch (Throwable e) {
+                warn(entry.name() + ": destroy time: " + e);
+            }
+            JsonObject row = new JsonObject();
+            row.addProperty("destroy_time", destroyTime);
+            row.addProperty("requires_correct_tool", state.requiresCorrectToolForDrops());
+            rows.put(entry.name(), row);
+        }
+        writeRows("behavior.json", rows);
+    }
+
+    private void writeRows(String file, Map<String, JsonObject> rows) throws IOException {
+        try (BufferedWriter w = Files.newBufferedWriter(out.resolve(file))) {
+            w.write("{\n");
+            int i = 0;
+            for (Map.Entry<String, JsonObject> row : rows.entrySet()) {
+                w.write("  " + JSON.toJson(row.getKey()) + ": " + JSON.toJson(row.getValue())
+                        + (++i < rows.size() ? ",\n" : "\n"));
+            }
+            w.write("}\n");
+        }
+    }
+
+    private void writeRegistries() throws IOException {
+        JsonObject registries = new JsonObject();
+        for (Registry<?> registry : BuiltInRegistries.REGISTRY) {
+            String key = name(registry.key().location());
+            try {
+                registries.add(key, entries(registry));
+            } catch (Throwable e) {
+                warn("registry " + key + ": " + e);
+            }
+        }
+        JsonObject root = new JsonObject();
+        root.add("registries", registries);
+        // Unused ids are nulls inside arrays, which Gson keeps.
+        Files.writeString(out.resolve("registries.json"), JSON.toJson(root));
+    }
+
+    private static <T> JsonArray entries(Registry<T> registry) {
+        TreeMap<Integer, String> byId = new TreeMap<>();
+        for (T value : registry) {
+            ResourceLocation key = registry.getKey(value);
+            int id = registry.getId(value);
+            if (key != null && id >= 0) {
+                byId.put(id, name(key));
+            }
+        }
+        JsonArray names = new JsonArray();
+        int size = byId.isEmpty() ? 0 : byId.lastKey() + 1;
+        for (int id = 0; id < size; id++) {
+            names.add(byId.get(id));
+        }
+        return names;
+    }
+
+    private void writeManifest() throws IOException {
+        JsonObject pack = new JsonObject();
+        pack.addProperty("format", 1);
+        pack.addProperty("minecraft", version());
+        pack.addProperty("protocol", SharedConstants.getProtocolVersion());
+        pack.addProperty("loader", "forge");
+        pack.addProperty("loader_version", FMLLoader.versionInfo().forgeVersion());
+        JsonArray mods = new JsonArray();
+        ModList.get().getMods().forEach(mod -> {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", mod.getModId());
+            row.addProperty("version", mod.getVersion().toString());
+            mods.add(row);
+        });
+        pack.add("mods", mods);
+        Files.writeString(out.resolve("pack.json"),
+                new GsonBuilder().setPrettyPrinting().create().toJson(pack) + "\n");
+    }
+}

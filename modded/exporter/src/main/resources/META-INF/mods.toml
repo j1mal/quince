@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0-or-later"
+
+[[mods]]
+modId="pommeexport"
+version="0.1.0"
+displayName="Pomme Exporter"
+description="Exports the content of a modded server for a client that can't run mods."
+
+[[dependencies.pommeexport]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"

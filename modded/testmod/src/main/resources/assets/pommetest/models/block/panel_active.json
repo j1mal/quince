@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/orientable", "textures": {"front": "pommetest:block/panel_front_active", "side": "pommetest:block/panel_side", "top": "pommetest:block/panel_side"}}

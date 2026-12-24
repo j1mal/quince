@@ -1,0 +1,10 @@
+{"variants": {
+  "active=false,facing=north": {"model": "pommetest:block/panel", "y": 0},
+  "active=false,facing=east": {"model": "pommetest:block/panel", "y": 90},
+  "active=false,facing=south": {"model": "pommetest:block/panel", "y": 180},
+  "active=false,facing=west": {"model": "pommetest:block/panel", "y": 270},
+  "active=true,facing=north": {"model": "pommetest:block/panel_active", "y": 0},
+  "active=true,facing=east": {"model": "pommetest:block/panel_active", "y": 90},
+  "active=true,facing=south": {"model": "pommetest:block/panel_active", "y": 180},
+  "active=true,facing=west": {"model": "pommetest:block/panel_active", "y": 270}
+}}

@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"all": "pommetest:block/pedestal", "particle": "pommetest:block/pedestal"},
+  "elements": [
+    {"from": [1, 0, 1], "to": [15, 3, 15], "faces": {"down": {"texture": "#all"}, "up": {"texture": "#all"}, "north": {"texture": "#all"}, "south": {"texture": "#all"}, "west": {"texture": "#all"}, "east": {"texture": "#all"}}},
+    {"from": [5, 3, 5], "to": [11, 12, 11], "faces": {"down": {"texture": "#all"}, "up": {"texture": "#all"}, "north": {"texture": "#all"}, "south": {"texture": "#all"}, "west": {"texture": "#all"}, "east": {"texture": "#all"}}},
+    {"from": [2, 12, 2], "to": [14, 14, 14], "faces": {"down": {"texture": "#all"}, "up": {"texture": "#all"}, "north": {"texture": "#all"}, "south": {"texture": "#all"}, "west": {"texture": "#all"}, "east": {"texture": "#all"}}}
+  ]
+}

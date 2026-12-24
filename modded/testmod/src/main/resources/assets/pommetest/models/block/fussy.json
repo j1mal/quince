@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/slab", "textures": {"bottom": "pommetest:block/panel_side", "top": "pommetest:block/panel_side", "side": "pommetest:block/panel_side"}}

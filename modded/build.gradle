@@ -1,0 +1,29 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'net.minecraftforge.gradle'
+
+    group = 'rs.pomme'
+    version = '0.1.0'
+    base { archivesName = "pomme-${project.name}" }
+
+    java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+    minecraft {
+        mappings channel: 'official', version: minecraft_version
+        copyIdeResources = true
+    }
+
+    dependencies {
+        minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    jar.finalizedBy('reobfJar')
+}
