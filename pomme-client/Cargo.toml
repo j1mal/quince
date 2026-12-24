@@ -77,6 +77,7 @@ hickory-resolver = { version = "0.26.1", features = ["tokio", "system-config"] }
 aes = "0.9"
 cfb8 = "0.9"
 pomme-block = { path = "../pomme-block" }
+pomme-forge = { path = "../pomme-forge" }
 pomme-item = { path = "../pomme-item" }
 pomme-modpack = { path = "../pomme-modpack" }
 pomme-registry = { path = "../pomme-registry" }
@@ -132,3 +133,4 @@ paranoid-android = "0.2"
 
 [dev-dependencies]
 pomme-protocol = { path = "../pomme-protocol", features = ["vanilla-fixtures"] }
+pomme-modpack = { path = "../pomme-modpack" }

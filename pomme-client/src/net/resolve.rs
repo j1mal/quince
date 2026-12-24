@@ -181,9 +181,15 @@ pub async fn send_intention(
     port: u16,
     intent: ClientIntent,
 ) -> std::io::Result<()> {
+    let protocol = crate::version::session_protocol();
+    let forge = intent == ClientIntent::Login && pomme_forge::pack_for(protocol).is_some();
     let intention = Intention {
-        protocol_version: crate::version::session_protocol(),
-        host: host.to_owned(),
+        protocol_version: protocol,
+        host: if forge {
+            pomme_forge::mark_address(host)
+        } else {
+            host.to_owned()
+        },
         port,
         intent,
     };
