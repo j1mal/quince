@@ -11,6 +11,7 @@ use pomme_registry::builtin::EntityKind;
 
 use super::NetworkEvent;
 use super::handler::send_ordered;
+use crate::entity::modded::Look;
 use crate::entity::ravager;
 
 /// `ClientboundAnimatePacket.WAKE_UP`.
@@ -45,7 +46,7 @@ fn event(packet: EntityPacket) -> Option<NetworkEvent> {
             y_head_rot,
             data,
         } => {
-            let Some(entity_type) = native_entity_type(entity_type) else {
+            let Some((entity_type, look)) = native_entity_type(entity_type) else {
                 tracing::debug!("Dropping entity {id} of an unknown type {entity_type}");
                 return None;
             };
@@ -59,6 +60,7 @@ fn event(packet: EntityPacket) -> Option<NetworkEvent> {
                 y_rot_deg: y_rot,
                 head_y_rot_deg: y_head_rot,
                 data,
+                look,
             }
         }
         EntityPacket::Remove { ids } => NetworkEvent::EntitiesRemoved { ids },
@@ -209,7 +211,10 @@ fn entity_event(id: i32, event: i8) -> Option<NetworkEvent> {
 
 /// The wire entity type in the native registry; translated sessions remap
 /// it from their version's ids.
-fn native_entity_type(id: u32) -> Option<EntityKind> {
+fn native_entity_type(id: u32) -> Option<(EntityKind, Option<Look>)> {
     let id = super::translate::native_id(pomme_protocol::ClientRegistry::EntityType, id)?;
-    EntityKind::from_u32(id).or_else(|| super::translate::placeholder_entity(id))
+    match EntityKind::from_u32(id) {
+        Some(kind) => Some((kind, None)),
+        None => super::translate::modded_entity(id),
+    }
 }

@@ -530,6 +530,7 @@ pub enum NetworkEvent {
         /// `ClientboundAddEntityPacket.data`: a projectile's owner id, a
         /// hanging entity's 3D direction.
         data: i32,
+        look: Option<crate::entity::modded::Look>,
     },
     EntityMoved {
         id: i32,

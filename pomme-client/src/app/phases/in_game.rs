@@ -844,8 +844,7 @@ impl GameState {
                 *v.position,
                 v.entity_type,
                 v.look_dir.y_rot_deg(),
-                v.crouched_height()
-                    .unwrap_or(EntityDimensions::of(v.entity_type).height),
+                v.crouched_height().unwrap_or(v.type_size().height),
             ),
             (None, Some(v)) => (*v.position, v.kind, 0.0, 0.0),
             _ if vehicle_id == self.player.entity_id => (
@@ -1068,7 +1067,7 @@ impl GameState {
                 if crate::entity::is_boat(e.entity_type) {
                     crate::entity::boat::boat_aabb(e)
                 } else {
-                    EntityDimensions::of(e.entity_type).make_bounding_box(*e.position)
+                    e.type_size().make_bounding_box(*e.position)
                 }
             })
             .collect();
@@ -1346,9 +1345,22 @@ impl GameState {
         }
     }
 
-    /// Opens the player's inventory, the creative one in creative mode.
-    pub fn open_inventory(&mut self) {
-        if crate::player::is_creative(self.player.game_mode) {
+    /// Opens the player's inventory, the creative one in creative mode. On a
+    /// chest boat it is the server that opens the boat's
+    /// (`isServerControlledInventory`).
+    // TODO: so it is on the other `HasCustomInventoryScreen` vehicles, horses
+    // and their like, whose screen Pomme doesn't have.
+    pub fn open_inventory(&mut self, packet_tx: &crate::net::sender::PacketSender) {
+        if self
+            .riding_vehicle()
+            .is_some_and(|vehicle| crate::entity::is_chest_boat(vehicle.entity_type))
+        {
+            packet_tx.send(GamePacket::PlayerCommand {
+                entity: self.player.entity_id,
+                action: pomme_protocol::serverbound::PlayerCommand::OpenInventory,
+                data: 0,
+            });
+        } else if crate::player::is_creative(self.player.game_mode) {
             self.open_creative_inventory();
         } else {
             self.inventory_open = true;
@@ -5509,7 +5521,9 @@ pub fn update_game(
                     entity_kind: e.entity_type,
                     player_uuid: e.player_uuid,
                     armor: e.armor.clone(),
-                    variant_index: extras.variant_index,
+                    variant_index: e
+                        .look
+                        .map_or(extras.variant_index, |look| look.texture_variant()),
                     overlay_tints: extras.overlay_tints,
                     overlay_variants: extras.overlay_variants,
                     is_unhappy: e.unhappy_counter > 0,
@@ -8760,9 +8774,7 @@ fn tick_non_living(game: &mut GameState, local_uuid: uuid::Uuid) -> Vec<i32> {
                 eye: *e.eye_position(1.0),
                 is_player: e.entity_type == EntityKind::Player,
                 alive: e.health > 0.0,
-                width: f64::from(
-                    crate::entity::dimensions::EntityDimensions::of(e.entity_type).width,
-                ),
+                width: f64::from(e.type_size().width),
             })
     };
     let local_player = &game.player;

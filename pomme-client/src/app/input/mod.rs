@@ -312,7 +312,7 @@ impl InputState {
                         && !game.chat.is_open()
                         && game.game_mode_switcher.is_none()
                     {
-                        game.open_inventory();
+                        game.open_inventory(&connection.packet_tx);
                         should_apply_cursor_grab = true;
                     }
 

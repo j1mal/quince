@@ -175,6 +175,8 @@ const RENAMED: &[(ClientRegistry, &str, &str)] = &[
     (ClientRegistry::Item, "chain", "iron_chain"),
     (ClientRegistry::Item, "grass", "short_grass"),
     (ClientRegistry::CommandArgumentType, "color", "team_color"),
+    (ClientRegistry::EntityType, "boat", "oak_boat"),
+    (ClientRegistry::EntityType, "chest_boat", "oak_chest_boat"),
     (
         ClientRegistry::DataComponentType,
         "swing_animation",

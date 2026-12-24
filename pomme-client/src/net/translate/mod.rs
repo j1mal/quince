@@ -236,8 +236,8 @@
 //!   too, but only for want of a rewriter, so no explosions render either
 //! - every attribute was renamed by dropping its category prefix
 //!   (`generic.armor` -> `armor`), handled by the registry-remap alias;
-//!   `boat`/`chest_boat` entities split per wood type and have no 26.2 ids, so
-//!   boats aren't rendered
+//!   `boat`/`chest_boat` entities split per wood type, so they spawn as oak
+//!   ones and their data's type, at 11, picks the wood (`IndexShift::Variant`)
 //! - serverbound `player_input` was the vehicle-steering packet (two axis
 //!   floats + jump/shift flags) rather than the key bitfield, and the
 //!   move_player flags byte was a plain onGround bool, so the
@@ -918,7 +918,7 @@ use v763::*;
 
 mod modded;
 use modded::Modded;
-pub use modded::placeholder_entity;
+pub use modded::modded_entity;
 
 mod tables;
 
@@ -961,4 +961,4 @@ pub use shared::{active, native_id, prewarm};
 
 mod session;
 pub use session::TranslationSession;
-use session::{LegacyMinecartDisplay, SessionState};
+use session::{IndexShift, LegacyMinecartDisplay, SessionState};

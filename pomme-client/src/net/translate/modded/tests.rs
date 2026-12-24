@@ -37,7 +37,14 @@ fn with_pack(test: &str, body: impl FnOnce(&TranslationSession)) {
         ("item", &["air", "mod:gear", "stone"]),
         (
             "entity_type",
-            &["pig", "mod:golem", "player", "experience_orb"]
+            &[
+                "pig",
+                "mod:golem",
+                "player",
+                "experience_orb",
+                "biomesoplenty:chest_boat",
+                "boat"
+            ]
         ),
         ("menu", &["mod:press", "anvil"]),
         ("mob_effect", &["", "speed", "mod:curse"]),
@@ -132,27 +139,90 @@ fn an_item_keeps_its_name_and_nbt_both_ways() {
     });
 }
 
+/// What Forge's spawn message of entity 9, of type `wire_type`, sends on.
+fn spawned(session: &TranslationSession, wire_type: u8) -> NetworkEvent {
+    let mut message = vec![0, wire_type, 0, 0, 0, 9];
+    message.extend_from_slice(&[7; 16]); // uuid
+    for at in [1.0f64, 2.0, 3.0] {
+        message.extend_from_slice(&at.to_be_bytes());
+    }
+    message.extend_from_slice(&[0; 3 + 6]); // angles, velocity
+    message.extend_from_slice(&[2, 0xAB, 0xCD]); // the mod's own data
+    let (id, payload) = translate(session, "custom_payload", &forge(&message)).unwrap();
+    let (tx, rx) = crossbeam_channel::unbounded();
+    crate::net::entity_wire::handle_raw_entity_packet(id, &payload, &tx)
+        .unwrap()
+        .unwrap();
+    only(&rx)
+}
+
+/// A 1.20.1 boat of its type 3, with its left paddle and a bubble column's
+/// time after it.
+const BOAT_DATA: [u8; 14] = [9, 8, 1, 5, 11, 1, 3, 12, 8, 1, 14, 1, 7, 0xFF];
+const NATIVE_BOAT_DATA: [u8; 14] = [
+    9,
+    8,
+    1,
+    5,
+    crate::entity::modded::VARIANT_INDEX,
+    1,
+    3,
+    11,
+    8,
+    1,
+    13,
+    1,
+    7,
+    0xFF,
+];
+
+#[test]
+fn a_declared_entity_is_a_vanilla_kind_with_a_look() {
+    with_pack(
+        "a_declared_entity_is_a_vanilla_kind_with_a_look",
+        |session| {
+            let NetworkEvent::EntitySpawned {
+                entity_type, look, ..
+            } = spawned(session, 4)
+            else {
+                panic!("a spawn");
+            };
+            assert_eq!(entity_type, EntityKind::OakChestBoat);
+            assert!(look.is_some());
+            let (_, payload) = translate(session, "set_entity_data", &BOAT_DATA).unwrap();
+            assert_eq!(payload, NATIVE_BOAT_DATA);
+        },
+    );
+}
+
+#[test]
+fn a_vanilla_boat_spawns_and_gets_its_wood_later() {
+    with_pack("a_vanilla_boat_spawns_and_gets_its_wood_later", |session| {
+        let NetworkEvent::EntitySpawned {
+            entity_type,
+            look: None,
+            ..
+        } = spawned(session, 5)
+        else {
+            panic!("a spawn");
+        };
+        assert_eq!(entity_type, EntityKind::OakBoat);
+        let (_, payload) = translate(session, "set_entity_data", &BOAT_DATA).unwrap();
+        assert_eq!(payload, NATIVE_BOAT_DATA);
+    });
+}
+
 #[test]
 fn a_modded_entity_is_an_interaction() {
     with_pack("a_modded_entity_is_an_interaction", |session| {
-        let mut message = vec![0, 1, 0, 0, 0, 9]; // spawn, mod:golem, entity 9
-        message.extend_from_slice(&[7; 16]); // uuid
-        for at in [1.0f64, 2.0, 3.0] {
-            message.extend_from_slice(&at.to_be_bytes());
-        }
-        message.extend_from_slice(&[0; 3 + 6]); // angles, velocity
-        message.extend_from_slice(&[2, 0xAB, 0xCD]); // the mod's own data
-        let (id, payload) = translate(session, "custom_payload", &forge(&message)).unwrap();
         let (tx, rx) = crossbeam_channel::unbounded();
-        crate::net::entity_wire::handle_raw_entity_packet(id, &payload, &tx)
-            .unwrap()
-            .unwrap();
         let NetworkEvent::EntitySpawned {
             id,
             entity_type,
             position,
+            look: None,
             ..
-        } = only(&rx)
+        } = spawned(session, 1)
         else {
             panic!("a spawn");
         };

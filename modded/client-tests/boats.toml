@@ -1,0 +1,388 @@
+# Biomes O' Plenty's boats: all ten woods with and without a chest, a boat
+# ridden, paddled and left, a chest boat's inventory, one placed from the
+# item, and vanilla's boats, which 1.20.1 still keeps in one entity type.
+# Needs an operator: `op Tester` in the server's console.
+
+[[step]]
+wait_ms = 2000
+
+[[step]]
+chat = "/gamemode creative"
+
+[[step]]
+chat = "/tp @s 300.5 -60 -2.5 0 40"
+
+[[step]]
+expect = { player = { position = [300.5, -60.0, -2.5] } }
+
+# What a failed run left behind.
+[[step]]
+chat = "/fill 290 -60 20 320 -58 20 minecraft:air"
+
+[[step]]
+chat = "/fill 290 -63 2 320 -61 40 minecraft:grass_block"
+
+[[step]]
+expect = { block = "grass_block", at = [300, -61, 5] }
+
+[[step]]
+chat = "/kill @e[type=!player]"
+
+[[step]]
+chat = "/fill 300 -60 0 300 -57 0 minecraft:stone"
+
+[[step]]
+expect = { block = "stone", at = [300, -57, 0] }
+
+[[step]]
+chat = "/tp @s 300.5 -56 0.5 0 40"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 291.5 -60 5.5 {model:\"fir\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 291.5 -60 9.5 {model:\"fir\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 293.5 -60 5.5 {model:\"redwood\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 293.5 -60 9.5 {model:\"redwood\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 295.5 -60 5.5 {model:\"mahogany\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 295.5 -60 9.5 {model:\"mahogany\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 297.5 -60 5.5 {model:\"jacaranda\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 297.5 -60 9.5 {model:\"jacaranda\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 299.5 -60 5.5 {model:\"palm\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 299.5 -60 9.5 {model:\"palm\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 301.5 -60 5.5 {model:\"willow\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 301.5 -60 9.5 {model:\"willow\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 303.5 -60 5.5 {model:\"dead\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 303.5 -60 9.5 {model:\"dead\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 305.5 -60 5.5 {model:\"magic\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 305.5 -60 9.5 {model:\"magic\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 307.5 -60 5.5 {model:\"umbran\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 307.5 -60 9.5 {model:\"umbran\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 309.5 -60 5.5 {model:\"hellbark\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 309.5 -60 9.5 {model:\"hellbark\",Rotation:[90f,0f]}"
+
+[[step]]
+expect = { entity = "oak_chest_boat", at = [309.5, -60.0, 9.5] }
+
+[[step]]
+wait_ms = 1500
+
+[[step]]
+screenshot = "woods"
+
+[[step]]
+chat = "/kill @e[type=!player]"
+
+[[step]]
+chat = "/summon minecraft:boat 292.5 -60 5.5 {Type:\"oak\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 292.5 -60 9.5 {Type:\"oak\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 294.5 -60 5.5 {Type:\"spruce\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 294.5 -60 9.5 {Type:\"spruce\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 296.5 -60 5.5 {Type:\"birch\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 296.5 -60 9.5 {Type:\"birch\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 298.5 -60 5.5 {Type:\"jungle\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 298.5 -60 9.5 {Type:\"jungle\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 300.5 -60 5.5 {Type:\"acacia\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 300.5 -60 9.5 {Type:\"acacia\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 302.5 -60 5.5 {Type:\"cherry\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 302.5 -60 9.5 {Type:\"cherry\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 304.5 -60 5.5 {Type:\"dark_oak\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 304.5 -60 9.5 {Type:\"dark_oak\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 306.5 -60 5.5 {Type:\"mangrove\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 306.5 -60 9.5 {Type:\"mangrove\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:boat 308.5 -60 5.5 {Type:\"bamboo\",Rotation:[90f,0f]}"
+
+[[step]]
+chat = "/summon minecraft:chest_boat 308.5 -60 9.5 {Type:\"bamboo\",Rotation:[90f,0f]}"
+
+[[step]]
+expect = { entity = "bamboo_chest_raft", at = [308.5, -60.0, 9.5] }
+
+[[step]]
+wait_ms = 1500
+
+[[step]]
+screenshot = "vanilla"
+
+[[step]]
+chat = "/fill 300 -60 0 300 -57 0 minecraft:air"
+
+[[step]]
+chat = "/kill @e[type=!player]"
+
+[[step]]
+chat = "/fill 290 -63 2 320 -61 40 minecraft:water"
+
+[[step]]
+expect = { block = "water", at = [300, -61, 5] }
+
+# A wall the paddled boat stops at.
+[[step]]
+chat = "/fill 290 -63 20 320 -58 20 minecraft:stone"
+
+[[step]]
+chat = "/summon biomesoplenty:boat 300.5 -60 5.5 {model:\"magic\"}"
+
+[[step]]
+expect = { entity = "oak_boat", at = [300.5, -60.48, 5.5] }
+
+[[step]]
+chat = "/tp @s 300.5 -60 3.5 0 20"
+
+[[step]]
+chat = "/ride @s mount @e[type=biomesoplenty:boat,limit=1]"
+
+[[step]]
+expect = { riding = true }
+
+[[step]]
+wait_ms = 1500
+
+[[step]]
+press = { action = "key.togglePerspective" }
+
+[[step]]
+wait_ms = 300
+
+[[step]]
+screenshot = "riding_behind"
+
+[[step]]
+press = { action = "key.togglePerspective" }
+
+[[step]]
+press = { action = "key.togglePerspective" }
+
+[[step]]
+key_down = { action = "key.forward" }
+
+[[step]]
+wait_ms = 3000
+
+[[step]]
+key_up = { action = "key.forward" }
+
+[[step]]
+expect = { entity = "oak_boat", at = [300.5, -60.48, 19.3125], y_rot = 0.0 }
+
+[[step]]
+screenshot = "paddled"
+
+# The server moved it too.
+[[step]]
+chat = "/execute as @e[type=biomesoplenty:boat] at @s if entity @s[z=19.2,dz=1] run say paddled"
+
+[[step]]
+key_down = { action = "key.sneak" }
+
+[[step]]
+expect = { riding = false }
+
+[[step]]
+key_up = { action = "key.sneak" }
+
+[[step]]
+chat = "/kill @e[type=!player]"
+
+# Biomes O' Plenty's chest boats don't load or save their items, so these are put
+# in afterwards. It opens with the inventory key while ridden.
+[[step]]
+chat = "/tp @s 300.5 -60 0.5 0 20"
+
+[[step]]
+chat = "/summon biomesoplenty:chest_boat 300.5 -60 5.5 {model:\"palm\"}"
+
+[[step]]
+expect = { entity = "oak_chest_boat", at = [300.5, -60.48, 5.5] }
+
+[[step]]
+chat = "/item replace entity @e[type=biomesoplenty:chest_boat,limit=1] container.1 with biomesoplenty:magic_sign 3"
+
+[[step]]
+chat = "/ride @s mount @e[type=biomesoplenty:chest_boat,limit=1]"
+
+[[step]]
+expect = { riding = true }
+
+[[step]]
+press = { action = "key.inventory" }
+
+[[step]]
+expect = { menu = "generic_9x3", title = "Boat with Chest" }
+
+[[step]]
+expect = { slot = 1, item = "biomesoplenty:magic_sign", count = 3 }
+
+[[step]]
+screenshot = "chest"
+
+[[step]]
+press = { action = "key.menu" }
+
+[[step]]
+expect = { menu = "none" }
+
+[[step]]
+key_down = { action = "key.sneak" }
+
+[[step]]
+expect = { riding = false }
+
+[[step]]
+key_up = { action = "key.sneak" }
+
+[[step]]
+chat = "/kill @e[type=!player]"
+
+# Placed from the item.
+[[step]]
+chat = "/tp @s 300.5 -60 0.5 0 20"
+
+[[step]]
+expect = { player = { position = [300.5, -60.0, 0.5] } }
+
+[[step]]
+chat = "/item replace entity @s weapon.mainhand with biomesoplenty:jacaranda_boat"
+
+[[step]]
+expect = { slot = 36, item = "biomesoplenty:jacaranda_boat" }
+
+[[step]]
+wait_ms = 500
+
+# Aimed once the eye is back up from the sneak, or it lands out of reach.
+[[step]]
+look_at = [300.5, -60.1, 4.0]
+
+# 1.20.1 aims a used item by the last movement packet.
+[[step]]
+wait_ms = 300
+
+[[step]]
+mouse_down = "right"
+
+[[step]]
+wait_ms = 150
+
+[[step]]
+mouse_up = "right"
+
+[[step]]
+expect = { entity = "oak_boat" }
+
+[[step]]
+wait_ms = 1000
+
+[[step]]
+screenshot = "placed"
+
+# And boarded with a click.
+[[step]]
+chat = "/item replace entity @s weapon.mainhand with minecraft:air"
+
+[[step]]
+look_at = [300.5, -60.2, 4.0]
+
+[[step]]
+wait_ms = 300
+
+[[step]]
+mouse_down = "right"
+
+[[step]]
+wait_ms = 150
+
+[[step]]
+mouse_up = "right"
+
+[[step]]
+expect = { riding = true }
+
+[[step]]
+key_down = { action = "key.sneak" }
+
+[[step]]
+expect = { riding = false }
+
+[[step]]
+key_up = { action = "key.sneak" }
+
+[[step]]
+chat = "/kill @e[type=!player]"
+
+[[step]]
+chat = "/fill 290 -60 20 320 -58 20 minecraft:air"
+
+[[step]]
+chat = "/fill 290 -63 2 320 -61 40 minecraft:grass_block"
+
+[[step]]
+chat = "/fill 290 -63 2 320 -62 40 minecraft:dirt"

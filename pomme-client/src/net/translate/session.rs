@@ -9,10 +9,9 @@ pub(super) struct SessionState {
     /// the previous list (as `config_sequence` keeps the previous
     /// `RegistryHolder`).
     pub(super) dimension_types: Vec<String>,
-    /// Entities whose wire inserted no field where 26.3 has one, by id: the
-    /// index from which theirs sit one lower (see
-    /// `Translation::record_index_lift`).
-    pub(super) index_lifts: std::collections::HashMap<u32, u8>,
+    /// Entities whose data indices aren't 26.3's, by id (see
+    /// `Translation::record_spawn`).
+    pub(super) index_lifts: std::collections::HashMap<u32, IndexShift>,
     /// TNT minecarts, whose wire primes them with event 10 where 26.2 sends
     /// 70.
     pub(super) tnt_minecarts: std::collections::HashSet<u32>,
@@ -21,6 +20,28 @@ pub(super) struct SessionState {
     pub(super) legacy_minecarts: std::collections::HashMap<u32, LegacyMinecartDisplay>,
     /// Entities of a mod's type, whose data only the mod can read.
     pub(super) placeholders: std::collections::HashSet<u32>,
+}
+
+/// How an entity's data indices differ from its native kind's.
+#[derive(Clone, Copy)]
+pub(super) enum IndexShift {
+    /// 26.3 has a field here the wire lacks: the indices from it on sit one
+    /// lower.
+    Inserted(u8),
+    /// The wire has a variant here the native kind lacks: the indices after
+    /// it sit one higher.
+    Variant(u8),
+}
+
+impl IndexShift {
+    pub(super) fn native(self, index: u8) -> u8 {
+        match self {
+            Self::Inserted(at) if index >= at => index + 1,
+            Self::Variant(at) if index == at => crate::entity::modded::VARIANT_INDEX,
+            Self::Variant(at) if index > at => index - 1,
+            _ => index,
+        }
+    }
 }
 
 /// The two values a pre-1.21.5 minecart shows its custom block with.

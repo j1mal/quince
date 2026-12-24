@@ -10,8 +10,8 @@ use super::*;
 /// stripped rather than failing the packet. An item-stack value can't
 /// always be walked without full component codecs — the remainder is copied
 /// verbatim, which is correct unless a shifted serializer or a lifted index
-/// follows one. `lift` is the index from which the entity's wire numbers its
-/// values one lower than 26.3 (`SessionState::index_lifts`); `minecart`
+/// follows one. `lift` is how the entity's wire numbers its values other than
+/// 26.3 (`SessionState::index_lifts`); `minecart`
 /// the display of a minecart synced in the layout before 1.21.5
 /// ([`translate_legacy_minecart`]); `placeholder` that its type is a mod's.
 /// TODO: an item frame's rotation after an unwalkable stack (1.20.4 and
@@ -28,7 +28,7 @@ pub(super) fn translate_entity_data(
     payload: &[u8],
     ids: &GameIds,
     remaps: &RegistryRemaps,
-    lift: Option<u8>,
+    lift: Option<IndexShift>,
     mut minecart: Option<&mut LegacyMinecartDisplay>,
     placeholder: bool,
 ) -> Option<Vec<u8>> {
@@ -79,10 +79,7 @@ pub(super) fn translate_entity_data(
         {
             continue;
         }
-        out.push(match lift {
-            Some(at) if index >= at => index + 1,
-            _ => index,
-        });
+        out.push(lift.map_or(index, |lift| lift.native(index)));
         wire::write_varint(&mut out, new);
         let value_at = cur.position() as usize;
         if ids.v764.is_some() && matches!(new, 5 | 6) {

@@ -264,9 +264,8 @@ fn boat_colliders<'a>(world: &'a PlaceWorld) -> impl Iterator<Item = Aabb> + 'a 
         } else if entity.entity_type == EntityKind::Shulker {
             (entity.health > 0.0).then(|| living_entity_aabb(entity))
         } else {
-            is_pushable(entity, (world.is_spectator)(entity)).then(|| {
-                EntityDimensions::of(entity.entity_type).make_bounding_box(*entity.position)
-            })
+            is_pushable(entity, (world.is_spectator)(entity))
+                .then(|| entity.type_size().make_bounding_box(*entity.position))
         }
     });
     let player = (!world.spectator).then_some(world.player_aabb);
