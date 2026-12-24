@@ -177,7 +177,7 @@ impl Properties {
 
 /// Puts `value` in place, keeping component order.
 fn set<T: Component>(defaults: &mut Defaults, value: &T) {
-    let value = value.to_bytes().into();
+    let value = value.to_bytes();
     match defaults.binary_search_by_key(&T::KIND, |(kind, _)| *kind) {
         Ok(at) => defaults[at].1 = value,
         Err(at) => defaults.insert(at, (T::KIND, value)),

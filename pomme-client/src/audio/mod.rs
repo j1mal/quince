@@ -918,7 +918,7 @@ struct StreamPlayback {
     queued: VecDeque<Buffer>,
     finished_decoding: bool,
     /// What to decode again at the end (`LoopingAudioStream`).
-    again: Option<ResourceContent>,
+    again: Option<Box<ResourceContent>>,
 }
 
 impl AudioWorker {
@@ -1244,7 +1244,7 @@ impl AudioWorker {
                 decoder,
                 queued,
                 finished_decoding: finished_decoding && !looping,
-                again: looping.then(|| content.clone()),
+                again: looping.then(|| Box::new(content.clone())),
             },
         ))
     }
