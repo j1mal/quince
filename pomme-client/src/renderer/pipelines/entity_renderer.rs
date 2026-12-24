@@ -339,6 +339,7 @@ pub struct EntityRenderInfo {
     pub age_in_ticks: f32,
     /// Arm-swing progress 0..1; drives the zombie attack swing.
     pub attack_time: f32,
+    pub player_arms: entity_model::PlayerArms,
     /// Skip frustum/distance culling: the 3rd-person self entity, which sits at
     /// the camera and must never blink out, and the dragon.
     pub skip_cull: bool,
@@ -467,6 +468,7 @@ impl Default for EntityRenderInfo {
             gui_pose: None,
             age_in_ticks: 0.0,
             attack_time: 0.0,
+            player_arms: Default::default(),
             skip_cull: false,
             outline_color: None,
             visibility: Visibility::Visible,
@@ -3578,6 +3580,26 @@ impl EntityRenderer {
                 info.flap,
                 info.flap_speed,
             ),
+            AnimationType::Humanoid if info.entity_kind == EntityKind::Player => {
+                entity_model::compute_player_anim(
+                    model,
+                    &entity_model::PlayerState {
+                        // `HumanoidModel.setupAnim` pins a glider's head at
+                        // -45.
+                        head_x_rot_deg: info.fall_flying.map_or(info.head_x_rot_deg, |_| -45.0),
+                        local_head_y_rot_deg: local_head_y,
+                        walk_pos: info.walk_anim_pos,
+                        walk_speed: info.walk_anim_speed
+                            / info.fall_flying.map_or(1.0, |glide| glide.speed_value),
+                        age_in_ticks: info.age_in_ticks,
+                        swing: info.swing_animation(),
+                        is_baby: info.is_baby,
+                        is_crouching: info.is_crouching,
+                        is_passenger: info.is_passenger,
+                        arms: info.player_arms,
+                    },
+                )
+            }
             AnimationType::Humanoid => entity_model::compute_humanoid_anim(
                 model,
                 // `HumanoidModel.setupAnim` pins a glider's head at -45.
@@ -4089,7 +4111,8 @@ impl EntityRenderer {
         }
         if !matches!(
             info.entity_kind,
-            EntityKind::Zombie
+            EntityKind::Player
+                | EntityKind::Zombie
                 | EntityKind::Husk
                 | EntityKind::Drowned
                 | EntityKind::ZombieVillager
@@ -4142,9 +4165,17 @@ impl EntityRenderer {
         if info.entity_kind == EntityKind::ArmorStand {
             anim.scale.retain(|&(_, scale)| scale != glam::Vec3::ZERO);
         }
-        // `SkeletonModel.translateToHand` moves each thin arm a pixel in.
-        if matches!(entry.anim, AnimationType::Skeleton) {
-            for (name, x) in [("right_arm", 1.0), ("left_arm", -1.0)] {
+        // `SkeletonModel.translateToHand` moves each thin arm a pixel in, and
+        // `PlayerModel.translateToHand` a slim one half a pixel.
+        let slim = info.entity_kind == EntityKind::Player
+            && self.effective_variant_index(info) < default_skin::SLIM_COUNT as u32;
+        let inward = match entry.anim {
+            AnimationType::Skeleton => 1.0,
+            _ if slim => 0.5,
+            _ => 0.0,
+        };
+        if inward != 0.0 {
+            for (name, x) in [("right_arm", inward), ("left_arm", -inward)] {
                 let Some(part) = variant.model.parts.iter().position(|p| p.name == name) else {
                     continue;
                 };

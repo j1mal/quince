@@ -1661,6 +1661,14 @@ impl InteractionState {
         }
     }
 
+    /// The hand holding the item in use, 0 for the main one, and
+    /// `getTicksUsingItem`.
+    pub fn using_hand(&self, partial_tick: f32) -> Option<(usize, f32)> {
+        let active = self.using_item.as_ref()?;
+        let hand = usize::from(active.hand != InteractionHand::MainHand);
+        Some((hand, active.ticks_using() as f32 + partial_tick))
+    }
+
     /// How long a bow has been drawn, which narrows the FOV.
     pub fn bow_draw_ticks(&self) -> Option<i32> {
         self.using_item

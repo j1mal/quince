@@ -225,19 +225,19 @@ pub struct PiglinState {
 }
 
 /// The part indices the piglin models pose. The armour meshes have no ears.
-struct Parts {
-    head: usize,
-    body: usize,
-    right_arm: usize,
-    left_arm: usize,
-    right_leg: usize,
-    left_leg: usize,
+pub(super) struct Parts {
+    pub head: usize,
+    pub body: usize,
+    pub right_arm: usize,
+    pub left_arm: usize,
+    pub right_leg: usize,
+    pub left_leg: usize,
     /// Left, then right.
     ears: Option<[usize; 2]>,
 }
 
 impl Parts {
-    fn find(model: &BakedEntityModel) -> Option<Self> {
+    pub fn find(model: &BakedEntityModel) -> Option<Self> {
         let find = |name| find_part(&model.parts, name);
         Some(Self {
             head: find("head")?,
@@ -252,14 +252,14 @@ impl Parts {
         })
     }
 
-    fn arms(&self) -> Arms {
+    pub fn arms(&self) -> Arms {
         Arms {
             right: self.right_arm,
             left: self.left_arm,
         }
     }
 
-    fn arm(&self, right: bool) -> usize {
+    pub fn arm(&self, right: bool) -> usize {
         self.arms().get(right)
     }
 }
@@ -267,17 +267,21 @@ impl Parts {
 /// Vanilla `HumanoidModel.setupAttackAnimation`'s `WHACK` swing.
 // TODO: the swinging hand (pomme's swing doesn't keep the `Animate` packet's
 // hand, so the main arm swings) and the `STAB` swing.
-fn humanoid_attack(m: &mut ModelPose, p: &Parts, s: &PiglinState) {
-    let swing = s.swing_animation;
+pub(super) fn humanoid_attack(
+    m: &mut ModelPose,
+    p: &Parts,
+    swing: f32,
+    swing_right: bool,
+    is_baby: bool,
+) {
     if swing <= 0.0 {
         return;
     }
-    let swing_right = !s.piglin.left_handed;
     m.rot[p.body].y = mth_sin(swing.sqrt() * (PI * 2.0)) * 0.2;
     if !swing_right {
         m.rot[p.body].y *= -1.0;
     }
-    let age_scale = if s.is_baby { 0.5 } else { 1.0 };
+    let age_scale = if is_baby { 0.5 } else { 1.0 };
     let body_y = m.rot[p.body].y;
     m.pos[p.right_arm].z = mth_sin(body_y) * 5.0 * age_scale;
     m.pos[p.right_arm].x = -mth_cos(body_y) * 5.0 * age_scale;
@@ -340,7 +344,7 @@ pub fn compute_piglin_anim(model: &BakedEntityModel, s: &PiglinState) -> PartAni
     m.rot[p.left_arm].y = 0.0;
     match s.zombified_aggressive {
         Some(aggressive) => {
-            humanoid_attack(&mut m, &p, s);
+            humanoid_attack(&mut m, &p, s.swing_animation, main_right, s.is_baby);
             let raise_arms = !s.is_baby || !s.has_main_hand_item;
             [m.rot[p.right_arm], m.rot[p.left_arm]] =
                 zombie_arms(aggressive, raise_arms, s.swing_animation);
@@ -354,7 +358,7 @@ pub fn compute_piglin_anim(model: &BakedEntityModel, s: &PiglinState) -> PartAni
                 s.age_in_ticks,
             );
         }
-        None => humanoid_attack(&mut m, &p, s),
+        None => humanoid_attack(&mut m, &p, s.swing_animation, main_right, s.is_baby),
     }
     if s.is_crouching {
         m.rot[p.body].x = 0.5;

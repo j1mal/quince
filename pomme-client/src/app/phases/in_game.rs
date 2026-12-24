@@ -46,7 +46,7 @@ use crate::renderer::chunk::mesh_source::MeshSource;
 use crate::renderer::chunk::mesher::{BiomeClimate, ChunkMeshData, MeshDispatcher};
 use crate::renderer::chunk::occlusion_graph::{self, section_mask};
 use crate::renderer::distant::gpu::View as DistantView;
-use crate::renderer::entity_model::{lerp, triangle_wave};
+use crate::renderer::entity_model::{PlayerArms, lerp, triangle_wave};
 use crate::renderer::pipelines::block_entity;
 use crate::renderer::pipelines::block_entity::PotRender;
 use crate::renderer::pipelines::entity_renderer::{
@@ -5650,6 +5650,7 @@ pub fn update_game(
                     layer_block: layer_block(e, game.block_registry.block_state_table()),
                     age_in_ticks: e.age_in_ticks as f32 + partial_tick,
                     attack_time: e.swing_progress(partial_tick),
+                    player_arms: player_arms(e, partial_tick),
                     // `EnderDragonRenderer.affectedByCulling`, and a guardian's
                     // beam drawing off screen
                     // (`GuardianRenderer.shouldRender`).
@@ -5703,6 +5704,10 @@ pub fn update_game(
 
         let (radius, strength) =
             crate::entity::shadow::of_player(&game.player.attributes, game.player.invisible);
+        let hands = game
+            .player
+            .inventory
+            .hand_stacks(core.input.selected_slot());
         entity_renders.push(EntityRenderInfo {
             position: interp_pos,
             skin_parts: game.player.skin_parts,
@@ -5758,6 +5763,22 @@ pub fn update_game(
                 crate::entity::dimensions::EntityDimensions::scalable(size.x as f32, size.y as f32)
             }),
             armor: armor_render_infos(game.player.inventory.armor_slots()),
+            held_items: if core.menu.main_hand_right() {
+                [hands[0], hands[1]]
+            } else {
+                [hands[1], hands[0]]
+            }
+            .map(Option::<&ItemStackData>::cloned),
+            player_arms: PlayerArms::new(
+                hands,
+                game.interaction.using_hand(partial_tick),
+                game.interaction.arm_swinging(),
+                !core.menu.main_hand_right(),
+            ),
+            attack_time: game
+                .interaction
+                .swing_progress(InteractionHand::MainHand, partial_tick),
+            age_in_ticks: game.tick_count as f32 + partial_tick,
             has_red_overlay: has_red_overlay(game.player.hurt_time, game.player.death_time),
             death_time: render_death_time(game.player.death_time, partial_tick),
             skip_cull: true,
@@ -7255,6 +7276,20 @@ fn spawner_renders(
             })
         })
         .collect()
+}
+
+fn player_arms(entity: &LivingEntity, partial_tick: f32) -> PlayerArms {
+    if entity.entity_type != EntityKind::Player {
+        return PlayerArms::default();
+    }
+    let hands = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+        .map(|slot| entity.equipment(slot).and_then(ItemStack::as_present));
+    let using = entity.use_item_ticks.map(|ticks| {
+        let hand = usize::from(entity.uses_offhand);
+        (hand, ticks as f32 + partial_tick)
+    });
+    let swinging = entity.swing_progress(partial_tick) < 1.0;
+    PlayerArms::new(hands, using, swinging, entity.left_handed)
 }
 
 fn main_hand_kind(entity: &LivingEntity) -> Option<ItemKind> {
