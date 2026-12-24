@@ -15,7 +15,7 @@ use crate::resources::ResourceId;
 
 const DECLARED: &[(&str, &str)] = &[(
     "biomesoplenty",
-    include_str!("../../../modded/compat/entities/biomesoplenty.json"),
+    include_str!("../../../modded/compat/biomesoplenty.json"),
 )];
 
 /// Where the translation puts the entity data entry choosing a [`Look`]'s
@@ -66,6 +66,13 @@ struct Declared {
     textures: HashMap<EntityKind, Vec<&'static [ResourceId]>>,
 }
 
+/// A mod's compat file. Its other sections are for other parts of the client.
+#[derive(serde::Deserialize)]
+struct CompatFile {
+    #[serde(default)]
+    entities: std::collections::BTreeMap<String, Declaration>,
+}
+
 impl Declared {
     fn load(files: &[(&str, &str)], exists: impl Fn(&str) -> bool) -> Self {
         let mut declared = Self::default();
@@ -83,9 +90,8 @@ impl Declared {
         json: &str,
         exists: impl Fn(&str) -> bool,
     ) -> Result<(), String> {
-        let types: std::collections::BTreeMap<String, Declaration> =
-            serde_json::from_str(json).map_err(|error| error.to_string())?;
-        for (path, declaration) in types {
+        let file: CompatFile = serde_json::from_str(json).map_err(|error| error.to_string())?;
+        for (path, declaration) in file.entities {
             let name = format!("{namespace}:{path}");
             if !exists(&name) {
                 continue;
@@ -225,12 +231,12 @@ mod tests {
 
     #[test]
     fn types_like_one_kind_share_its_textures() {
-        let json = r#"{
+        let json = r#"{"tints": [], "entities": {
             "a": {"like": "oak_boat", "size": [1, 2], "texture": "a/{}.png",
                   "variants": ["x", "y"], "variant_index": 11},
             "b": {"like": "oak_boat", "size": [3, 4], "texture": "b.png"},
             "gone": {"like": "oak_boat", "size": [1, 1], "texture": "c.png"}
-        }"#;
+        }}"#;
         let declared = Declared::load(&[("mod", json)], |name| name != "mod:gone");
         assert_eq!(declared.types.len(), 2);
         let textures: Vec<_> = declared.textures[&EntityKind::OakBoat]
@@ -245,8 +251,8 @@ mod tests {
 
     #[test]
     fn a_bad_declaration_leaves_the_others() {
-        let good = r#"{"a": {"like": "pig", "size": [1, 1], "texture": "a.png"}}"#;
-        let bad = r#"{"a": {"like": "pgi", "size": [1, 1], "texture": "a.png"}}"#;
+        let good = r#"{"entities": {"a": {"like": "pig", "size": [1, 1], "texture": "a.png"}}}"#;
+        let bad = r#"{"entities": {"a": {"like": "pgi", "size": [1, 1], "texture": "a.png"}}}"#;
         let declared = Declared::load(&[("bad", bad), ("good", good)], |_| true);
         assert_eq!(declared.types.len(), 1);
     }

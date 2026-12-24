@@ -1,0 +1,18 @@
+{
+  "entities": {
+    "boat": {
+      "like": "oak_boat",
+      "size": [1.375, 0.5625],
+      "texture": "textures/entity/boat/{}.png",
+      "variants": ["fir", "redwood", "mahogany", "jacaranda", "palm", "willow", "dead", "magic", "umbran", "hellbark"],
+      "variant_index": 11
+    },
+    "chest_boat": {
+      "like": "oak_chest_boat",
+      "size": [1.375, 0.5625],
+      "texture": "textures/entity/chest_boat/{}.png",
+      "variants": ["fir", "redwood", "mahogany", "jacaranda", "palm", "willow", "dead", "magic", "umbran", "hellbark"],
+      "variant_index": 11
+    }
+  }
+}

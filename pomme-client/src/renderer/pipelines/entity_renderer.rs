@@ -3161,7 +3161,7 @@ impl EntityRenderer {
             };
             let mut adult_variants: Vec<MobVariant> =
                 def.adult.into_iter().flat_map(&mut build).collect();
-            let modded_variants = modded.map(&mut build);
+            let modded_variants = modded.map(build);
             let baby_variants = def.baby.map(build);
             let mut adult_overlays: Vec<Vec<MobVariant>> =
                 def.adult_overlays.into_iter().map(&mut build).collect();

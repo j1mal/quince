@@ -26,8 +26,9 @@ to be activated before anything reads a table.
 | --- | --- |
 | Forge's `fml:play` spawn and open-menu messages | `add_entity`, `open_screen` |
 | an item's NBT | a `custom_data` component, written back by `set_creative_mode_slot` |
-| a modded entity | an `interaction`: invisible, 1x1, hittable |
-| a modded block entity | kept under its own kind, with its NBT; nothing draws it |
+| a modded entity its mod's compat file declares | the vanilla kind it is like ([entities.md](entities.md)) |
+| any other modded entity | an `interaction`: invisible, 1x1, hittable |
+| a modded block entity | kept under its own kind, with its NBT; only signs are drawn ([entities.md](entities.md)) |
 | a modded menu | opened and closed again, as any menu without a screen |
 | entity data from a mod's serializer | left out, with the entries after it |
 | an unknown attribute, effect | left out |
