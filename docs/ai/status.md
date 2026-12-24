@@ -23,6 +23,11 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 
 The pack protects a player for 30 seconds after joining, during which their hits do nothing: wait it out in tests.
 
+Seen beside the real client in a normally generated world (owner's screenshots): terrain, trees and code-drawn
+furniture match. Not matching: players show no armour, held items or worn extras, and a dragon was drawn as another
+variant (black instead of a pale skeleton), as a mob type has one recording whatever its variant. Falling leaves were
+missing too.
+
 Known gaps: item NBT in inventory clicks; menus of changing size show only the recorded slots; canvas sign textures
 (Farmer's Delight); `caxton` fonts; `zeta:main`'s login message is only acknowledged.
 
@@ -49,11 +54,13 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-1. Play BMC4 in survival for longer: crafting, sleeping, mobs that fight back, modded armour and tools, structures.
-2. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
-3. Item NBT in inventory clicks.
-4. A recipe viewer, then a minimap and world map.
-5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
+1. Armour and held items on other players and on the player's own model, then mob variants (a recording per texture).
+2. Restart by itself after saving a new world's numbering; today the first join ends with a message to restart.
+3. Play BMC4 in survival for longer: crafting, sleeping, mobs that fight back, modded armour and tools, structures.
+4. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
+5. Item NBT in inventory clicks.
+6. A recipe viewer, then a minimap and world map.
+7. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried
 
