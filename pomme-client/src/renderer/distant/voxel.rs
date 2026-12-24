@@ -192,7 +192,7 @@ mod tests {
     fn water_and_waterlogged_blocks_count_as_fluid() {
         let table = crate::world::block::BlockStateTable::native();
         let states = States::new(table);
-        let id = |name: &str| u32::from(table.find_state(name, &[]).id());
+        let id = |name: &str| table.find_state(name, &[]).id();
         assert!(states.is_fluid(compose(0, id("water"), 0)));
         assert!(states.is_fluid(compose(0, id("seagrass"), 0)));
         assert!(!states.is_fluid(compose(0, id("stone"), 0)));

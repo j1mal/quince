@@ -136,11 +136,7 @@ fn different_ids_name_the_first_differences() {
     else {
         panic!("accepted different ids");
     };
-    assert_eq!(
-        text,
-        "3 block ids differ (1 is testmod:machine, not stone, 2 is testmod:new, not in the \
-         export, 3 (testmod:machine) isn't on the server)"
-    );
+    assert_eq!(text, "the export has no block testmod:new");
     assert_eq!(h.finish(), Err(Error::Unverified("block")));
 }
 
@@ -248,4 +244,24 @@ fn mod_differences_are_listed_both_ways() {
 #[test]
 fn the_address_carries_the_marker() {
     assert_eq!(mark_address("localhost"), "localhost\0FML3\0");
+}
+
+#[test]
+fn other_ids_are_kept_for_the_next_login() {
+    let (dir, pack) = pack();
+    let blocks = registry(
+        "minecraft:block",
+        &[("minecraft:air", 0), ("testmod:machine", 1)],
+    );
+    let items = registry("minecraft:item", ITEMS);
+    let login = |pack: &Pack| {
+        let mut h = Handshake::new(pack);
+        send(&mut h, &blocks).unwrap();
+        send(&mut h, &items).unwrap();
+        h.finish()
+    };
+    assert_eq!(login(&pack), Err(Error::Renumbered));
+    let pack = Pack::load(dir.path()).unwrap();
+    assert_eq!(pack.registries.id_of("block", "testmod:machine"), Some(1));
+    assert_eq!(login(&pack), Ok(()));
 }

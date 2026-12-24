@@ -4,15 +4,16 @@
 //! The server lists its mods and network channels, then sends the ids of every
 //! synced registry and its config files, one query at a time, and waits for an
 //! answer to each. The answers here echo the server's own list. What makes that
-//! safe is the pack export: the registry ids are compared with it, and a login
-//! whose ids differ fails instead of drawing the wrong blocks.
+//! safe is the pack export: the registry ids are compared with it. A login
+//! whose ids differ fails instead of drawing the wrong blocks, and keeps the
+//! server's ids so that the next one fits.
 
 pub mod messages;
 
 use std::collections::{HashMap, HashSet};
 
 use messages::{Message, ModVersion};
-use pomme_modpack::{Pack, Registries};
+use pomme_modpack::Pack;
 use pomme_protocol::codec::DecodeError;
 
 /// Marks the address in the handshake packet as a Forge client's.
@@ -37,6 +38,11 @@ pub enum Error {
     TooManyQueries,
     #[error("This server doesn't match the mod pack export: {0}. Export the pack again from it")]
     RegistryMismatch(String),
+    #[error(
+        "This server numbers the pack's content its own way. That's saved now: restart the game \
+         and join again"
+    )]
+    Renumbered,
     #[error(
         "The server never sent its {0} ids, so they can't be checked against the mod pack \
          export. Is it a Forge server?"
@@ -74,6 +80,8 @@ pub struct Handshake<'a> {
     pack: &'a Pack,
     queries: usize,
     verified: HashSet<&'static str>,
+    /// The server's names by id, of every registry the export has.
+    server_ids: HashMap<String, Vec<Option<String>>>,
 }
 
 impl<'a> Handshake<'a> {
@@ -82,6 +90,7 @@ impl<'a> Handshake<'a> {
             pack,
             queries: 0,
             verified: HashSet::new(),
+            server_ids: HashMap::new(),
         }
     }
 
@@ -150,6 +159,16 @@ impl<'a> Handshake<'a> {
             }
             tracing::warn!("The server didn't send its {registry} ids; they are unchecked");
         }
+        let registries = &self.pack.registries;
+        let differs = |(registry, ids): (&String, &Vec<_>)| registries.names(registry) != ids;
+        if self.server_ids.iter().any(differs) {
+            return Err(match self.pack.save_server_ids(&self.server_ids) {
+                Ok(()) => Error::Renumbered,
+                Err(error) => Error::RegistryMismatch(format!(
+                    "its ids differ and couldn't be saved ({error})"
+                )),
+            });
+        }
         tracing::info!("Forge handshake complete; ids match the mod pack export");
         Ok(())
     }
@@ -161,23 +180,44 @@ impl<'a> Handshake<'a> {
     }
 
     fn check_registry(&mut self, name: &str, entries: &[(&str, u32)]) -> Result<(), Error> {
-        let Some(registry) = CHECKED.into_iter().find(|r| *r == short_name(name)) else {
+        let registry = short_name(name);
+        let ours: HashSet<&str> = self
+            .pack
+            .registries
+            .names(registry)
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        let checked = CHECKED.into_iter().find(|r| *r == registry);
+        if ours.is_empty() && checked.is_none() {
             return Ok(());
-        };
-        let differences = registry_differences(&self.pack.registries, registry, entries);
-        if !differences.is_empty() {
-            for difference in differences.iter().take(50) {
-                tracing::error!("{registry} ids differ: {difference}");
-            }
-            let count = differences.len();
-            return Err(Error::RegistryMismatch(format!(
-                "{count} {registry} id{} differ{} ({})",
-                if count == 1 { "" } else { "s" },
-                if count == 1 { "s" } else { "" },
-                shown(differences.into_iter())
-            )));
         }
-        self.verified.insert(registry);
+        let entries = entries.iter().map(|&(name, id)| (short_name(name), id));
+        let mut unknown: Vec<_> = entries
+            .clone()
+            .filter(|(name, _)| !ours.contains(name))
+            .collect();
+        unknown.sort_unstable_by_key(|&(_, id)| id);
+        let ids = pomme_modpack::names_by_id(entries);
+        let (Some(ids), true) = (ids, unknown.is_empty()) else {
+            let Some(registry) = checked else {
+                tracing::warn!("{registry} ids don't fit the mod pack export; keeping its own");
+                return Ok(());
+            };
+            if unknown.is_empty() {
+                return Err(Error::RegistryMismatch(format!(
+                    "its {registry} ids are unusable"
+                )));
+            }
+            let names = unknown.iter().map(|(name, _)| name.to_string());
+            return Err(Error::RegistryMismatch(format!(
+                "the export has no {registry} {}",
+                shown(names)
+            )));
+        };
+        self.server_ids.insert(registry.to_owned(), ids);
+        self.verified.extend(checked);
         Ok(())
     }
 }
@@ -227,33 +267,6 @@ fn mod_differences(pack: &Pack, server: &[ModVersion]) -> Vec<String> {
         .collect();
     differences.sort_unstable();
     differences
-}
-
-fn registry_differences(
-    export: &Registries,
-    registry: &str,
-    server: &[(&str, u32)],
-) -> Vec<String> {
-    let mut differences = Vec::new();
-    let mut seen = HashSet::with_capacity(server.len());
-    for &(name, id) in server {
-        let name = short_name(name);
-        seen.insert(id);
-        match export.name_of(registry, id) {
-            Some(ours) if ours == name => {}
-            Some(ours) => differences.push((id, format!("{id} is {name}, not {ours}"))),
-            None => differences.push((id, format!("{id} is {name}, not in the export"))),
-        }
-    }
-    for (id, ours) in (0u32..).zip(export.names(registry)) {
-        if let Some(ours) = ours
-            && !seen.contains(&id)
-        {
-            differences.push((id, format!("{id} ({ours}) isn't on the server")));
-        }
-    }
-    differences.sort_unstable();
-    differences.into_iter().map(|(_, text)| text).collect()
 }
 
 #[cfg(test)]

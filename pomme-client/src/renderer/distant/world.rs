@@ -495,7 +495,7 @@ pub(crate) mod tests {
     /// A column of four sections, the lowest stone, lit `light` if any.
     pub(crate) fn column(light: Option<u8>) -> (Vec<Section>, Option<ChunkLightData>) {
         let table = BlockStateTable::native();
-        let id = u32::from(table.find_state("stone", &[]).id());
+        let id = table.find_state("stone", &[]).id();
         let mut sections = vec![Section::default(); 4];
         for i in 0..4096u32 {
             sections[0]

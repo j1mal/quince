@@ -1,9 +1,13 @@
 //! Reads a mod pack export: what the exporter mod wrote about one modded
 //! server. The format is described in `docs/modded/pack-format.md`.
 
+mod renumber;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+
+pub use renumber::names_by_id;
 
 /// The export format this build reads.
 pub const FORMAT: u32 = 1;
@@ -20,6 +24,8 @@ pub enum Error {
         path: PathBuf,
         source: serde_json::Error,
     },
+    #[error("{path}: its blocks don't match the server's ids")]
+    Renumber { path: PathBuf },
     #[error("mod pack export has format {found}, this build reads {FORMAT}")]
     Format { found: u32 },
 }
@@ -84,6 +90,8 @@ pub struct Pack {
     root: PathBuf,
     pub manifest: Manifest,
     pub registries: Registries,
+    /// Whether the server's block ids replaced the export's.
+    renumbered: bool,
 }
 
 impl Pack {
@@ -96,11 +104,14 @@ impl Pack {
             });
         }
         let registries = read_json(&root.join("registries.json"))?;
-        Ok(Self {
+        let mut pack = Self {
             root,
             manifest,
             registries,
-        })
+            renumbered: false,
+        };
+        pack.apply_server_ids();
+        Ok(pack)
     }
 
     /// A Forge 1.20.1 pack with these registries and no files; `""` is an
@@ -129,6 +140,7 @@ impl Pack {
                     .map(|(key, entries)| (key.to_string(), names(entries)))
                     .collect(),
             },
+            renumbered: false,
         }
     }
 
@@ -142,9 +154,21 @@ impl Pack {
     }
 
     /// Reads one of the export's block tables (`blocks`, `state`, `piston`,
-    /// `behavior`).
+    /// `behavior`), with the ids of the server last joined.
     pub fn table(&self, name: &str) -> Result<Vec<u8>, Error> {
-        read(&self.root.join(format!("{name}.json")))
+        let path = self.root.join(format!("{name}.json"));
+        let json = read(&path)?;
+        if !self.renumbered || !matches!(name, "blocks" | "state") {
+            return Ok(json);
+        }
+        let error = |source| Error::Json {
+            path: path.clone(),
+            source,
+        };
+        let mut table = serde_json::from_slice(&json).map_err(error)?;
+        self.renumber(&mut table)
+            .ok_or_else(|| Error::Renumber { path: path.clone() })?;
+        serde_json::to_vec(&table).map_err(error)
     }
 }
 

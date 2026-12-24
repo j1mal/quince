@@ -1435,11 +1435,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refuses_a_forge_server_with_other_ids() {
+    async fn keeps_the_ids_of_a_forge_server_with_others() {
         let error = forge_login(2).await.unwrap_err();
         assert!(matches!(
             error,
-            ConnectionError::Forge(pomme_forge::Error::RegistryMismatch(_))
+            ConnectionError::Forge(pomme_forge::Error::Renumbered)
         ));
     }
 

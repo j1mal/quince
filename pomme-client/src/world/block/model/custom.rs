@@ -238,7 +238,7 @@ fn load_mesh(path: &str, flip_v: bool, inputs: &ModelInputs) -> Option<Vec<MeshF
             .find(|(key, _)| key.namespace() == id.namespace && key.path() == path)?;
         read_model_json(content.1)
     };
-    let mesh = read(&id.path)?;
+    let mesh = read(id.path)?;
     let folder = id.path.rsplit_once('/').map_or("", |(folder, _)| folder);
     let materials = mesh
         .lines()

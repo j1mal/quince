@@ -468,7 +468,7 @@ mod tests {
     }
 
     fn state_id(state: &str) -> u32 {
-        u32::from(BlockStateTable::native().find_state(state, &[]).id())
+        BlockStateTable::native().find_state(state, &[]).id()
     }
 
     /// A vanilla section of `state` everywhere, lit `light`.

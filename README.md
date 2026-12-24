@@ -1,3 +1,10 @@
+> [!NOTE]
+> **Quince is an unofficial fork of [Pomme](https://github.com/PommeMC/Client)** that is learning to join
+> Forge 1.20.1 modpack servers. It isn't made or supported by the Pomme team, who wrote nearly all of this
+> code. The downloads and links below are Pomme's and don't include the modded work: build this fork from
+> source. Mods' Java code doesn't run here, so blocks and items show up but modded screens, mobs and moving
+> machine parts mostly don't yet. See [`modded/`](./modded/README.md).
+
 <p align="center">
   <h1 align="center">Pomme</h1>
   <p align="center">A high-performance Minecraft: Java Edition client, written from scratch in Rust and Vulkan</p>

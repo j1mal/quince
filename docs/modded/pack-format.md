@@ -43,6 +43,7 @@ Rules:
 }
 ```
 
-Ids are only valid for the server the export came from. Forge sends its registry
-ids at login, so the client compares them with the export and refuses to
-join on a mismatch rather than drawing the wrong blocks.
+Forge numbers content per world, so another server running the same pack uses
+other ids. It sends them at login: when they differ the client saves them as
+`server-ids.json` in the export, and asks for a restart, after which its tables
+follow that server. A server with content the export lacks is refused.

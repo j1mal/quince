@@ -240,7 +240,7 @@ fn set_section_state(
     blocks: BlockStateTable,
 ) -> BlockState {
     let is_air = |state| blocks.block_state_data(state).is_air();
-    let id = u32::from(new.id());
+    let id = new.id();
     let previous = block_state(
         section
             .states
