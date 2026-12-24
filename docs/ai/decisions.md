@@ -2,6 +2,8 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-24: predict that a mod's held item always starts.** Its real rule is in the mod's code. A wrong guess only
+  shows a raised arm and slows the player, which the server allows; waiting for the server would make every bow lag.
 - **2026-12-24: find limbs and variants by trying, not by knowing.** The exporter moves one limb of a real player and
   sees which corners of a mod's armour follow, and sets a mob's synced values to see which change the drawing. Both work
   for any mod. The cost: a look that needs two unusual values at once, or a value nobody would guess, isn't found, and

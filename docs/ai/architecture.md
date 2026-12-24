@@ -35,6 +35,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Block tables | `world/block/modded.rs` | `world/block/mod.rs`, `block_state_table.rs`, `json_bundle.rs` |
 | Forge model loaders (`forge:obj`, `forge:composite`, part lists) | `world/block/model/custom.rs` | `world/block/model.rs` |
 | Per-mod data, embedded | `modded/compat/*.json`, listed in `compat.rs` | none |
+| Items held in use | `pomme-item/src/modded.rs`, `player/interaction/modded.rs` ([items](../modded/sounds-items-particles.md)) | `interaction/mod.rs`, `entity_model/player.rs`, `core.rs` |
 | Tints, emissive blocks, mod fluids | `world/block/compat.rs` ([blocks](../modded/blocks.md)) | `model.rs`, `render_assets.rs`, `mesher.rs`, `fog.rs` |
 | Modded entities, signs, boats | `entity/modded.rs` ([entities](../modded/entities.md)) | `entity`, `renderer/pipelines`, `world/block_entity.rs` |
 | Restarting for a new numbering | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
