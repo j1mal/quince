@@ -10,7 +10,7 @@ cargo build -p pomme-client --no-default-features --features test-harness
 
 Singleplayer is off by default, but `third_party/SteelMC` must still be checked out. On
 Windows set `git config core.longpaths true` first. The client is silent until OpenAL is staged:
-`python tools/fetch_openal.py target/debug target/release` (what `just openal` runs).
+`py tools/fetch_openal.py target/debug target/release` (what `just openal` runs).
 
 ## Checks before merging into `main`
 
