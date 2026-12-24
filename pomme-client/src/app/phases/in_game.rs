@@ -1359,6 +1359,17 @@ impl GameState {
     /// Set a slot of the currently open menu. Container slots backing the
     /// player inventory mirror into it, so the hotbar and a reopened
     /// inventory stay in sync.
+    /// A menu without a recording gets its screen when its slots are known.
+    pub fn lay_out_plain_menu(&mut self, slots: usize) {
+        if let Some(open) = &mut self.open_container
+            && let ContainerScreen::Recorded(screen) = &mut open.screen
+            && let Some(plain) = screen.plain_for(slots)
+        {
+            *screen = plain;
+            open.slots.resize(slots, pomme_item::ItemStack::Empty);
+        }
+    }
+
     pub fn set_menu_slot(&mut self, index: usize, item: pomme_item::ItemStack) {
         match &mut self.open_container {
             Some(c) => {

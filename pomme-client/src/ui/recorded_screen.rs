@@ -7,16 +7,23 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::Instant;
 
+use parking_lot::Mutex;
 use pomme_item::ItemStack;
 
-use super::common::FONT_SIZE;
+use super::common::{FONT_SIZE, SLOT_STRIDE};
 use super::container::{
     ContainerInput, ContainerResult, DragState, SlotCtx, gesture_result, push_backdrop,
     push_cursor_stack,
 };
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
-use crate::resources::ResourceId;
+use crate::resources::{ResourceId, resource_id};
+
+/// What a plain screen is cut from.
+const CHEST: ResourceId = resource_id!("minecraft:textures/gui/container/generic_54.png");
+
+/// The largest menu given a plain screen.
+const MAX_PLAIN_SLOTS: usize = 512;
 
 /// The most slots, images or texts a screen may have.
 const MAX_PARTS: usize = 2048;
@@ -69,6 +76,8 @@ pub struct RecordedScreen {
     slots: Vec<Slot>,
     images: Vec<Image>,
     texts: Vec<Text>,
+    /// Made up by [`plain`], not recorded.
+    plain: bool,
 }
 
 /// Each menu type has one recording.
@@ -150,7 +159,70 @@ impl RecordedScreen {
                 .collect(),
             images,
             texts: row.texts,
+            plain: false,
         })
+    }
+
+    /// The screen this one becomes for a menu of `slots`, if it is a plain
+    /// one of another size.
+    pub fn plain_for(&self, slots: usize) -> Option<&'static Self> {
+        (self.plain && self.slots.len() != slots)
+            .then(|| plain(slots))
+            .flatten()
+    }
+
+    /// A chest's window with `slots` slots: the menu's own in rows, then the
+    /// player's inventory, the order nearly every mod keeps. `texture` is the
+    /// place of [`CHEST`] in [`textures`].
+    fn plain(slots: usize, texture: u16) -> Self {
+        let own = slots.checked_sub(36).unwrap_or(slots);
+        let rows = own.div_ceil(9);
+        let below = 17.0 + rows as f32 * SLOT_STRIDE;
+        let image = |rect: [f32; 4], [u, v, w, h]: [f32; 4]| Image {
+            texture,
+            rect,
+            uv: [u, v, u + w, v + h].map(|at| at / 256.0),
+        };
+        let mut images = vec![image([0.0, 0.0, 176.0, 17.0], [0.0, 0.0, 176.0, 17.0])];
+        for row in 0..rows {
+            let y = 17.0 + row as f32 * SLOT_STRIDE;
+            images.push(image([0.0, y, 176.0, 18.0], [0.0, 17.0, 176.0, 18.0]));
+        }
+        // The last row's missing slots are painted over with the bare window.
+        let missing = (rows * 9 - own) as f32 * SLOT_STRIDE;
+        if missing > 0.0 {
+            images.push(image(
+                [169.0 - missing, below - SLOT_STRIDE, missing, SLOT_STRIDE],
+                [140.0, 5.0, 2.0, 2.0],
+            ));
+        }
+        images.push(image([0.0, below, 176.0, 96.0], [0.0, 126.0, 176.0, 96.0]));
+        let slot = |index: usize, y: f32, inventory| Slot {
+            x: 8.0 + (index % 9) as f32 * SLOT_STRIDE,
+            y: y + (index / 9) as f32 * SLOT_STRIDE,
+            inventory,
+            active: true,
+        };
+        let mut all: Vec<_> = (0..own).map(|i| slot(i, 18.0, None)).collect();
+        if slots >= 36 {
+            all.extend((0..27).map(|i| slot(i, below + 14.0, Some(i + 9))));
+            all.extend((0..9).map(|i| slot(i, below + 72.0, Some(i))));
+        }
+        let text = |text: &str, y: f32| Text {
+            text: text.to_owned(),
+            x: 8.0,
+            y,
+            color: 0x40_4040,
+        };
+        Self {
+            width: 176.0,
+            height: below + 97.0,
+            title: "Title".to_owned(),
+            slots: all,
+            images,
+            texts: vec![text("Title", 6.0), text("Inventory", below + 3.0)],
+            plain: true,
+        }
     }
 }
 
@@ -184,6 +256,10 @@ fn screens() -> &'static Screens {
         pomme_modpack::active()
             .and_then(|pack| pack.optional_table("screens"))
             .map(Screens::new)
+            .map(|mut all| {
+                all.textures.push(CHEST);
+                all
+            })
             .unwrap_or_default()
     });
     &ALL
@@ -192,6 +268,23 @@ fn screens() -> &'static Screens {
 /// The recording of the menu type `name`, `mod:menu`.
 pub fn of_menu(name: &str) -> Option<&'static RecordedScreen> {
     screens().by_menu.get(name)
+}
+
+/// A plain screen for a menu of `slots` that has no recording. Each size is
+/// made once and kept.
+pub fn plain(slots: usize) -> Option<&'static RecordedScreen> {
+    static MADE: LazyLock<Mutex<HashMap<usize, &'static RecordedScreen>>> =
+        LazyLock::new(Default::default);
+    let place = textures().iter().position(|id| *id == CHEST)?;
+    let texture = u16::try_from(place).ok()?;
+    if slots > MAX_PLAIN_SLOTS {
+        return None;
+    }
+    let mut made = MADE.lock();
+    let screen = made
+        .entry(slots)
+        .or_insert_with(|| Box::leak(Box::new(RecordedScreen::plain(slots, texture))));
+    Some(screen)
 }
 
 /// The images the screens draw, by the index their sprites carry.
@@ -284,6 +377,17 @@ pub fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plain_screen_fits_its_menu() {
+        let trade = RecordedScreen::plain(37, 0);
+        assert_eq!((trade.slot_count(), trade.height), (37, 132.0));
+        assert_eq!(trade.slot_of_inventory(9), Some(1));
+        assert_eq!(trade.slot_of_inventory(0), Some(28));
+        let ship = RecordedScreen::plain(27 + 36, 0);
+        assert_eq!(ship.height, 168.0);
+        assert_eq!(RecordedScreen::plain(5, 0).slot_of_inventory(0), None);
+    }
 
     #[test]
     fn a_recording_maps_its_inventory_slots() {

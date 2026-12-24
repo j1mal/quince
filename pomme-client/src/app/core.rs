@@ -3004,6 +3004,7 @@ impl AppCore {
                             game.cursor_item = carried;
                         }
                     } else if game.open_menu_id() == Some(container_id) {
+                        game.lay_out_plain_menu(items.len());
                         for (i, item) in items.into_iter().enumerate() {
                             game.set_menu_slot(i, item);
                         }
@@ -3080,7 +3081,7 @@ impl AppCore {
 
                     use crate::app::phases::in_game::ContainerScreen;
                     use crate::ui::furnace::FurnaceVariant;
-                    let screen = match menu_type {
+                    let screen = match crate::compat::menu(menu_type) {
                         MenuKind::Crafting => Some(ContainerScreen::CraftingTable),
                         MenuKind::Furnace => {
                             Some(ContainerScreen::Furnace(FurnaceVariant::Furnace))
@@ -3106,6 +3107,7 @@ impl AppCore {
                         MenuKind::Stonecutter => Some(ContainerScreen::Stonecutter),
                         MenuKind::Merchant => Some(ContainerScreen::Merchant),
                         other => crate::ui::recorded_screen::of_menu(other.to_str())
+                            .or_else(|| crate::ui::recorded_screen::plain(36))
                             .map(ContainerScreen::Recorded),
                     };
                     tracing::info!("The server opened menu {container_id}");
