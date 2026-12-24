@@ -184,9 +184,15 @@ pub fn read(name: &str, r: &mut Reader) -> Option<DecodeResult<StatusPacket>> {
     })
 }
 
-/// Decodes a whole clientbound status frame, its id first.
+/// Decodes a whole clientbound status frame, its id first. Bytes past the
+/// packet are allowed: server mods append their own data to the response.
 pub fn read_frame(frame: &[u8]) -> DecodeResult<StatusPacket> {
-    PacketTable::native().read_clientbound(Phase::Status, frame, read)
+    let mut r = Reader::new(frame);
+    let id = r.varint()?;
+    PacketTable::native()
+        .name_of(Phase::Status, Direction::Clientbound, id)
+        .and_then(|name| read(name, &mut r))
+        .unwrap_or_else(|| Err(r.error("unknown packet")))
 }
 
 #[cfg(test)]
@@ -326,6 +332,15 @@ mod tests {
         let players = status.players.unwrap();
         assert_eq!((players.max, players.online), (20, 1));
         assert_eq!(status.version.unwrap().protocol, -1);
+    }
+
+    #[test]
+    fn a_response_may_carry_a_mods_extra_bytes() {
+        let frame = [0, 2, b'{', b'}', 9, 9, 9];
+        assert_eq!(
+            read_frame(&frame),
+            Ok(StatusPacket::Response(ServerStatus::default()))
+        );
     }
 
     #[test]

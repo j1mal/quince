@@ -41,8 +41,12 @@ impl ModelInputs {
     pub(crate) fn prepare(resources: &dyn ResourceManager) -> io::Result<Self> {
         // COMPAT: retain the existing shallow Minecraft blockstate scope;
         // item definitions and models may use any namespace and folder.
+        // A mod's block may be named with folders.
         let shallow_minecraft_json = |id: &ResourceId| {
-            (id.namespace() == "minecraft" || pomme_modpack::active().is_some())
+            if id.namespace() != "minecraft" && pomme_modpack::active().is_some() {
+                return id.path().ends_with(".json");
+            }
+            id.namespace() == "minecraft"
                 && id.path().ends_with(".json")
                 && id
                     .path()

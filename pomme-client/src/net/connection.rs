@@ -361,13 +361,18 @@ async fn negotiate_wire_version(
         Some(p) => Some(p),
         None => {
             let probe = async {
-                let (status, _) = super::resolve::request_status(server_addr).await.ok()?;
+                let (status, _) = super::resolve::request_status(server_addr)
+                    .await
+                    .inspect_err(|error| tracing::warn!("Status request: {error}"))
+                    .ok()?;
                 Some(status.version?.protocol)
             };
             tokio::time::timeout(std::time::Duration::from_secs(5), probe)
                 .await
                 .ok()
                 .flatten()
+                // A mod pack is for one version, a better guess than ours.
+                .or_else(|| pomme_modpack::active().map(|pack| pack.manifest.protocol))
         }
     };
     let wire = resolve_wire(probed, selected).map_err(|p| {
