@@ -30,6 +30,7 @@ mod physics;
 mod player;
 mod position;
 mod recipe;
+mod recipe_table;
 mod renderer;
 pub(crate) mod resources;
 mod restart;

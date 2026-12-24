@@ -81,6 +81,10 @@ impl PartialEq for RecordedScreen {
 impl Eq for RecordedScreen {}
 
 impl RecordedScreen {
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
     pub fn slot_count(&self) -> usize {
         self.slots.len()
     }

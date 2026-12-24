@@ -1815,6 +1815,7 @@ impl AppCore {
             .close(crate::ui::chat::ChatExitReason::Interrupted);
         game.game_mode_switcher = None;
         game.server_dialog = None;
+        game.mod_screens.close();
     }
 
     /// `Minecraft.setScreen` for a screen over the whole game: whatever was
@@ -2890,6 +2891,7 @@ impl AppCore {
                 NetworkEvent::Curios { entity_id, change } => {
                     game.curios.apply(entity_id, *change);
                 }
+                NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::EntityEquipment { entity_id, slots } => {
                     if let Some(e) = game.entity_store.living.get_mut(&entity_id) {
                         for (slot, item) in slots {

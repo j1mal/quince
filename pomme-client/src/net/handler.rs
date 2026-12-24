@@ -197,6 +197,14 @@ pub(crate) fn decode_raw_game_packet(
             Some(event.map(|event| send_ordered(event_tx, event))),
         );
     }
+    if is_custom_payload(packet_id)
+        && let Some(event) = super::waybound::event(payload)
+    {
+        return claimed(
+            "waybound",
+            Some(event.map(|event| send_ordered(event_tx, event))),
+        );
+    }
     claimed(
         "container",
         super::container_wire::handle_raw_container_packet(packet_id, payload, event_tx),

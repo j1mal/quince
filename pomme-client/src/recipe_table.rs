@@ -1,0 +1,398 @@
+//! Every recipe the pack's recipe viewer (JEI) knows, as the client export
+//! recorded them (`recipes.json`, docs/modded/pack-format.md).
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::OnceLock;
+
+use pomme_item::ItemStackData;
+use pomme_registry::Registry;
+use pomme_registry::builtin::ItemKind;
+use serde::Deserialize;
+
+static TABLE: OnceLock<RecipeTable> = OnceLock::new();
+static LOADING: OnceLock<()> = OnceLock::new();
+
+/// Items 1.20.1 names otherwise.
+const RENAMED: [(&str, &str); 3] = [
+    ("minecraft:grass", "minecraft:short_grass"),
+    ("minecraft:scute", "minecraft:turtle_scute"),
+    ("minecraft:chain", "minecraft:iron_chain"),
+];
+
+/// The table, once it's read; the first call starts that in the background.
+pub fn get() -> Option<&'static RecipeTable> {
+    LOADING.get_or_init(|| {
+        let Some(pack) = pomme_modpack::active() else {
+            return;
+        };
+        let load = || {
+            let started = std::time::Instant::now();
+            let raw = pack.optional_table::<Raw>("recipes").unwrap_or_default();
+            let items = pack
+                .optional_table::<BTreeMap<String, serde::de::IgnoredAny>>("items")
+                .unwrap_or_default();
+            let table = RecipeTable::new(raw, items.keys().map(String::as_str));
+            tracing::info!(
+                "{} recipes and {} items read in {:?}",
+                table.places.len(),
+                table.items.len(),
+                started.elapsed()
+            );
+            let _ = TABLE.set(table);
+        };
+        let thread = std::thread::Builder::new().name("recipes".to_owned());
+        if let Err(error) = thread.spawn(load) {
+            tracing::warn!("The recipes can't be read: {error}");
+        }
+    });
+    TABLE.get()
+}
+
+pub struct RecipeTable {
+    pub categories: Vec<Category>,
+    ingredients: Vec<Vec<Ingredient>>,
+    drawings: Vec<Drawing>,
+    /// Each recipe's category and place in it.
+    places: Vec<(u32, u32)>,
+    /// The recipes an item comes out of and goes into, places in `places`.
+    made_by: HashMap<ItemKind, Vec<u32>>,
+    used_by: HashMap<ItemKind, Vec<u32>>,
+    /// Every item the pack has, with its name for searching.
+    pub items: Vec<Item>,
+}
+
+pub struct Item {
+    pub stack: ItemStackData,
+    /// `mod:path name`, in lower case.
+    words: String,
+}
+
+pub struct Category {
+    pub id: String,
+    pub title: String,
+    pub width: f32,
+    pub height: f32,
+    /// What makes these recipes, such as a furnace.
+    pub catalysts: Vec<Ingredient>,
+    recipes: Vec<Recipe>,
+}
+
+pub struct Recipe {
+    drawing: u32,
+    pub slots: Vec<Slot>,
+}
+
+pub struct Slot {
+    pub x: f32,
+    pub y: f32,
+    pub role: Role,
+    ingredients: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Input,
+    Output,
+    Catalyst,
+    RenderOnly,
+}
+
+pub enum Ingredient {
+    Item {
+        stack: ItemStackData,
+        /// Its 1.20.1 NBT as text.
+        tag: Option<String>,
+    },
+    /// A fluid or a mob.
+    Other(String),
+}
+
+#[derive(Default, Deserialize)]
+pub struct Drawing {
+    #[serde(default)]
+    pub texts: Vec<Text>,
+}
+
+#[derive(Deserialize)]
+pub struct Text {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Default, Deserialize)]
+struct Raw {
+    categories: Vec<RawCategory>,
+    ingredients: Vec<Vec<RawIngredient>>,
+    drawings: Vec<Drawing>,
+}
+
+#[derive(Deserialize)]
+struct RawCategory {
+    id: String,
+    title: String,
+    width: f32,
+    height: f32,
+    catalysts: Vec<RawIngredient>,
+    recipes: Vec<(Option<String>, u32, Vec<(f32, f32, Role, u32)>)>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawIngredient {
+    Item(String, i32),
+    Tagged(String, i32, String),
+    Other { name: String },
+}
+
+/// The item 1.20.1 calls `name`.
+pub fn item_named(name: &str) -> Option<ItemKind> {
+    let renamed = RENAMED.iter().find(|(old, _)| *old == name);
+    let kind: ItemKind = renamed.map_or(name, |(_, new)| new).parse().ok()?;
+    (kind != ItemKind::Air).then_some(kind)
+}
+
+fn ingredient(raw: RawIngredient) -> Option<Ingredient> {
+    let (name, count, tag) = match raw {
+        RawIngredient::Item(name, count) => (name, count, None),
+        RawIngredient::Tagged(name, count, tag) => (name, count, Some(tag)),
+        RawIngredient::Other { name } => return Some(Ingredient::Other(name)),
+    };
+    Some(Ingredient::Item {
+        stack: ItemStackData::new(item_named(&name)?, count.max(1)),
+        tag: tag.filter(|tag| tag != "{Damage:0}"),
+    })
+}
+
+impl RecipeTable {
+    fn new<'a>(raw: Raw, items: impl Iterator<Item = &'a str>) -> Self {
+        let ingredients = raw.ingredients.into_iter();
+        let ingredients: Vec<Vec<Ingredient>> = ingredients
+            .map(|list| list.into_iter().filter_map(ingredient).collect())
+            .collect();
+        let mut table = Self {
+            categories: Vec::new(),
+            ingredients,
+            drawings: raw.drawings,
+            places: Vec::new(),
+            made_by: HashMap::new(),
+            used_by: HashMap::new(),
+            items: Vec::new(),
+        };
+        let mut categories = raw.categories;
+        // Lists of tags say the least about an item.
+        categories.sort_by_key(|category| category.id.starts_with("minecraft:tag_recipes/"));
+        for category in categories {
+            table.add(category);
+        }
+        let mut kinds: Vec<ItemKind> = items.filter_map(item_named).collect();
+        kinds.sort_unstable_by_key(|kind| kind.to_u32());
+        kinds.dedup();
+        table.items = kinds
+            .into_iter()
+            .map(|kind| Item {
+                stack: ItemStackData::new(kind, 1),
+                words: format!("{} {}", kind.to_str(), crate::lang::item_display_name(kind))
+                    .to_lowercase(),
+            })
+            .collect();
+        table
+    }
+
+    fn add(&mut self, raw: RawCategory) {
+        let size = 1.0..=1024.0;
+        if !size.contains(&raw.width) || !size.contains(&raw.height) {
+            return;
+        }
+        let category = self.categories.len() as u32;
+        let mut recipes = Vec::with_capacity(raw.recipes.len());
+        for (_, drawing, slots) in raw.recipes {
+            let place = self.places.len() as u32;
+            self.places.push((category, recipes.len() as u32));
+            let mut known = Vec::with_capacity(slots.len());
+            for (x, y, role, list) in slots {
+                let Some(options) = self.ingredients.get(list as usize) else {
+                    continue;
+                };
+                let by = match role {
+                    Role::Output => &mut self.made_by,
+                    Role::Input | Role::Catalyst => &mut self.used_by,
+                    Role::RenderOnly => continue,
+                };
+                for option in options {
+                    if let Ingredient::Item { stack, .. } = option {
+                        let places = by.entry(stack.kind).or_default();
+                        if places.last() != Some(&place) {
+                            places.push(place);
+                        }
+                    }
+                }
+                if x.is_finite() && y.is_finite() && !options.is_empty() {
+                    known.push(Slot {
+                        x,
+                        y,
+                        role,
+                        ingredients: list,
+                    });
+                }
+            }
+            recipes.push(Recipe {
+                drawing,
+                slots: known,
+            });
+        }
+        self.categories.push(Category {
+            id: raw.id,
+            title: raw.title,
+            width: raw.width,
+            height: raw.height,
+            catalysts: raw.catalysts.into_iter().filter_map(ingredient).collect(),
+            recipes,
+        });
+    }
+
+    /// The recipes that make `kind`, or that use it, by category. Using it
+    /// includes everything made in it.
+    pub fn about(&self, kind: ItemKind, uses: bool) -> Vec<(usize, Vec<u32>)> {
+        let by = if uses { &self.used_by } else { &self.made_by };
+        let mut found: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+        for &place in by.get(&kind).into_iter().flatten() {
+            let (category, _) = self.places[place as usize];
+            found.entry(category as usize).or_default().push(place);
+        }
+        if uses {
+            let made_in = |category: &Category| {
+                let mut catalysts = category.catalysts.iter();
+                catalysts.any(|c| matches!(c, Ingredient::Item { stack, .. } if stack.kind == kind))
+            };
+            for (index, category) in self.categories.iter().enumerate() {
+                if made_in(category) {
+                    let all = self.places.partition_point(|&(c, _)| (c as usize) < index);
+                    let all = all as u32..(all + category.recipes.len()) as u32;
+                    found.insert(index, all.collect());
+                }
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    pub fn recipe(&self, place: u32) -> Option<&Recipe> {
+        let &(category, index) = self.places.get(place as usize)?;
+        self.categories
+            .get(category as usize)?
+            .recipes
+            .get(index as usize)
+    }
+
+    pub fn options(&self, slot: &Slot) -> &[Ingredient] {
+        let options = self.ingredients.get(slot.ingredients as usize);
+        options.map_or(&[], Vec::as_slice)
+    }
+
+    pub fn texts(&self, recipe: &Recipe) -> &[Text] {
+        let drawing = self.drawings.get(recipe.drawing as usize);
+        drawing.map_or(&[], |drawing| &drawing.texts)
+    }
+
+    /// The items matching every word of `query`; `@mod` is one from a mod.
+    pub fn search(&self, query: &str) -> Vec<usize> {
+        let query = query.to_lowercase();
+        let words: Vec<&str> = query.split_whitespace().collect();
+        let fits = |item: &Item| {
+            words.iter().all(|word| match word.strip_prefix('@') {
+                Some(namespace) => item.words.starts_with(namespace),
+                None => item.words.contains(word),
+            })
+        };
+        let items = self.items.iter().enumerate();
+        items
+            .filter(|(_, item)| fits(item))
+            .map(|(i, _)| i)
+            .collect()
+    }
+}
+
+/// What a crafting recipe wants in each place of its grid, row by row, three
+/// to a row; an empty list for nothing.
+pub fn crafting_grid(table: &RecipeTable, recipe: &Recipe) -> [Vec<ItemKind>; 9] {
+    let mut grid: [Vec<ItemKind>; 9] = Default::default();
+    for slot in recipe.slots.iter().filter(|slot| slot.role == Role::Input) {
+        let (column, row) = ((slot.x / 18.0) as usize, (slot.y / 18.0) as usize);
+        if column < 3 && row < 3 {
+            let options = table.options(slot).iter();
+            grid[row * 3 + column] = options
+                .filter_map(|option| match option {
+                    Ingredient::Item { stack, .. } => Some(stack.kind),
+                    Ingredient::Other(_) => None,
+                })
+                .collect();
+        }
+    }
+    grid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table() -> RecipeTable {
+        let raw = r#"{"categories":[
+            {"id":"minecraft:tag_recipes/item","title":"Tags","width":10,"height":10,"catalysts":[],
+             "recipes":[[null,0,[[0,0,"input",0]]]]},
+            {"id":"minecraft:crafting","title":"Crafting","width":116,"height":54,
+             "catalysts":[["minecraft:crafting_table",1]],
+             "recipes":[["torch",0,[[95,19,"output",1],[19,1,"input",0],[19,19,"input",2]]],
+                        ["bad",9,[[1,1,"input",99]]]]}],
+            "ingredients":[[["minecraft:coal",1],["minecraft:charcoal",1,"{a:1}"]],
+                           [["minecraft:torch",4]],[["minecraft:stick",1],["gone:item",1]],
+                           [{"type":"fluid_stack","id":"water","name":"Water"}]],
+            "drawings":[{"images":[],"texts":[{"text":"hi","x":1,"y":2,"color":0}]}]}"#;
+        let raw = serde_json::from_str(raw).unwrap();
+        RecipeTable::new(raw, ["stone", "minecraft:scute", "torch"].into_iter())
+    }
+
+    #[test]
+    fn recipes_are_found_by_what_they_make_and_use() {
+        let table = table();
+        let titles = |found: Vec<(usize, Vec<u32>)>| -> Vec<(String, usize)> {
+            let title =
+                |(c, all): (usize, Vec<u32>)| (table.categories[c].title.clone(), all.len());
+            found.into_iter().map(title).collect()
+        };
+        let one = |name: &str, n| (name.to_owned(), n);
+        assert_eq!(
+            titles(table.about(ItemKind::Torch, false)),
+            [one("Crafting", 1)]
+        );
+        assert_eq!(
+            titles(table.about(ItemKind::Charcoal, true)),
+            [one("Crafting", 1), one("Tags", 1)]
+        );
+        assert_eq!(
+            titles(table.about(ItemKind::CraftingTable, true)),
+            [one("Crafting", 2)]
+        );
+        assert!(table.about(ItemKind::Dirt, false).is_empty());
+    }
+
+    #[test]
+    fn the_grid_keeps_places_and_leaves_unknown_items_out() {
+        let table = table();
+        let (_, places) = &table.about(ItemKind::Torch, false)[0];
+        let grid = crafting_grid(&table, table.recipe(places[0]).unwrap());
+        assert_eq!(grid[1], [ItemKind::Coal, ItemKind::Charcoal]);
+        assert_eq!(grid[4], [ItemKind::Stick]);
+        assert_eq!(grid.iter().filter(|cell| !cell.is_empty()).count(), 2);
+    }
+
+    #[test]
+    fn items_are_searched_by_words_and_mod() {
+        let table = table();
+        assert_eq!(table.items.len(), 3);
+        assert_eq!(table.search("").len(), 3);
+        assert_eq!(table.search("TOR").len(), 1);
+        assert_eq!(table.search("@create").len(), 0);
+        assert_eq!(table.search("@minecraft scute").len(), 1);
+    }
+}

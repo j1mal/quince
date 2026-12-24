@@ -296,6 +296,17 @@ impl InputState {
                 ..
             } = &mut app
             {
+                if game.mod_screen_on_top() {
+                    for action in [Action::OpenMenu, Action::ToggleInventory, Action::Quests] {
+                        if self.recent_actions.remove(&action).is_some() {
+                            game.mod_screens.escape();
+                            should_apply_cursor_grab = true;
+                        }
+                    }
+                } else if self.recent_actions.remove(&Action::Quests).is_some() && self.gameplay() {
+                    game.open_quests(&connection.packet_tx);
+                    should_apply_cursor_grab = true;
+                }
                 // A dialog (or the confirm screen over it) is a screen, and
                 // vanilla runs no key mapping while one is up.
                 if self.action_just_pressed(Action::ToggleInventory) && !game.dialog_open() {
@@ -990,6 +1001,9 @@ impl InputState {
                 Action::ToggleInventory if !self.text_capture => {
                     self.recent_actions.insert(action, true);
                 }
+                Action::Quests if !self.text_capture => {
+                    self.recent_actions.insert(action, true);
+                }
                 Action::Destroy
                 | Action::Use
                 | Action::PickBlock
@@ -1145,6 +1159,10 @@ impl InputState {
             alt: state.alt_key(),
             super_key: state.super_key(),
         }
+    }
+
+    pub fn menu_scroll(&self) -> f32 {
+        self.menu_scroll
     }
 
     pub fn consume_menu_scroll(&mut self) -> f32 {

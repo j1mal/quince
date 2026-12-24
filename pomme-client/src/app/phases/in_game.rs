@@ -458,6 +458,8 @@ pub struct GameState {
     pub item_entity_store: ItemEntityStore,
     pub non_living_store: crate::entity::non_living::NonLivingStore,
     pub curios: crate::net::curios::Wearers,
+    pub quests: crate::net::waybound::Journal,
+    pub mod_screens: crate::ui::mod_screens::ModScreens,
     pub particle_store: crate::particle::ParticleStore,
     pub level_runtime: crate::world::level::LevelRuntime,
     pub block_entity_anim: BlockEntityAnimStore,
@@ -601,6 +603,8 @@ impl GameState {
         protocol: i32,
         distant_cache: Option<std::path::PathBuf>,
     ) -> Self {
+        // Read now so they're there when the inventory first opens.
+        crate::recipe_table::get();
         let block_registry = BlockRegistry::new(
             block_definitions,
             mesh_source.shared_render_assets(),
@@ -654,6 +658,8 @@ impl GameState {
             item_entity_store: ItemEntityStore::new(),
             non_living_store: crate::entity::non_living::NonLivingStore::new(),
             curios: Default::default(),
+            quests: Default::default(),
+            mod_screens: Default::default(),
             particle_store: {
                 let (grass, foliage, dry_foliage) = mesh_dispatcher.colormaps();
                 crate::particle::ParticleStore::new(
@@ -1127,13 +1133,48 @@ impl GameState {
         (age < crate::ui::hud::ACTION_BAR_TICKS).then_some((spans.as_slice(), age))
     }
 
+    /// The quest book or recipe viewer is the top screen.
+    pub fn mod_screen_on_top(&self) -> bool {
+        self.mod_screens.is_open()
+            && self.server_dialog.is_none()
+            && self.pack_prompt.is_none()
+            && !self.chat.has_pending_modal_prompt()
+    }
+
     /// A server dialog, or the confirm screen one raised, is the top screen.
     /// Vanilla runs no key mapping while a screen is up, and the screens under
     /// it neither draw nor take input.
     pub fn dialog_open(&self) -> bool {
         self.server_dialog.is_some()
             || self.pack_prompt.is_some()
+            || self.mod_screens.is_open()
             || self.chat.has_pending_modal_prompt()
+    }
+
+    /// The open crafting grid's inventory slots and its width.
+    fn crafting_bench(&self) -> Option<(std::ops::Range<usize>, usize)> {
+        match &self.open_container {
+            Some(open) if open.screen == ContainerScreen::CraftingTable => Some((10..46, 3)),
+            None if self.inventory_open => Some((9..45, 2)),
+            _ => None,
+        }
+    }
+
+    fn bench(&self) -> Option<crate::player::recipe_fill::Bench<'_>> {
+        let (inventory, columns) = self.crafting_bench()?;
+        Some(crate::player::recipe_fill::Bench {
+            slots: self.menu_slots(),
+            inventory,
+            columns,
+        })
+    }
+
+    /// Opens the quest book, on a server that has one.
+    pub fn open_quests(&mut self, packet_tx: &crate::net::sender::PacketSender) {
+        if pomme_modpack::active().is_some() && !self.quests.sections().is_empty() {
+            packet_tx.send(crate::net::waybound::request("en_us"));
+            self.mod_screens.quests_open = true;
+        }
     }
 
     /// The world, not a screen, chat or the pause menu, takes pointer input.
@@ -1418,6 +1459,7 @@ impl GameState {
     /// the server returns the items via inventory sync) and any in-flight
     /// gesture so a stale drag can't commit on reopen.
     pub fn close_menu(&mut self) {
+        self.mod_screens.recipes.stop_typing();
         self.inventory_open = false;
         self.open_container = None;
         self.cursor_item = pomme_item::ItemStack::Empty;
@@ -1522,8 +1564,14 @@ impl GameState {
         {
             return true;
         }
+        if self.mod_screens.is_open() {
+            return false;
+        }
         if self.creative_inventory_open {
             return self.creative_state.tab.captures_typing();
+        }
+        if self.mod_screens.recipes.typing() {
+            return true;
         }
         if self.recipe_book_screen_active() && self.recipe_book_ui.captures_typing() {
             return true;
@@ -2591,6 +2639,166 @@ pub(crate) fn server_dialog_key(
             }
         }
         _ => core.input.on_menu_key_event(event),
+    }
+}
+
+/// The quest book or recipe viewer, over the game.
+fn build_mod_screens(
+    elements: &mut Vec<MenuElement>,
+    (sw, sh, gs): (f32, f32, f32),
+    core: &mut AppCore,
+    gfx: &Gfx,
+    connection: &ConnectionHandle,
+    game: &mut GameState,
+) {
+    use crate::ui::mod_screens::{Action, Frame};
+    if !game.mod_screens.is_open() {
+        return;
+    }
+    // A step smaller than other screens, for the room these need.
+    let size = (sw, sh, if gs > 2.0 { gs - 1.0 } else { gs });
+    if core
+        .input
+        .key_just_pressed(winit::keyboard::KeyCode::Backspace)
+    {
+        game.mod_screens.recipes.back();
+    }
+    let pointer = mod_screen_pointer(core, true);
+    core.input.consume_menu_scroll();
+    let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
+        gfx.renderer.menu_spans_width(spans, scale)
+    };
+    let advanced = core.menu.advanced_item_tooltips;
+    let registries = game.registries.clone();
+    let mut frame = Frame::new(elements, size, pointer, &registries, advanced, &width);
+    let mut screens = std::mem::take(&mut game.mod_screens);
+    let actions = screens.build(&mut frame, &game.quests, game.bench().as_ref());
+    game.mod_screens = screens;
+    if frame.pressed {
+        core.audio.play_ui_click();
+    }
+    for action in actions {
+        match action {
+            Action::Send(packet) => connection.packet_tx.send(packet),
+            Action::Fill(grid) => fill_crafting_grid(&grid, game, connection, &core.audio),
+        }
+    }
+    core.input.clear_just_pressed_actions();
+}
+
+/// The recipe viewer's item list beside the open inventory; true when it has
+/// the pointer.
+fn build_item_list(
+    elements: &mut Vec<MenuElement>,
+    (sw, sh, gs): (f32, f32, f32),
+    core: &mut AppCore,
+    gfx: &Gfx,
+    game: &mut GameState,
+    text_events: &[crate::ui::text_edit::TextInputEvent],
+) -> bool {
+    if pomme_modpack::active().is_none() {
+        return false;
+    }
+    let panel_w = match &game.open_container {
+        Some(container) => match container.screen {
+            ContainerScreen::Recorded(screen) => screen.width(),
+            ContainerScreen::Merchant => 276.0,
+            _ => 176.0,
+        },
+        None => 176.0,
+    };
+    let keys = !game.wants_text_input();
+    // The slot under the pointer in the last frame.
+    if keys && let Some((_, slot, _)) = game.bundle_hovered {
+        let uses = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyU);
+        let recipes = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyR);
+        let stack = game.menu_slots().get(usize::from(slot));
+        if let Some(stack) = stack.and_then(|stack| stack.as_present())
+            && (uses || recipes)
+        {
+            game.mod_screens.recipes.show(stack.kind, uses);
+        }
+    }
+    let pointer = mod_screen_pointer(core, keys);
+    let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
+        gfx.renderer.menu_spans_width(spans, scale)
+    };
+    let registries = game.registries.clone();
+    let advanced = core.menu.advanced_item_tooltips;
+    let mut frame = crate::ui::mod_screens::Frame::new(
+        elements,
+        (sw, sh, gs),
+        pointer,
+        &registries,
+        advanced,
+        &width,
+    );
+    let over = game
+        .mod_screens
+        .build_list(&mut frame, panel_w, text_events);
+    if over && pointer.scroll != 0.0 {
+        core.input.consume_menu_scroll();
+    }
+    over
+}
+
+fn mod_screen_pointer(core: &AppCore, keys: bool) -> crate::ui::mod_screens::Pointer {
+    use winit::keyboard::KeyCode;
+    crate::ui::mod_screens::Pointer {
+        at: core.input.cursor_pos(),
+        clicked: core.input.left_just_pressed(),
+        right_clicked: core.input.right_just_pressed(),
+        held: core.input.left_held(),
+        scroll: core.input.menu_scroll(),
+        recipes: keys && core.input.key_just_pressed(KeyCode::KeyR),
+        uses: keys && core.input.key_just_pressed(KeyCode::KeyU),
+    }
+}
+
+/// Lays `grid` out in the open crafting grid, whose old contents go back to
+/// the inventory first.
+fn fill_crafting_grid(
+    grid: &crate::player::recipe_fill::Grid,
+    game: &mut GameState,
+    connection: &ConnectionHandle,
+    audio: &crate::audio::AudioEngine,
+) {
+    use crate::player::click::{ClickOperation, QuickMoveClick};
+    let Some((_, columns)) = game.crafting_bench() else {
+        return;
+    };
+    if game.cursor_item.is_present() {
+        return;
+    }
+    for slot in 1..=columns * columns {
+        if game
+            .menu_slots()
+            .get(slot)
+            .is_some_and(|stack| stack.is_present())
+        {
+            let click = QuickMoveClick::Left { slot: slot as u16 };
+            send_container_clicks(
+                game,
+                connection,
+                audio,
+                vec![ClickOperation::QuickMove(click)],
+            );
+        }
+    }
+    let empty = |slot| {
+        game.menu_slots()
+            .get(slot)
+            .is_none_or(|stack: &pomme_item::ItemStack| !stack.is_present())
+    };
+    if !(1..=columns * columns).all(empty) {
+        return;
+    }
+    if let Some(clicks) = game
+        .bench()
+        .and_then(|bench| crate::player::recipe_fill::clicks(&bench, grid))
+    {
+        send_container_clicks(game, connection, audio, clicks);
+        game.mod_screens.close();
     }
 }
 
@@ -4680,6 +4888,10 @@ pub fn update_game(
                         cursor,
                     )
             });
+        let mut item_list = Vec::new();
+        let size = (sw, sh, gs);
+        let book_blocks_pointer = book_blocks_pointer
+            | build_item_list(&mut item_list, size, core, gfx, game, &text_events);
         // Key shortcuts stay quiet while a text field (anvil rename or recipe
         // search) types.
         let keys_live = !game.wants_text_input();
@@ -5076,6 +5288,7 @@ pub fn update_game(
             player_preview = Some(result.player_preview);
             (result.clicked_outside, result.ops, result.hovered, false)
         };
+        elements.append(&mut item_list);
 
         if let Some((spec, _)) = recipe_context.as_ref()
             && ops
@@ -5305,6 +5518,7 @@ pub fn update_game(
         core.input.clear_just_pressed_actions();
     }
 
+    build_mod_screens(&mut elements, (sw, sh, gs), core, gfx, connection, game);
     build_server_screens(
         &mut elements,
         sw,

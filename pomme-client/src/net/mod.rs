@@ -39,6 +39,7 @@ mod session;
 mod sound_wire;
 pub mod stream;
 pub mod translate;
+pub mod waybound;
 mod waypoint_wire;
 #[cfg(test)]
 mod wire_corpus;
@@ -239,6 +240,8 @@ pub enum NetworkEvent {
         entity_id: i32,
         change: Box<curios::Change>,
     },
+    /// A quest journal message.
+    Waybound(Box<waybound::Message>),
     EntityEquipment {
         entity_id: i32,
         slots: Vec<(EquipmentSlot, ItemStack)>,
