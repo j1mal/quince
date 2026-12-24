@@ -46,6 +46,7 @@ impl Translation {
             no_config_phase: table
                 .name_of(Phase::Configuration, Direction::Clientbound, 0)
                 .is_none(),
+            modded: Modded::build(protocol, table, native),
         };
         translation.rewrites = translation.build_rewrites();
         Some(translation)

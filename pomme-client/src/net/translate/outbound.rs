@@ -257,6 +257,7 @@ impl Translation {
     fn remap_creative_stack(&self, stack: &mut Option<pomme_protocol::item::ItemStack>) {
         *stack = stack.take().and_then(|mut stack| {
             stack.item = self.from_native.remap(ClientRegistry::Item, stack.item)?;
+            let nbt = modded::take_item_nbt(&mut stack.patch);
             let translates = |id: u32| {
                 self.from_native
                     .remap(ClientRegistry::DataComponentType, id)
@@ -272,6 +273,7 @@ impl Translation {
                 );
                 stack.patch = Default::default();
             }
+            stack.patch.added.extend(nbt);
             Some(stack)
         });
     }

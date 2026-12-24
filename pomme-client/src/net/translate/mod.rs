@@ -441,6 +441,8 @@ pub struct Translation {
     /// Whether the wire version predates the configuration phase (1.20.2
     /// introduced it), so the join skips it rather than translating it.
     no_config_phase: bool,
+    /// What an active mod pack adds, on the version it is for.
+    modded: Option<Modded>,
 }
 
 /// Configuration-phase id tables and payload rewrites for wire versions whose
@@ -913,6 +915,10 @@ use v776::*;
 
 mod v763;
 use v763::*;
+
+mod modded;
+use modded::Modded;
+pub use modded::placeholder_entity;
 
 mod tables;
 
