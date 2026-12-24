@@ -8,6 +8,7 @@ pub mod conduit;
 pub mod environment;
 pub mod level;
 pub mod light;
+pub mod modded_signs;
 pub mod piston;
 pub mod spawner;
 pub mod tick_rate;

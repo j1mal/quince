@@ -2934,10 +2934,10 @@ pub enum SpriteId {
     SpectatorScrollRight,
     SpectatorTeleportToPlayer,
     SpectatorTeleportToTeam,
-    /// `textures/gui/signs/<wood>.png`, by `SIGN_WOOD_NAMES` index.
-    Sign(u8),
+    /// `textures/gui/signs/<wood>.png`, by `SignBlock::wood`.
+    Sign(u16),
     /// `textures/gui/hanging_signs/<wood>.png`.
-    HangingSign(u8),
+    HangingSign(u16),
 }
 
 pub const CREATIVE_TAB_SPRITES: [[[SpriteId; 7]; 2]; 2] = [
@@ -4437,13 +4437,13 @@ fn build_sprite_atlas(
         .flat_map(|(i, name)| {
             [
                 (
-                    SpriteId::Sign(i as u8),
+                    SpriteId::Sign(i as u16),
                     ResourceId::from_parts("minecraft", &format!("textures/gui/signs/{name}.png"))
                         .expect("valid sign resource ID"),
                     0.0,
                 ),
                 (
-                    SpriteId::HangingSign(i as u8),
+                    SpriteId::HangingSign(i as u16),
                     ResourceId::from_parts(
                         "minecraft",
                         &format!("textures/gui/hanging_signs/{name}.png"),
@@ -4471,6 +4471,17 @@ fn build_sprite_atlas(
                 images.push((id, vec![255, 0, 255, 255], 1, 1, 0.0));
             }
         }
+    }
+    for (wood, [standing, hanging]) in crate::world::modded_signs::gui_images(resources) {
+        let sprites = [
+            (SpriteId::Sign(wood as u16), standing),
+            (SpriteId::HangingSign(wood as u16), hanging),
+        ];
+        images.extend(sprites.into_iter().filter_map(|(id, image)| {
+            let image = image?;
+            let (w, h) = image.dimensions();
+            Some((id, image.into_raw(), w, h, 0.0))
+        }));
     }
 
     // `DefaultPlayerSkin`'s faces: each 8x8 face composited with its hat.

@@ -10,6 +10,7 @@ pub mod pipelines;
 pub(crate) mod rhi;
 mod screenshot;
 pub(crate) mod shader;
+pub mod texture_pool;
 pub(crate) mod util;
 
 pub(crate) const MAX_FRAMES_IN_FLIGHT: usize = 3;

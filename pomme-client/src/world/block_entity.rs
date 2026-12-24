@@ -17,6 +17,7 @@ use crate::renderer::block_entity_model::SkullKind;
 use crate::ui::common::HeadProfile;
 use crate::world::block::{BlockStateData, PropMap};
 use crate::world::conduit::ConduitState;
+use crate::world::modded_signs;
 use crate::world::spawner::Spawner;
 
 #[derive(Clone)]
@@ -296,13 +297,7 @@ pub fn drawn_by_pipeline(kind: BlockEntityKind, has_block_model: bool) -> bool {
 /// any data from the server: [`rendered_kind`]'s, and signs, whose editor
 /// opens on the empty sign the placement made.
 fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
-    rendered_kind(name).or_else(|| {
-        if name.ends_with("_hanging_sign") {
-            Some(BlockEntityKind::HangingSign)
-        } else {
-            name.ends_with("_sign").then_some(BlockEntityKind::Sign)
-        }
-    })
+    rendered_kind(name).or_else(|| modded_signs::block_kind(name))
 }
 
 /// Kinds [`synthesized_kind`] makes entries for; used to detect entries
@@ -442,6 +437,7 @@ impl BlockEntities {
 /// pipeline actually draws is [`rendered_kind`].
 pub fn is_block_entity_block(name: &str) -> bool {
     rendered_kind(name).is_some() // chests, copper chests, shulker boxes
+        || modded_signs::is_modded_sign(name)
         || matches!(
         name,
         // Signs
@@ -549,7 +545,8 @@ pub struct SignBlock {
     /// A ceiling hanging sign's `attached`: hung by one chain pair from the
     /// middle (`HangingSignBlock.Attachment.CEILING_MIDDLE`).
     pub attached: bool,
-    /// Index into [`SIGN_WOOD_NAMES`] (`SignBlock.getWoodType`).
+    /// Index into [`SIGN_WOOD_NAMES`] (`SignBlock.getWoodType`), or past it
+    /// for a mod's (`modded_signs`).
     pub wood: usize,
     /// The yaw its text faces, in degrees: a wall sign's `facing.toYRot()`,
     /// otherwise `RotationSegment.convertToDegrees(rotation)`.
@@ -566,7 +563,7 @@ impl SignBlock {
         ]
         .into_iter()
         .find_map(|(suffix, hanging, wall)| Some((name.strip_suffix(suffix)?, hanging, wall)))?;
-        let wood = SIGN_WOOD_NAMES.iter().position(|&w| w == wood)?;
+        let wood = modded_signs::wood_index(wood)?;
         Some(Self {
             hanging,
             wall,
@@ -898,12 +895,10 @@ impl Default for SignText {
 impl SignText {
     /// `SignText.CODEC`: four messages, a dye defaulting to black and the
     /// glow flag.
-    // TODO: servers before 1.20.5 send each message as a JSON string, which
-    // `net::translate` doesn't rewrite yet, so those show as literal text.
     fn from_nbt(nbt: &NbtCompound) -> Option<Self> {
         let messages = list_elements(nbt.list("messages")?)
             .iter()
-            .map(|tag| Component::from_nbt_tag(tag).ok())
+            .map(|tag| modded_signs::message(tag, crate::version::session_protocol()))
             .collect::<Option<Vec<_>>>()?
             .try_into()
             .ok()?;
