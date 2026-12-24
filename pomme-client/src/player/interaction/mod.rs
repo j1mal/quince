@@ -34,7 +34,7 @@ use crate::world::block::block_registry::BlockRegistry;
 use crate::world::block::model::Direction;
 use crate::world::block::render_assets::BlockRenderView;
 use crate::world::block::sound::{BlockSounds, block_sounds_for_id};
-use crate::world::block::{BlockStateData, BlockStateTable};
+use crate::world::block::{BlockStateData, BlockStateTable, particles};
 use crate::world::chunk::ChunkStore;
 
 mod place_entity;
@@ -1787,6 +1787,12 @@ impl InteractionState {
             eyes_in_water,
             legacy_mining,
         );
+
+        if !creative && !(self.is_destroying && self.same_destroy_target(hit.block_pos, held_stack))
+        {
+            let spawned = particles::on_attack(block_state_data.id(), hit.block_pos);
+            effects.particles.add_level_particles(spawned);
+        }
 
         if progress >= 1.0 {
             if self.is_destroying {

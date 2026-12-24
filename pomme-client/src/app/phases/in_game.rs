@@ -227,6 +227,7 @@ pub struct GameState {
     pub minecart_sounds: HashMap<i32, crate::audio::minecart::MinecartSound>,
     /// The inside rumbles of the cart the local player rides.
     pub riding_minecart_sounds: Vec<crate::audio::minecart::RidingMinecartSound>,
+    pub modded_level: crate::app::modded_level::ModdedLevel,
     pub position_set: bool,
     /// Vanilla `ClientPacketListener.levelLoadTracker`: present from login or
     /// respawn until the level is ready and `player_loaded` has been sent.
@@ -621,6 +622,7 @@ impl GameState {
             elytra_winds: Vec::new(),
             minecart_sounds: HashMap::new(),
             riding_minecart_sounds: Vec::new(),
+            modded_level: Default::default(),
             position_set: false,
             level_load: None,
             client_loaded: false,
@@ -3450,12 +3452,14 @@ fn run_ticks(
             camera_pos,
         );
         if !game.deterministic {
-            game.level_runtime.animate_tick(
+            let spawned = game.level_runtime.animate_tick(
                 &game.block_registry,
                 &game.chunk_store,
                 *game.player.position,
             );
+            game.particle_store.add_level_particles(spawned);
         }
+        crate::app::modded_level::tick(&mut core.audio, game, camera_pos);
         game.particle_store
             .tick(&game.chunk_store, game.block_registry.block_state_table());
         game.block_entity_anim.tick();

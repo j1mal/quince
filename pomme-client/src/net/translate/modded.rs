@@ -16,6 +16,8 @@
 //! TODO: `container_click` hashes its stacks, so 1.20.1 gets them without
 //! their NBT and answers by sending the slots again.
 
+use std::collections::HashMap;
+
 use pomme_modpack::Pack;
 use pomme_registry::builtin::{EntityKind, MobEffect};
 
@@ -183,6 +185,21 @@ pub(super) fn end_entity_data(mut out: Vec<u8>, entry: usize) -> Option<Vec<u8>>
     out.truncate(entry);
     out.push(0xFF);
     Some(out)
+}
+
+/// Whether a particle type is a mod's whose options, if it has any, can't be
+/// sized. An export that doesn't say makes every one of a mod's so.
+pub(super) fn is_opaque_particle(name: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Row {
+        simple: bool,
+    }
+    static TYPES: std::sync::LazyLock<HashMap<String, Row>> = std::sync::LazyLock::new(|| {
+        pomme_modpack::active()
+            .and_then(|pack| pack.optional_table("particles"))
+            .unwrap_or_default()
+    });
+    name.contains(':') && !TYPES.get(name).is_some_and(|row| row.simple)
 }
 
 /// Whether an attribute the native version lacks is left out by itself.

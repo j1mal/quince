@@ -1,0 +1,15 @@
+gamemode survival Tester
+gamerule doMobSpawning false
+fill 40 -60 40 55 -50 55 air
+fill 40 -61 40 55 -61 55 biomesoplenty:flesh
+fillbiome 36 -64 36 58 -44 58 biomesoplenty:visceral_heap
+fill 44 -55 48 46 -55 50 biomesoplenty:maple_leaves[persistent=true]
+fill 47 -55 48 49 -55 50 biomesoplenty:snowblossom_leaves[persistent=true]
+fill 50 -54 48 52 -54 50 biomesoplenty:flesh
+fill 50 -55 48 52 -55 50 biomesoplenty:flesh_tendons
+setblock 45 -60 47 biomesoplenty:brimstone_fumarole
+setblock 48 -60 45 biomesoplenty:pus_bubble
+setblock 50 -60 45 jukebox
+tp Tester 48.5 -60 43.5
+give Tester biomesoplenty:music_disc_wanderer
+tp Tester 50.5 -60 43.5

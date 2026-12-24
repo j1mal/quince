@@ -2,7 +2,9 @@
 //! embedded per-version data.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
+use super::sound::{BlockSounds, SoundTable};
 use super::{BehaviorEntry, BlockStateData, build_table_from};
 
 /// The version whose vanilla rules (sounds, for one) apply under the mods.
@@ -42,6 +44,40 @@ pub(super) fn add_behaviors(behaviors: &mut HashMap<String, BehaviorEntry>) {
     }
 }
 
+fn pack_table<T: serde::de::DeserializeOwned>(name: &str) -> Option<T> {
+    pomme_modpack::active()?.optional_table(name)
+}
+
+/// Whether `block` is a mod's; vanilla's own tables have the others.
+fn is_modded(block: &str) -> bool {
+    block.contains(':')
+}
+
+/// A mod's block's sound type; `None` for any other block, or for one an
+/// older export says nothing of.
+pub(super) fn sounds(block: &str) -> Option<&'static BlockSounds> {
+    static SOUNDS: LazyLock<Option<SoundTable>> = LazyLock::new(|| pack_table("block_sounds"));
+    SOUNDS.as_ref().filter(|_| is_modded(block))?.get(block)
+}
+
+/// How a block moves what walks on it, where that isn't as usual.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Deserialize)]
+pub(super) struct Movement {
+    pub friction: Option<f32>,
+    pub speed_factor: Option<f32>,
+    pub jump_factor: Option<f32>,
+}
+
+/// [`Movement`] of a mod's block, all of it usual for any other.
+pub(super) fn movement(block: &str) -> Movement {
+    static MOVEMENT: LazyLock<HashMap<String, Movement>> =
+        LazyLock::new(|| pack_table("movement").unwrap_or_default());
+    if !is_modded(block) {
+        return Movement::default();
+    }
+    MOVEMENT.get(block).copied().unwrap_or_default()
+}
+
 /// Builds the pack's table. The game can't show a modded world without it, so
 /// a missing or malformed file ends the run with its reason.
 pub(super) fn build_pack_table() -> Vec<BlockStateData> {
@@ -64,6 +100,25 @@ pub(super) fn build_pack_table() -> Vec<BlockStateData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The exporter's rows, as `modded/exporter` writes them.
+    #[test]
+    fn exported_rows_read_as_sounds_and_movement() {
+        let table: SoundTable = serde_json::from_str(
+            r#"{"types":[{"volume":1.0,"pitch":1.5,"break_event":"mod:crack","step_event":"",
+            "place_event":"block.metal.place","hit_event":"","fall_event":""}],
+            "blocks":{"mod:cog":0,"mod:broken":9}}"#,
+        )
+        .unwrap();
+        let cog = table.get("mod:cog").unwrap();
+        assert_eq!((cog.pitch, &*cog.break_event), (1.5, "mod:crack"));
+        assert!(table.get("mod:broken").is_none() && table.get("mod:other").is_none());
+
+        let rows: HashMap<String, Movement> =
+            serde_json::from_str(r#"{"mod:rink":{"friction":0.98}}"#).unwrap();
+        assert_eq!(rows["mod:rink"].friction, Some(0.98));
+        assert_eq!(rows["mod:rink"].jump_factor, None);
+    }
 
     #[test]
     fn only_modded_names_carry_a_namespace() {

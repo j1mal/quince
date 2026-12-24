@@ -1,6 +1,8 @@
+pub mod biome;
 mod decoder;
 pub mod elytra_wind;
 pub mod embedded_openal;
+pub mod jukebox;
 pub mod minecart;
 mod openal;
 mod sounds;
@@ -486,6 +488,29 @@ impl AudioEngine {
         )
     }
 
+    /// Plays a sound its owner may stop before it ends.
+    pub fn play_streamed(
+        &self,
+        sound_ref: &SoundRef,
+        category: u8,
+        pos: Position,
+        volume: f32,
+        attenuation: Attenuation,
+    ) -> Option<PlayingSound> {
+        let seed = fastrand::u64(..);
+        self.play_positioned_sound(
+            sound_ref,
+            category,
+            pos,
+            volume,
+            1.0,
+            seed,
+            None,
+            false,
+            attenuation,
+        )
+    }
+
     /// `SoundEngine.tickInGameSound`'s count, before it ticks the sounds.
     pub fn tick_in_game(&mut self) {
         self.in_game_ticks = self.in_game_ticks.wrapping_add(1);
@@ -668,9 +693,7 @@ impl AudioEngine {
         self.menu_music_active = false;
         self.next_song_delay_ticks = MENU_MUSIC_STARTING_DELAY_TICKS;
         self.music_tick_accumulator = 0.0;
-        if let Some(id) = self.music_id.take() {
-            self.send(AudioCommand::Stop(id));
-        }
+        self.stop_music();
     }
 
     /// Stops all currently active native sources. Static buffer cache remains
@@ -735,10 +758,32 @@ impl AudioEngine {
     }
 
     fn play_menu_track(&mut self) {
-        let Some(sound) = self.resolve_event(MENU_MUSIC_EVENT, None) else {
+        if self.play_music(MENU_MUSIC_EVENT) {
+            self.next_song_delay_ticks = i32::MAX;
+        } else {
             self.next_song_delay_ticks = MENU_MUSIC_MIN_DELAY_TICKS;
-            return;
+        }
+    }
+
+    /// Whether the last [`Self::play_music`] still plays.
+    pub fn music_plays(&self) -> bool {
+        self.music_id.is_some()
+    }
+
+    pub fn stop_music(&mut self) {
+        if let Some(id) = self.music_id.take() {
+            self.send(AudioCommand::Stop(id));
+        }
+    }
+
+    /// `SimpleSoundInstance.forMusic`; false for an event with no sound.
+    pub fn play_music(&mut self, event: &str) -> bool {
+        let event = event.strip_prefix("minecraft:").unwrap_or(event);
+        let Some(sound) = self.resolve_event(event, None) else {
+            return false;
         };
+        #[cfg(feature = "test-harness")]
+        self.record(event);
         let id = self.allocate_id();
         self.send(AudioCommand::Play(PlayCommand {
             id,
@@ -755,8 +800,9 @@ impl AudioEngine {
             entity_id: None,
             report_completion: true,
         }));
-        self.music_id = Some(id);
-        self.next_song_delay_ticks = i32::MAX;
+        // Without a worker nothing would ever report it over.
+        self.music_id = self.command_tx.is_some().then_some(id);
+        true
     }
 
     fn resolve_sound(&self, sound: &SoundRef, seed: Option<u64>) -> Option<ResolvedSound> {
@@ -871,6 +917,8 @@ struct StreamPlayback {
     decoder: StreamDecoder,
     queued: VecDeque<Buffer>,
     finished_decoding: bool,
+    /// What to decode again at the end (`LoopingAudioStream`).
+    again: Option<Box<ResourceContent>>,
 }
 
 impl AudioWorker {
@@ -1093,7 +1141,7 @@ impl AudioWorker {
         }
 
         let (source, kind) = if play.stream {
-            match self.start_stream(source, &play.content) {
+            match self.start_stream(source, &play.content, play.looping) {
                 Ok((source, stream)) => (source, ActiveKind::Stream(stream)),
                 Err(e) => {
                     tracing::warn!(
@@ -1160,6 +1208,7 @@ impl AudioWorker {
         &self,
         source: Source,
         content: &ResourceContent,
+        looping: bool,
     ) -> Result<(Source, StreamPlayback), String> {
         let mut decoder = StreamDecoder::open(content)?;
         let mut queued = VecDeque::new();
@@ -1194,7 +1243,8 @@ impl AudioWorker {
             StreamPlayback {
                 decoder,
                 queued,
-                finished_decoding,
+                finished_decoding: finished_decoding && !looping,
+                again: looping.then(|| Box::new(content.clone())),
             },
         ))
     }
@@ -1286,9 +1336,17 @@ fn tick_stream(
 ) -> Result<(), String> {
     source.remove_processed(&mut stream.queued)?;
     while !stream.finished_decoding && stream.queued.len() < 4 {
-        if !queue_stream_chunk(context, source, &mut stream.decoder, &mut stream.queued)? {
-            stream.finished_decoding = true;
+        if queue_stream_chunk(context, source, &mut stream.decoder, &mut stream.queued)? {
+            continue;
         }
+        if let Some(content) = &stream.again {
+            stream.decoder = StreamDecoder::open(content)?;
+            // One without a sample would start over forever.
+            if queue_stream_chunk(context, source, &mut stream.decoder, &mut stream.queued)? {
+                continue;
+            }
+        }
+        stream.finished_decoding = true;
     }
     if !stream.queued.is_empty() && matches!(source.state()?, SourceState::Stopped) {
         source.play()?;

@@ -30,6 +30,9 @@ pub struct ParticleQuad {
     /// Vanilla `SingleQuadParticle.Layer`: false = opaque/cutout terrain
     /// layer, true = alpha-blended translucent layer.
     pub translucent: bool,
+    /// How far the quad is turned about the view axis, in radians
+    /// (`SingleQuadParticle.roll`).
+    pub roll: f32,
 }
 
 #[repr(C)]
@@ -147,6 +150,8 @@ impl ParticlePipeline {
                     return;
                 }
                 let center = Vec3::from(quad.pos);
+                let (sin, cos) = quad.roll.sin_cos();
+                let (right, up) = (right * cos + up * sin, up * cos - right * sin);
                 let corner = |nx: f32, ny: f32, u: f32, v: f32| ParticleVertex {
                     position: (center + (right * nx + up * ny) * quad.size).into(),
                     uv: [u, v],

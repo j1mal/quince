@@ -9,11 +9,12 @@ use crate::version::NATIVE;
 
 /// The registries whose modded entries the client keeps apart. In any other
 /// a modded id has no native equivalent, and whatever carries it is skipped.
-const EXTENDED: [ClientRegistry; 5] = [
+const EXTENDED: [ClientRegistry; 6] = [
     ClientRegistry::BlockEntityType,
     ClientRegistry::EntityType,
     ClientRegistry::Item,
     ClientRegistry::Menu,
+    ClientRegistry::ParticleType,
     ClientRegistry::SoundEvent,
 ];
 

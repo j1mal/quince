@@ -172,6 +172,20 @@ impl Pack {
     }
 }
 
+impl Pack {
+    /// One of the tables older exports lack, `None` for those. A malformed
+    /// one is reported and left out.
+    pub fn optional_table<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
+        let path = self.root.join(format!("{name}.json"));
+        if !path.exists() {
+            return None;
+        }
+        read_json(&path)
+            .inspect_err(|error| tracing::warn!("mod pack table: {error}"))
+            .ok()
+    }
+}
+
 static ACTIVE: OnceLock<Arc<Pack>> = OnceLock::new();
 
 /// Selects the pack for this run, once, before anything reads a block table.
@@ -229,6 +243,18 @@ mod tests {
         assert_eq!(pack.registries.name_of("item", 3), None);
         assert!(pack.registries.names("menu").is_empty());
         assert!(pack.registries.modded("item").eq(["testmod:gear"]));
+    }
+
+    #[test]
+    fn a_missing_or_broken_optional_table_is_none() {
+        let dir = export(FORMAT);
+        let pack = Pack::load(dir.path()).unwrap();
+        let table = || pack.optional_table::<HashMap<String, u32>>("items");
+        assert_eq!(table(), None);
+        std::fs::write(dir.path().join("items.json"), "{").unwrap();
+        assert_eq!(table(), None);
+        std::fs::write(dir.path().join("items.json"), r#"{"a": 1}"#).unwrap();
+        assert_eq!(table().unwrap()["a"], 1);
     }
 
     #[test]

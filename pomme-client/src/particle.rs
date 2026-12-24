@@ -25,6 +25,10 @@ use crate::world::block::render_assets::{BlockRenderView, Tint};
 use crate::world::block::{BlockStateTable, FluidKind};
 use crate::world::chunk::ChunkStore;
 
+mod modded;
+
+pub use modded::{Emission, by_name, of_block};
+
 /// Vanilla `ParticleGroup.RESERVOIR_START` — above this, new particles are
 /// probabilistically dropped.
 const RESERVOIR_START: usize = 12288;
@@ -76,6 +80,8 @@ enum Kind {
     /// (7 for the small one), opaque layer.
     Gust,
     SmallGust,
+    /// A mod's, moving like one of vanilla's.
+    Modded(Box<modded::Motion>),
 }
 
 impl Kind {
@@ -83,13 +89,17 @@ impl Kind {
     fn half_width(&self) -> f64 {
         match self {
             Kind::Bubble => BUBBLE_HALF_WIDTH,
+            Kind::Modded(motion) => motion.half_width,
             _ => HALF_WIDTH,
         }
     }
 
     /// Vanilla `SingleQuadParticle.getLayer`.
     fn translucent(&self) -> bool {
-        matches!(self, Kind::EndRod)
+        match self {
+            Kind::Modded(motion) => motion.translucent(),
+            _ => matches!(self, Kind::EndRod),
+        }
     }
 }
 
@@ -393,7 +403,10 @@ impl Particle {
 
     /// Vanilla `getQuadSize(partialTick)`.
     fn quad_size(&self, partial_tick: f32) -> f32 {
-        match self.kind {
+        match &self.kind {
+            Kind::Modded(motion) => {
+                self.size * motion.shrink((self.age as f32 + partial_tick) / self.lifetime as f32)
+            }
             Kind::Smoke | Kind::Crit | Kind::DragonBreath => {
                 self.size
                     * ((self.age as f32 + partial_tick) / self.lifetime as f32 * 32.0)
@@ -417,6 +430,9 @@ impl Particle {
     /// Vanilla `getLightCoords`, read each frame at the current position.
     fn light(&self, world: &WorldLight) -> LightLevels {
         match self.kind {
+            Kind::Modded(ref motion) if motion.glows() => {
+                LightLevels::new(self.world_light(world).sky(), 15)
+            }
             // `Particle.getLightCoords`: sky light alone outside loaded chunks.
             Kind::Terrain
             | Kind::Smoke
@@ -425,23 +441,26 @@ impl Particle {
             | Kind::Crit
             | Kind::Bubble
             | Kind::DragonBreath
-            | Kind::FlyTowards => {
-                let at = self.pos.floor().as_ivec3();
-                let loaded = world
-                    .chunks
-                    .get_chunk(&ChunkPos::new(at.x.div_euclid(16), at.z.div_euclid(16)))
-                    .is_some();
-                if loaded {
-                    block_lighter::light_coords(world, at.to_array())
-                } else {
-                    LightLevels::new(15, 0)
-                }
-            }
+            | Kind::Modded(_)
+            | Kind::FlyTowards => self.world_light(world),
             // `SimpleAnimatedParticle`, `HugeExplosionParticle`'s and
             // `GustParticle`'s 15728880.
             Kind::EndRod | Kind::Explosion | Kind::Gust | Kind::SmallGust => {
                 LightLevels::FULL_BRIGHT
             }
+        }
+    }
+
+    fn world_light(&self, world: &WorldLight) -> LightLevels {
+        let at = self.pos.floor().as_ivec3();
+        let loaded = world
+            .chunks
+            .get_chunk(&ChunkPos::new(at.x.div_euclid(16), at.z.div_euclid(16)))
+            .is_some();
+        if loaded {
+            block_lighter::light_coords(world, at.to_array())
+        } else {
+            LightLevels::new(15, 0)
         }
     }
 
@@ -499,7 +518,10 @@ impl Particle {
         if self.age >= self.lifetime {
             return false;
         }
-        match self.kind {
+        match &self.kind {
+            Kind::Modded(motion) if !motion.plain() => {
+                return self.tick_modded(chunks, block_state_table);
+            }
             Kind::Bubble => return self.tick_bubble(chunks, block_state_table),
             Kind::Crit => {
                 self.tick_crit();
@@ -530,7 +552,7 @@ impl Particle {
         self.age += 1;
         self.vel.y -= 0.04 * self.gravity;
         match self.kind {
-            Kind::Terrain | Kind::Smoke | Kind::Poof => {
+            Kind::Terrain | Kind::Smoke | Kind::Poof | Kind::Modded(_) => {
                 self.move_with_collision(chunks, block_state_table)
             }
             // EndRodParticle.move() and FlameParticle.move() skip collision
@@ -557,6 +579,7 @@ impl Particle {
         }
         match self.kind {
             Kind::Terrain
+            | Kind::Modded(_)
             | Kind::Flame
             | Kind::Crit
             | Kind::Bubble
@@ -735,6 +758,7 @@ pub fn atlas_sprites<'a>() -> impl Iterator<Item = &'a str> {
     .into_iter()
     .flatten()
     .copied()
+    .chain(modded::atlas_sprites().map(|name| -> &'a str { name }))
 }
 
 /// The frames of each sprite set the particle kinds sample.
@@ -934,6 +958,8 @@ pub enum ServerParticleKind {
     GustEmitterLarge,
     /// `ParticleTypes.GUST_EMITTER_SMALL`.
     GustEmitterSmall,
+    /// One `modded/compat/particles/` describes.
+    Modded(&'static modded::Definition),
 }
 
 impl ServerParticleKind {
@@ -956,7 +982,7 @@ impl ServerParticleKind {
             39 => Some(Self::Flame),
             72 => Some(Self::Smoke),
             85 => Some(Self::Nautilus),
-            _ => None,
+            _ => modded::by_id(id).map(Self::Modded),
         }
     }
 
@@ -978,6 +1004,7 @@ impl ServerParticleKind {
             Self::Poof => true,
             // `ParticleTypes.register("explosion", true)`.
             Self::Explosion | Self::ExplosionEmitter => true,
+            Self::Modded(definition) => definition.always_show,
         }
     }
 }
@@ -1019,6 +1046,7 @@ pub struct ParticleStore {
     /// [`Self::pending`].
     pending_emitters: Vec<ExplosionEmitter>,
     explosions: Vec<TrackedExplosion>,
+    modded: modded::Modded,
     grass_colormap: Arc<Colormap>,
     foliage_colormap: Arc<Colormap>,
     dry_foliage_colormap: Arc<Colormap>,
@@ -1046,6 +1074,7 @@ impl ParticleStore {
         Self {
             particles: Vec::new(),
             pending: Vec::new(),
+            modded: modded::Modded::new(&uv_map),
             uv_map,
             sprites,
             emitters: Vec::new(),
@@ -1363,6 +1392,23 @@ impl ParticleStore {
         }
     }
 
+    /// Adds what blocks spawned by themselves.
+    pub fn add_level_particles(
+        &mut self,
+        spawned: Vec<crate::world::block::particles::LevelParticle>,
+    ) {
+        let camera_pos = self.modded.camera_pos;
+        for particle in spawned {
+            self.add_server_particle(
+                particle.kind,
+                false,
+                particle.pos,
+                particle.velocity,
+                camera_pos,
+            );
+        }
+    }
+
     /// Vanilla `ClientLevel.doAddParticle`. Pomme reports
     /// `ParticleStatus::All` in client information, so the MINIMAL/DECREASED
     /// branches are unreachable and only the 32-block camera cull applies.
@@ -1422,6 +1468,7 @@ impl ParticleStore {
             ServerParticleKind::ExplosionEmitter => {
                 self.pending_emitters.push(ExplosionEmitter { pos, age: 0 })
             }
+            ServerParticleKind::Modded(definition) => self.add_modded(definition, pos, vel),
         }
     }
 
@@ -1484,8 +1531,13 @@ impl ParticleStore {
 
     pub fn tick(&mut self, chunks: &ChunkStore, block_state_table: BlockStateTable) {
         let sprites = &self.sprites;
-        self.particles
-            .retain_mut(|p| p.tick(chunks, block_state_table, sprites));
+        let mut left = Vec::new();
+        self.particles.retain_mut(|p| {
+            let alive = p.tick(chunks, block_state_table, sprites);
+            left.extend(p.leaves(alive));
+            alive
+        });
+        self.finish_modded(left);
         self.tick_emitters();
         self.tick_gust_emitters();
         self.particles.append(&mut self.pending);
@@ -1577,6 +1629,10 @@ impl ParticleStore {
                     ]),
                     light: p.light_lane(world, partial_tick),
                     translucent: p.kind.translucent(),
+                    roll: match &p.kind {
+                        Kind::Modded(motion) => motion.roll(partial_tick),
+                        _ => 0.0,
+                    },
                 }
             })
             .collect()
@@ -1677,7 +1733,7 @@ mod tests {
         })
     }
 
-    fn sprites() -> ParticleSprites {
+    pub(super) fn sprites() -> ParticleSprites {
         ParticleSprites {
             end_rod: numbered_frames(),
             generic: numbered_frames(),

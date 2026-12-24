@@ -1,0 +1,111 @@
+{
+  "particles": {
+    "biomesoplenty:dripping_blood": {
+      "like": "drip_hang",
+      "gravity": 0.000012,
+      "lifetime": 100,
+      "color": [0.443, 0.141, 0.149],
+      "next": "biomesoplenty:falling_blood"
+    },
+    "biomesoplenty:falling_blood": {
+      "like": "drip_fall",
+      "gravity": 0.01,
+      "color": [0.443, 0.141, 0.149],
+      "next": "biomesoplenty:landing_blood",
+      "sound": {"event": "biomesoplenty:block.flesh_tendon.drip", "volume": [0.3, 1.0]}
+    },
+    "biomesoplenty:landing_blood": {
+      "like": "drip_land",
+      "gravity": 0.06,
+      "lifetime_over": 128,
+      "color": [0.443, 0.141, 0.149]
+    },
+    "biomesoplenty:glowworm": {"like": "drip_fall", "gravity": 0.025, "glow": true},
+    "biomesoplenty:pus": {"like": "lava"},
+    "biomesoplenty:jacaranda_leaves": {"like": "falling_leaf", "sizes": [0.05, 0.075]},
+    "biomesoplenty:snowblossom_leaves": {"like": "falling_leaf", "sizes": [0.05, 0.075]},
+    "biomesoplenty:yellow_autumn_leaves": {"like": "falling_leaf", "sizes": [0.1, 0.125]},
+    "biomesoplenty:orange_autumn_leaves": {"like": "falling_leaf", "sizes": [0.1, 0.125]},
+    "biomesoplenty:maple_leaves": {"like": "falling_leaf", "sizes": [0.1, 0.125]}
+  },
+  "block_particles": {
+    "biomesoplenty:jacaranda_leaves": {
+      "animate": [{"particle": "biomesoplenty:jacaranda_leaves", "chance": 15, "below": true}]
+    },
+    "biomesoplenty:snowblossom_leaves": {
+      "animate": [{"particle": "biomesoplenty:snowblossom_leaves", "chance": 10, "below": true}]
+    },
+    "biomesoplenty:yellow_autumn_leaves": {
+      "animate": [{"particle": "biomesoplenty:yellow_autumn_leaves", "chance": 35, "below": true}]
+    },
+    "biomesoplenty:orange_autumn_leaves": {
+      "animate": [{"particle": "biomesoplenty:orange_autumn_leaves", "chance": 30, "below": true}]
+    },
+    "biomesoplenty:maple_leaves": {
+      "animate": [{"particle": "biomesoplenty:maple_leaves", "chance": 25, "below": true}]
+    },
+    "biomesoplenty:flesh_tendons": {
+      "animate": [
+        {
+          "particle": "biomesoplenty:dripping_blood",
+          "chance": 7,
+          "center": [0.5, 0.5, 0.5],
+          "spread": [0.5, 0.5, 0.5]
+        }
+      ]
+    },
+    "biomesoplenty:glowworm_silk": {
+      "animate": [
+        {
+          "particle": "biomesoplenty:glowworm",
+          "chance": 6,
+          "center": [0.5, 0.5, 0.5],
+          "spread": [0.5, 0.5, 0.5]
+        }
+      ]
+    },
+    "biomesoplenty:burning_blossom": {
+      "animate": [
+        {"particle": "flame", "chance": 8, "center": [0.5, 0.75, 0.5], "spread": [0.25, 0, 0.25]},
+        {"particle": "smoke", "chance": 4, "center": [0.5, 0.75, 0.5], "spread": [0.25, 0, 0.25]}
+      ]
+    },
+    "biomesoplenty:brimstone_fumarole": {
+      "animate": [
+        {
+          "particle": "campfire_signal_smoke",
+          "open_above": true,
+          "center": [0.5, 1, 0.5],
+          "spread": [0.1666667, 0, 0.1666667],
+          "velocity": [0, 0.02, 0]
+        },
+        {
+          "particle": "lava",
+          "chance": 6,
+          "count": 5,
+          "open_above": true,
+          "center": [0.5, 1, 0.5],
+          "spread": [0.1666667, 0, 0.1666667]
+        }
+      ]
+    },
+    "biomesoplenty:pus_bubble": {
+      "attack": [
+        {
+          "particle": "biomesoplenty:pus",
+          "count": 10,
+          "center": [0.5, 0.25, 0.5],
+          "spread": [0.125, 0, 0.125]
+        }
+      ],
+      "touch": [
+        {
+          "particle": "biomesoplenty:pus",
+          "count": 10,
+          "center": [0.5, 0.25, 0.5],
+          "spread": [0.125, 0, 0.125]
+        }
+      ]
+    }
+  }
+}

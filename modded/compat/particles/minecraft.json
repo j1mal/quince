@@ -1,0 +1,20 @@
+{
+  "particles": {
+    "lava": {
+      "like": "lava",
+      "glow": true,
+      "trail": "smoke",
+      "textures": ["lava"]
+    },
+    "campfire_signal_smoke": {
+      "like": "campfire_smoke",
+      "lifetime": 280,
+      "alpha": 0.95,
+      "always_show": true,
+      "textures": [
+        "big_smoke_0", "big_smoke_1", "big_smoke_2", "big_smoke_3", "big_smoke_4", "big_smoke_5",
+        "big_smoke_6", "big_smoke_7", "big_smoke_8", "big_smoke_9", "big_smoke_10", "big_smoke_11"
+      ]
+    }
+  }
+}
