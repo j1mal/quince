@@ -316,7 +316,7 @@ impl ModelFactory {
         uv_map: &AtlasUVMap,
         state: BlockState,
     ) -> u16 {
-        let slot = usize::from(state.id());
+        let slot = state.id() as usize;
         if slot >= self.id_mappings.len() {
             self.id_mappings.resize(slot + 1, UNBAKED);
         }

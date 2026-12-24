@@ -4150,6 +4150,7 @@ dependencies = [
  "pomme-gpu-allocator",
  "pomme-install",
  "pomme-item",
+ "pomme-modpack",
  "pomme-protocol",
  "pomme-registry",
  "pomme-singleplayer",

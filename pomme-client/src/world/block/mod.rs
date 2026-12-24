@@ -17,6 +17,7 @@ mod flow;
 pub mod item_model;
 pub mod json_bundle;
 pub mod model;
+mod modded;
 pub mod render_assets;
 mod render_props;
 pub mod sound;
@@ -742,17 +743,17 @@ const SHARED_BLOCK_DATA: &[(i32, i32)] = &[
 
 /// One lazily-built immutable table per embedded data file, selected by each
 /// `BlockStateTable` handle independently.
-static BLOCK_TABLES: [OnceLock<Vec<BlockStateData>>; BLOCK_DATA.len()] =
-    [const { OnceLock::new() }; BLOCK_DATA.len()];
+static BLOCK_TABLES: [OnceLock<Vec<BlockStateData>>; TABLE_SLOTS] =
+    [const { OnceLock::new() }; TABLE_SLOTS];
 
 /// Per table slot, each single-state block's one state, for placement
 /// prediction.
-static PLACEABLE_BLOCKS: [OnceLock<HashMap<&'static str, BlockState>>; BLOCK_DATA.len()] =
-    [const { OnceLock::new() }; BLOCK_DATA.len()];
+static PLACEABLE_BLOCKS: [OnceLock<HashMap<&'static str, BlockState>>; TABLE_SLOTS] =
+    [const { OnceLock::new() }; TABLE_SLOTS];
 
 /// Per table slot, each block's first state.
-static FIRST_STATES: [OnceLock<HashMap<&'static str, BlockState>>; BLOCK_DATA.len()] =
-    [const { OnceLock::new() }; BLOCK_DATA.len()];
+static FIRST_STATES: [OnceLock<HashMap<&'static str, BlockState>>; TABLE_SLOTS] =
+    [const { OnceLock::new() }; TABLE_SLOTS];
 
 /// Server-provided block tags, resolved into Pomme's native block resource
 /// names. Sent during configuration and replaced after a datapack reload.
@@ -785,6 +786,9 @@ const IMPLICIT_WATER: [&str; 4] = ["seagrass", "tall_seagrass", "kelp", "kelp_pl
 
 /// The `BLOCK_DATA` slot serving a protocol, through `SHARED_BLOCK_DATA`.
 fn block_data_slot(protocol: i32) -> Option<usize> {
+    if modded::serves(protocol) {
+        return Some(PACK_SLOT);
+    }
     let protocol = SHARED_BLOCK_DATA
         .iter()
         .find(|&&(p, _)| p == protocol)
@@ -794,7 +798,11 @@ fn block_data_slot(protocol: i32) -> Option<usize> {
 
 fn load_behaviors() -> &'static HashMap<String, BehaviorEntry> {
     static BEHAVIORS: OnceLock<HashMap<String, BehaviorEntry>> = OnceLock::new();
-    BEHAVIORS.get_or_init(|| parse_embedded(embedded_data!("block_behavior.json")))
+    BEHAVIORS.get_or_init(|| {
+        let mut behaviors = parse_embedded(embedded_data!("block_behavior.json"));
+        modded::add_behaviors(&mut behaviors);
+        behaviors
+    })
 }
 
 /// A version's per-block piston data, dumped by `just stategen`.
@@ -811,8 +819,15 @@ fn build_table(data: &EmbeddedBlocks) -> Vec<BlockStateData> {
         file.version,
         data.protocol
     );
-    let piston_data = load_piston_data(data);
-    let state_file: StateFile = parse_embedded(data.state);
+    build_table_from(file, parse_embedded(data.state), load_piston_data(data))
+}
+
+/// Joins one version's (or one mod pack's) three tables into per-state data.
+fn build_table_from(
+    file: BlockFile,
+    state_file: StateFile,
+    piston_data: HashMap<String, PistonEntry>,
+) -> Vec<BlockStateData> {
     assert_eq!(
         state_file.version, file.version,
         "state data is for a different version"
@@ -1144,7 +1159,10 @@ pub(crate) fn block_tags_for_test(
 }
 
 /// Number of block-state table slots (one per distinct state-id space).
-pub(crate) const TABLE_SLOTS: usize = BLOCK_DATA.len();
+pub(crate) const TABLE_SLOTS: usize = BLOCK_DATA.len() + 1;
+
+/// The slot after the embedded versions, holding the active mod pack's table.
+const PACK_SLOT: usize = BLOCK_DATA.len();
 
 /// Blocks the collision scan special-cases, tagged at table build so it
 /// doesn't compare ids per cell.

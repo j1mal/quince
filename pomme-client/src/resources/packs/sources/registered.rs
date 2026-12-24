@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::symlinks::prepare_pack_path;
 use super::{RepositorySource, SymlinkPolicy};
-use crate::resources::pack_resources::{FileResourcesSupplier, PackType};
+use crate::resources::pack_resources::{FileResourcesSupplier, PackType, PathResourcesSupplier};
 use crate::resources::packs::{
     Pack, PackEnablementConfig, PackFormat, PackId, PackLocationInfo, ResourcesSupplier,
 };
@@ -15,18 +15,29 @@ use crate::resources::packs::{
 pub(crate) enum PhysicalPack {
     /// A ZIP read in place, as vanilla's `FilePackResources`.
     Zip(PathBuf),
+    /// An unpacked pack: a mod pack export's assets.
+    Folder(PathBuf),
 }
 
 impl PhysicalPack {
     fn path(&self) -> &Path {
         match self {
-            Self::Zip(path) => path,
+            Self::Zip(path) | Self::Folder(path) => path,
         }
     }
 
     fn prepare(&self, policy: &SymlinkPolicy) -> io::Result<Rc<dyn ResourcesSupplier>> {
         let kind = std::fs::symlink_metadata(self.path())?.file_type();
         let (path, kind) = prepare_pack_path(self.path(), kind, policy)?;
+        if matches!(self, Self::Folder(_)) {
+            if !kind.is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "pack root is not a folder",
+                ));
+            }
+            return Ok(Rc::new(PathResourcesSupplier::new(path)));
+        }
         if !kind.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

@@ -62,9 +62,9 @@ impl JsonBundle {
                     .path()
                     .strip_prefix("blockstates/")?
                     .strip_suffix(".json")?;
-                Some((name, stack))
+                Some((super::modded::block_name(id.namespace(), name), stack))
             })
-            .flat_map(|(name, stack)| stack.iter().map(move |content| (name.to_owned(), content)))
+            .flat_map(|(name, stack)| stack.iter().map(move |content| (name.clone(), content)))
             .collect();
         let items = inputs
             .items

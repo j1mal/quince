@@ -35,6 +35,11 @@ pub struct LaunchArgs {
     #[arg(long)]
     pub no_update: bool,
 
+    /// Joins modded servers with the content of this mod pack export
+    /// (docs/modded/pack-format.md).
+    #[arg(long, value_name = "DIR")]
+    pub mod_pack: Option<std::path::PathBuf>,
+
     #[arg(long)]
     pub assets_dir: Option<String>,
 

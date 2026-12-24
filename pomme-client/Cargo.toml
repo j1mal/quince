@@ -78,6 +78,7 @@ aes = "0.9"
 cfb8 = "0.9"
 pomme-block = { path = "../pomme-block" }
 pomme-item = { path = "../pomme-item" }
+pomme-modpack = { path = "../pomme-modpack" }
 pomme-registry = { path = "../pomme-registry" }
 pomme-text = { path = "../pomme-text" }
 indexmap = "2"

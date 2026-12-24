@@ -25,7 +25,10 @@ impl BlockStateTable {
     /// the active protocol. The cache owns the data for the process lifetime.
     pub(crate) fn for_protocol(protocol: i32) -> Self {
         let slot = block_data_slot(protocol).unwrap_or(NATIVE_SLOT);
-        let table = BLOCK_TABLES[slot].get_or_init(|| build_table(&BLOCK_DATA[slot]));
+        let table = BLOCK_TABLES[slot].get_or_init(|| match BLOCK_DATA.get(slot) {
+            Some(data) => build_table(data),
+            None => super::modded::build_pack_table(),
+        });
         Self { slot, table }
     }
 
@@ -40,7 +43,9 @@ impl BlockStateTable {
 
     /// The version whose data files this table was built from.
     pub(crate) fn version(self) -> &'static str {
-        BLOCK_DATA[self.slot].version
+        BLOCK_DATA
+            .get(self.slot)
+            .map_or(super::modded::VERSION, |data| data.version)
     }
 
     /// Validates a wire-side state id in this selected table.

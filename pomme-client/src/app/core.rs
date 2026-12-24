@@ -1436,9 +1436,31 @@ impl AppCore {
         self.folder_resources.set_paths(vec![root], Some(cache));
         self.set_resource_theme(self.menu.theme());
         self.set_resource_installation();
+        self.register_mod_pack_assets();
         self.reload_resources();
         self.complete_resource_selection();
         self.menu.pick_splash();
+    }
+
+    /// Pins the active mod pack's assets just above the stock ones, so the
+    /// player's own packs can still restyle them.
+    fn register_mod_pack_assets(&self) {
+        let Some(pack) = pomme_modpack::active() else {
+            return;
+        };
+        self.registered_resources.register(
+            PackLocationInfo {
+                id: "modpack".into(),
+                title: crate::chat_component::Component::text("Mod pack"),
+                known_pack_info: None,
+            },
+            PhysicalPack::Folder(pack.resources_dir()),
+            PackEnablementConfig {
+                required: true,
+                default_position: PackPosition::Bottom,
+                fixed_position: false,
+            },
+        );
     }
 
     /// Points the vanilla pack at the version's install, once it's complete.
@@ -2589,7 +2611,7 @@ impl AppCore {
     }
 
     pub(crate) fn use_vanilla_block_cache(&self) -> bool {
-        self.active_custom_resource_ids.is_empty()
+        self.active_custom_resource_ids.is_empty() && pomme_modpack::active().is_none()
     }
 
     fn reload_pack_assets(

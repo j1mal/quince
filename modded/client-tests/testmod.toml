@@ -1,0 +1,38 @@
+# Joins the Forge test server and checks that every block the test mod places
+# (modded/README.md) arrives as itself, then takes a picture of the row.
+
+[[step]]
+wait_ms = 2000
+
+[[step]]
+expect = { block = "grass_block", at = [0, -61, 0] }
+
+[[step]]
+expect = { block = "pommetest:cube", at = [-6, -60, 5] }
+
+[[step]]
+expect = { block = "pommetest:panel", at = [-4, -60, 5] }
+
+[[step]]
+expect = { block = "pommetest:panel", at = [-1, -58, 5] }
+
+[[step]]
+expect = { block = "pommetest:pedestal", at = [2, -60, 5] }
+
+[[step]]
+expect = { block = "pommetest:glow", at = [4, -60, 5] }
+
+[[step]]
+expect = { block = "pommetest:crate", at = [6, -60, 5] }
+
+[[step]]
+expect = { terrain = "settled" }
+
+[[step]]
+look_at = [0.5, -59.0, 5.5]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "row"
