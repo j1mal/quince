@@ -52,6 +52,11 @@ final class Export {
         }
         writePiston(blocks);
         writeBehavior(blocks);
+        PropertyTables properties = new PropertyTables(this::warn);
+        Files.writeString(out.resolve("block_sounds.json"), JSON.toJson(properties.blockSounds(blocks)));
+        writeRows("movement.json", properties.movement(blocks));
+        writeRows("items.json", properties.items());
+        writeRows("particles.json", properties.particles());
         writeRegistries();
         ExporterMod.LOG.info("Exported {} blocks, {} states", blocks.size(), states);
     }
