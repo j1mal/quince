@@ -110,6 +110,9 @@ impl Translation {
             if v765.is_some_and(|v| id == v.container_set_slot_id) {
                 slot.get_or_insert(Rewrite::Context(Self::rewrite_container_slot_765));
             }
+            if v764.is_some() && ids.v772.as_ref().is_some_and(|v| id == v.explode_id) {
+                slot.get_or_insert(Rewrite::Frame(translate_explode_764));
+            }
             if ids.v772.as_ref().is_some_and(|v| id == v.explode_id) {
                 slot.get_or_insert(Rewrite::Context(Self::rewrite_explode_772));
             }
@@ -311,7 +314,12 @@ impl GameIds {
                 set_cursor_item_id: id(Clientbound, "set_cursor_item"),
                 set_player_inventory_id: id(Clientbound, "set_player_inventory"),
                 drops: [
-                    id(Clientbound, "explode"),
+                    // [`translate_explode_764`] reads the oldest layout.
+                    if protocol <= 764 {
+                        u32::MAX
+                    } else {
+                        id(Clientbound, "explode")
+                    },
                     id(Clientbound, "update_recipes"),
                     id(Clientbound, "place_ghost_recipe"),
                 ],

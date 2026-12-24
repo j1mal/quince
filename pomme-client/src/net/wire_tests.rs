@@ -1077,6 +1077,57 @@ fn translate_explode_772() {
     assert_eq!(&translated[..], &expected[..]);
 }
 
+/// 1.20.1's `explode` names no particle or sound and lists the broken blocks;
+/// the knockback, a creeper's push, must survive.
+#[test]
+fn translate_explode_763() {
+    let mut old = Vec::new();
+    wire::write_varint(&mut old, old_id(763, Direction::Clientbound, "explode"));
+    for c in [1.5f64, 64.0, -2.25] {
+        old.extend_from_slice(&c.to_be_bytes());
+    }
+    old.extend_from_slice(&3f32.to_be_bytes()); // power
+    wire::write_varint(&mut old, 2);
+    old.extend_from_slice(&[0, 0xFF, 0, 1, 0xFF, 0]);
+    for c in [0.5f32, 0.25, -0.5] {
+        old.extend_from_slice(&c.to_be_bytes());
+    }
+
+    let mut cut = old.clone();
+    cut.pop();
+    let translation = translation_for(763);
+    assert!(
+        translation
+            .translate_game_frame(cut.into_boxed_slice())
+            .is_none()
+    );
+    let frame = translation
+        .translate_game_frame(old.into_boxed_slice())
+        .unwrap();
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let (took, _) = crate::net::handler::handle_raw_for_test(
+        &frame,
+        crate::world::block::BlockStateTable::native(),
+        &tx,
+    );
+    assert!(took);
+    let events: Vec<_> = rx.try_iter().collect();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, NetworkEvent::PlaySound { .. }))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, NetworkEvent::LevelParticles { .. }))
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        NetworkEvent::PlayerKnockback { delta } if *delta == DVec3::new(0.5, 0.25, -0.5)
+    )));
+}
+
 /// `handleExplosion` on a TNT's explosion as the game encodes it: the sound,
 /// the particle at the center with a speed of `(1, 0, 0)`, the block
 /// particles to track, then the knockback.
@@ -3733,6 +3784,24 @@ fn translate_block_entity_data_763() {
     };
     let tag = crate::net::chat::read_nbt_tag(&tag, &mut 0).unwrap();
     assert_eq!(tag.compound().and_then(|c| c.int("d")), Some(5));
+}
+
+/// A block entity with nothing to sync sends no tag, which isn't an error.
+#[test]
+fn block_entity_data_763_without_a_tag_is_dropped() {
+    let mut old = Vec::new();
+    wire::write_varint(
+        &mut old,
+        old_id(763, Direction::Clientbound, "block_entity_data"),
+    );
+    old.extend_from_slice(&0u64.to_be_bytes());
+    wire::write_varint(&mut old, 0);
+    old.push(0); // TAG_End
+    assert!(
+        translation_for(763)
+            .translate_game_frame(old.into_boxed_slice())
+            .is_none()
+    );
 }
 
 /// Old block entity type ids reach the raw `block_entity_data` path in the

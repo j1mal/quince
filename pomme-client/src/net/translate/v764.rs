@@ -137,3 +137,50 @@ pub(super) fn translate_resource_pack_response_764(old_id: u32, payload: &[u8]) 
         None => Vec::new(),
     }
 }
+
+/// Rewrites `explode` as sent before 1.20.3: the center, the power, the
+/// blocks it broke as three offset bytes each, and the player's knockback as
+/// floats. The particle and the sound were the client's own choice
+/// (`ClientLevel.handleExplosion`, `Explosion.finalizeExplosion`). The broken
+/// blocks arrive as block updates too.
+pub(super) fn translate_explode_764(id: u32, payload: &[u8]) -> Option<Vec<u8>> {
+    let mut cur = Cursor::new(payload);
+    advance(&mut cur, 24)?; // center doubles
+    let power = read_f32(&mut cur)?;
+    let blocks = var_u32(&mut cur)?;
+    advance(&mut cur, (blocks as usize).checked_mul(3)?)?;
+    let knockback = [
+        read_f32(&mut cur)?,
+        read_f32(&mut cur)?,
+        read_f32(&mut cur)?,
+    ];
+
+    let native = RegistryTable::native();
+    let particle = if power < 2.0 {
+        "explosion"
+    } else {
+        "explosion_emitter"
+    };
+    let particle = native.id_of(ClientRegistry::ParticleType, particle)?;
+    let sound = native.id_of(ClientRegistry::SoundEvent, "entity.generic.explode")?;
+
+    let mut out = Vec::with_capacity(72);
+    wire::write_varint(&mut out, id);
+    out.extend_from_slice(&payload[..28]); // center, radius
+    out.extend_from_slice(&0i32.to_be_bytes()); // block count
+    out.push(1);
+    for axis in knockback {
+        out.extend_from_slice(&f64::from(axis).to_be_bytes());
+    }
+    wire::write_varint(&mut out, particle);
+    wire::write_varint(&mut out, sound + 1);
+    out.push(0); // no block particles
+    Some(out)
+}
+
+fn read_f32(cur: &mut Cursor<&[u8]>) -> Option<f32> {
+    let at = cur.position() as usize;
+    advance(cur, 4)?;
+    let bytes = cur.get_ref().get(at..at + 4)?;
+    Some(f32::from_be_bytes(bytes.try_into().ok()?))
+}

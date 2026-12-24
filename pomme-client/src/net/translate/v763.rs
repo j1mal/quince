@@ -9,6 +9,16 @@ impl Ids763 {
             _ => return None,
         })
     }
+
+    /// Whether this is a `block_entity_data` without a tag, which a block
+    /// entity with nothing to sync sends and `onDataPacket` ignores.
+    pub(super) fn is_empty_block_entity(&self, id: u32, payload: &[u8]) -> bool {
+        let mut cur = Cursor::new(payload);
+        id == self.block_entity_data_id
+            && advance(&mut cur, 8).is_some()
+            && var_u32(&mut cur).is_some()
+            && payload.get(cur.position() as usize..) == Some(&[0])
+    }
 }
 
 /// Rewrites `respawn`: 1.20.2 moved `dataToKeep` from the middle of the spawn
