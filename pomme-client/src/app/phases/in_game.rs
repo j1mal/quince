@@ -8536,7 +8536,7 @@ fn sky_partial_tick(core: &AppCore) -> f32 {
 
 /// Vanilla `LightmapRenderStateExtractor.extract`, which samples the
 /// attribute probe at the frame's partial tick.
-/// TODO: night vision, darkness, boss fog and the end flash.
+/// TODO: darkness, boss fog and the end flash.
 fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> LightmapInfo {
     let attributes = game.environment_probe.at(partial_tick);
     let with = |rgb: glam::Vec3, w: f32| rgb.extend(w).to_array();
@@ -8544,7 +8544,10 @@ fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> Lightm
         block_light_tint: with(attributes.block_light_tint, game.block_light_flicker + 1.4),
         sky_light_color: with(attributes.sky_light_color, attributes.sky_light_factor),
         ambient_color: with(attributes.ambient_light_color, brightness),
-        night_vision_color: with(attributes.night_vision_color, 0.0),
+        night_vision_color: with(
+            attributes.night_vision_color,
+            game.player.effects.night_vision_scale(partial_tick),
+        ),
         ..bytemuck::Zeroable::zeroed()
     }
 }

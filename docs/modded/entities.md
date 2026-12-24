@@ -40,6 +40,24 @@ An undeclared entity stays an invisible `interaction`.
 - Modded textures are numbered from the end of a pool
   (`renderer/texture_pool.rs`), because the vanilla part varies in length.
 
+## Recorded mobs and gear
+
+With a client export, a modded mob is drawn from its recording instead ([pack-format.md](pack-format.md)):
+
+- A mob has several *looks*, one per value of a synced field that changed how it was drawn;
+  `entity/recorded.rs` picks the one matching the entity's data.
+- Mods also add synced values to vanilla mobs. `entity_data.json` says where, and the translation
+  drops them so the rest reads as vanilla's.
+- Armour and Curios items are recorded on a player and follow its limbs (`entity/worn.rs`,
+  `phases/worn.rs`). `net/curios.rs` reads what Curios tells the client of others and ourselves.
+
+Not covered:
+
+- Recorded mobs don't show what they hold or wear, and code-drawn items don't move.
+- Looks are capped at 160 a mob, and values the exporter didn't try fall back to the usual look.
+- Gear is recorded on the wide player model and drawn so on slim ones. Its size on babies is a guess.
+- In first person, modded gear casts no shadow under a shader pack.
+
 ## Limits
 
 - Only the adult texture is replaced: babies and overlays keep vanilla's, and

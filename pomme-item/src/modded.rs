@@ -65,6 +65,53 @@ pub struct Record {
     pub ticks: u32,
 }
 
+/// How a mod's item is held while in use, until it is let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldUse {
+    pub animation: ItemUseAnimation,
+    pub ticks: i32,
+    /// It only starts with something to shoot.
+    pub needs_ammo: bool,
+}
+
+#[derive(Deserialize)]
+struct Hold {
+    ticks: i32,
+    animation: String,
+    #[serde(default)]
+    needs_ammo: bool,
+}
+
+impl Hold {
+    fn read(&self) -> Option<HeldUse> {
+        Some(HeldUse {
+            animation: ItemUseAnimation::from_name(&self.animation)?,
+            ticks: self.ticks,
+            needs_ammo: self.needs_ammo,
+        })
+    }
+}
+
+/// How `item` is held while in use, if it is a mod's.
+pub fn held_use(item: ItemKind) -> Option<&'static HeldUse> {
+    #[derive(Deserialize)]
+    struct Row {
+        hold: Option<Hold>,
+    }
+    static TABLE: OnceLock<HashMap<String, HeldUse>> = OnceLock::new();
+    if (item.to_u32() as usize) < ItemKind::ALL.len() {
+        return None;
+    }
+    TABLE
+        .get_or_init(|| {
+            exported::<Row>()
+                .into_iter()
+                .filter_map(|(name, row)| Some((name, row.hold?.read()?)))
+                .collect()
+        })
+        .get(item.to_str())
+}
+
 /// The export's `items.json` with each value as `T` reads it.
 fn exported<T: for<'de> Deserialize<'de>>() -> HashMap<String, T> {
     let Some(pack) = pomme_modpack::active() else {
@@ -372,6 +419,14 @@ mod tests {
             "sound":"x"},"equipment":{"slot":"tail","sound":"y"}}"#,
         );
         assert_eq!(odd, plain("mod:thing", false));
+    }
+
+    #[test]
+    fn a_bow_is_held_for_an_hour() {
+        let row = r#"{"ticks":72000,"animation":"bow","needs_ammo":true}"#;
+        let bow = serde_json::from_str::<Hold>(row).unwrap().read().unwrap();
+        assert_eq!((bow.ticks, bow.animation), (72000, ItemUseAnimation::Bow));
+        assert!(bow.needs_ammo);
     }
 
     #[test]

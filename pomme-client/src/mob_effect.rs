@@ -163,6 +163,18 @@ impl ActiveMobEffects {
             .map(|e| e.duration)
     }
 
+    /// Vanilla `GameRenderer.getNightVisionScale`: full strength, blinking in
+    /// the last 10 seconds. 0 without the effect.
+    pub fn night_vision_scale(&self, partial_tick: f32) -> f32 {
+        match self.duration("night_vision") {
+            None => 0.0,
+            Some(ticks @ 0..=200) => {
+                0.7 + ((ticks as f32 - partial_tick) * std::f32::consts::PI * 0.2).sin() * 0.3
+            }
+            Some(_) => 1.0,
+        }
+    }
+
     pub fn amplifier(&self, effect_id: u32) -> Option<i32> {
         self.0
             .iter()
@@ -285,6 +297,22 @@ mod tests {
         assert_eq!(sorted.len(), 2);
         assert_eq!(sorted[0].duration, INFINITE_DURATION);
         assert_eq!(sorted[1].duration, 0);
+    }
+
+    #[test]
+    fn night_vision_blinks_before_it_ends() {
+        let id = (0..64)
+            .find(|id| info(*id).is_some_and(|i| i.name == "night_vision"))
+            .unwrap();
+        let scale = |duration| {
+            let mut effects = ActiveMobEffects::default();
+            effects.update(inst(id, duration, false));
+            effects.night_vision_scale(0.0)
+        };
+        assert_eq!(ActiveMobEffects::default().night_vision_scale(0.0), 0.0);
+        assert_eq!(scale(INFINITE_DURATION), 1.0);
+        assert_eq!(scale(201), 1.0);
+        assert!((scale(200) - 0.7).abs() < 1e-3);
     }
 
     #[test]

@@ -82,13 +82,15 @@ nothing). One that doesn't parse is logged and treated as missing.
     "rarity": "rare",
     "food": {"nutrition": 4, "saturation_modifier": 0.3, "always_edible": false},
     "consume": {"ticks": 32, "animation": "eat", "sound": "entity.generic.eat"},
+    "hold": {"ticks": 72000, "animation": "bow", "needs_ammo": true},
     "tool": {"speeds": {"mineable/pickaxe": 6.0}, "level": 2},
     "equipment": {"slot": "head", "sound": "item.armor.equip_iron"},
     "record": {"sound": "mod:music_disc.name", "ticks": 5780}
   }
   ```
 
-  A sword's `tool` is `{"sword": true}`.
+  A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
+  as a bow or a shield; crossbows are left out.
 - `particles.json`: `{name: {"simple", "always_show"}}`. `simple` is a type with
   no options on the wire. The client can't size any other of a mod's, so it
   drops the packet, or the rest of the entity's data, that has one.

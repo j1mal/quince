@@ -9,6 +9,7 @@
 use std::f32::consts::PI;
 
 use pomme_item::ItemStackData;
+use pomme_item::components::ItemUseAnimation;
 use pomme_registry::builtin::ItemKind;
 
 use super::animation_utils::{animate_crossbow_charge, animate_crossbow_hold, bob_arms};
@@ -40,6 +41,9 @@ impl PlayerArmPose {
             return Self::Empty;
         };
         if using {
+            if let Some(held) = pomme_item::modded::held_use(stack.kind) {
+                return Self::for_use(held.animation);
+            }
             match stack.kind {
                 ItemKind::Bow => return Self::BowAndArrow,
                 ItemKind::Trident => return Self::ThrowTrident,
@@ -59,6 +63,20 @@ impl PlayerArmPose {
             return Self::CrossbowHold;
         }
         Self::Item
+    }
+
+    /// 1.20.1's `getArmPose`, which goes by the item's `UseAnim`.
+    fn for_use(animation: ItemUseAnimation) -> Self {
+        match animation {
+            ItemUseAnimation::Block => Self::Block,
+            ItemUseAnimation::Bow => Self::BowAndArrow,
+            ItemUseAnimation::Trident => Self::ThrowTrident,
+            ItemUseAnimation::Crossbow => Self::CrossbowCharge,
+            ItemUseAnimation::Spyglass => Self::Spyglass,
+            ItemUseAnimation::TootHorn => Self::TootHorn,
+            ItemUseAnimation::Brush => Self::Brush,
+            _ => Self::Item,
+        }
     }
 
     fn is_two_handed(self) -> bool {

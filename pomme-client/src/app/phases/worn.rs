@@ -10,7 +10,7 @@ use crate::renderer::entity_model::pack_normal;
 use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
 };
-use crate::renderer::pipelines::entity_renderer::EntityRenderInfo;
+use crate::renderer::pipelines::entity_renderer::{EntityRenderInfo, PackShadow};
 
 /// Adds the modded gear of `info`, relative to `anchor`.
 pub fn push(
@@ -19,6 +19,10 @@ pub fn push(
     info: &EntityRenderInfo,
     anchor: DVec3,
 ) {
+    // Drawn for the shadow only, and only the vanilla layers are.
+    if info.pack_shadow == PackShadow::FirstPersonPlayer {
+        return;
+    }
     let recorded = recorded_gear(&info.armor, &info.curios);
     if recorded.is_empty() {
         return;

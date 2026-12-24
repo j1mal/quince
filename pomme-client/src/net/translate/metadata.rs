@@ -25,6 +25,7 @@ use super::*;
 /// id through 1.20.6 (an unsynced registry before 1.21), an inline variant
 /// without title and author on 1.21/1.21.1. Read as 26.2's holder, a
 /// painting misreads its packet or draws nothing.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn translate_entity_data(
     id: u32,
     payload: &[u8],

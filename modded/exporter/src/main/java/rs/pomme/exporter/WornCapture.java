@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -88,9 +89,18 @@ final class WornCapture {
             throw new NoSuchFieldException("the renderer's layers");
         }
         layers = found;
-        wearer = new RemotePlayer(game.level, new GameProfile(new UUID(0, 0), "export"));
+        wearer = new RemotePlayer(game.level, new GameProfile(wide(), "export"));
         wearer.setPos(game.player.getX(), game.player.getY(), game.player.getZ());
         curios = Curios.find();
+    }
+
+    /** A player with the wide model, which some renderers look up by themselves. */
+    private static UUID wide() {
+        long number = 0;
+        while (!DefaultPlayerSkin.getSkinModelName(new UUID(0, number)).equals("default")) {
+            number++;
+        }
+        return new UUID(0, number);
     }
 
     void run(Path json, Path bin) throws IOException {

@@ -37,6 +37,7 @@ use crate::world::block::sound::{BlockSounds, block_sounds_for_id};
 use crate::world::block::{BlockStateData, BlockStateTable, particles};
 use crate::world::chunk::ChunkStore;
 
+mod modded;
 mod place_entity;
 use place_entity::{
     PlaceWorld, is_boat_item, is_item_frame_item, is_minecart_item, is_spawn_egg_item,
@@ -1371,6 +1372,10 @@ impl InteractionState {
                 });
             }
             return UseResult::Success { swing: true };
+        }
+
+        if let Some(result) = modded::hold(self, hand, stack, creative || held.projectile) {
+            return result;
         }
 
         let Some(consumable) = stack.component::<Consumable>() else {

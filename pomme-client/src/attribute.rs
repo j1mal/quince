@@ -241,6 +241,10 @@ impl AttributeInstance {
         self.modifiers.insert(modifier.id.clone(), modifier);
     }
 
+    pub fn modifier(&self, id: &str) -> Option<&AttributeModifier> {
+        self.modifiers.get(id)
+    }
+
     pub fn clear_modifiers(&mut self) {
         self.modifiers.clear();
     }

@@ -278,7 +278,7 @@ mod tests {
             let shown = wearers.shown(3).into_iter();
             shown.map(|info| info.asset_id.to_string()).collect()
         };
-        let mut stack = |wearers: &mut Wearers, cosmetic, item| {
+        let stack = |wearers: &mut Wearers, cosmetic, item| {
             let slot = slot();
             wearers.apply(
                 3,

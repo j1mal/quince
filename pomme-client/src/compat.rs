@@ -2,6 +2,11 @@
 //! client code, which no server or export knows. Each reader takes the
 //! sections it knows.
 
+use std::sync::LazyLock;
+
+use crate::attribute::AttributeKind;
+use crate::player::LocalPlayer;
+
 pub const FILES: &[(&str, &str)] = &[
     (
         "minecraft",
@@ -11,4 +16,52 @@ pub const FILES: &[(&str, &str)] = &[
         "biomesoplenty",
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),
+    (
+        "shieldexp",
+        include_str!("../../modded/compat/shieldexp.json"),
+    ),
 ];
+
+/// Changes to the walking speed that a mod keeps out of the field of view, by
+/// their 1.20.1 UUID.
+static STEADY_VIEW: LazyLock<Vec<String>> = LazyLock::new(|| match pomme_modpack::active() {
+    Some(_) => steady_view(),
+    None => Vec::new(),
+});
+
+fn steady_view() -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        steady_view: Vec<String>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.steady_view)
+        .map(|id| format!("minecraft:{}", id.replace('-', "")))
+        .collect()
+}
+
+/// What the walking speed is multiplied by without the field of view
+/// following.
+pub fn steady_view_speed(player: &LocalPlayer) -> f32 {
+    let speed = player.attributes.instance(AttributeKind::MovementSpeed);
+    let factor: f64 = STEADY_VIEW
+        .iter()
+        .filter_map(|id| speed?.modifier(id))
+        .map(|modifier| 1.0 + modifier.amount)
+        .product();
+    if factor > 0.0 { factor as f32 } else { 1.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_shields_speed_is_known_by_the_id_the_wire_gives_it() {
+        assert_eq!(
+            super::steady_view(),
+            ["minecraft:3c1b8a2e3c624f5c9e9a5b92fcae4d2c"]
+        );
+    }
+}

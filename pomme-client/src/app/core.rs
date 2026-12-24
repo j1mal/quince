@@ -4959,14 +4959,13 @@ impl AppCore {
             game.block_registry.protocol(),
         );
         // Only a bow searches for ammo.
-        let arrows = hand_stacks
-            .iter()
-            .flatten()
-            .any(|s| s.kind == pomme_registry::builtin::ItemKind::Bow)
-            && game
-                .player
-                .inventory
-                .has_arrows(game.recipe_book.item_tags());
+        let arrows = hand_stacks.iter().flatten().any(|s| {
+            s.kind == pomme_registry::builtin::ItemKind::Bow
+                || pomme_item::modded::held_use(s.kind).is_some_and(|held| held.needs_ammo)
+        }) && game
+            .player
+            .inventory
+            .has_arrows(game.recipe_book.item_tags());
         let hands = hand_stacks.map(|stack| crate::player::interaction::HandItem {
             stack,
             projectile: arrows,
@@ -5499,8 +5498,9 @@ fn compute_fov_modifier(
         modifier *= 1.1;
     }
     if player.walk_speed != 0.0 {
-        let speed_factor =
-            player.attribute(AttributeKind::MovementSpeed) as f32 / player.walk_speed;
+        let speed_factor = player.attribute(AttributeKind::MovementSpeed) as f32
+            / player.walk_speed
+            / crate::compat::steady_view_speed(player);
         modifier *= (speed_factor + 1.0) / 2.0;
     }
     if let Some(ticks) = bow_draw_ticks {
