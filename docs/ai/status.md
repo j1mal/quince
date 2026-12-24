@@ -20,6 +20,11 @@ Updated 2026-12-24. Keep this short and true: it is what the next session starts
 | Signs, hanging signs, boats | `feat/bop-signs-boats` | in progress |
 | Sounds, item and block properties, particles | `feat/bop-sounds-items` | in progress |
 
+These branches are on the owner's PC until merged, in the worktrees `wt-handshake` (blocks), `wt-registries` (signs,
+boats) and `wt-sounds`. Check `git log main..<branch>` and each worktree's `git status` before starting over.
+
+Then: make `--no-default-features` (no SteelMC singleplayer) the default build and drop it from CI, as the owner asked.
+
 ## Next
 
 1. Finish Biomes O' Plenty: a walk through its real biomes, not only placed blocks.

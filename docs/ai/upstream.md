@@ -15,9 +15,10 @@ Watch for:
 
 - **A new native version.** Check that nothing of ours names it, and that models older mods build on still
   exist (`renamed_model` in `world/block/model.rs`).
-- **Block state ids** turned back into `u16`, and a changed terrain vertex (`chunk/mesher.rs`).
+- **Block state ids** turned back into `u16`, and a changed terrain vertex (`renderer/chunk/mesher.rs`).
 - **`EntityKind`, `open_registry!` and the registry tables**: our ids sit past the native end.
-- **A fix of ours arriving from Pomme** (old versions' sky, #1152, #1154): drop ours for theirs.
+- **A fix of ours arriving from Pomme** (old versions' sky; Pomme's issues #1152, packets 1.20.1 lays out
+  differently, and #1154, `grass` and `chain` models on older servers): drop ours for theirs.
 
 On a fresh clone set the remote up with:
 

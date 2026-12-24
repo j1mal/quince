@@ -32,6 +32,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Packets | `net/translate/modded.rs` | `net/translate/*` |
 | Block tables | `world/block/modded.rs` | `world/block/mod.rs`, `block_state_table.rs`, `json_bundle.rs` |
 | Forge model loaders (`forge:obj`, `forge:composite`, part lists) | `world/block/model/custom.rs` | `world/block/model.rs` |
+| Block tints | none yet | `determine_tint` in `world/block/model.rs`, `Tint` in `render_assets.rs`, `tint_color` in `renderer/chunk/mesher.rs` |
 | Sky, fog and day cycle before 1.21.11 | `net/legacy_environment.rs` | `net/environment_wire.rs`, `lifecycle_wire.rs` |
 | Exporter, test mod, scripts | `modded/` | none |
 

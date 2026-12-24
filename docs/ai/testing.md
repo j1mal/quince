@@ -9,7 +9,8 @@ cargo build -p pomme-client --no-default-features --features test-harness
 ```
 
 `--no-default-features` leaves out singleplayer, but `third_party/SteelMC` must still be checked out. On
-Windows set `git config core.longpaths true` first. Without `just openal` the client is silent.
+Windows set `git config core.longpaths true` first. The client is silent until OpenAL is staged:
+`python tools/fetch_openal.py target/debug target/release` (what `just openal` runs).
 
 ## Checks before merging into `main`
 
@@ -30,16 +31,19 @@ You need a Forge 1.20.1 server folder with accepted EULA, on 127.0.0.1 with `onl
 exports **outside the repository**. [modded/README.md](../../modded/README.md) has the details.
 
 ```bash
-(cd modded && ./gradlew build)                       # exporter and test mod jars (JDK 17)
+(cd modded && JAVA_HOME='C:/Program Files/Eclipse Adoptium/jdk-17.0.17.10-hotspot' ./gradlew build)
 modded/run-server.sh <server> <export>               # write the export, then stop
 modded/run-server.sh <server>                        # run it; type `stop` to end
-modded/run-client.sh <export> <script.toml> [port]   # join, run a script, PASS or FAIL
+modded/run-client.sh <export> <script.toml> [port]   # join, run a script, PASS or FAIL; port 25570 if left out
 ```
+
+Gradle needs JDK 17, not a newer one. `run-server.sh` finds it at the path above, or in `JAVA_17`, and copies the
+exporter and test mod into the server's `mods` each time.
 
 - Results are in `target/modded/<script name>/`: `client.log` and screenshots. **Look at the screenshots**; PASS only
   means the script's own expectations held. The log has colour codes: `sed 's/\x1b\[[0-9;]*m//g'`.
 - Scripts are in `modded/client-tests/`: `testmod.toml` checks the test mod's blocks, `look.toml` takes a picture
-  at spawn. The commands are described in `tests/ingame/README.md`.
+  towards 100 -60 109, where `testserver-join` has a row of blocks from each mod; edit it for another server. The commands are described in `tests/ingame/README.md`.
 - Don't pass `--version`: the client detects the server's version, and 1.20.1's assets lack its interface.
 - A first join to a server with other ids fails on purpose and saves them; run it again.
 - Wait for `pack.json` in the export, written last, before using it.
@@ -47,6 +51,13 @@ modded/run-client.sh <export> <script.toml> [port]   # join, run a script, PASS 
 
 ## The owner's machine
 
-Next to this checkout (`testete/pommetest/`): `testserver*` are Forge servers (`-bop` has only Biomes O' Plenty,
-`-real` about ten mods), `export-*` their exports, `wt-*` agent worktrees. All can be recreated;
-`testserver-real/fetch.mjs` downloads that server's mods.
+Next to this checkout, in `testete/pommetest/`. All of it can be recreated.
+
+| Server | Port | Mods, besides the exporter and test mod |
+|---|---|---|
+| `testserver` | 25570 | none |
+| `testserver-real` | 25571 | about ten; `fetch.mjs` downloads them |
+| `testserver-join` | 25572 | the same, for joining |
+| `testserver-bop` | 25580 | Biomes O' Plenty and TerraBlender |
+
+`export-*` are the exports and `wt-*` git worktrees (`git worktree list` shows their branches).
