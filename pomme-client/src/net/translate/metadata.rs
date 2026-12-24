@@ -203,6 +203,7 @@ pub(super) fn translate_particles(
         wire::write_varint(out, new);
         let name = RegistryTable::native().name_of(ClientRegistry::ParticleType, new)?;
         match name {
+            n if modded::is_opaque_particle(n) => return None,
             "entity_effect" | "tinted_leaves" if ids.color_particles => {
                 let color_at = cur.position() as usize;
                 advance(cur, 4)?;
