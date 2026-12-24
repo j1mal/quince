@@ -38,6 +38,7 @@ pub enum Tint {
     Redstone,
     /// Age-dependent melon/pumpkin stem color.
     Stem,
+    HueWave(super::compat::HueWave),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -677,7 +678,7 @@ fn display_tint(data: &super::BlockStateData, tint: Tint, default_grass: u32) ->
         ("lily_pad", _) => 0xFF71_C35C,
         (_, Tint::None | Tint::Water) => WHITE_TINT,
         (_, Tint::Grass | Tint::DoubleGrass) => default_grass,
-        (_, Tint::Foliage) => 0xFF48_B518,
+        (_, Tint::Foliage | Tint::HueWave(_)) => 0xFF48_B518,
         (_, Tint::DryFoliage) => 0xFF5C_3C32,
         (_, Tint::Constant(rgb)) => opaque_rgb(rgb),
         (_, Tint::Redstone) => opaque(data.redstone_wire_rgb()),

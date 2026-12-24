@@ -96,7 +96,7 @@ pub fn tick(
 
     // `Player.tick` snapshots `wasUnderwater` before `Entity.baseTick`
     // refreshes fluid contact (and applies its current).
-    player.under_water = player.eyes_in_water;
+    player.under_water = player.eyes_in_water || player.eyes_in_mod_fluid.is_some();
     player.update_water_state(world.chunks, world.block_state_table, tags, is_passenger);
     player.movement_sounds.first_tick = false;
 
@@ -247,11 +247,19 @@ fn step_on_block(
     tags: &BlockTags,
     stepping_carefully: bool,
 ) {
-    if !player.on_ground || stepping_carefully {
+    if !player.on_ground {
+        return;
+    }
+    let on = world.block_data(on_pos(player, world, tags, 0.2)).id();
+    if let Some(scale) = crate::world::block::compat::step_speed(on) {
+        player.velocity.x *= scale;
+        player.velocity.z *= scale;
+    }
+    if stepping_carefully {
         return;
     }
     let abs_y = player.velocity.y.abs();
-    if abs_y < 0.1 && world.block_data(on_pos(player, world, tags, 0.2)).id() == "slime_block" {
+    if abs_y < 0.1 && on == "slime_block" {
         let scale = 0.4 + abs_y * 0.2;
         player.velocity.x *= scale;
         player.velocity.z *= scale;

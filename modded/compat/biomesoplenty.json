@@ -1,0 +1,40 @@
+{
+  "tints": [
+    {
+      "color": "grass",
+      "blocks": ["mossy_black_sand", "sprout", "high_grass", "high_grass_plant", "clover", "huge_clover_petal", "barley", "watergrass", "potted_sprout"],
+      "items": ["mossy_black_sand", "sprout", "high_grass", "high_grass_plant", "clover", "huge_clover_petal"]
+    },
+    { "color": "grass", "from_index": 1, "blocks": ["white_petals"] },
+    {
+      "color": "foliage",
+      "blocks": ["bush", "flowering_oak_leaves", "mahogany_leaves", "palm_leaves", "willow_leaves", "willow_vine", "bramble_leaves"],
+      "items": ["bush", "flowering_oak_leaves", "mahogany_leaves", "palm_leaves", "willow_leaves", "willow_vine", "bramble_leaves"]
+    },
+    {
+      "color": { "hue_wave": { "period": 150, "bend": 35, "saturation": 60 } },
+      "blocks": ["rainbow_birch_leaves"]
+    },
+    { "color": { "constant": "#208030" }, "blocks": ["huge_lily_pad"] },
+    { "color": { "constant": "#71C35C" }, "items": ["huge_lily_pad"] }
+  ],
+  "emissive": [
+    "blackstone_bulb",
+    "glowshroom",
+    "glowshroom_block",
+    "glowworm_silk",
+    "glowworm_silk_strand",
+    "potted_glowshroom",
+    "potted_rainbow_birch_sapling",
+    "rainbow_birch_leaves",
+    "rainbow_birch_sapling"
+  ],
+  "step_speed": { "flesh": 0.95, "porous_flesh": 0.95, "webbing": 0.75 },
+  "fluids": {
+    "blood": {
+      "still": "block/blood_still",
+      "flowing": "block/blood_flow",
+      "fog": { "color": [0.407, 0.121, 0.137], "start": 0.125, "end": 1.5 }
+    }
+  }
+}

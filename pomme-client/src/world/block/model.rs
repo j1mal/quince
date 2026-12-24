@@ -1011,8 +1011,12 @@ pub fn bake_item_models(
                 ),
             }
             // Checked when the definition decoded.
-            let part_tints =
+            let mut part_tints =
                 parse_item_tint_sources(&part.tints, &grass_colormap).unwrap_or_default();
+            if part_tints.is_empty() {
+                let grass = grass_colormap.rgb(0.5, 1.0);
+                part_tints = super::compat::item_tints(name, resolved.textures.values(), grass);
+            }
             let tint_base = item_tints.len() as u32;
             // A generated flat item may have several layers. Vanilla assigns
             // tint index N to layerN, so keep every layer in order instead of
@@ -2368,7 +2372,7 @@ fn face_textures_base(
         get("west"),
     );
 
-    let tint = determine_tint(block_name, 0);
+    let tint = determine_tint(block_name, 0, textures.get("particle").map(String::as_str));
 
     if let (Some(up), Some(down), Some(north), Some(south), Some(east), Some(west)) =
         (up, down, north, south, east, west)
@@ -2444,9 +2448,9 @@ fn face_textures_base(
 
 fn apply_block_tints(model: &mut BakedModel, block_name: &str) {
     for quad in &mut model.quads {
-        quad.tint = quad
-            .tint_index
-            .map_or(Tint::None, |index| determine_tint(block_name, index));
+        quad.tint = quad.tint_index.map_or(Tint::None, |index| {
+            determine_tint(block_name, index, Some(quad.texture.name()))
+        });
     }
 }
 
@@ -2454,7 +2458,7 @@ fn apply_block_tints(model: &mut BakedModel, block_name: &str) {
 ///
 /// Most blocks use layer 0. Pink petals and wildflowers intentionally register
 /// a blank layer 0 and grass on layer 1, so tint selection must be per quad.
-fn determine_tint(block_name: &str, tint_index: u32) -> Tint {
+fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> Tint {
     match (block_name, tint_index) {
         ("redstone_wire", 0) => Tint::Redstone,
 
@@ -2478,7 +2482,7 @@ fn determine_tint(block_name: &str, tint_index: u32) -> Tint {
         ("melon_stem" | "pumpkin_stem", 0) => Tint::Stem,
         ("lily_pad", 0) => Tint::Constant(0x208030),
 
-        _ => Tint::None,
+        _ => super::compat::tint(block_name, tint_index, texture),
     }
 }
 
@@ -3065,26 +3069,35 @@ mod tests {
 
     #[test]
     fn vanilla_block_tint_sources_match_26_2_registration() {
-        assert_eq!(determine_tint("fern", 0), Tint::Grass);
-        assert_eq!(determine_tint("bush", 0), Tint::Grass);
-        assert_eq!(determine_tint("large_fern", 0), Tint::DoubleGrass);
-        assert_eq!(determine_tint("tall_grass", 0), Tint::DoubleGrass);
-        assert_eq!(determine_tint("pink_petals", 0), Tint::None);
-        assert_eq!(determine_tint("pink_petals", 1), Tint::Grass);
-        assert_eq!(determine_tint("spruce_leaves", 0), Tint::Constant(0x619961));
-        assert_eq!(determine_tint("birch_leaves", 0), Tint::Constant(0x80A755));
-        assert_eq!(determine_tint("oak_leaves", 0), Tint::Foliage);
-        assert_eq!(determine_tint("leaf_litter", 0), Tint::DryFoliage);
-        assert_eq!(determine_tint("water_cauldron", 0), Tint::Water);
-        assert_eq!(determine_tint("redstone_wire", 0), Tint::Redstone);
-        assert_eq!(determine_tint("sugar_cane", 0), Tint::Grass);
+        assert_eq!(determine_tint("fern", 0, None), Tint::Grass);
+        assert_eq!(determine_tint("bush", 0, None), Tint::Grass);
+        assert_eq!(determine_tint("large_fern", 0, None), Tint::DoubleGrass);
+        assert_eq!(determine_tint("tall_grass", 0, None), Tint::DoubleGrass);
+        assert_eq!(determine_tint("pink_petals", 0, None), Tint::None);
+        assert_eq!(determine_tint("pink_petals", 1, None), Tint::Grass);
         assert_eq!(
-            determine_tint("attached_melon_stem", 0),
+            determine_tint("spruce_leaves", 0, None),
+            Tint::Constant(0x619961)
+        );
+        assert_eq!(
+            determine_tint("birch_leaves", 0, None),
+            Tint::Constant(0x80A755)
+        );
+        assert_eq!(determine_tint("oak_leaves", 0, None), Tint::Foliage);
+        assert_eq!(determine_tint("leaf_litter", 0, None), Tint::DryFoliage);
+        assert_eq!(determine_tint("water_cauldron", 0, None), Tint::Water);
+        assert_eq!(determine_tint("redstone_wire", 0, None), Tint::Redstone);
+        assert_eq!(determine_tint("sugar_cane", 0, None), Tint::Grass);
+        assert_eq!(
+            determine_tint("attached_melon_stem", 0, None),
             Tint::Constant(0xE0C71C)
         );
-        assert_eq!(determine_tint("melon_stem", 0), Tint::Stem);
-        assert_eq!(determine_tint("lily_pad", 0), Tint::Constant(0x208030));
-        assert_eq!(determine_tint("stone", 0), Tint::None);
+        assert_eq!(determine_tint("melon_stem", 0, None), Tint::Stem);
+        assert_eq!(
+            determine_tint("lily_pad", 0, None),
+            Tint::Constant(0x208030)
+        );
+        assert_eq!(determine_tint("stone", 0, None), Tint::None);
     }
 
     #[test]

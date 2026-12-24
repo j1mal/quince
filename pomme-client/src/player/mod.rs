@@ -15,6 +15,7 @@ use crate::attribute::{AttributeKind, AttributeMap};
 use crate::entity::HURT_DURATION;
 use crate::entity::components::{LookDirection, Position, Velocity};
 use crate::physics::aabb::Aabb;
+use crate::world::block::compat::ModFluid;
 use crate::world::block::model::Direction;
 use crate::world::block::{BlockStateTable, BlockTags, Fluid, FluidKind, fluid_flow};
 
@@ -97,8 +98,8 @@ pub(crate) fn eye_in_water(
     eye.y <= f64::from(block.y) + height
 }
 
-/// Vanilla `FluidState.getHeight` for water: `amount / 9` of a block (in
-/// float math), or the whole block under more water.
+/// Vanilla `FluidState.getHeight`: `amount / 9` of a block (in float math), or
+/// the whole block under more of the same.
 fn water_height(
     chunks: &crate::world::chunk::ChunkStore,
     block_state_table: BlockStateTable,
@@ -107,7 +108,8 @@ fn water_height(
     z: i32,
     fluid: Fluid,
 ) -> f64 {
-    if is_water_block(chunks.get_block_state(x, y + 1, z), block_state_table) {
+    let above = block_state_table.block_state_data(chunks.get_block_state(x, y + 1, z));
+    if above.fluid().kind == fluid.kind {
         1.0
     } else {
         f64::from(fluid.height())
@@ -122,6 +124,19 @@ pub(crate) fn water_contact(
     block_state_table: BlockStateTable,
     tags: &BlockTags,
     bounds: &crate::physics::aabb::Aabb,
+) -> WaterContact {
+    fluid_contact(chunks, block_state_table, tags, bounds, |kind| {
+        kind == FluidKind::Water
+    })
+}
+
+/// [`water_contact`] for the fluids `counts` holds for.
+fn fluid_contact(
+    chunks: &crate::world::chunk::ChunkStore,
+    block_state_table: BlockStateTable,
+    tags: &BlockTags,
+    bounds: &crate::physics::aabb::Aabb,
+    counts: impl Fn(FluidKind) -> bool,
 ) -> WaterContact {
     const MARGIN: f64 = 0.001;
     let feet_y = bounds.min.y;
@@ -139,7 +154,7 @@ pub(crate) fn water_contact(
                 let f = block_state_table
                     .block_state_data(chunks.get_block_state(bx, by, bz))
                     .fluid();
-                if f.kind != FluidKind::Water {
+                if !counts(f.kind) {
                     continue;
                 }
                 let fluid_top =
@@ -148,6 +163,7 @@ pub(crate) fn water_contact(
                     continue;
                 }
 
+                contact.has_water |= f.kind == FluidKind::Water;
                 contact.height = contact.height.max(fluid_top - feet_y);
                 let mut flow = fluid_flow(
                     |x, y, z| chunks.get_block_state(x, y, z),
@@ -172,6 +188,7 @@ pub(crate) fn water_contact(
 #[derive(Default)]
 pub(crate) struct WaterContact {
     pub height: f64,
+    has_water: bool,
     current: glam::DVec3,
     count: u32,
 }
@@ -305,10 +322,14 @@ pub struct LocalPlayer {
     /// Last tick's input, as `LocalPlayer.aiStep` samples it.
     pub was_forward_pressed: bool,
     pub was_shift_pressed: bool,
+    /// In water, or a modded fluid that moves like it.
     pub in_water: bool,
+    /// What `in_water` means is a modded fluid, with no water in it.
+    pub in_mod_fluid: bool,
     /// Vanilla `getFluidHeight(WATER)`: water surface height above the feet.
     pub fluid_height: f64,
     pub eyes_in_water: bool,
+    pub eyes_in_mod_fluid: Option<ModFluid>,
     /// Vanilla `LocalPlayer.wasUnderwater`, a tick behind eye contact.
     pub under_water: bool,
     /// The shared swimming flag.
@@ -474,6 +495,8 @@ impl LocalPlayer {
             was_forward_pressed: false,
             was_shift_pressed: false,
             in_water: false,
+            in_mod_fluid: false,
+            eyes_in_mod_fluid: None,
             fluid_height: 0.0,
             eyes_in_water: false,
             under_water: false,
@@ -575,6 +598,8 @@ impl LocalPlayer {
         self.was_shift_pressed = false;
         self.movement_crouching = false;
         self.in_water = false;
+        self.in_mod_fluid = false;
+        self.eyes_in_mod_fluid = None;
         self.fluid_height = 0.0;
         self.eyes_in_water = false;
         self.under_water = false;
@@ -836,7 +861,13 @@ impl LocalPlayer {
                 self.position.z + half_w,
             ),
         );
-        let water = water_contact(chunks, block_state_table, tags, &bounds);
+        let water = fluid_contact(
+            chunks,
+            block_state_table,
+            tags,
+            &bounds,
+            FluidKind::swims_like_water,
+        );
         if !self.flying {
             let impulse = water.current_impulse(*self.velocity, true);
             *self.velocity += impulse;
@@ -850,14 +881,16 @@ impl LocalPlayer {
         let eye_fluid = block_state_table
             .block_state_data(chunks.get_block_state(eye_block_x, eye_block_y, eye_block_z))
             .fluid();
-        let eye_fluid_top = if eye_fluid.kind == FluidKind::Water {
-            let above = chunks.get_block_state(eye_block_x, eye_block_y + 1, eye_block_z);
+        let eye_fluid_top = if eye_fluid.kind.swims_like_water() {
             f64::from(eye_block_y)
-                + if is_water_block(above, block_state_table) {
-                    1.0
-                } else {
-                    f64::from(eye_fluid.height())
-                }
+                + water_height(
+                    chunks,
+                    block_state_table,
+                    eye_block_x,
+                    eye_block_y,
+                    eye_block_z,
+                    eye_fluid,
+                )
         } else {
             f64::NEG_INFINITY
         };
@@ -866,8 +899,10 @@ impl LocalPlayer {
         // Vanilla `wasTouchingWater` is exactly "fluid height > 0".
         let was_in_water = self.in_water;
         self.in_water = fluid_height > 0.0;
+        self.in_mod_fluid = self.in_water && !water.has_water;
         // `Player.doWaterSplashEffect` skips spectators.
         if self.in_water
+            && !self.in_mod_fluid
             && !was_in_water
             && !self.movement_sounds.first_tick
             && !is_spectator(self.game_mode)
@@ -883,6 +918,10 @@ impl LocalPlayer {
         }
         // Eyes count only below the fluid surface.
         self.eyes_in_water = eye_fluid.kind == FluidKind::Water && eye_y <= eye_fluid_top;
+        self.eyes_in_mod_fluid = match eye_fluid.kind {
+            FluidKind::Modded(fluid) if eye_y <= eye_fluid_top => Some(fluid),
+            _ => None,
+        };
     }
 
     fn update_swimming_state(
@@ -906,7 +945,11 @@ impl LocalPlayer {
             self.sprinting
                 && self.under_water
                 && self.in_water
-                && is_water_block(feet_state, block_state_table)
+                && block_state_table
+                    .block_state_data(feet_state)
+                    .fluid()
+                    .kind
+                    .swims_like_water()
         };
     }
 

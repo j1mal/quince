@@ -1172,6 +1172,7 @@ impl ParticleStore {
                 Tint::Redstone => block_state_data.redstone_wire_rgb(),
                 Tint::Stem => block_state_data.stem_rgb(),
                 Tint::Constant(color) => crate::renderer::chunk::mesher::int_to_rgb(color as i32),
+                Tint::HueWave(wave) => wave.rgb(pos.x, pos.z),
                 _ => self.blend_tint(
                     faces.tint,
                     state,
@@ -1448,7 +1449,9 @@ impl ParticleStore {
                 Tint::DryFoliage => dry_foliage_color(&climate, &self.dry_foliage_colormap),
                 Tint::Water => climate.water_color,
                 // State/fixed colors are resolved by the caller.
-                Tint::None | Tint::Constant(_) | Tint::Redstone | Tint::Stem => [1.0; 3],
+                Tint::None | Tint::Constant(_) | Tint::Redstone | Tint::Stem | Tint::HueWave(_) => {
+                    [1.0; 3]
+                }
             }
         })
     }

@@ -1914,7 +1914,7 @@ impl Renderer {
         // Vanilla clears to the fog colour, which shows below the sky disc's
         // rim; underwater, the water fog colour.
         let [r, g, b] = if eyes_in_water {
-            camera::WATER_FOG_COLOR
+            sky.attributes.water_fog_color.to_array()
         } else {
             sky.fog_color.to_array()
         };
@@ -3010,7 +3010,7 @@ impl Renderer {
                     // skipping them tints the view when looking up out of
                     // geometry.
                     let (fog_distance, _) = self.distant_fog(*render_distance, *distant_terrain);
-                    if !*eyes_in_water {
+                    if !*eyes_in_water && sky.fluid_fog.is_none() {
                         self.sky_pipeline.update_and_draw(
                             &mut pass,
                             frame,
@@ -3181,7 +3181,7 @@ impl Renderer {
                     // Clouds draw after opaque world geometry (so terrain
                     // occludes them) and before weather, depth-tested against
                     // the scene.
-                    if !*eyes_in_water {
+                    if !*eyes_in_water && sky.fluid_fog.is_none() {
                         self.cloud_pipeline.update_and_draw(
                             &mut pass,
                             frame,

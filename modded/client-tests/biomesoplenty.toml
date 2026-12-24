@@ -1,0 +1,626 @@
+# Blood, water fog and biome colours, in a flat world with Biomes O' Plenty.
+# Tester has to be an operator. Pictures to look at; docs/modded/blocks.md says what they show.
+
+[[step]]
+wait_ms = 3000
+
+[[step]]
+chat = "/gamemode creative"
+
+[[step]]
+chat = "/clear"
+
+[[step]]
+chat = "/time set noon"
+
+[[step]]
+chat = "/gamerule doDaylightCycle false"
+
+[[step]]
+chat = "/give @s biomesoplenty:bush"
+
+[[step]]
+chat = "/give @s biomesoplenty:sprout"
+
+[[step]]
+chat = "/give @s biomesoplenty:clover"
+
+[[step]]
+chat = "/give @s biomesoplenty:huge_lily_pad"
+
+[[step]]
+chat = "/give @s biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/give @s biomesoplenty:rainbow_birch_leaves"
+
+[[step]]
+chat = "/give @s biomesoplenty:white_petals"
+
+[[step]]
+chat = "/give @s biomesoplenty:barley"
+
+[[step]]
+chat = "/give @s biomesoplenty:mossy_black_sand"
+
+[[step]]
+chat = "/tp @s 405.5 -50 420.5"
+
+[[step]]
+wait_ms = 3000
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+chat = "/fill 390 -60 390 440 -50 419 minecraft:air"
+
+[[step]]
+chat = "/fill 400 -60 400 410 -54 410 minecraft:glass hollow"
+
+[[step]]
+chat = "/fill 401 -55 401 409 -54 409 minecraft:air"
+
+[[step]]
+chat = "/fill 401 -59 401 409 -56 409 biomesoplenty:blood"
+
+[[step]]
+chat = "/fill 412 -60 400 422 -54 410 minecraft:glass hollow"
+
+[[step]]
+chat = "/fill 413 -55 401 421 -54 409 minecraft:air"
+
+[[step]]
+chat = "/fill 413 -59 401 421 -56 409 minecraft:water"
+
+[[step]]
+chat = "/setblock 396 -57 405 minecraft:stone"
+
+[[step]]
+chat = "/setblock 396 -56 405 biomesoplenty:blood"
+
+[[step]]
+chat = "/fill 424 -60 401 436 -60 409 minecraft:grass_block"
+
+[[step]]
+chat = "/setblock 425 -59 408 biomesoplenty:sprout"
+
+[[step]]
+chat = "/setblock 427 -59 408 biomesoplenty:high_grass"
+
+[[step]]
+chat = "/setblock 429 -59 408 biomesoplenty:clover"
+
+[[step]]
+chat = "/setblock 431 -59 408 biomesoplenty:huge_clover_petal"
+
+[[step]]
+chat = "/setblock 433 -59 408 biomesoplenty:barley[half=lower]"
+
+[[step]]
+chat = "/setblock 425 -59 406 biomesoplenty:bush"
+
+[[step]]
+chat = "/setblock 427 -59 406 biomesoplenty:flowering_oak_leaves"
+
+[[step]]
+chat = "/setblock 429 -59 406 biomesoplenty:mahogany_leaves"
+
+[[step]]
+chat = "/setblock 431 -59 406 biomesoplenty:palm_leaves"
+
+[[step]]
+chat = "/setblock 433 -59 406 biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/setblock 435 -59 406 biomesoplenty:bramble_leaves"
+
+[[step]]
+chat = "/setblock 425 -59 404 biomesoplenty:white_petals"
+
+[[step]]
+chat = "/setblock 427 -59 404 biomesoplenty:mossy_black_sand"
+
+[[step]]
+chat = "/fill 429 -59 403 436 -58 404 biomesoplenty:rainbow_birch_leaves"
+
+[[step]]
+wait_ms = 14000
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+look_at = [405.0, -58.0, 405.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "blood_and_water"
+
+[[step]]
+chat = "/tp @s 398.5 -57 409.5"
+
+[[step]]
+wait_ms = 1000
+
+[[step]]
+look_at = [396.5, -58.0, 405.5]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "blood_flow"
+
+[[step]]
+chat = "/gamemode survival"
+
+[[step]]
+chat = "/tp @s 405.5 -58 405.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [408.5, -57.0, 402.5]
+
+[[step]]
+wait_ms = 300
+
+[[step]]
+screenshot = "in_blood"
+
+[[step]]
+key_down = { action = "key.jump" }
+
+[[step]]
+wait_ms = 3000
+
+[[step]]
+screenshot = "floating"
+
+[[step]]
+key_up = { action = "key.jump" }
+
+[[step]]
+chat = "/tp @s 417.5 -58.5 405.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [420.5, -57.0, 402.5]
+
+[[step]]
+wait_ms = 300
+
+[[step]]
+screenshot = "in_water_plains"
+
+[[step]]
+chat = "/gamemode creative"
+
+[[step]]
+chat = "/tp @s 416 -50 600"
+
+[[step]]
+wait_ms = 2500
+
+[[step]]
+chat = "/fillbiome 392 -64 576 439 -45 591 biomesoplenty:bayou"
+
+[[step]]
+chat = "/fillbiome 392 -64 592 439 -45 607 biomesoplenty:bayou"
+
+[[step]]
+chat = "/fillbiome 392 -64 608 439 -45 623 biomesoplenty:bayou"
+
+[[step]]
+chat = "/fill 410 -61 595 420 -61 605 minecraft:sand"
+
+[[step]]
+chat = "/fill 410 -60 595 420 -56 605 minecraft:glass"
+
+[[step]]
+chat = "/fill 411 -60 596 419 -56 604 minecraft:water"
+
+[[step]]
+chat = "/setblock 423 -60 600 biomesoplenty:sprout"
+
+[[step]]
+chat = "/setblock 425 -60 600 biomesoplenty:clover"
+
+[[step]]
+chat = "/setblock 427 -60 600 biomesoplenty:bush"
+
+[[step]]
+chat = "/setblock 429 -60 600 biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/setblock 431 -60 600 biomesoplenty:palm_leaves"
+
+[[step]]
+chat = "/setblock 433 -60 600 biomesoplenty:mossy_black_sand"
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+chat = "/tp @s 416 -50 664"
+
+[[step]]
+wait_ms = 2500
+
+[[step]]
+chat = "/fillbiome 392 -64 640 439 -45 655 biomesoplenty:wasteland"
+
+[[step]]
+chat = "/fillbiome 392 -64 656 439 -45 671 biomesoplenty:wasteland"
+
+[[step]]
+chat = "/fillbiome 392 -64 672 439 -45 687 biomesoplenty:wasteland"
+
+[[step]]
+chat = "/fill 410 -61 659 420 -61 669 minecraft:sand"
+
+[[step]]
+chat = "/fill 410 -60 659 420 -56 669 minecraft:glass"
+
+[[step]]
+chat = "/fill 411 -60 660 419 -56 668 minecraft:water"
+
+[[step]]
+chat = "/setblock 423 -60 664 biomesoplenty:sprout"
+
+[[step]]
+chat = "/setblock 425 -60 664 biomesoplenty:clover"
+
+[[step]]
+chat = "/setblock 427 -60 664 biomesoplenty:bush"
+
+[[step]]
+chat = "/setblock 429 -60 664 biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/setblock 431 -60 664 biomesoplenty:palm_leaves"
+
+[[step]]
+chat = "/setblock 433 -60 664 biomesoplenty:mossy_black_sand"
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+chat = "/tp @s 416 -50 728"
+
+[[step]]
+wait_ms = 2500
+
+[[step]]
+chat = "/fillbiome 392 -64 704 439 -45 719 biomesoplenty:lavender_field"
+
+[[step]]
+chat = "/fillbiome 392 -64 720 439 -45 735 biomesoplenty:lavender_field"
+
+[[step]]
+chat = "/fillbiome 392 -64 736 439 -45 751 biomesoplenty:lavender_field"
+
+[[step]]
+chat = "/fill 410 -61 723 420 -61 733 minecraft:sand"
+
+[[step]]
+chat = "/fill 410 -60 723 420 -56 733 minecraft:glass"
+
+[[step]]
+chat = "/fill 411 -60 724 419 -56 732 minecraft:water"
+
+[[step]]
+chat = "/setblock 423 -60 728 biomesoplenty:sprout"
+
+[[step]]
+chat = "/setblock 425 -60 728 biomesoplenty:clover"
+
+[[step]]
+chat = "/setblock 427 -60 728 biomesoplenty:bush"
+
+[[step]]
+chat = "/setblock 429 -60 728 biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/setblock 431 -60 728 biomesoplenty:palm_leaves"
+
+[[step]]
+chat = "/setblock 433 -60 728 biomesoplenty:mossy_black_sand"
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+chat = "/tp @s 416 -50 792"
+
+[[step]]
+wait_ms = 2500
+
+[[step]]
+chat = "/fillbiome 392 -64 768 439 -45 783 biomesoplenty:ominous_woods"
+
+[[step]]
+chat = "/fillbiome 392 -64 784 439 -45 799 biomesoplenty:ominous_woods"
+
+[[step]]
+chat = "/fillbiome 392 -64 800 439 -45 815 biomesoplenty:ominous_woods"
+
+[[step]]
+chat = "/fill 410 -61 787 420 -61 797 minecraft:sand"
+
+[[step]]
+chat = "/fill 410 -60 787 420 -56 797 minecraft:glass"
+
+[[step]]
+chat = "/fill 411 -60 788 419 -56 796 minecraft:water"
+
+[[step]]
+chat = "/setblock 423 -60 792 biomesoplenty:sprout"
+
+[[step]]
+chat = "/setblock 425 -60 792 biomesoplenty:clover"
+
+[[step]]
+chat = "/setblock 427 -60 792 biomesoplenty:bush"
+
+[[step]]
+chat = "/setblock 429 -60 792 biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/setblock 431 -60 792 biomesoplenty:palm_leaves"
+
+[[step]]
+chat = "/setblock 433 -60 792 biomesoplenty:mossy_black_sand"
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+chat = "/tp @s 416 -50 856"
+
+[[step]]
+wait_ms = 2500
+
+[[step]]
+chat = "/fillbiome 392 -64 832 439 -45 847 biomesoplenty:origin_valley"
+
+[[step]]
+chat = "/fillbiome 392 -64 848 439 -45 863 biomesoplenty:origin_valley"
+
+[[step]]
+chat = "/fillbiome 392 -64 864 439 -45 879 biomesoplenty:origin_valley"
+
+[[step]]
+chat = "/fill 410 -61 851 420 -61 861 minecraft:sand"
+
+[[step]]
+chat = "/fill 410 -60 851 420 -56 861 minecraft:glass"
+
+[[step]]
+chat = "/fill 411 -60 852 419 -56 860 minecraft:water"
+
+[[step]]
+chat = "/setblock 423 -60 856 biomesoplenty:sprout"
+
+[[step]]
+chat = "/setblock 425 -60 856 biomesoplenty:clover"
+
+[[step]]
+chat = "/setblock 427 -60 856 biomesoplenty:bush"
+
+[[step]]
+chat = "/setblock 429 -60 856 biomesoplenty:willow_leaves"
+
+[[step]]
+chat = "/setblock 431 -60 856 biomesoplenty:palm_leaves"
+
+[[step]]
+chat = "/setblock 433 -60 856 biomesoplenty:mossy_black_sand"
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+chat = "/tp @s 6000 -50 6000"
+
+[[step]]
+wait_ms = 5000
+
+[[step]]
+chat = "/tp @s 424 -55 609"
+
+[[step]]
+wait_ms = 3500
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+expect = { biome = "biomesoplenty:bayou", at = [424, -60, 600] }
+timeout_ms = 5000
+
+[[step]]
+look_at = [422.0, -60.0, 599.0]
+
+[[step]]
+wait_ms = 1200
+
+[[step]]
+screenshot = "biome_bayou"
+
+[[step]]
+chat = "/tp @s 415.5 -59 600.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [418.5, -57.5, 597.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "water_bayou"
+
+[[step]]
+chat = "/tp @s 424 -55 673"
+
+[[step]]
+wait_ms = 3500
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+expect = { biome = "biomesoplenty:wasteland", at = [424, -60, 664] }
+timeout_ms = 5000
+
+[[step]]
+look_at = [422.0, -60.0, 663.0]
+
+[[step]]
+wait_ms = 1200
+
+[[step]]
+screenshot = "biome_wasteland"
+
+[[step]]
+chat = "/tp @s 415.5 -59 664.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [418.5, -57.5, 661.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "water_wasteland"
+
+[[step]]
+chat = "/tp @s 424 -55 737"
+
+[[step]]
+wait_ms = 3500
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+expect = { biome = "biomesoplenty:lavender_field", at = [424, -60, 728] }
+timeout_ms = 5000
+
+[[step]]
+look_at = [422.0, -60.0, 727.0]
+
+[[step]]
+wait_ms = 1200
+
+[[step]]
+screenshot = "biome_lavender_field"
+
+[[step]]
+chat = "/tp @s 415.5 -59 728.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [418.5, -57.5, 725.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "water_lavender_field"
+
+[[step]]
+chat = "/tp @s 424 -55 801"
+
+[[step]]
+wait_ms = 3500
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+expect = { biome = "biomesoplenty:ominous_woods", at = [424, -60, 792] }
+timeout_ms = 5000
+
+[[step]]
+look_at = [422.0, -60.0, 791.0]
+
+[[step]]
+wait_ms = 1200
+
+[[step]]
+screenshot = "biome_ominous_woods"
+
+[[step]]
+chat = "/tp @s 415.5 -59 792.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [418.5, -57.5, 789.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "water_ominous_woods"
+
+[[step]]
+chat = "/tp @s 424 -55 865"
+
+[[step]]
+wait_ms = 3500
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+expect = { biome = "biomesoplenty:origin_valley", at = [424, -60, 856] }
+timeout_ms = 5000
+
+[[step]]
+look_at = [422.0, -60.0, 855.0]
+
+[[step]]
+wait_ms = 1200
+
+[[step]]
+screenshot = "biome_origin_valley"
+
+[[step]]
+chat = "/tp @s 415.5 -59 856.5"
+
+[[step]]
+wait_ms = 700
+
+[[step]]
+look_at = [418.5, -57.5, 853.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "water_origin_valley"

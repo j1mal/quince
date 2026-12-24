@@ -455,15 +455,27 @@ struct AnimationMetadata {
     width: Option<u32>,
     height: Option<u32>,
     frames: Option<Vec<AnimationFrameSpec>>,
+    #[serde(default, deserialize_with = "truncated")]
     frametime: Option<u32>,
     interpolate: Option<bool>,
+}
+
+/// A count as Gson reads one: a fraction is cut off, not refused.
+fn truncated<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<u32>, D::Error> {
+    use serde::Deserialize;
+    let number: Option<f64> = Option::deserialize(de)?;
+    Ok(number.map(|n| n as u32))
 }
 
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum AnimationFrameSpec {
     Index(u32),
-    Timed { index: u32, time: Option<u32> },
+    Timed {
+        index: u32,
+        #[serde(default, deserialize_with = "truncated")]
+        time: Option<u32>,
+    },
 }
 
 impl AnimationFrameSpec {
@@ -2125,6 +2137,15 @@ mod tests {
         assert_eq!(pixels[1].len(), 3);
         assert_eq!(pixels[1][1], [0, 0, 255, 255].repeat(4));
         assert_eq!(pixels[1][2], [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn a_fractional_frame_time_is_cut_off() {
+        let metadata: AnimationMetadata =
+            serde_json::from_str(r#"{"frametime":22.5,"frames":[{"index":0,"time":1.9}]}"#)
+                .unwrap();
+        assert_eq!(metadata.frametime, Some(22));
+        assert_eq!(metadata.frames.unwrap()[0].time(), Some(1));
     }
 
     #[test]

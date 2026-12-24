@@ -2,8 +2,9 @@
 //! resolved once per state when the table is built. The rules compare block
 //! names, which the mesher's per-block and per-face loops can't afford.
 
-use super::BlockStateData;
+use super::compat::{self, ModFluid};
 use super::model::Direction;
+use super::{BlockStateData, FluidKind};
 use crate::physics::block_shape::is_collision_shape_full_block;
 
 /// How the chunk mesher draws a state.
@@ -14,7 +15,20 @@ pub(crate) enum MeshKind {
     Air,
     Water,
     Lava,
+    ModFluid(ModFluid),
     Solid,
+}
+
+impl MeshKind {
+    /// The fluid it draws, if it is one.
+    pub(crate) fn fluid(self) -> Option<FluidKind> {
+        match self {
+            Self::Water => Some(FluidKind::Water),
+            Self::Lava => Some(FluidKind::Lava),
+            Self::ModFluid(fluid) => Some(FluidKind::Modded(fluid)),
+            Self::Air | Self::Solid => None,
+        }
+    }
 }
 
 /// How much of one face a state's occlusion shape covers (vanilla
@@ -81,6 +95,9 @@ fn mesh_kind(data: &BlockStateData) -> MeshKind {
     if data.is_air() {
         return MeshKind::Air;
     }
+    if let FluidKind::Modded(fluid) = data.fluid().kind {
+        return MeshKind::ModFluid(fluid);
+    }
     match data.id() {
         "cave_air" | "void_air" | "light" | "barrier" | "structure_void" | "moving_piston" => {
             MeshKind::Air
@@ -101,7 +118,7 @@ fn emissive_rendering(data: &BlockStateData) -> bool {
         "sculk_sensor" | "calibrated_sculk_sensor" => {
             data.properties().get("sculk_sensor_phase") == Some("active")
         }
-        _ => false,
+        id => compat::emissive(id),
     }
 }
 

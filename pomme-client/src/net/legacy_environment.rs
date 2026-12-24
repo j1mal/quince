@@ -38,6 +38,7 @@ pub(super) fn fill<'a>(
             .collect()
     };
     environment.fog_color.biomes = colours("fog_color");
+    environment.water_fog_color.biomes = colours("water_fog_color");
     match dimension.string("effects").map(ToString::to_string) {
         Some(name) if name == "minecraft:the_nether" => {
             environment.skybox = Skybox::None;

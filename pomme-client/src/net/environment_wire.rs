@@ -326,6 +326,7 @@ pub(super) fn environment(
         ambient_light_color: rgb(EnvAttribute::AmbientLightColor),
         sky_color: rgb(EnvAttribute::SkyColor),
         fog_color: rgb(EnvAttribute::FogColor),
+        water_fog_color: rgb(EnvAttribute::WaterFogColor),
         cloud_color: argb(EnvAttribute::CloudColor),
         cloud_height: float(EnvAttribute::CloudHeight),
         sunrise_sunset_color: argb(EnvAttribute::SunriseSunsetColor),

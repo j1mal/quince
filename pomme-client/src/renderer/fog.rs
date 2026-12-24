@@ -10,6 +10,9 @@ use super::pipelines::sky::SkyState;
 /// The fog colour for a camera looking along `forward`, `render_distance`
 /// chunks out.
 pub fn fog_color(sky: &SkyState, forward: Vec3, render_distance: u32) -> Vec3 {
+    if let Some(fog) = sky.fluid_fog {
+        return fog.color.into();
+    }
     base_color(sky, forward, render_distance) * (1.0 - sky.void_darkness).powi(2)
 }
 

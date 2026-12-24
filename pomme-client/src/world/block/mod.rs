@@ -12,6 +12,7 @@
 
 pub(crate) mod block_registry;
 mod block_state_table;
+pub(crate) mod compat;
 mod condition;
 mod flow;
 pub mod item_model;
@@ -163,6 +164,15 @@ pub enum FluidKind {
     Empty,
     Water,
     Lava,
+    Modded(compat::ModFluid),
+}
+
+impl FluidKind {
+    /// Whether a player moves in it as in water: Forge gives every modded
+    /// fluid water's movement unless the mod overrides it.
+    pub(crate) fn swims_like_water(self) -> bool {
+        matches!(self, Self::Water | Self::Modded(_))
+    }
 }
 
 /// Fluid content of a block state, matching vanilla `FluidState`: sources and
@@ -223,17 +233,21 @@ impl FluidModel {
         match kind {
             FluidKind::Water => Some(&Self::WATER),
             FluidKind::Lava => Some(&Self::LAVA),
+            FluidKind::Modded(fluid) => Some(fluid.model()),
             FluidKind::Empty => None,
         }
     }
 
     /// Every sprite the models draw, for the block atlas to pack.
     pub(crate) fn sprites<'a>() -> impl Iterator<Item = &'a str> {
-        [&Self::WATER, &Self::LAVA].into_iter().flat_map(|model| {
-            [model.still, model.flowing]
-                .into_iter()
-                .chain(model.overlay)
-        })
+        [&Self::WATER, &Self::LAVA]
+            .into_iter()
+            .chain(compat::fluid_models())
+            .flat_map(|model| {
+                [model.still, model.flowing]
+                    .into_iter()
+                    .chain(model.overlay)
+            })
     }
 }
 
@@ -331,7 +345,7 @@ impl BlockStateData {
 
     /// Vanilla `LiquidBlock`: the fluid itself, not a block holding one.
     pub(crate) fn is_fluid_block(&self) -> bool {
-        matches!(self.id, "water" | "lava")
+        matches!(self.id, "water" | "lava") || matches!(self.fluid.kind, FluidKind::Modded(_))
     }
 
     pub(crate) fn render(&self) -> RenderProps {
@@ -352,6 +366,7 @@ impl BlockStateData {
     /// `getRenderShape() == RenderShape.INVISIBLE`: the blocks overriding it.
     pub(crate) fn is_invisible(&self) -> bool {
         self.is_air
+            || self.is_fluid_block()
             || matches!(
                 self.id(),
                 "barrier"
@@ -359,8 +374,6 @@ impl BlockStateData {
                     | "end_gateway"
                     | "end_portal"
                     | "light"
-                    | "water"
-                    | "lava"
                     | "moving_piston"
                     | "structure_void"
             )
@@ -1074,14 +1087,14 @@ fn light_face_indices(entry: &StateEntry, count: usize) -> Vec<Option<[u32; 6]>>
 }
 
 fn state_fluid(name: &'static str, props: &PropMap) -> Fluid {
+    let kind = match name {
+        "water" => Some(FluidKind::Water),
+        "lava" => Some(FluidKind::Lava),
+        _ => compat::fluid_of(name),
+    };
     match name {
-        "water" | "lava" => {
+        _ if let Some(kind) = kind => {
             let level: u8 = props.get("level").and_then(|l| l.parse().ok()).unwrap_or(0);
-            let kind = if name == "water" {
-                FluidKind::Water
-            } else {
-                FluidKind::Lava
-            };
             if level >= 8 {
                 Fluid {
                     kind,
