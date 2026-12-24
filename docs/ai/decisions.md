@@ -2,6 +2,8 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-24: CI's Apple job may take 60 minutes, not 30.** With no saved cache its Mac runner needs longer than 30, and
+  a job that is cut off never saves one.
 - **2026-12-24: Waybound (quests) is spoken by the client itself.** The server sends the whole journal and does all the
   counting, but no screen of the mod can be recorded: it is drawn from that data. Its message format is therefore named in
   `net/waybound.rs`, as are the Twilight Forest's messages for bosses made of pieces.
