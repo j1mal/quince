@@ -11,6 +11,7 @@ Forge 1.20.1 mods for getting a modded server's content into the client, built w
 ./run-server.sh <server folder>                   # start the test server
 ./run-server.sh <server folder> <export folder>   # export, then stop
 node compare.mjs <export folder>                  # check it against Pomme's 1.20.1 tables
+node check-assets.mjs <export folder> <folder>   # what the client can draw; <folder> holds vanilla's assets
 ```
 
 The server folder is a Forge 1.20.1 server (`java -jar forge-1.20.1-47.4.0-installer.jar
@@ -29,6 +30,9 @@ once the server is up; remove the jar afterwards.
 Values a mod's block can't give are replaced and listed in `warnings.txt`. Items get a
 generated item definition (`assets/<mod>/items/`), which newer clients need and 1.20.1
 mods don't have. The exported assets belong to the mods' authors: don't publish them.
+
+Files several mods ship are merged where the game would merge them (languages, atlases,
+sounds, blockstate variants); otherwise the mod loaded last wins, with a warning.
 
 `compare.mjs` reports ten `requires_correct_tool` differences in `behavior`: Pomme has one
 behavior table for all versions, and 1.20.1 differs from it.

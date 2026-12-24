@@ -7,9 +7,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,7 +39,13 @@ final class ResourceCollector {
             }
             """;
 
+    private static final int WORKERS = 4;
+
+    private record Source(String mod, Path file) {}
+
     private final Path out;
+    /** Every mod's version of each file, in load order. */
+    private final Map<String, List<Source>> sources = new LinkedHashMap<>();
     private final Consumer<String> warn;
 
     ResourceCollector(Path out, Consumer<String> warn) {
@@ -53,10 +63,16 @@ final class ResourceCollector {
                 continue;
             }
             try {
-                copy(id, file.getFile().findResource("assets"));
+                list(id, file.getFile().findResource("assets"));
             } catch (Throwable e) {
                 warn.accept("assets of " + id + ": " + e);
             }
+        }
+        ForkJoinPool pool = new ForkJoinPool(WORKERS);
+        try {
+            pool.submit(() -> sources.entrySet().parallelStream().forEach(e -> copy(e.getKey(), e.getValue()))).join();
+        } finally {
+            pool.shutdown();
         }
         for (ResourceLocation item : BuiltInRegistries.ITEM.keySet()) {
             if (!item.getNamespace().equals("minecraft")) {
@@ -100,7 +116,7 @@ final class ResourceCollector {
         }
     }
 
-    private void copy(String mod, Path assets) throws IOException {
+    private void list(String mod, Path assets) throws IOException {
         if (!Files.isDirectory(assets)) {
             return;
         }
@@ -110,24 +126,47 @@ final class ResourceCollector {
         }
         for (Path file : files) {
             String relative = assets.relativize(file).toString().replace('\\', '/');
-            try {
-                Path target = out.resolve("assets").resolve(relative).normalize();
-                if (!target.startsWith(out)) {
-                    throw new IOException("leaves the export folder");
-                }
-                Files.createDirectories(target.getParent());
-                Files.write(target, merged(mod, relative, target, Files.readAllBytes(file)));
-            } catch (Throwable e) {
-                warn.accept("asset " + relative + " of " + mod + ": " + e);
-            }
+            sources.computeIfAbsent(relative, path -> new ArrayList<>()).add(new Source(mod, file));
         }
     }
 
-    private byte[] merged(String mod, String path, Path existing, byte[] added) throws IOException {
-        if (!Files.exists(existing)) {
-            return added;
+    private void copy(String relative, List<Source> versions) {
+        byte[] content = null;
+        for (Source source : versions) {
+            try {
+                byte[] added = Files.readAllBytes(source.file());
+                content = content == null ? added : merged(source.mod(), relative, content, added);
+            } catch (Throwable e) {
+                warn.accept("asset " + relative + " of " + source.mod() + ": " + e);
+            }
         }
-        byte[] before = Files.readAllBytes(existing);
+        if (content == null) {
+            return;
+        }
+        try {
+            Path target = out.resolve("assets").resolve(relative).normalize();
+            if (!target.startsWith(out)) {
+                throw new IOException("leaves the export folder");
+            }
+            if (relative.endsWith(".json")) {
+                content = strict(content);
+            }
+            Files.createDirectories(target.getParent());
+            Files.write(target, content);
+        } catch (Throwable e) {
+            warn.accept("asset " + relative + ": " + e);
+        }
+    }
+
+    /**
+     * The game accepts comments and unquoted names in JSON; the client doesn't. Fails, leaving
+     * the file out, on JSON the game couldn't read either.
+     */
+    private static byte[] strict(byte[] json) {
+        return JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private byte[] merged(String mod, String path, byte[] before, byte[] added) {
         if (Arrays.equals(before, added)) {
             return added;
         }
@@ -143,6 +182,16 @@ final class ResourceCollector {
                 }
             }
             return all.toString().getBytes(StandardCharsets.UTF_8);
+        }
+        // The game applies every pack's blockstate file, a later one replacing only the
+        // variants it lists.
+        if (path.endsWith(".json") && kind.equals("blockstates")) {
+            JsonObject all = parse(before);
+            JsonObject top = parse(added);
+            if (all.get("variants") instanceof JsonObject variants && top.get("variants") instanceof JsonObject later) {
+                later.entrySet().forEach(variant -> variants.add(variant.getKey(), variant.getValue()));
+                return all.toString().getBytes(StandardCharsets.UTF_8);
+            }
         }
         warn.accept("asset " + path + ": " + mod + " replaces an earlier mod's");
         return added;

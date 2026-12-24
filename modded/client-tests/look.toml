@@ -1,0 +1,17 @@
+# Takes a picture of whatever is at spawn, to eyeball a pack.
+
+[[step]]
+wait_ms = 4000
+
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+
+[[step]]
+look_at = [100.5, -60.5, 108.5]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "spawn"

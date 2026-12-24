@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,13 +32,14 @@ final class Export {
     private static final Gson JSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private final Path out;
-    private final List<String> warnings = new ArrayList<>();
+    private final List<String> warnings = Collections.synchronizedList(new ArrayList<>());
 
     Export(Path out) {
         this.out = out;
     }
 
-    void run() throws IOException {
+    /** Everything that asks the game's own objects; call it on the server thread. */
+    void tables() throws IOException {
         Files.createDirectories(out);
         // Written last, so a folder with a pack.json is a finished export.
         Files.deleteIfExists(out.resolve("pack.json"));
@@ -51,10 +53,15 @@ final class Export {
         writePiston(blocks);
         writeBehavior(blocks);
         writeRegistries();
+        ExporterMod.LOG.info("Exported {} blocks, {} states", blocks.size(), states);
+    }
+
+    /** The mods' files, which take much longer; no game thread is needed. Call it last. */
+    void resources() throws IOException {
         new ResourceCollector(out.resolve("resources"), this::warn).collect();
         Files.write(out.resolve("warnings.txt"), warnings);
         writeManifest();
-        ExporterMod.LOG.info("Exported {} blocks, {} states, {} warnings", blocks.size(), states, warnings.size());
+        ExporterMod.LOG.info("Exported the assets, {} warnings in all", warnings.size());
     }
 
     record BlockEntry(String name, Block block, int firstId, List<BlockState> states) {}
