@@ -23,6 +23,7 @@ pub mod vehicle;
 pub mod villager;
 pub mod warden;
 pub mod wither;
+pub mod worn;
 
 use std::collections::HashMap;
 

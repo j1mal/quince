@@ -272,6 +272,8 @@ pub struct NonLivingEntity {
     pub lightning: Option<LightningState>,
     /// What an interaction standing in for a mod's entity is drawn as.
     pub recording: Option<&'static Recording>,
+    /// Which of the recording's looks its data gives.
+    pub look: usize,
     pub walk: super::recorded::Walk,
 }
 
@@ -345,6 +347,7 @@ impl NonLivingEntity {
             following_player: None,
             interpolation: None,
             recording: None,
+            look: 0,
             walk: super::recorded::Walk::default(),
             minecart: MinecartState::new(kind),
             block_pos: BlockPos::new(0, 0, 0),
@@ -989,7 +992,7 @@ impl NonLivingStore {
     pub fn set_recording(&mut self, id: i32, recording: Option<&'static Recording>) {
         if let (Some(e), Some(recording)) = (self.entities.get_mut(&id), recording) {
             e.recording = Some(recording);
-            e.interaction_size = (recording.width, recording.height);
+            e.interaction_size = recording.size(e.look);
         }
     }
 
@@ -1113,6 +1116,12 @@ impl NonLivingStore {
         match (index, value) {
             (0, MetaValue::Byte(flags)) => e.shared_flags = flags,
             (5, MetaValue::Bool(no_gravity)) => e.no_gravity = no_gravity,
+            (super::modded::VARIANT_INDEX, MetaValue::Int(look)) => {
+                if let (Some(recording), Ok(look)) = (e.recording, usize::try_from(look)) {
+                    e.look = look;
+                    e.interaction_size = recording.size(look);
+                }
+            }
             // `HangingEntity.DATA_DIRECTION`.
             (8, MetaValue::Direction(direction)) if e.is_hanging() => {
                 e.set_direction(Direction::from_3d(direction as i32));

@@ -76,7 +76,11 @@ pub fn armor_render_info(item: Option<&ItemStack>, slot: EquipmentSlot) -> Optio
 /// (vanilla `LlamaDecorLayer` checks only `assetId().isPresent()`).
 pub fn equipment_render_info(item: &ItemStack) -> Option<ArmorRenderInfo> {
     let equippable = item.component::<Equippable>()?;
-    let asset_id = equippable.asset_id.as_ref()?.to_string().into();
+    let asset_id = match &equippable.asset_id {
+        Some(asset) => asset.to_string().into(),
+        // 1.20.1 has no assets: a mod's own layer draws its item.
+        None => crate::entity::worn::asset_of(item)?,
+    };
     let dyed_color = item
         .component::<DyedColor>()
         .map(|color| color.rgb as u32 & 0x00ff_ffff);
@@ -210,6 +214,8 @@ pub struct EntityRenderInfo {
     pub player_uuid: Option<uuid::Uuid>,
     /// Indexed like [`ARMOR_SLOTS`].
     pub armor: [Option<ArmorRenderInfo>; 4],
+    /// What Curios' slots show, by item name.
+    pub curios: Vec<ArmorRenderInfo>,
     /// Vanilla `ArmedEntityRenderState`'s right then left hand items.
     pub held_items: [Option<pomme_item::ItemStackData>; 2],
     /// The block its block layer draws.
@@ -373,6 +379,7 @@ impl EntityRenderInfo {
 impl Default for EntityRenderInfo {
     fn default() -> Self {
         Self {
+            curios: Vec::new(),
             position: Position::new(0.0, 0.0, 0.0),
             head_x_rot_deg: 0.0,
             head_y_rot_deg: 0.0,
@@ -4133,7 +4140,7 @@ impl EntityRenderer {
         ) {
             return None;
         }
-        let [right, left] = self.part_frames(info, anchor, ["right_arm", "left_arm"])?;
+        let [right, left] = self.part_frames(info, anchor, ["right_arm", "left_arm"], true)?;
         // `ItemInHandLayer.useBabyOffset`: never for an armor stand.
         let baby_offset = info.is_baby && info.entity_kind != EntityKind::ArmorStand;
         let to_hand = |right_arm: bool| {
@@ -4149,14 +4156,28 @@ impl EntityRenderer {
         ])
     }
 
+    /// Where each of [`crate::entity::worn::LIMBS`] is, for a wearer of modded
+    /// gear.
+    pub fn limb_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<[glam::Mat4; 6]> {
+        if !wears_wings(info.entity_kind) {
+            return None;
+        }
+        self.part_frames(info, anchor, crate::entity::worn::LIMBS, false)
+    }
+
     /// `ModelPart.translateAndRotate` for each of `names`, posed as `info`
     /// draws: where a layer attached to that part starts, relative to
-    /// `anchor`, in vanilla's frame.
+    /// `anchor`, in vanilla's frame. `holding` is for an item in the hand.
     fn part_frames<const N: usize>(
         &self,
         info: &EntityRenderInfo,
         anchor: glam::DVec3,
         names: [&str; N],
+        holding: bool,
     ) -> Option<[glam::Mat4; N]> {
         let entry = self.mobs.get(&info.entity_kind)?;
         let variant = entry.base_variant(info.is_baby, self.effective_variant_index(info));
@@ -4170,6 +4191,7 @@ impl EntityRenderer {
         let slim = info.entity_kind == EntityKind::Player
             && self.effective_variant_index(info) < default_skin::SLIM_COUNT as u32;
         let inward = match entry.anim {
+            _ if !holding => 0.0,
             AnimationType::Skeleton => 1.0,
             _ if slim => 0.5,
             _ => 0.0,
@@ -4235,7 +4257,7 @@ impl EntityRenderer {
             ],
             EntityKind::Mooshroom if !info.is_baby && shown => {
                 let body = root() * Mat4::from_translation(Vec3::new(0.2, -0.35, 0.5));
-                let head = self.part_frames(info, anchor, ["head"]);
+                let head = self.part_frames(info, anchor, ["head"], false);
                 [
                     Some(body * rot_y(-48.0) * mushroom),
                     Some(
@@ -4255,7 +4277,7 @@ impl EntityRenderer {
                 .collect()
             }
             EntityKind::SnowGolem if shown => self
-                .part_frames(info, anchor, ["head"])
+                .part_frames(info, anchor, ["head"], false)
                 .map(|[head]| {
                     head * Mat4::from_translation(Vec3::new(0.0, -0.34375, 0.0))
                         * rot_y(180.0)

@@ -19,7 +19,7 @@ pub(super) struct SessionState {
     /// 11 and a flag at 13 (before 1.21.5), by id.
     pub(super) legacy_minecarts: std::collections::HashMap<u32, LegacyMinecartDisplay>,
     /// Entities of a mod's type, whose data only the mod can read.
-    pub(super) placeholders: std::collections::HashSet<u32>,
+    pub(super) placeholders: std::collections::HashMap<u32, modded::Placeholder>,
 }
 
 /// How an entity's data indices differ from its native kind's.

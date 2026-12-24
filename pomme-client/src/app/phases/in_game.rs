@@ -457,6 +457,7 @@ pub struct GameState {
     pub tick_rate: TickRateManager,
     pub item_entity_store: ItemEntityStore,
     pub non_living_store: crate::entity::non_living::NonLivingStore,
+    pub curios: crate::net::curios::Wearers,
     pub particle_store: crate::particle::ParticleStore,
     pub level_runtime: crate::world::level::LevelRuntime,
     pub block_entity_anim: BlockEntityAnimStore,
@@ -652,6 +653,7 @@ impl GameState {
             tick_rate: TickRateManager::default(),
             item_entity_store: ItemEntityStore::new(),
             non_living_store: crate::entity::non_living::NonLivingStore::new(),
+            curios: Default::default(),
             particle_store: {
                 let (grass, foliage, dry_foliage) = mesh_dispatcher.colormaps();
                 crate::particle::ParticleStore::new(
@@ -5553,6 +5555,7 @@ pub fn update_game(
                     entity_kind: e.entity_type,
                     player_uuid: e.player_uuid,
                     armor: e.armor.clone(),
+                    curios: game.curios.shown(entity_id),
                     variant_index: e
                         .look
                         .map_or(extras.variant_index, |look| look.texture_variant()),
@@ -5763,6 +5766,7 @@ pub fn update_game(
                 crate::entity::dimensions::EntityDimensions::scalable(size.x as f32, size.y as f32)
             }),
             armor: armor_render_infos(game.player.inventory.armor_slots()),
+            curios: game.curios.shown(game.player.entity_id),
             held_items: if core.menu.main_hand_right() {
                 [hands[0], hands[1]]
             } else {
@@ -5913,6 +5917,7 @@ pub fn update_game(
     let anchor = gfx.renderer.camera_anchor();
     for info in &entity_renders {
         let relative = (*info.position - anchor).as_vec3();
+        super::worn::push(&mut custom_quads, &gfx.renderer, info, anchor);
         if let Some(size) = info.flame {
             flames.push(&mut custom_quads, relative, size, info.light);
         }

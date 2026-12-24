@@ -2250,6 +2250,7 @@ impl AppCore {
             self.audio.stop_entity_sounds(*id);
         }
         game.item_entity_store.remove(ids);
+        game.curios.remove(ids);
         game.non_living_store.remove(ids);
         if game.controlled_vehicle_id.is_some_and(|v| ids.contains(&v)) {
             game.controlled_vehicle_id = None;
@@ -2885,6 +2886,9 @@ impl AppCore {
                             game.leash_holders.insert(source, holder);
                         }
                     }
+                }
+                NetworkEvent::Curios { entity_id, change } => {
+                    game.curios.apply(entity_id, *change);
                 }
                 NetworkEvent::EntityEquipment { entity_id, slots } => {
                     if let Some(e) = game.entity_store.living.get_mut(&entity_id) {

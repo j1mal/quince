@@ -2,25 +2,35 @@ package rs.pomme.exporter;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -41,6 +51,10 @@ final class EntityCapture {
     /** Three periods of vanilla's leg swing, {@code cos(position * 0.6662)}. */
     private static final double WALK_LENGTH = 3 * 2 * Math.PI / 0.6662;
     private static final int MAX_VERTICES = 60_000;
+    /** The most looks of one entity, the most a field may have that only moves things, and a file's size for more. */
+    private static final int MAX_LOOKS = 160;
+    private static final int MAX_POSES = 8;
+    private static final int MAX_FILE = 24 << 20;
     /** Positions are 16-bit, in this many steps a block. */
     private static final float STEPS = 512;
     private static final Pattern TEXTURE = Pattern.compile("texture\\[Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)]");
@@ -79,28 +93,72 @@ final class EntityCapture {
         ExporterMod.LOG.info("Captured {} entity types", rows.values().stream().filter(row -> row.has("parts")).count());
     }
 
-    private void capture(Minecraft game, EntityType<?> type, String name, JsonObject row) throws IOException {
-        Entity entity = type.create(game.level);
+    private void capture(Minecraft game, EntityType<?> type, String name, JsonObject row) throws Exception {
+        Entity entity = create(game, type, List.of());
         if (entity == null) {
             return;
         }
-        entity.setPos(game.player.getX(), game.player.getY(), game.player.getZ());
-        entity.setOldPosAndRot();
         row.addProperty("living", entity instanceof LivingEntity);
         row.addProperty("eye_height", entity.getEyeHeight());
+        Frames plain = frames(game, name, entity);
+        if (plain.vertices() > MAX_VERTICES) {
+            warn.accept("entity " + name + ": " + plain.vertices() + " vertices are too many");
+            return;
+        }
+        Blobs data = new Blobs();
+        if (plain.vertices() > 0) {
+            write(row, plain, data);
+        }
+        JsonArray looks = new JsonArray();
+        try {
+            looks(game, type, name, data, looks);
+        } catch (Throwable e) {
+            warn.accept("looks of " + name + ": " + e);
+        }
+        if (plain.vertices() == 0 && looks.isEmpty()) {
+            return;
+        }
+        if (plain.vertices() == 0) {
+            write(row, plain, data);
+        }
+        if (!looks.isEmpty()) {
+            row.add("looks", looks);
+        }
+        String file = name.replace(':', '/') + ".bin";
+        Path target = out.resolve(file);
+        Files.createDirectories(target.getParent());
+        Files.write(target, data.out.toByteArray());
+        row.addProperty("file", file);
+    }
+
+    /** A new entity as a client makes one, with {@code values} arrived from the server. */
+    private static Entity create(Minecraft game, EntityType<?> type, List<Looks.Value> values) {
+        Entity entity = type.create(game.level);
+        if (entity == null) {
+            return null;
+        }
+        entity.setPos(game.player.getX(), game.player.getY(), game.player.getZ());
+        entity.setOldPosAndRot();
+        for (Looks.Value value : values) {
+            value.set(entity);
+        }
+        entity.refreshDimensions();
+        return entity;
+    }
+
+    /** How an entity moves. */
+    private record Frames(List<Map<Key, Part>> idle, List<Map<Key, Part>> walk, Map<Key, Part> first) {
+        int vertices() {
+            return first.values().stream().mapToInt(Part::count).sum();
+        }
+    }
+
+    private Frames frames(Minecraft game, String name, Entity entity) {
         List<Map<Key, Part>> idle = new ArrayList<>();
         for (int i = 0; i < IDLE_FRAMES; i++) {
             idle.add(frame(game, entity, (double) i * IDLE_TICKS / IDLE_FRAMES, 0, 0));
         }
         Map<Key, Part> first = idle.get(0);
-        int vertices = first.values().stream().mapToInt(Part::count).sum();
-        if (vertices == 0) {
-            return;
-        }
-        if (vertices > MAX_VERTICES) {
-            warn.accept("entity " + name + ": " + vertices + " vertices are too many");
-            return;
-        }
         List<Map<Key, Part>> walk = new ArrayList<>();
         if (entity instanceof LivingEntity) {
             for (int i = 0; i < WALK_FRAMES; i++) {
@@ -109,35 +167,167 @@ final class EntityCapture {
             }
         }
         // A frame drawing other quads than the first can't be blended with it.
-        idle = steady(name + " idle", idle, first);
-        walk = steady(name + " walk", walk, first);
+        return new Frames(steady(name + " idle", idle, first), steady(name + " walk", walk, first), first);
+    }
 
-        ByteBuffer data = ByteBuffer.allocate(vertices * (12 + (idle.size() + walk.size()) * 6)).order(ByteOrder.LITTLE_ENDIAN);
+    /** The file, where what was written before is pointed at instead of written again. */
+    private static final class Blobs {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        private final Map<UUID, Integer> known = new HashMap<>();
+
+        int put(ByteBuffer blob) {
+            return known.computeIfAbsent(UUID.nameUUIDFromBytes(blob.array()), key -> {
+                int at = out.size();
+                out.writeBytes(blob.array());
+                return at;
+            });
+        }
+    }
+
+    private void write(JsonObject row, Frames frames, Blobs data) {
         JsonArray parts = new JsonArray();
-        for (Map.Entry<Key, Part> entry : first.entrySet()) {
+        for (Map.Entry<Key, Part> entry : frames.first.entrySet()) {
+            Key key = entry.getKey();
+            int count = entry.getValue().count();
             JsonObject part = new JsonObject();
-            part.addProperty("texture", vanilla.name(new ResourceLocation(entry.getKey().texture)));
-            part.addProperty("blend", entry.getKey().blend);
-            part.addProperty("vertices", entry.getValue().count());
-            part.addProperty("offset", data.position());
+            part.addProperty("texture", vanilla.name(new ResourceLocation(key.texture)));
+            part.addProperty("blend", key.blend);
+            part.addProperty("vertices", count);
+            ByteBuffer look = buffer(count * 12);
+            entry.getValue().writeLook(look);
+            part.addProperty("offset", data.put(look));
+            ByteBuffer positions = buffer(count * 6 * (frames.idle.size() + frames.walk.size()));
+            for (List<Map<Key, Part>> moves : List.of(frames.idle, frames.walk)) {
+                for (Map<Key, Part> frame : moves) {
+                    frame.get(key).writePositions(positions);
+                }
+            }
+            part.addProperty("positions", data.put(positions));
             parts.add(part);
-            entry.getValue().writeLook(data);
-            for (List<Map<Key, Part>> frames : List.of(idle, walk)) {
-                for (Map<Key, Part> frame : frames) {
-                    frame.get(entry.getKey()).writePositions(data);
+        }
+        row.addProperty("idle_frames", frames.idle.size());
+        row.addProperty("idle_ticks", IDLE_TICKS);
+        row.addProperty("walk_frames", frames.walk.size());
+        row.addProperty("walk_length", WALK_LENGTH);
+        row.add("parts", parts);
+    }
+
+    private static ByteBuffer buffer(int size) {
+        return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
+    }
+
+    /** What an entity draws at first, to tell looks apart: its images and colours, and with its shape. */
+    private record Signature(UUID images, UUID all) {}
+
+    private Signature signature(Minecraft game, Entity entity) {
+        Map<Key, Part> parts = frame(game, entity, 0, 0, 0);
+        ByteArrayOutputStream images = new ByteArrayOutputStream();
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        parts.forEach((key, part) -> {
+            ByteBuffer look = buffer(part.count() * 12);
+            part.writeLook(look);
+            images.writeBytes(key.toString().getBytes(StandardCharsets.UTF_8));
+            images.writeBytes(look.array());
+            ByteBuffer positions = buffer(part.count() * 6);
+            part.writePositions(positions);
+            all.writeBytes(positions.array());
+        });
+        all.writeBytes(images.toByteArray());
+        return new Signature(UUID.nameUUIDFromBytes(images.toByteArray()), UUID.nameUUIDFromBytes(all.toByteArray()));
+    }
+
+    /** A look, and every value of its field that gives it. */
+    private record Look(Signature seen, List<Looks.Value> values) {}
+
+    /** Tries each field's values, then the field with the most images together with the others. */
+    private void looks(Minecraft game, EntityType<?> type, String name, Blobs data, JsonArray rows) throws Exception {
+        Signature plain = signature(game, create(game, type, List.of()));
+        boolean random = !plain.equals(signature(game, create(game, type, List.of())));
+        Entity sample = create(game, type, List.of());
+        for (int field : Looks.unknown(game, sample)) {
+            warn.accept("entity " + name + ": field " + field + " is text of no registry");
+        }
+        List<List<Look>> fields = new ArrayList<>();
+        for (List<Looks.Value> values : Looks.fields(game, sample)) {
+            Map<UUID, Look> found = new LinkedHashMap<>();
+            boolean images = false;
+            boolean sizes = false;
+            for (Looks.Value value : values) {
+                Signature seen;
+                Entity entity;
+                try {
+                    entity = create(game, type, List.of(value));
+                    seen = signature(game, entity);
+                } catch (Throwable e) {
+                    continue; // not a value the mod allows
+                }
+                if (random ? seen.images.equals(plain.images) : seen.all.equals(plain.all)) {
+                    continue;
+                }
+                images |= !seen.images.equals(plain.images);
+                sizes |= entity.getBbWidth() != sample.getBbWidth();
+                found.computeIfAbsent(random ? seen.images : seen.all, key -> new Look(seen, new ArrayList<>())).values.add(value);
+            }
+            // A number that only moves things about is a timer, not a look.
+            if (found.isEmpty() || found.size() > MAX_POSES && !images && !sizes) {
+                continue;
+            }
+            fields.add(found.values().stream().limit(MAX_LOOKS).toList());
+        }
+        fields.sort(Comparator.comparingLong((List<Look> looks) ->
+                looks.stream().filter(look -> !look.seen.images.equals(plain.images)).count()).reversed());
+        Set<UUID> known = new HashSet<>();
+        for (List<Look> looks : fields) {
+            for (Look look : looks) {
+                known.add(look.seen.all);
+                add(game, type, name, List.of(look), data, rows);
+            }
+        }
+        for (int i = 1; i < fields.size(); i++) {
+            for (Look main : fields.get(0)) {
+                for (Look other : fields.get(i)) {
+                    if (fields.get(i).size() <= MAX_POSES) {
+                        List<Looks.Value> both = List.of(main.values.get(0), other.values.get(0));
+                        Signature seen;
+                        try {
+                            seen = signature(game, create(game, type, both));
+                        } catch (Throwable e) {
+                            continue;
+                        }
+                        if (random || known.add(seen.all)) {
+                            add(game, type, name, List.of(main, other), data, rows);
+                        }
+                    }
                 }
             }
         }
-        String file = name.replace(':', '/') + ".bin";
-        Path target = out.resolve(file);
-        Files.createDirectories(target.getParent());
-        Files.write(target, java.util.Arrays.copyOf(data.array(), data.position()));
-        row.addProperty("file", file);
-        row.addProperty("idle_frames", idle.size());
-        row.addProperty("idle_ticks", IDLE_TICKS);
-        row.addProperty("walk_frames", walk.size());
-        row.addProperty("walk_length", WALK_LENGTH);
-        row.add("parts", parts);
+    }
+
+    private void add(Minecraft game, EntityType<?> type, String name, List<Look> looks, Blobs data, JsonArray rows) {
+        if (rows.size() >= MAX_LOOKS || data.out.size() > MAX_FILE) {
+            return;
+        }
+        try {
+            Entity entity = create(game, type, looks.stream().map(look -> look.values.get(0)).toList());
+            Frames frames = frames(game, name, entity);
+            if (frames.vertices() > MAX_VERTICES) {
+                return;
+            }
+            JsonObject row = new JsonObject();
+            JsonObject when = new JsonObject();
+            for (Look look : looks) {
+                JsonArray values = new JsonArray();
+                look.values.forEach(value -> values.add(value.wire()));
+                when.add(Integer.toString(look.values.get(0).field().getId()), values);
+            }
+            row.add("when", when);
+            row.addProperty("width", entity.getBbWidth());
+            row.addProperty("height", entity.getBbHeight());
+            write(row, frames, data);
+            rows.add(row);
+        } catch (Throwable e) {
+            warn.accept("a look of " + name + ": " + e + " at " + List.of(e.getStackTrace()).stream().limit(6).toList());
+        }
     }
 
     private List<Map<Key, Part>> steady(String what, List<Map<Key, Part>> frames, Map<Key, Part> first) {
@@ -178,7 +368,15 @@ final class EntityCapture {
     /** What {@code draw} draws, by the image file and blending it uses. */
     Map<Key, Part> record(Consumer<MultiBufferSource> draw) {
         Capture capture = new Capture();
-        draw.accept(capture);
+        // Some renderers, GeckoLib's for armour, take the game's buffers instead of those given.
+        RenderBuffers buffers = Minecraft.getInstance().renderBuffers();
+        MultiBufferSource.BufferSource own = buffers.bufferSource();
+        setBuffers(buffers, own, capture);
+        try {
+            draw.accept(capture);
+        } finally {
+            setBuffers(buffers, capture, own);
+        }
         Map<Key, Part> parts = new LinkedHashMap<>();
         capture.parts.forEach((key, part) -> {
             if (sprites.isAtlas(key.texture)) {
@@ -189,6 +387,19 @@ final class EntityCapture {
         });
         parts.values().removeIf(part -> part.count() < 4);
         return parts;
+    }
+
+    private static void setBuffers(RenderBuffers buffers, Object from, Object to) {
+        try {
+            for (Field field : RenderBuffers.class.getDeclaredFields()) {
+                field.setAccessible(true);
+                if (field.get(buffers) == from) {
+                    field.set(buffers, to);
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Splits an atlas's quads by the image each shows, which the client has as a file. */
@@ -212,8 +423,14 @@ final class EntityCapture {
     record Key(String texture, String blend) {}
 
     /** Hands each textured quad render type a recorder, and everything else one that is dropped. */
-    private static final class Capture implements MultiBufferSource {
+    private static final class Capture extends MultiBufferSource.BufferSource {
+        /** Its memory is never freed, so there is one. */
+        private static final BufferBuilder UNUSED = new BufferBuilder(256);
         final Map<Key, Part> parts = new LinkedHashMap<>();
+
+        Capture() {
+            super(UNUSED, Map.of());
+        }
 
         @Override
         public VertexConsumer getBuffer(RenderType type) {

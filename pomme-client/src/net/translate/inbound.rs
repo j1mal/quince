@@ -72,7 +72,7 @@ impl Translation {
         let ids = self.game_ids.as_ref()?;
         let entity = var_u32(&mut Cursor::new(payload))?;
         let lift = state.index_lifts.get(&entity).copied();
-        let placeholder = state.placeholders.contains(&entity);
+        let placeholder = state.placeholders.get_mut(&entity);
         let minecart = state.legacy_minecarts.get_mut(&entity);
 
         translate_entity_data(
@@ -116,7 +116,9 @@ impl Translation {
         let Some(kind) = <EntityKind as pomme_registry::Registry>::from_u32(native)
             .or(declared.map(|entity| entity.kind))
         else {
-            state.placeholders.insert(entity);
+            state
+                .placeholders
+                .insert(entity, modded::Placeholder::new(native));
             return;
         };
         if kind == EntityKind::TntMinecart {

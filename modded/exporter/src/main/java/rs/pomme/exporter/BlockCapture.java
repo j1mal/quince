@@ -108,7 +108,7 @@ final class BlockCapture {
         }
         meshes.forEach((mesh, model) -> {
             if (mesh.isMesh()) {
-                write(name, model, mesh.text());
+                write(name, model, mesh.text(), new JsonObject());
             } else {
                 put(name.getNamespace() + "/models/" + model + ".json", mesh.text());
             }
@@ -130,8 +130,12 @@ final class BlockCapture {
         if (renderer == null) {
             return "";
         }
-        Map<EntityCapture.Key, EntityCapture.Part> parts = quads.record(source ->
-                renderer.render(entity, 0, new PoseStack(), source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY));
+        return mesh(quads.record(source ->
+                renderer.render(entity, 0, new PoseStack(), source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)));
+    }
+
+    /** What was recorded, as the text of a mesh file. */
+    String mesh(Map<EntityCapture.Key, EntityCapture.Part> parts) {
         StringBuilder text = new StringBuilder();
         int vertex = 0;
         for (Map.Entry<EntityCapture.Key, EntityCapture.Part> entry : parts.entrySet()) {
@@ -160,7 +164,8 @@ final class BlockCapture {
         return property.getName(state.getValue(property));
     }
 
-    private void write(ResourceLocation name, String model, String mesh) {
+    /** Writes {@code mesh} and the model file that shows it, which also gets {@code extra}. */
+    void write(ResourceLocation name, String model, String mesh, JsonObject extra) {
         String base = name.getNamespace() + "/models/" + model;
         StringBuilder materials = new StringBuilder();
         JsonObject textures = new JsonObject();
@@ -177,6 +182,7 @@ final class BlockCapture {
         file.addProperty("loader", "forge:obj");
         file.addProperty("model", name.getNamespace() + ":models/" + model + ".obj");
         file.add("textures", textures);
+        extra.entrySet().forEach(entry -> file.add(entry.getKey(), entry.getValue()));
         put(base + ".json", ClientExport.JSON.toJson(file));
     }
 

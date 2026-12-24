@@ -14,6 +14,7 @@ pub mod conn;
 pub mod connection;
 mod container_wire;
 mod crypt;
+pub mod curios;
 mod dialog;
 mod entity_data;
 mod entity_wire;
@@ -232,6 +233,11 @@ pub enum NetworkEvent {
     EntityLeashed {
         source: i32,
         holder: i32,
+    },
+    /// What a player wears in Curios' slots.
+    Curios {
+        entity_id: i32,
+        change: Box<curios::Change>,
     },
     EntityEquipment {
         entity_id: i32,

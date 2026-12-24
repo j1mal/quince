@@ -182,6 +182,56 @@ pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> 
     entity::recorded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
 }
 
+/// An entity of a mod's type: the data only the mod reads, which picks one of
+/// the looks its recording has.
+pub(super) struct Placeholder {
+    recording: Option<&'static entity::recorded::Recording>,
+    data: HashMap<u8, Vec<u8>>,
+    look: usize,
+}
+
+impl Placeholder {
+    /// The longest value kept; none that picks a look is near it.
+    const MAX_VALUE: usize = 1024;
+
+    /// For an entity of type `id`, in native numbering.
+    pub(super) fn new(id: u32) -> Self {
+        let name = RegistryTable::native().name_of(ClientRegistry::EntityType, id);
+        Self {
+            recording: name.and_then(entity::recorded::of_type),
+            data: HashMap::new(),
+            look: 0,
+        }
+    }
+
+    pub(super) fn set(&mut self, index: u8, value: &[u8]) {
+        if self.recording.is_some() && value.len() <= Self::MAX_VALUE {
+            self.data.insert(index, value.to_vec());
+        }
+    }
+
+    /// See [`entity::recorded::Recording::known_value`].
+    pub(super) fn known_value(&self, index: u8, data: &[u8]) -> Option<usize> {
+        self.recording?.known_value(index, data)
+    }
+
+    /// Adds the look to native entity data if it has changed.
+    pub(super) fn write_look(&mut self, out: &mut Vec<u8>) {
+        let Some(recording) = self.recording else {
+            return;
+        };
+        let look = recording.look_for(&self.data);
+        if look != self.look {
+            self.look = look;
+            out.extend_from_slice(&[entity::modded::VARIANT_INDEX, INT_SERIALIZER]);
+            wire::write_varint(out, look as u32);
+        }
+    }
+}
+
+/// Native `EntityDataSerializers.INT`.
+const INT_SERIALIZER: u8 = 1;
+
 /// Whether entity data at `index` means nothing on a placeholder.
 pub(super) fn is_mod_entity_data(index: u8) -> bool {
     index >= ENTITY_DATA_END
@@ -189,12 +239,19 @@ pub(super) fn is_mod_entity_data(index: u8) -> bool {
 
 /// Ends the entity data in `out` before the entry begun at `entry`, which
 /// can't be read past. `None`, failing the packet, without a pack.
-pub(super) fn end_entity_data(mut out: Vec<u8>, entry: usize) -> Option<Vec<u8>> {
+pub(super) fn end_entity_data(
+    mut out: Vec<u8>,
+    entry: usize,
+    placeholder: Option<&mut Placeholder>,
+) -> Option<Vec<u8>> {
     if !has_pack() {
         return None;
     }
     tracing::debug!("Leaving out entity data from an entry only a mod can read");
     out.truncate(entry);
+    if let Some(placeholder) = placeholder {
+        placeholder.write_look(&mut out);
+    }
     out.push(0xFF);
     Some(out)
 }

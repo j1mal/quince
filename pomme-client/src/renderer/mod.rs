@@ -1547,6 +1547,15 @@ impl Renderer {
         *self.camera.position + self.camera.third_person_offset().as_dvec3()
     }
 
+    /// See [`EntityRenderer::limb_frames`].
+    pub fn limb_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<[glam::Mat4; 6]> {
+        self.entity_renderer.limb_frames(info, anchor)
+    }
+
     /// `CameraRenderState.orientation`.
     pub fn camera_orientation(&self) -> glam::Mat3 {
         self.camera.orientation()
