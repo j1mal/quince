@@ -35,6 +35,7 @@ pub struct BlockSounds {
 pub(super) struct SoundTable {
     types: Vec<BlockSounds>,
     pub(super) blocks: HashMap<String, usize>,
+    #[serde(default)]
     versions: HashMap<String, HashMap<String, usize>>,
 }
 
@@ -48,6 +49,9 @@ pub(super) static BLOCK_SOUNDS: LazyLock<SoundTable> = LazyLock::new(|| {
 /// `SoundType.STONE` default.
 pub(crate) fn block_sounds_for_id(table: BlockStateTable, id: &str) -> &'static BlockSounds {
     let key = id.strip_prefix("minecraft:").unwrap_or(id);
+    if let Some(sounds) = super::modded::sounds(key) {
+        return sounds;
+    }
     let index = BLOCK_SOUNDS
         .versions
         .get(table.version())
@@ -64,6 +68,13 @@ pub(crate) fn block_sounds_for_id(table: BlockStateTable, id: &str) -> &'static 
             BLOCK_SOUNDS.blocks["stone"]
         });
     &BLOCK_SOUNDS.types[index]
+}
+
+impl SoundTable {
+    /// `block`'s own entry, in no particular version.
+    pub(super) fn get(&self, block: &str) -> Option<&BlockSounds> {
+        self.types.get(*self.blocks.get(block)?)
+    }
 }
 
 #[cfg(test)]

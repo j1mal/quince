@@ -4250,6 +4250,7 @@ dependencies = [
  "pomme-protocol",
  "pomme-registry",
  "pomme-text",
+ "serde",
  "serde_json",
  "simdnbt",
 ]
@@ -4262,6 +4263,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

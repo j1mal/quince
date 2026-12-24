@@ -415,7 +415,17 @@ pub fn stack_tool(stack: &ItemStackData, protocol: i32) -> Option<Cow<'static, T
         }
     }
 
-    default_tool(stack.kind, protocol).map(Cow::Borrowed)
+    default_tool(stack.kind, protocol)
+        .map(Cow::Borrowed)
+        .or_else(|| modded_tool(stack.kind).map(Cow::Owned))
+}
+
+/// What the mod pack export says a mod's item mines.
+fn modded_tool(kind: ItemKind) -> Option<Tool> {
+    if ItemKind::ALL.contains(&kind) {
+        return None;
+    }
+    pomme_item::defaults::component::<WireTool>(kind).map(|tool| from_wire(&tool, NATIVE.protocol))
 }
 
 #[cfg(test)]

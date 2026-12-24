@@ -484,14 +484,14 @@ impl BlockStateData {
             "ice" | "packed_ice" | "frosted_ice" => 0.98,
             "blue_ice" => 0.989,
             "slime_block" => 0.8,
-            _ => 0.6,
+            id => modded::movement(id).friction.unwrap_or(0.6),
         }
     }
 
     pub(crate) fn movement_speed_factor(&self) -> f32 {
         match self.id() {
             "soul_sand" | "honey_block" => 0.4,
-            _ => 1.0,
+            id => modded::movement(id).speed_factor.unwrap_or(1.0),
         }
     }
 
@@ -505,7 +505,10 @@ impl BlockStateData {
     }
 
     pub(crate) fn movement_jump_factor(&self) -> f32 {
-        if self.id() == "honey_block" { 0.5 } else { 1.0 }
+        match self.id() {
+            "honey_block" => 0.5,
+            id => modded::movement(id).jump_factor.unwrap_or(1.0),
+        }
     }
 
     pub(crate) fn collision_shape_position(&self, x: i32, y: i32, z: i32) -> DVec3 {
