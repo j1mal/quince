@@ -180,7 +180,8 @@ pub(super) fn skips_unknown_attributes() -> bool {
 }
 
 /// Moves `cur` past the properties of a mod's argument type and writes a
-/// `brigadier:string` single word in its place. `None` without a pack.
+/// `brigadier:string` single word in its place. `None` without a pack or for
+/// an id it leaves unused, which has no name.
 /// A mod's argument type rarely has any properties; one that does misreads
 /// the rest, which the caller finds by where the packet ends.
 pub(super) fn stand_in_parser(
@@ -188,7 +189,7 @@ pub(super) fn stand_in_parser(
     out: &mut Vec<u8>,
     name: &str,
 ) -> Option<()> {
-    if !has_pack() || !name.contains(':') {
+    if !has_pack() || name.is_empty() {
         return None;
     }
     if name == "forge:enum" {
