@@ -3,7 +3,7 @@
 Updated 2026-12-24. Keep this short and true: it is what the next session starts from.
 
 **Goal:** play the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server, properly.
-**Now:** it joins, and its blocks, mobs and many of its screens work. Playing survival in it hasn't been tried.
+**Now:** it joins, and its blocks, mobs and many of its screens work. Only short scripted bits of survival were tried.
 **Priority (owner):** what is needed to play comes first, client-side extras later. Of those, a JEI-like recipe
 viewer and a minimap with a world map are wanted most.
 
@@ -14,11 +14,14 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Area | State |
 |---|---|
 | Joining | Works on a local server, offline mode. About 25 s from start to in game, terrain a second after joining |
-| Blocks | Of 32,392 blocks, 153 have no usable model (listed in the client's log) and a few hundred more had no blockstate. A row of 12 and 8 code-drawn ones (chests, beds, a skull candle) were seen in game |
+| Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
 | Mobs | 765 recorded with an idle and a walk loop. 14 seen in game. No attack or special animations |
 | Screens | 47 of 80 menu types recorded. 7 of 8 tried opened; Chipped's workbench didn't. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
+| Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, hitting a vanilla and a modded mob, visiting the Nether and the End |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
+
+The pack protects a player for 30 seconds after joining, during which their hits do nothing: wait it out in tests.
 
 Known gaps: item NBT in inventory clicks; menus of changing size show only the recorded slots; canvas sign textures
 (Farmer's Delight); `caxton` fonts; `zeta:main`'s login message is only acknowledged.
@@ -46,7 +49,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-1. Play BMC4 in survival for a while: mining, fighting, eating, crafting, sleeping, another dimension.
+1. Play BMC4 in survival for longer: crafting, sleeping, mobs that fight back, modded armour and tools, structures.
 2. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
 3. Item NBT in inventory clicks.
 4. A recipe viewer, then a minimap and world map.
