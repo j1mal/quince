@@ -128,6 +128,7 @@ final class ClientExport {
             EntityCapture entities = new EntityCapture(out.resolve("entities"), warnings::add, vanilla);
             BlockCapture blocks = new BlockCapture(warnings::add, entities, vanilla);
             blocks.run(game);
+            new ModelCapture(warnings::add, blocks, vanilla).run(game);
             entities.run(game);
             Thread files = new Thread(() -> {
                 try {

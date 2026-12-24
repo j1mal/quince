@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -30,6 +31,19 @@ import com.mojang.blaze3d.vertex.PoseStack;
  * draws for an untouched block becomes an ordinary blockstate file and meshes.
  */
 final class BlockCapture {
+    /** A state's model: a model file, or a mesh that needs one around it. */
+    record Model(String text, boolean isMesh) {
+        static final Model EMPTY = mesh("");
+
+        static Model mesh(String text) {
+            return new Model(text, true);
+        }
+
+        static Model file(String text) {
+            return new Model(text, false);
+        }
+    }
+
     /** The most different states of one block worth a mesh each. */
     private static final int MAX_STATES = 512;
 
@@ -38,6 +52,8 @@ final class BlockCapture {
     private final VanillaTextures vanilla;
     /** Asset paths, {@code <namespace>/<path>}, and their text. */
     final Map<String, byte[]> files = new TreeMap<>();
+    /** The model each captured state got. */
+    final Map<BlockState, String> models = new HashMap<>();
 
     BlockCapture(Consumer<String> warn, EntityCapture quads, VanillaTextures vanilla) {
         this.warn = warn;
@@ -54,7 +70,7 @@ final class BlockCapture {
                 continue;
             }
             try {
-                if (capture(game, name, block)) {
+                if (capture(name, block, state -> Model.mesh(mesh(game, block, state)))) {
                     blocks++;
                 }
             } catch (Throwable e) {
@@ -64,18 +80,19 @@ final class BlockCapture {
         ExporterMod.LOG.info("Captured {} blocks drawn by code", blocks);
     }
 
-    private boolean capture(Minecraft game, ResourceLocation name, Block block) {
+    /** Writes a block's files from what {@code draw} makes of each state; false if that is nothing. */
+    boolean capture(ResourceLocation name, Block block, Function<BlockState, Model> draw) {
         List<BlockState> states = block.getStateDefinition().getPossibleStates();
         if (states.size() > MAX_STATES) {
             warn.accept("block " + name + ": too many states to draw");
             return false;
         }
-        Map<String, String> meshes = new HashMap<>();
+        Map<Model, String> meshes = new HashMap<>();
         JsonObject variants = new JsonObject();
         boolean drawn = false;
         for (BlockState state : states) {
-            String mesh = mesh(game, block, state);
-            drawn |= !mesh.isEmpty();
+            Model mesh = draw.apply(state);
+            drawn |= !mesh.text().isEmpty();
             String model = meshes.get(mesh);
             if (model == null) {
                 model = "block/pomme_export/" + name.getPath() + "_" + meshes.size();
@@ -83,12 +100,19 @@ final class BlockCapture {
             }
             JsonObject variant = new JsonObject();
             variant.addProperty("model", name.getNamespace() + ":" + model);
+            models.put(state, name.getNamespace() + ":" + model);
             variants.add(variant(state), variant);
         }
         if (!drawn) {
             return false;
         }
-        meshes.forEach((mesh, model) -> write(name, model, mesh));
+        meshes.forEach((mesh, model) -> {
+            if (mesh.isMesh()) {
+                write(name, model, mesh.text());
+            } else {
+                put(name.getNamespace() + "/models/" + model + ".json", mesh.text());
+            }
+        });
         JsonObject blockstate = new JsonObject();
         blockstate.add("variants", variants);
         put(name.getNamespace() + "/blockstates/" + name.getPath() + ".json", ClientExport.JSON.toJson(blockstate));
@@ -141,8 +165,7 @@ final class BlockCapture {
         StringBuilder materials = new StringBuilder();
         JsonObject textures = new JsonObject();
         mesh.lines().filter(line -> line.startsWith("usemtl ")).map(line -> line.substring(7)).distinct().forEach(texture -> {
-            // Models name an image without its folder and ending.
-            String image = texture.replaceFirst(":textures/", ":").replaceFirst("\\.png$", "");
+            String image = image(texture);
             materials.append("newmtl ").append(texture).append("\nmap_Kd ").append(image).append('\n');
             if (!textures.has("particle")) {
                 textures.addProperty("particle", image);
@@ -157,7 +180,12 @@ final class BlockCapture {
         put(base + ".json", ClientExport.JSON.toJson(file));
     }
 
-    private void put(String path, String text) {
+    /** The name a model gives an image file: without its folder and ending. */
+    static String image(String texture) {
+        return texture.replaceFirst(":textures/", ":").replaceFirst("\\.png$", "");
+    }
+
+    void put(String path, String text) {
         files.put(path, text.getBytes(StandardCharsets.UTF_8));
     }
 }

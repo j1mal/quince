@@ -118,6 +118,10 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - Blocks without a model that a block entity renderer draws, like chests, get a
   blockstate file and `forge:obj` meshes in `models/block/pomme_export/`, as they
   look when just placed.
+- Blocks and items whose models a mod builds in memory, as BetterEnd does, have
+  no files either. Their finished models are written back as ordinary model
+  files, a face to an element, or as a mesh if a face isn't an upright
+  rectangle, which loses its tint. A random model keeps one of its choices.
 - `tints.json`: `{name: [four tints]}` by tint index, each `"grass"`,
   `"foliage"`, `"water"`, `"#rrggbb"` or `null` for none. Items' colours are
   `minecraft:constant` tints of their item definitions.
