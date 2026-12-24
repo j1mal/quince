@@ -3690,6 +3690,7 @@ impl AppCore {
                     head_y_rot_deg,
                     data,
                     look,
+                    recording,
                 } => {
                     // `ClientLevel.addEntity` drops whatever held the id.
                     if game.entity_kinds.contains_key(&id) {
@@ -3745,6 +3746,7 @@ impl AppCore {
                             x_rot_deg,
                             data,
                         );
+                        game.non_living_store.set_recording(id, recording);
                         if is_minecart(entity_type)
                             && let Some(sound) = MinecartSound::start(&self.audio, position)
                             && let Some(replaced) = game.minecart_sounds.insert(id, sound)

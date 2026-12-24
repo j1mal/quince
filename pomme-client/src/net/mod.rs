@@ -531,6 +531,8 @@ pub enum NetworkEvent {
         /// hanging entity's 3D direction.
         data: i32,
         look: Option<crate::entity::modded::Look>,
+        /// How to draw a mod's entity that nothing else covers.
+        recording: Option<&'static crate::entity::recorded::Recording>,
     },
     EntityMoved {
         id: i32,

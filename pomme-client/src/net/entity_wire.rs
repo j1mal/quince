@@ -46,6 +46,7 @@ fn event(packet: EntityPacket) -> Option<NetworkEvent> {
             y_head_rot,
             data,
         } => {
+            let recording = super::translate::recorded_entity(entity_type);
             let Some((entity_type, look)) = native_entity_type(entity_type) else {
                 tracing::debug!("Dropping entity {id} of an unknown type {entity_type}");
                 return None;
@@ -61,6 +62,7 @@ fn event(packet: EntityPacket) -> Option<NetworkEvent> {
                 head_y_rot_deg: y_head_rot,
                 data,
                 look,
+                recording,
             }
         }
         EntityPacket::Remove { ids } => NetworkEvent::EntitiesRemoved { ids },

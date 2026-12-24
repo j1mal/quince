@@ -22,8 +22,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLLoader;
 
@@ -55,6 +58,7 @@ final class Export {
         PropertyTables properties = new PropertyTables(this::warn);
         Files.writeString(out.resolve("block_sounds.json"), JSON.toJson(properties.blockSounds(blocks)));
         writeRows("movement.json", properties.movement(blocks));
+        writeWater(blocks);
         writeRows("items.json", properties.items());
         writeRows("particles.json", properties.particles());
         writeRegistries();
@@ -204,6 +208,23 @@ final class Export {
             rows.put(entry.name(), row);
         }
         writeRows("behavior.json", rows);
+    }
+
+    /** Blocks that hold water in every state without saying so in a property, as kelp does. */
+    private void writeWater(List<BlockEntry> blocks) throws IOException {
+        JsonArray names = new JsonArray();
+        for (BlockEntry entry : blocks) {
+            try {
+                if (entry.name().contains(":") && !(entry.block() instanceof LiquidBlock)
+                        && !entry.states().get(0).hasProperty(BlockStateProperties.WATERLOGGED)
+                        && entry.states().stream().allMatch(state -> state.getFluidState().is(Fluids.WATER))) {
+                    names.add(entry.name());
+                }
+            } catch (Throwable e) {
+                warn(entry.name() + ": fluid: " + e);
+            }
+        }
+        Files.writeString(out.resolve("water.json"), JSON.toJson(names));
     }
 
     private void writeRows(String file, Map<String, JsonObject> rows) throws IOException {

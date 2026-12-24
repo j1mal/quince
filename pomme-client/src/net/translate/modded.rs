@@ -170,6 +170,17 @@ pub fn modded_entity(id: u32) -> Option<(EntityKind, Option<Look>)> {
     Some((EntityKind::Interaction, None))
 }
 
+/// The recording a mod's undeclared entity type, `id` on the wire, is drawn
+/// with.
+pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> {
+    pomme_modpack::active()?;
+    let id = native_id(ClientRegistry::EntityType, id)?;
+    if declared_entity(id).is_some() {
+        return None;
+    }
+    entity::recorded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
+}
+
 /// Whether entity data at `index` means nothing on a placeholder.
 pub(super) fn is_mod_entity_data(index: u8) -> bool {
     index >= ENTITY_DATA_END

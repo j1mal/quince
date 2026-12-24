@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +19,8 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.forgespi.language.IModFileInfo;
 
@@ -41,7 +44,15 @@ final class ResourceCollector {
 
     private static final int WORKERS = 4;
 
-    private record Source(String mod, Path file) {}
+    private interface Reader {
+        byte[] read() throws IOException;
+    }
+
+    private record Source(String mod, Reader file) {}
+
+    /** The asset folders the client reads. */
+    private static final List<String> FOLDERS = List.of("atlases", "blockstates", "font", "lang", "models",
+            "particles", "sounds", "textures");
 
     private final Path out;
     /** Every mod's version of each file, in load order. */
@@ -68,6 +79,44 @@ final class ResourceCollector {
                 warn.accept("assets of " + id + ": " + e);
             }
         }
+        write(Map.of());
+    }
+
+    /**
+     * What a running client uses, vanilla's own files aside: the mods' files, those they
+     * generate, and the enabled resource packs. {@code tints} are the items' colours.
+     */
+    void collect(ResourceManager resources, Map<String, JsonArray> tints) throws IOException {
+        clear();
+        Files.createDirectories(out);
+        Files.writeString(out.resolve("pack.mcmeta"), METADATA);
+        for (String folder : FOLDERS) {
+            resources.listResourceStacks(folder, id -> true).forEach(this::add);
+        }
+        for (String namespace : resources.getNamespaces()) {
+            ResourceLocation sounds = new ResourceLocation(namespace, "sounds.json");
+            add(sounds, resources.getResourceStack(sounds));
+        }
+        write(tints);
+    }
+
+    private void add(ResourceLocation id, List<Resource> versions) {
+        List<Source> added = new ArrayList<>();
+        for (Resource version : versions) {
+            if (!version.sourcePackId().equals("vanilla")) {
+                added.add(new Source(version.sourcePackId(), () -> {
+                    try (InputStream in = version.open()) {
+                        return in.readAllBytes();
+                    }
+                }));
+            }
+        }
+        if (!added.isEmpty()) {
+            sources.put(id.getNamespace() + "/" + id.getPath(), added);
+        }
+    }
+
+    private void write(Map<String, JsonArray> tints) {
         ForkJoinPool pool = new ForkJoinPool(WORKERS);
         try {
             pool.submit(() -> sources.entrySet().parallelStream().forEach(e -> copy(e.getKey(), e.getValue()))).join();
@@ -76,7 +125,7 @@ final class ResourceCollector {
         }
         for (ResourceLocation item : BuiltInRegistries.ITEM.keySet()) {
             if (!item.getNamespace().equals("minecraft")) {
-                define(item);
+                define(item, tints.get(item.toString()));
             }
         }
     }
@@ -97,7 +146,7 @@ final class ResourceCollector {
     }
 
     /** Newer clients find an item's model through a definition file, which 1.20.1 has none of. */
-    private void define(ResourceLocation item) {
+    private void define(ResourceLocation item, JsonArray tints) {
         Path assets = out.resolve("assets").resolve(item.getNamespace());
         Path definition = assets.resolve("items/" + item.getPath() + ".json");
         if (Files.exists(definition) || !Files.exists(assets.resolve("models/item/" + item.getPath() + ".json"))) {
@@ -106,6 +155,9 @@ final class ResourceCollector {
         JsonObject model = new JsonObject();
         model.addProperty("type", "minecraft:model");
         model.addProperty("model", item.getNamespace() + ":item/" + item.getPath());
+        if (tints != null) {
+            model.add("tints", tints);
+        }
         JsonObject root = new JsonObject();
         root.add("model", model);
         try {
@@ -126,7 +178,7 @@ final class ResourceCollector {
         }
         for (Path file : files) {
             String relative = assets.relativize(file).toString().replace('\\', '/');
-            sources.computeIfAbsent(relative, path -> new ArrayList<>()).add(new Source(mod, file));
+            sources.computeIfAbsent(relative, path -> new ArrayList<>()).add(new Source(mod, () -> Files.readAllBytes(file)));
         }
     }
 
@@ -134,7 +186,7 @@ final class ResourceCollector {
         byte[] content = null;
         for (Source source : versions) {
             try {
-                byte[] added = Files.readAllBytes(source.file());
+                byte[] added = source.file().read();
                 content = content == null ? added : merged(source.mod(), relative, content, added);
             } catch (Throwable e) {
                 warn.accept("asset " + relative + " of " + source.mod() + ": " + e);

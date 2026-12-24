@@ -1114,7 +1114,7 @@ fn state_fluid(name: &'static str, props: &PropMap) -> Fluid {
             }
         }
         "bubble_column" => FULL_WATER,
-        _ if IMPLICIT_WATER.contains(&name) => FULL_WATER,
+        _ if IMPLICIT_WATER.contains(&name) || modded::holds_water(name) => FULL_WATER,
         _ if props.get("waterlogged") == Some("true") => FULL_WATER,
         _ => NO_FLUID,
     }
