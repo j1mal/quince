@@ -1,0 +1,178 @@
+//! Reads a mod pack export: what the exporter mod wrote about one modded
+//! server. The format is described in `docs/modded/pack-format.md`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+/// The export format this build reads.
+pub const FORMAT: u32 = 1;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{path}: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{path}: {source}")]
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    #[error("mod pack export has format {found}, this build reads {FORMAT}")]
+    Format { found: u32 },
+}
+
+/// `pack.json`.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct Manifest {
+    pub format: u32,
+    pub minecraft: String,
+    pub protocol: i32,
+    pub loader: String,
+    pub loader_version: String,
+    #[serde(default)]
+    pub mods: Vec<Mod>,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct Mod {
+    pub id: String,
+    pub version: String,
+}
+
+/// Entry names of every exported registry, where the index is the network id.
+/// `minecraft` entries have no namespace; an unused id is `None`.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+pub struct Registries {
+    registries: HashMap<String, Vec<Option<String>>>,
+}
+
+impl Registries {
+    /// The entries of `registry` (`item`, `block`, ...), empty if not exported.
+    pub fn names(&self, registry: &str) -> &[Option<String>] {
+        self.registries.get(registry).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn name_of(&self, registry: &str, id: u32) -> Option<&str> {
+        self.names(registry).get(id as usize)?.as_deref()
+    }
+
+    pub fn id_of(&self, registry: &str, name: &str) -> Option<u32> {
+        let index = self
+            .names(registry)
+            .iter()
+            .position(|n| n.as_deref() == Some(name))?;
+        u32::try_from(index).ok()
+    }
+}
+
+/// One export folder. The large block tables stay on disk until asked for.
+#[derive(Clone, Debug)]
+pub struct Pack {
+    root: PathBuf,
+    pub manifest: Manifest,
+    pub registries: Registries,
+}
+
+impl Pack {
+    pub fn load(root: impl Into<PathBuf>) -> Result<Self, Error> {
+        let root = root.into();
+        let manifest: Manifest = read_json(&root.join("pack.json"))?;
+        if manifest.format != FORMAT {
+            return Err(Error::Format {
+                found: manifest.format,
+            });
+        }
+        let registries = read_json(&root.join("registries.json"))?;
+        Ok(Self {
+            root,
+            manifest,
+            registries,
+        })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The resource pack folder holding the mods' assets.
+    pub fn resources_dir(&self) -> PathBuf {
+        self.root.join("resources")
+    }
+
+    /// Reads one of the export's block tables (`blocks`, `state`, `piston`,
+    /// `behavior`).
+    pub fn table(&self, name: &str) -> Result<Vec<u8>, Error> {
+        read(&self.root.join(format!("{name}.json")))
+    }
+}
+
+static ACTIVE: OnceLock<Arc<Pack>> = OnceLock::new();
+
+/// Selects the pack for this run, once, before anything reads a block table.
+/// Returns false if one was already selected.
+pub fn activate(pack: Pack) -> bool {
+    ACTIVE.set(Arc::new(pack)).is_ok()
+}
+
+/// The pack this run was started with, if any.
+pub fn active() -> Option<&'static Arc<Pack>> {
+    ACTIVE.get()
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path).map_err(|source| Error::Io {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Error> {
+    serde_json::from_slice(&read(path)?).map_err(|source| Error::Json {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn export(format: u32) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = format!(
+            r#"{{"format":{format},"minecraft":"1.20.1","protocol":763,"loader":"forge",
+            "loader_version":"47.4.0","mods":[{{"id":"testmod","version":"1.0.0"}}]}}"#
+        );
+        std::fs::write(dir.path().join("pack.json"), manifest).unwrap();
+        std::fs::write(
+            dir.path().join("registries.json"),
+            r#"{"registries":{"item":["air",null,"testmod:gear"]}}"#,
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn ids_and_names_match_both_ways() {
+        let dir = export(FORMAT);
+        let pack = Pack::load(dir.path()).unwrap();
+        assert_eq!(pack.manifest.mods[0].id, "testmod");
+        assert_eq!(pack.registries.name_of("item", 2), Some("testmod:gear"));
+        assert_eq!(pack.registries.id_of("item", "testmod:gear"), Some(2));
+        assert_eq!(pack.registries.name_of("item", 1), None);
+        assert_eq!(pack.registries.name_of("item", 3), None);
+        assert!(pack.registries.names("menu").is_empty());
+    }
+
+    #[test]
+    fn another_format_is_refused() {
+        let dir = export(FORMAT + 1);
+        assert!(matches!(
+            Pack::load(dir.path()),
+            Err(Error::Format { found }) if found == FORMAT + 1
+        ));
+    }
+}

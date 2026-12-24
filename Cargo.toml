@@ -13,6 +13,7 @@ members = [
     "pomme-text",
     "pomme-item",
     "pomme-dirs",
+    "pomme-modpack",
     "pomme-protocol",
     "pomme-singleplayer",
     "tools/blockgen",
