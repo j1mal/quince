@@ -20,13 +20,21 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.coremod.api.ASMAPI;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLLoader;
 
@@ -59,6 +67,7 @@ final class Export {
         Files.writeString(out.resolve("block_sounds.json"), JSON.toJson(properties.blockSounds(blocks)));
         writeRows("movement.json", properties.movement(blocks));
         writeWater(blocks);
+        writeUses(blocks);
         writeRows("items.json", properties.items());
         writeRows("particles.json", properties.particles());
         writeRegistries();
@@ -227,6 +236,26 @@ final class Export {
             }
         }
         Files.writeString(out.resolve("water.json"), JSON.toJson(names));
+    }
+
+    /** Blocks whose class does something of its own when clicked, so the click is theirs. */
+    private void writeUses(List<BlockEntry> blocks) throws IOException {
+        String use = ASMAPI.mapMethod("m_6227_");
+        // A fence only takes leads, and stairs ask the block they are made of.
+        List<Class<?>> passing = List.of(BlockBehaviour.class, FenceBlock.class, StairBlock.class);
+        JsonArray names = new JsonArray();
+        for (BlockEntry entry : blocks) {
+            try {
+                if (entry.name().contains(":") && !passing.contains(entry.block().getClass()
+                        .getMethod(use, BlockState.class, Level.class, BlockPos.class, Player.class,
+                                InteractionHand.class, BlockHitResult.class).getDeclaringClass())) {
+                    names.add(entry.name());
+                }
+            } catch (Throwable e) {
+                warn(entry.name() + ": use: " + e);
+            }
+        }
+        Files.writeString(out.resolve("uses.json"), JSON.toJson(names));
     }
 
     private void writeRows(String file, Map<String, JsonObject> rows) throws IOException {

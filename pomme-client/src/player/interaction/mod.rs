@@ -1162,6 +1162,9 @@ impl InteractionState {
             if main_hand && id.ends_with("_bed") {
                 return UseResult::Success { swing: false };
             }
+            if main_hand && crate::world::block::modded::takes_clicks(id) {
+                return UseResult::Success { swing: true };
+            }
         }
         // Vanilla `performUseItemOn`: an item on cooldown passes before
         // `useOn`.
@@ -2264,9 +2267,22 @@ fn open_close_sound(id: &str, opening: bool) -> String {
 
 /// Whether the block's `useWithoutItem` returns `SUCCESS` on the client
 /// whatever its state, ending the click swung: no placement, no item use.
-/// A menu block's does whether pomme shows the menu or not.
+/// A menu block's does whether pomme shows the menu or not. Through 1.20.4 the
+/// off hand uses a block as well, so passing a switch here would switch it
+/// back.
 fn use_succeeds(id: &str) -> bool {
-    id == "ender_chest" || has_menu_provider(id)
+    has_menu_provider(id)
+        || matches!(
+            id,
+            "ender_chest"
+                | "lever"
+                | "repeater"
+                | "comparator"
+                | "daylight_detector"
+                | "note_block"
+        )
+        || id.ends_with("_button")
+        || id.ends_with("_fence_gate")
 }
 
 /// Vanilla `BlockBehaviour.getDestroyProgress` with `Player.getDestroySpeed`
@@ -2862,10 +2878,14 @@ mod tests {
             "weathered_copper_chest",
             "red_shulker_box",
             "chipped_anvil",
+            // Switches, which a second click would switch back.
+            "lever",
+            "stone_button",
+            "oak_fence_gate",
         ] {
             assert!(super::use_succeeds(id), "{id}");
         }
-        for id in ["stone", "lectern", "nether_portal", "red_bed"] {
+        for id in ["stone", "lectern", "nether_portal", "red_bed", "oak_fence"] {
             assert!(!super::use_succeeds(id), "{id}");
         }
     }
@@ -3055,7 +3075,7 @@ mod tests {
         let mut state = InteractionState::new();
         state.item_cooldowns.set("minecraft:iron_hoe".into(), 20);
         let hoe = Some(ItemKind::IronHoe);
-        let result = use_on_state(state, "grass_block", &[], hoe, Direction::Up).0;
+        let result = use_on_state(state, "grass_block", &[], hoe, Direction::Up, false).0;
         assert_eq!(result, UseResult::Pass);
     }
 
@@ -3340,7 +3360,7 @@ mod tests {
         UseResult,
         tokio::sync::mpsc::UnboundedReceiver<crate::net::sender::Outbound>,
     ) {
-        use_on_state(InteractionState::new(), name, props, held, face)
+        use_on_state(InteractionState::new(), name, props, held, face, false)
     }
 
     /// As [`use_on_face`], by `state`.
@@ -3350,6 +3370,7 @@ mod tests {
         props: &[(&str, &str)],
         held: Option<ItemKind>,
         face: Direction,
+        sneaking: bool,
     ) -> (
         UseResult,
         tokio::sync::mpsc::UnboundedReceiver<crate::net::sender::Outbound>,
@@ -3389,7 +3410,7 @@ mod tests {
             None,
             held.map(|kind| ItemStackData::new(kind, 1)).as_ref(),
             &ItemTags::default(),
-            false,
+            sneaking,
             false,
             dvec3(1.5, 64.0, -0.5),
             player_aabb,
@@ -3410,7 +3431,11 @@ mod tests {
 
     #[test]
     fn an_item_frame_hangs_on_any_solid_face() {
-        let on = |name, face| use_on_face(name, &[], Some(ItemKind::ItemFrame), face).0;
+        // Sneaking, as a click would switch the repeater.
+        let on = |name, face| {
+            let state = InteractionState::new();
+            use_on_state(state, name, &[], Some(ItemKind::ItemFrame), face, true).0
+        };
         let (hung, dropped) = (
             UseResult::Success { swing: true },
             UseResult::Success { swing: false },

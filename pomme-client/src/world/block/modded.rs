@@ -87,6 +87,15 @@ pub(super) fn holds_water(block: &str) -> bool {
     is_modded(block) && WATER.contains(block)
 }
 
+/// Whether a click on a mod's block is the block's to take. What it does with
+/// it is known only to the mod; without this the off hand would click it too,
+/// and switch a switch straight back.
+pub(crate) fn takes_clicks(block: &str) -> bool {
+    static USES: LazyLock<HashSet<String>> =
+        LazyLock::new(|| pack_table("uses").unwrap_or_default());
+    is_modded(block) && USES.contains(block)
+}
+
 /// A biome colour's name, `#rrggbb` or nothing, for each `tintindex`.
 type TintRow = Vec<Option<String>>;
 

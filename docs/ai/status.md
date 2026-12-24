@@ -2,20 +2,26 @@
 
 Updated 2026-12-24. Keep this short and true: it is what the next session starts from.
 
-**Goal:** join someone's Forge 1.20.1 modpack server with this client and have it work properly.
-**Now:** Biomes O' Plenty 18.0.0.592 is nearly done; modded container screens come next.
+**Goal:** play the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server, properly.
+**Now:** it joins, and its blocks, mobs and many of its screens work. Playing survival in it hasn't been tried.
+**Priority (owner):** what is needed to play comes first, client-side extras later. Of those, a JEI-like recipe
+viewer and a minimap with a world map are wanted most.
 
-## Mods
+## BMC4
 
-| Mod | State |
+Uses a server export plus the [client export](../modded/pack-format.md#the-client-export).
+
+| Area | State |
 |---|---|
-| Biomes O' Plenty | Nearly complete, see below |
-| Create | Joins. Plain, obj and composite block models draw; spinning parts, machine screens and contraptions don't |
-| Farmer's Delight, Macaw's Furniture, Supplementaries | Join, most blocks draw. No screens; Supplementaries' own model loaders and code-drawn blocks are missing |
-| Chipped | Joins, blocks draw, connected textures don't connect |
-| Sophisticated Storage | Joins, barrels draw. Chests and shulkers don't, nor does any screen |
+| Joining | Works on a local server, offline mode. About 25 s from start to in game, terrain a second after joining |
+| Blocks | Of 32,392 blocks, 153 have no usable model (listed in the client's log) and a few hundred more had no blockstate. A row of 12 and 8 code-drawn ones (chests, beds, a skull candle) were seen in game |
+| Mobs | 765 recorded with an idle and a walk loop. 14 seen in game. No attack or special animations |
+| Screens | 47 of 80 menu types recorded. 7 of 8 tried opened; Chipped's workbench didn't. Moving items into Supplementaries' safe was seen to last |
+| Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
+| Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 
-Other than Biomes O' Plenty, only a row of placed blocks was looked at (`look.toml`).
+Known gaps: item NBT in inventory clicks; menus of changing size show only the recorded slots; canvas sign textures
+(Farmer's Delight); `caxton` fonts; `zeta:main`'s login message is only acknowledged.
 
 ## Biomes O' Plenty
 
@@ -32,16 +38,23 @@ Not done or not checked:
 - Emissive blocks at night, slowdown in flesh and webbing, the huge lily pad and cattail.
 - `/fillbiome` on an old server needs a chunk reload to show.
 
+## Other mods, tried alone
+
+Only a row of placed blocks was looked at (`look.toml`), before the client export existed: Create (spinning parts and
+contraptions don't draw), Farmer's Delight, Macaw's Furniture, Supplementaries, Chipped (textures don't connect),
+Sophisticated Storage (barrels only).
+
 ## Next
 
-1. Screens for modded chests and machines; today they close at once. Build general parts (slots, background, progress
-   bars) that a compat file arranges.
-2. Item NBT in inventory clicks, then modded mobs.
-3. Read compat files from a folder on disk too, so a mod can be fixed without a new build. Give the format a version then.
-4. General spinning models for Create, connected textures (Athena), Sophisticated Storage's chests.
+1. Play BMC4 in survival for a while: mining, fighting, eating, crafting, sleeping, another dimension.
+2. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
+3. Item NBT in inventory clicks.
+4. A recipe viewer, then a minimap and world map.
+5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried
 
 - An online-mode server (Microsoft login through Forge's handshake).
-- A 200+ mod pack, or mods whose own login messages need a real answer.
+- Mods whose own login messages need a real answer.
 - Performance against a real modded client. Don't claim it is faster.
+- Chunk sections without a palette on 1.20.2 to 1.21.11: 1.20.1 pads them by a byte more, and only it was checked.

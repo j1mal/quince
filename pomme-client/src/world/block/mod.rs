@@ -17,7 +17,7 @@ mod condition;
 mod flow;
 pub mod item_model;
 pub mod json_bundle;
-mod modded;
+pub(crate) mod modded;
 pub mod model;
 pub mod particles;
 pub mod render_assets;

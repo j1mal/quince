@@ -17,6 +17,7 @@ movement.json      optional: blocks with odd friction, speed or jump factors
 items.json         optional: what the client predicts of each item
 particles.json     optional: every particle type
 water.json         optional: blocks always full of water
+uses.json          optional: blocks that take a click
 tints.json         client: each block's tint colours
 entities/          client: recordings of the modded entities
 screens.json       client: recordings of the modded container screens
@@ -91,6 +92,9 @@ nothing). One that doesn't parse is logged and treated as missing.
   drops the packet, or the rest of the entity's data, that has one.
 - `water.json`: names of modded blocks with no `waterlogged` property that hold
   a water source in every state, such as sea plants.
+- `uses.json`: names of modded blocks whose class overrides `use`. The client
+  ends a main-hand click on one there, as it would after the mod's own code; it
+  doesn't know when that code would have passed the click on to the held item.
 
 ## The client export
 
