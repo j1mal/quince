@@ -11,7 +11,8 @@
 //!   entity data every entity has
 //! - entity data a mod's serializer wrote can't be sized, so the entries from
 //!   there on are left out rather than the whole packet
-//! - an argument type of a mod's reads as a single word
+//! - an argument type of a mod's reads as a single word, its properties sized
+//!   by where the next command node can start
 //!
 //! TODO: `container_click` hashes its stacks, so 1.20.1 gets them without
 //! their NBT and answers by sending the slots again.
@@ -221,24 +222,98 @@ pub(super) fn skips_unknown_attributes() -> bool {
 /// Moves `cur` past the properties of a mod's argument type and writes a
 /// `brigadier:string` single word in its place. `None` without a pack or for
 /// an id it leaves unused, which has no name.
-/// A mod's argument type rarely has any properties; one that does misreads
-/// the rest, which the caller finds by where the packet ends.
+/// Only the mod knows how long its properties are, so `ahead` finds where the
+/// packet reads on; the caller checks that it then ends where it should.
 pub(super) fn stand_in_parser(
     cur: &mut Cursor<&[u8]>,
     out: &mut Vec<u8>,
     name: &str,
+    ahead: NodesAhead<'_>,
 ) -> Option<()> {
     if !has_pack() || name.is_empty() {
         return None;
     }
     if name == "forge:enum" {
         skip_utf(cur)?; // the enum's class
+    } else {
+        let at = cur.position() as usize;
+        let length = (0..=NodesAhead::MAX_PROPERTIES).find(|&length| {
+            let mut probe = Cursor::new(*cur.get_ref());
+            probe.set_position(at as u64);
+            advance(&mut probe, length).is_some() && ahead.follow(&mut probe).is_some()
+        })?;
+        advance(cur, length)?;
     }
     let string =
         RegistryTable::native().id_of(ClientRegistry::CommandArgumentType, "brigadier:string")?;
     wire::write_varint(out, string);
     wire::write_varint(out, 0); // SINGLE_WORD
     Some(())
+}
+
+/// What comes after a mod's argument type in the `commands` packet.
+pub(super) struct NodesAhead<'a> {
+    pub(super) registries: &'a RegistryTable,
+    /// The nodes of the whole packet, and those after this one.
+    pub(super) count: u32,
+    pub(super) left: u32,
+    /// Whether this node ends with a suggestion provider.
+    pub(super) suggestions: bool,
+}
+
+impl NodesAhead<'_> {
+    const MAX_PROPERTIES: usize = 64;
+    /// How many nodes have to read well for the place to count.
+    const PROBED: u32 = 6;
+
+    /// Whether the packet reads on from `cur`, as far as the next argument
+    /// type that is a mod's.
+    fn follow(&self, cur: &mut Cursor<&[u8]>) -> Option<()> {
+        if self.suggestions {
+            Self::name(cur)?;
+        }
+        for _ in 0..self.left.min(Self::PROBED) {
+            let flags = read_u8(cur)?;
+            let children = var_u32(cur)?;
+            // Only the root is of type 0, and it is written first.
+            if !matches!(flags & 0x03, 1 | 2) || flags >= 0x20 || children >= self.count {
+                return None;
+            }
+            for _ in 0..children + u32::from(flags & 0x08 != 0) {
+                (var_u32(cur)? < self.count).then_some(())?;
+            }
+            Self::name(cur)?;
+            if flags & 0x03 == 2 {
+                let parser = var_u32(cur)?;
+                let name = self
+                    .registries
+                    .name_of(ClientRegistry::CommandArgumentType, parser)
+                    .filter(|name| !name.is_empty())?;
+                if name.contains(':') && !name.starts_with("brigadier:") {
+                    return Some(());
+                }
+                skip_parser_properties(cur, name)?;
+                if flags & 0x10 != 0 {
+                    Self::name(cur)?;
+                }
+            }
+        }
+        if self.left <= Self::PROBED {
+            let root = var_u32(cur)?;
+            return (root < self.count && cur.position() as usize == cur.get_ref().len())
+                .then_some(());
+        }
+        Some(())
+    }
+
+    /// Moves past a string that can be a node's name.
+    fn name(cur: &mut Cursor<&[u8]>) -> Option<()> {
+        let len = var_u32(cur)? as usize;
+        let at = cur.position() as usize;
+        advance(cur, len)?;
+        let name = std::str::from_utf8(&cur.get_ref()[at..at + len]).ok()?;
+        (!name.is_empty() && !name.contains(char::is_control)).then_some(())
+    }
 }
 
 fn custom_data_id() -> Option<u32> {

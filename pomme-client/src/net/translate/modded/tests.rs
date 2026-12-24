@@ -331,7 +331,8 @@ fn a_modded_argument_reads_as_a_word() {
             let (_, payload) = translate(session, "commands", &payload)?;
             commands::read("commands", &mut Reader::new(&payload))?.ok()
         };
-        for parser in [&[1][..], &[2, 3, b'a', b'.', b'B']] {
+        // No properties, an enum's class, and some only the mod can read.
+        for parser in [&[1][..], &[2, 3, b'a', b'.', b'B'], &[1, 0, 0, 0]] {
             let tree = commands(parser).unwrap();
             assert!(matches!(
                 &tree.nodes[1].stub,
@@ -341,7 +342,47 @@ fn a_modded_argument_reads_as_a_word() {
                 }
             ));
         }
-        // Properties nobody can size drop the packet.
-        assert!(commands(&[1, 0, 0, 0]).is_none());
+        // A packet that never reads on is dropped.
+        assert!(commands(&[&[1][..], &[9; 80]].concat()).is_none());
     });
+}
+
+#[test]
+fn a_modded_arguments_properties_end_where_the_next_node_starts() {
+    let test = "a_modded_arguments_properties_end_where_the_next_node_starts";
+    with_pack(test, |session| {
+        // The root over `x`, whose type has a flag and two doubles, over the
+        // literal `go`.
+        let mut payload = vec![3, 0, 1, 1, 2, 1, 2, 1, b'x', 1, 7];
+        payload.extend_from_slice(&0f64.to_be_bytes());
+        payload.extend_from_slice(&64f64.to_be_bytes());
+        payload.extend_from_slice(&[5, 0, 2, b'g', b'o', 0]);
+        let (_, payload) = translate(session, "commands", &payload).unwrap();
+        let tree = commands::read("commands", &mut Reader::new(&payload))
+            .unwrap()
+            .unwrap();
+        assert!(matches!(&tree.nodes[2].stub, NodeStub::Literal { name } if name == "go"));
+    });
+}
+
+/// A 1.20.1 chunk of one section with more kinds of block than a palette
+/// holds: `GlobalPalette` sizes a byte it doesn't write.
+#[test]
+fn a_direct_section_is_padded_by_a_byte_more() {
+    let mut section = vec![0, 1, 15];
+    let longs = 4096usize.div_ceil(64 / 15);
+    wire::write_varint(&mut section, longs as u32);
+    section.resize(section.len() + longs * 8, 0);
+    section.extend_from_slice(&[0, 1, 0]); // one biome, no longs
+    let chunk = |padding: usize| {
+        let mut payload = vec![0; 8];
+        payload.push(0); // no heightmaps
+        wire::write_varint(&mut payload, (section.len() + padding) as u32);
+        payload.extend_from_slice(&section);
+        payload.resize(payload.len() + padding, 0);
+        payload.push(0); // no block entities
+        translate_chunk(1, &payload, true, true, SectionPadding::EntrySized)
+    };
+    assert!(chunk(1).is_some());
+    assert!(chunk(0).is_none());
 }
