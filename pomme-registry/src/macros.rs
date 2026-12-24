@@ -13,6 +13,15 @@ macro_rules! namespace {
 /// A builtin registry: an enum whose variants are its entries in protocol-id
 /// order, each with its path and, outside the default one, its namespace.
 macro_rules! registry {
+    (BlockEntityKind $entries:tt) => {
+        open_registry!("block_entity_type", BlockEntityKind $entries);
+    };
+    (ItemKind $entries:tt) => {
+        open_registry!("item", ItemKind $entries);
+    };
+    (MenuKind $entries:tt) => {
+        open_registry!("menu", MenuKind $entries);
+    };
     ($name:ident { $($variant:ident => $path:literal $(in $namespace:literal)?,)* }) => {
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
         #[repr(u32)]
@@ -42,6 +51,100 @@ macro_rules! registry {
             }
         }
 
+        registry_conversions!($name, |_| None, {
+            $($variant => $path $(in $namespace)?,)*
+        });
+    };
+}
+
+/// A builtin registry a mod pack adds entries to: as `registry!`, but the
+/// entries are constants, leaving the ids past them to the pack's.
+macro_rules! open_registry {
+    (
+        $key:literal,
+        $name:ident { $($variant:ident => $path:literal $(in $namespace:literal)?,)* }
+    ) => {
+        #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        pub struct $name(u32);
+
+        const _: () = {
+            #[repr(u32)]
+            enum Id {
+                $($variant,)*
+            }
+
+            #[allow(non_upper_case_globals)]
+            impl $name {
+                $(pub const $variant: Self = Self(Id::$variant as u32);)*
+            }
+        };
+
+        impl $name {
+            /// Every builtin entry, in protocol-id order.
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)*];
+            const NAMES: &'static [&'static str] =
+                &[$(concat!(namespace!($($namespace)?), ":", $path),)*];
+
+            fn modded() -> &'static $crate::modded::Extension {
+                static MODDED: $crate::modded::Extension =
+                    $crate::modded::Extension::new($key);
+                &MODDED
+            }
+
+            fn name_of(id: u32) -> Option<&'static str> {
+                match Self::NAMES.get(id as usize) {
+                    Some(name) => Some(name),
+                    None => Self::modded().name(id - Self::NAMES.len() as u32),
+                }
+            }
+
+            /// The entry's identifier, like `minecraft:stone`.
+            pub fn to_str(&self) -> &'static str {
+                Self::name_of(self.0).expect("an entry is only made from an id with a name")
+            }
+        }
+
+        impl std::fmt::Debug for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.to_str())
+            }
+        }
+
+        impl $crate::Registry for $name {
+            fn from_u32(id: u32) -> Option<Self> {
+                Self::name_of(id).map(|_| Self(id))
+            }
+
+            fn to_u32(&self) -> u32 {
+                self.0
+            }
+        }
+
+        registry_conversions!(
+            $name,
+            |ident| {
+                let index = Self::modded().index_of(ident)?;
+                Some(Self(Self::NAMES.len() as u32 + index))
+            },
+            { $($variant => $path $(in $namespace)?,)* }
+        );
+    };
+}
+
+/// The conversions every builtin registry has. `$other` finds an identifier
+/// that isn't one of the entries.
+macro_rules! registry_conversions {
+    (
+        $name:ident,
+        |$ident:pat_param| $other:expr,
+        { $($variant:ident => $path:literal $(in $namespace:literal)?,)* }
+    ) => {
+        impl $name {
+            fn other($ident: &$crate::Identifier) -> Option<Self> {
+                $other
+            }
+        }
+
         impl TryFrom<u32> for $name {
             type Error = ();
 
@@ -62,7 +165,7 @@ macro_rules! registry {
             fn try_from(ident: &$crate::Identifier) -> Result<Self, ()> {
                 match (ident.namespace(), ident.path()) {
                     $((namespace!($($namespace)?), $path) => Ok(Self::$variant),)*
-                    _ => Err(()),
+                    _ => Self::other(ident).ok_or(()),
                 }
             }
         }

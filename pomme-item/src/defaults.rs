@@ -83,7 +83,9 @@ pub fn prewarm() {
 
 /// `item`'s default components with their wire bytes, in component order.
 pub fn of(item: ItemKind) -> &'static [(DataComponentKind, Box<[u8]>)] {
-    &table()[item.to_u32() as usize]
+    table()
+        .get(item.to_u32() as usize)
+        .map_or_else(|| crate::modded::defaults(item), Vec::as_slice)
 }
 
 /// The wire bytes of `item`'s default `kind`, if it has one.

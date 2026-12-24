@@ -12,3 +12,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[features]
+# Exposes `Pack::for_tests` to other crates' tests.
+test-pack = []

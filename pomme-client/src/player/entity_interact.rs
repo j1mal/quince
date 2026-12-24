@@ -668,6 +668,7 @@ fn horse_interact(target: Target, clicker: Clicker) -> Option<Taken> {
 #[cfg(test)]
 mod tests {
     use pomme_protocol::version::NATIVE;
+    use pomme_registry::Registry;
     use pomme_registry::builtin::{EntityKind as E, ItemKind as I};
 
     use super::*;
@@ -860,7 +861,8 @@ mod tests {
     #[test]
     fn a_tag_the_server_synced_replaces_the_built_in_one() {
         let pig = entity(E::Pig);
-        let synced = ItemTags::from_entries([("minecraft:pig_food".into(), vec![I::Bread as u32])]);
+        let synced =
+            ItemTags::from_entries([("minecraft:pig_food".into(), vec![I::Bread.to_u32()])]);
         assert_eq!(click_as(&pig, Some(I::Bread), &synced, false), QUIET);
         assert_eq!(click_as(&pig, Some(I::Carrot), &synced, false), None);
     }

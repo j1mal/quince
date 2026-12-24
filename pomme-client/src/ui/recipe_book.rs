@@ -1622,7 +1622,7 @@ fn stonecutter_recipes_for<'a>(
     input: &'a ItemStackData,
 ) -> impl Iterator<Item = &'a crate::recipe::StonecutterRecipe> + 'a {
     book.data.stonecutter_recipes.iter().filter(move |recipe| {
-        ingredient_items(&recipe.input, book.item_tags()).any(|id| id == input.kind as u32)
+        ingredient_items(&recipe.input, book.item_tags()).any(|id| id == input.kind.to_u32())
     })
 }
 

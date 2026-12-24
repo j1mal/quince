@@ -209,10 +209,8 @@ pub fn held_stack(stack: &ItemStack) -> Option<ItemStackData> {
 }
 
 pub fn item_resource_name(kind: ItemKind) -> String {
-    kind.to_string()
-        .strip_prefix("minecraft:")
-        .unwrap_or("air")
-        .to_string()
+    let name = kind.to_str();
+    name.strip_prefix("minecraft:").unwrap_or(name).to_owned()
 }
 
 #[cfg(test)]

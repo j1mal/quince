@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use pomme_registry::Registry;
+
 /// A recipe display id from the post-1.21.2 recipe protocol.
 pub type RecipeDisplayId = u32;
 
@@ -216,7 +218,7 @@ impl ItemTags {
     /// game's own data pack has it on a server that doesn't sync the tag.
     pub fn is_tagged(&self, tag: &str, kind: pomme_registry::builtin::ItemKind) -> bool {
         match self.get(&format!("minecraft:{tag}")) {
-            Some(synced) => synced.contains(&(kind as u32)),
+            Some(synced) => synced.contains(&kind.to_u32()),
             None => pomme_registry::tags::items::named(tag).is_some_and(|tag| tag.contains(&kind)),
         }
     }
