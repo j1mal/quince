@@ -163,7 +163,11 @@ pub fn run(args: LaunchArgs, platform: Platform) {
     if let Some(dir) = &args.mod_pack {
         match pomme_modpack::Pack::load(dir) {
             Ok(pack) => {
-                tracing::info!("Mod pack: {} mods from {}", pack.manifest.mods.len(), dir.display());
+                tracing::info!(
+                    "Mod pack: {} mods from {}",
+                    pack.manifest.mods.len(),
+                    dir.display()
+                );
                 pomme_modpack::activate(pack);
             }
             Err(error) => {

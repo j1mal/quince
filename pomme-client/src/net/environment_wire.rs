@@ -318,7 +318,7 @@ pub(super) fn environment(
     for (track, _) in &mut moon_phase.tracks {
         track.ease = Ease::Constant;
     }
-    Environment {
+    let mut environment = Environment {
         block_light_tint: rgb(EnvAttribute::BlockLightTint),
         sky_light_color: rgb(EnvAttribute::SkyLightColor),
         sky_light_factor: float(EnvAttribute::SkyLightFactor),
@@ -357,7 +357,12 @@ pub(super) fn environment(
                     .get_index_of(&Identifier::new("minecraft:plains"))
             })
             .unwrap_or_default() as u32,
+    };
+    if super::legacy_environment::applies(extra) {
+        let biomes = biome_registry.into_iter().flat_map(|r| r.map.values());
+        super::legacy_environment::fill(&mut environment, extra, biomes);
     }
+    environment
 }
 
 /// `gameplay/piglins_zombify` from its default (true) through the

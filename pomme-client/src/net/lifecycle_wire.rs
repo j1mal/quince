@@ -180,8 +180,12 @@ fn handle(
             let clocks = clocks
                 .into_iter()
                 .filter_map(|(id, state)| {
-                    let (name, _) = names?.map.get_index(id as usize)?;
-                    Some((name.to_string(), state))
+                    let name = match names {
+                        Some(names) => names.map.get_index(id as usize)?.0.to_string(),
+                        // A server older than clocks syncs no registry of them.
+                        None => super::legacy_environment::CLOCK.to_owned(),
+                    };
+                    Some((name, state))
                 })
                 .collect();
             send_ordered(
@@ -276,7 +280,10 @@ fn dimension_info(
             .get("ambient_light")
             .and_then(|tag| tag.float())
             .unwrap_or(0.0),
-        default_clock: string("default_clock"),
+        default_clock: string("default_clock").or_else(|| {
+            super::legacy_environment::applies(dim)
+                .then(|| super::legacy_environment::CLOCK.to_owned())
+        }),
         flat,
         environment: Box::new(super::environment_wire::environment(
             dim,

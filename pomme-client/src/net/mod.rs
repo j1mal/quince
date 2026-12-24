@@ -24,6 +24,7 @@ pub(crate) mod http;
 mod hud_wire;
 pub mod item_codec;
 pub mod known_packs;
+mod legacy_environment;
 mod lifecycle_wire;
 mod player_info_wire;
 mod player_wire;

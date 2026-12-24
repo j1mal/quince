@@ -597,7 +597,7 @@ const WEATHER_GRAY: [((f32, f32), (f32, f32)); 2] =
 const WEATHER_TINTS: [u32; 2] = [0x7F7F99, 0x3F3F4C];
 
 /// `Timelines.NIGHT_SKY_LIGHT_COLOR` (0.48, 0.48, 1.0), as its packed RGB.
-fn night_sky_light_color() -> Vec3 {
+pub(crate) fn night_sky_light_color() -> Vec3 {
     rgb_hex(0x7A7AFF)
 }
 
