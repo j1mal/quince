@@ -20,6 +20,7 @@ use super::components::Position;
 use super::dimensions::EntityDimensions;
 use super::minecart::{MinecartState, PRIME_FUSE_EVENT, PRIMED_FUSE, is_minecart, is_on_rails};
 use super::minecart_lerp::MinecartLerp;
+use super::recorded::Recording;
 use crate::particle::ServerParticleKind;
 use crate::physics::aabb::Aabb;
 use crate::physics::block_shape::CollisionContext;
@@ -269,6 +270,9 @@ pub struct NonLivingEntity {
     /// `Cushion.DATA_COLOR`: a `DyeColor` id.
     pub color: u8,
     pub lightning: Option<LightningState>,
+    /// What an interaction standing in for a mod's entity is drawn as.
+    pub recording: Option<&'static Recording>,
+    pub walk: super::recorded::Walk,
 }
 
 /// What `LightningBolt` keeps on the client.
@@ -340,6 +344,8 @@ impl NonLivingEntity {
             xp_value: 0,
             following_player: None,
             interpolation: None,
+            recording: None,
+            walk: super::recorded::Walk::default(),
             minecart: MinecartState::new(kind),
             block_pos: BlockPos::new(0, 0, 0),
             direction: Direction::South,
@@ -701,7 +707,10 @@ impl NonLivingEntity {
         if self.minecart.lerp.is_some() {
             return Some(0);
         }
-        if self.kind == EntityKind::ExperienceOrb || is_minecart(self.kind) {
+        if self.kind == EntityKind::ExperienceOrb
+            || is_minecart(self.kind)
+            || self.recording.is_some()
+        {
             return Some(INTERPOLATION_STEPS);
         }
         Some(self.display.as_ref()?.pos_rot_duration.max(0) as u32)
@@ -974,6 +983,14 @@ impl NonLivingStore {
             entity.xp_value = data;
         }
         self.entities.insert(id, entity);
+    }
+
+    /// Draws the interaction `id` as `recording`, at that entity's size.
+    pub fn set_recording(&mut self, id: i32, recording: Option<&'static Recording>) {
+        if let (Some(e), Some(recording)) = (self.entities.get_mut(&id), recording) {
+            e.recording = Some(recording);
+            e.interaction_size = (recording.width, recording.height);
+        }
     }
 
     /// `Projectile.recreateFromPacket`: the add-entity data names the owner,
@@ -1263,6 +1280,10 @@ impl NonLivingStore {
                 }
             }
             e.tick_count += 1;
+            if e.recording.is_some() {
+                let moved = *e.position - *e.prev_position;
+                e.walk.tick(moved.x.hypot(moved.z) as f32);
+            }
             let alive = match e.kind {
                 kind if is_arrow(kind) => tick_arrow(e, id, world),
                 EntityKind::Tnt => tick_tnt(e, world, particles),

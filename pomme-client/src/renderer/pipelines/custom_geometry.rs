@@ -45,6 +45,8 @@ pub enum CustomTexture {
     GuardianBeam,
     /// A white texel, for geometry with no texture.
     White,
+    /// A mod's entity's, by its index in `entity::recorded::textures`.
+    Recorded(u16),
 }
 
 /// Which render type a quad draws with.
@@ -266,6 +268,14 @@ impl CustomGeometryPipeline {
             })),
             Err(error) => tracing::warn!("Failed to list painting textures: {error}"),
         }
+        let recorded = crate::entity::recorded::textures().iter().enumerate();
+        sources.extend(recorded.filter_map(|(index, id)| {
+            let index = u16::try_from(index).ok()?;
+            // A texture the mod makes at run time isn't in the export; its
+            // quads aren't drawn.
+            crate::assets::resource_content(resources, id).ok()?;
+            Some((CustomTexture::Recorded(index), vec![id.clone()]))
+        }));
         for (key, ids) in sources {
             let texture = super::entity_renderer::load_entity_texture(device, resources, &ids, 16);
             self.insert_texture(device, key, texture);

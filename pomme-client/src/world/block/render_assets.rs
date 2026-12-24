@@ -446,33 +446,29 @@ impl BlockRenderAssets {
         let slot = block_state_table.table_slot();
         self.state_render[slot]
             .get_or_init(|| {
-                block_state_table
-                    .table()
-                    .iter()
-                    .map(|block_state_data| {
-                        let model = self
-                            .resolve_model(block_state_data.id, &block_state_data.properties)
-                            .cloned();
-                        // TODO: the occlusion graph reads this for vanilla's
-                        // `isSolidRender` (`canOcclude` and a full occlusion
-                        // shape), but it still counts the model's quads and
-                        // ignores `canOcclude`, so glass counts as solid there.
-                        let first = model.as_deref().map(WeightedModels::first);
-                        let opaque_full_cube =
-                            !block_state_data.is_air && first.is_some_and(|m| m.is_full_cube);
-                        let occludes = block_state_data.occludes_neighbor_faces();
-                        let all_quads_cull =
-                            first.is_some_and(|m| m.quads.iter().all(|q| q.cullface.is_some()));
-                        StateRender {
-                            model,
-                            opaque_full_cube,
-                            occludes,
-                            hidden_when_enclosed: occludes
-                                && all_quads_cull
-                                && matches!(block_state_data.fluid.kind, super::FluidKind::Empty),
-                        }
-                    })
-                    .collect()
+                map_in_parallel(block_state_table.table(), |block_state_data| {
+                    let model = self
+                        .resolve_model(block_state_data.id, &block_state_data.properties)
+                        .cloned();
+                    // TODO: the occlusion graph reads this for vanilla's
+                    // `isSolidRender` (`canOcclude` and a full occlusion
+                    // shape), but it still counts the model's quads and
+                    // ignores `canOcclude`, so glass counts as solid there.
+                    let first = model.as_deref().map(WeightedModels::first);
+                    let opaque_full_cube =
+                        !block_state_data.is_air && first.is_some_and(|m| m.is_full_cube);
+                    let occludes = block_state_data.occludes_neighbor_faces();
+                    let all_quads_cull =
+                        first.is_some_and(|m| m.quads.iter().all(|q| q.cullface.is_some()));
+                    StateRender {
+                        model,
+                        opaque_full_cube,
+                        occludes,
+                        hidden_when_enclosed: occludes
+                            && all_quads_cull
+                            && matches!(block_state_data.fluid.kind, super::FluidKind::Empty),
+                    }
+                })
             })
             .get(u32::from(state) as usize)
     }
@@ -487,12 +483,13 @@ impl BlockRenderAssets {
         // Vanilla variant keys only list the properties that affect the model,
         // so match by subset rather than exact string equality (an empty key
         // matches any state, serving as the default variant).
-        variants
-            .iter()
-            .find(|(key, _)| {
-                constraints_match(props, key.split(',').filter_map(|p| p.split_once('=')))
+        exact_variant(variants, props)
+            .or_else(|| {
+                let matching = variants.iter().find(|(key, _)| {
+                    constraints_match(props, key.split(',').filter_map(|p| p.split_once('=')))
+                });
+                matching.map(|(_, model)| model)
             })
-            .map(|(_, model)| model)
             .or_else(|| variants.values().next())
     }
 
@@ -502,6 +499,9 @@ impl BlockRenderAssets {
         props: &super::PropMap,
     ) -> Option<&model::BakedBlockstate> {
         let layers = self.baked.get(asset_name(block))?;
+        if let [only] = layers.as_slice() {
+            return Some(only);
+        }
         // Vanilla merges instantiated states, not JSON keys: a higher partial
         // variant definition leaves unmatched states in the lower layer.
         layers
@@ -860,6 +860,44 @@ fn mob_effect_color(effect: MobEffect) -> u32 {
 
 /// Whether every `key=value` constraint holds for `props`. A value may list
 /// alternatives separated by `|`, as vanilla multipart `when` clauses do.
+/// The variant whose key gives `props` in the order the first key does, as
+/// generated files do. Trying every key instead is quadratic in a block's
+/// states, and mods have blocks with thousands.
+fn exact_variant<'a, T>(variants: &'a HashMap<String, T>, props: &super::PropMap) -> Option<&'a T> {
+    let mut wanted = String::new();
+    for constraint in variants.keys().next()?.split(',') {
+        let (name, _) = constraint.split_once('=')?;
+        if !wanted.is_empty() {
+            wanted.push(',');
+        }
+        wanted.push_str(name);
+        wanted.push('=');
+        wanted.push_str(props.get(name)?);
+    }
+    variants.get(&wanted)
+}
+
+/// `f` of each item in order, on every core for a list as long as a mod
+/// pack's block states.
+fn map_in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Box<[R]> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let chunk = items.len().div_ceil(threads).max(4096);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = items
+            .chunks(chunk)
+            .map(|items| scope.spawn(|| items.iter().map(&f).collect::<Vec<R>>()))
+            .collect();
+        let mut all = Vec::with_capacity(items.len());
+        for worker in workers {
+            match worker.join() {
+                Ok(part) => all.extend(part),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        all.into_boxed_slice()
+    })
+}
+
 fn constraints_match<'a>(
     props: &super::PropMap,
     mut constraints: impl Iterator<Item = (&'a str, &'a str)>,
@@ -917,6 +955,32 @@ mod tint_tests {
     use pomme_registry::builtin::ItemKind;
 
     use super::*;
+
+    #[test]
+    fn a_variant_is_found_by_its_full_key() {
+        let props =
+            crate::world::block::PropMap::from_pairs(vec![("lit", "true"), ("facing", "east")]);
+        let variants = |keys: &[&str]| -> HashMap<String, usize> {
+            keys.iter()
+                .enumerate()
+                .map(|(i, key)| (key.to_string(), i))
+                .collect()
+        };
+        let full = variants(&["facing=west,lit=true", "facing=east,lit=true"]);
+        assert_eq!(exact_variant(&full, &props), Some(&1));
+        assert_eq!(exact_variant(&variants(&[""]), &props), None);
+        assert_eq!(exact_variant(&variants(&["axis=x"]), &props), None);
+    }
+
+    #[test]
+    fn a_parallel_map_keeps_the_order() {
+        let items: Vec<usize> = (0..10_000).collect();
+        assert_eq!(
+            *map_in_parallel(&items, |i| i + 1),
+            (1..=10_000).collect::<Vec<_>>()
+        );
+        assert!(map_in_parallel(&[] as &[usize], |i| *i).is_empty());
+    }
 
     #[test]
     fn a_block_drawn_away_from_the_world_takes_its_in_hand_tints() {

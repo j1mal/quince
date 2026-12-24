@@ -918,7 +918,7 @@ use v763::*;
 
 mod modded;
 use modded::Modded;
-pub use modded::modded_entity;
+pub use modded::{modded_entity, recorded_entity};
 
 mod tables;
 

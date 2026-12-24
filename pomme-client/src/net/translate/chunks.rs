@@ -46,9 +46,9 @@ pub(super) fn translate_chunk(
         buffer.extend_from_slice(&payload[section_at..bcur.position() as usize]);
         buffer.extend_from_slice(&[0, 0]); // fluidCount, new in 26.2
         for (entries, max_indirect_bits) in [(4096, 8), (64, 3)] {
-            let longs =
+            let (longs, direct) =
                 copy_paletted_container(&mut bcur, &mut buffer, entries, max_indirect_bits, v769)?;
-            padded += padding.bytes(entries, longs);
+            padded += padding.bytes(entries, longs, direct);
         }
     }
     if bcur.position() as usize + padded != buffer_end {
@@ -181,7 +181,7 @@ pub(super) fn copy_paletted_container(
     entries: usize,
     max_indirect_bits: u8,
     length_prefixed: bool,
-) -> Option<usize> {
+) -> Option<(usize, bool)> {
     let at = cur.position() as usize;
     let bits = read_u8(cur)?;
     match bits {
@@ -207,14 +207,17 @@ pub(super) fn copy_paletted_container(
     let longs_at = cur.position() as usize;
     advance(cur, longs.checked_mul(8)?)?;
     out.extend_from_slice(&cur.get_ref()[longs_at..cur.position() as usize]);
-    Some(longs)
+    Some((longs, bits > max_indirect_bits))
 }
 
 impl SectionPadding {
-    pub(super) fn bytes(self, entries: usize, longs: usize) -> usize {
+    /// The unwritten bytes of a container of `longs` longs, `direct` if its
+    /// entries are global ids with no palette.
+    pub(super) fn bytes(self, entries: usize, longs: usize, direct: bool) -> usize {
         match self {
             Self::None => 0,
-            Self::EntrySized => varint_len(entries) - varint_len(longs),
+            // `GlobalPalette` counts a length it doesn't write.
+            Self::EntrySized => varint_len(entries) - varint_len(longs) + usize::from(direct),
             Self::UnwrittenLength => varint_len(longs),
         }
     }

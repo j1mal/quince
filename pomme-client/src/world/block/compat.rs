@@ -212,6 +212,7 @@ pub(super) fn tint(block: &str, index: u32, texture: Option<&str>) -> Tint {
     };
     match COMPAT.blocks.get(block) {
         Some(&(color, from)) if index >= from => color.tint(),
+        None if let Some(tint) = super::modded::exported_tint(block, index) => tint,
         None if !COMPAT.mods.contains(namespace) && texture.is_some_and(drawn_gray) => {
             guess(block).tint()
         }
@@ -229,6 +230,10 @@ pub(super) fn item_tints<'a>(
     let Some(namespace) = mod_of(item) else {
         return Vec::new();
     };
+    // A client export has written the colours into the definitions.
+    if super::modded::exported_tint(item, 0).is_some() {
+        return Vec::new();
+    }
     // Every generated sprite has a tintindex, so gray alone says nothing.
     let plant = ["leaves", "vine", "grass", "fern", "bush"]
         .iter()

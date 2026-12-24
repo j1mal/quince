@@ -17,7 +17,7 @@ mod condition;
 mod flow;
 pub mod item_model;
 pub mod json_bundle;
-mod modded;
+pub(crate) mod modded;
 pub mod model;
 pub mod particles;
 pub mod render_assets;
@@ -1114,7 +1114,7 @@ fn state_fluid(name: &'static str, props: &PropMap) -> Fluid {
             }
         }
         "bubble_column" => FULL_WATER,
-        _ if IMPLICIT_WATER.contains(&name) => FULL_WATER,
+        _ if IMPLICIT_WATER.contains(&name) || modded::holds_water(name) => FULL_WATER,
         _ if props.get("waterlogged") == Some("true") => FULL_WATER,
         _ => NO_FLUID,
     }

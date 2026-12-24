@@ -17,6 +17,7 @@ use crate::entity::non_living::{
     self, NonLivingEntity, PaintingShape, is_arrow, is_hurting_projectile, is_item_frame,
     is_wind_charge,
 };
+use crate::entity::recorded::{Blend, Recording};
 use crate::position::BlockPos;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
@@ -236,6 +237,12 @@ fn push_entity(
             push_ground_item(out, renderer, e, pose, light(), outline);
         }
         kind if is_item_frame(kind) => item_frame(out, renderer, e, relative, light(), outline),
+        _ if let Some(recording) = e.recording => {
+            recorded(&mut out.quads, recording, e, relative, partial, light());
+            if recording.living {
+                push_shadow(out, e, position, (recording.width / 2.0, 1.0));
+            }
+        }
         _ if e.display.is_some() => {
             super::display::push(out, renderer, frame, e, position, partial, light(), outline);
         }
@@ -486,6 +493,43 @@ fn dragon_fireball(relative: Vec3, orientation: Mat3, light: LightLevels) -> Cus
             [255; 4],
             light,
         ),
+    }
+}
+
+/// A mod's entity, in the pose its recording has for this frame.
+fn recorded(
+    quads: &mut Vec<CustomQuad>,
+    recording: &Recording,
+    e: &NonLivingEntity,
+    relative: Vec3,
+    partial: f32,
+    light: LightLevels,
+) {
+    if e.is_invisible() {
+        return;
+    }
+    let age = e.tick_count as f32 + partial;
+    for quad in recording.pose(age, &e.walk, partial, e.lerped_y_rot(partial)) {
+        let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
+        let normal = pack_normal((c - a).cross(d - b));
+        let light = match quad.blend {
+            Blend::Emissive => LightLevels::FULL_BRIGHT,
+            Blend::Cutout | Blend::Translucent => light,
+        };
+        quads.push(CustomQuad {
+            texture: CustomTexture::Recorded(quad.texture),
+            render: match quad.blend {
+                Blend::Cutout => CustomRender::CutoutNoCull,
+                Blend::Translucent | Blend::Emissive => CustomRender::Translucent,
+            },
+            corners: quad.corners.map(|(at, uv, color)| CustomVertex {
+                position: (relative + at).into(),
+                uv: uv.into(),
+                color,
+                normal,
+                light: light.lane(),
+            }),
+        });
     }
 }
 

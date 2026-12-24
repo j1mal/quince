@@ -114,7 +114,9 @@ impl MeshGate {
 pub enum ContainerScreen {
     CraftingTable,
     Furnace(crate::ui::furnace::FurnaceVariant),
-    Chest { rows: u8 },
+    Chest {
+        rows: u8,
+    },
     ShulkerBox,
     Anvil,
     Enchantment,
@@ -125,6 +127,8 @@ pub enum ContainerScreen {
     Smithing,
     Stonecutter,
     Merchant,
+    /// A mod's, as the pack recorded it.
+    Recorded(&'static crate::ui::recorded_screen::RecordedScreen),
 }
 
 impl ContainerScreen {
@@ -145,6 +149,7 @@ impl ContainerScreen {
             Self::Smithing => ContainerKind::Smithing(None),
             Self::Stonecutter => ContainerKind::Stonecutter(None),
             Self::Merchant => ContainerKind::Merchant,
+            Self::Recorded(screen) => ContainerKind::Recorded(screen),
         }
     }
 }
@@ -185,6 +190,15 @@ impl OpenContainer {
     fn inv_slots(&self) -> std::ops::Range<usize> {
         let kind = self.screen.click_kind();
         kind.inv_start()..kind.inv_end()
+    }
+
+    /// The slot of the player's own menu that container slot `index` shows.
+    fn player_slot(&self, index: usize) -> Option<usize> {
+        if let ContainerScreen::Recorded(screen) = self.screen {
+            return screen.player_menu_slot(index);
+        }
+        let inv = self.inv_slots();
+        inv.contains(&index).then(|| index - inv.start + 9)
     }
 
     /// The click-prediction menu, with the crafter's disabled slots read from
@@ -1319,9 +1333,8 @@ impl GameState {
                 {
                     merchant.update_sell_item(&mut c.slots);
                 }
-                let inv = c.inv_slots();
-                if inv.contains(&index) {
-                    self.player.inventory.set_slot(index - inv.start + 9, item);
+                if let Some(slot) = c.player_slot(index) {
+                    self.player.inventory.set_slot(slot, item);
                 }
             }
             None => self.player.inventory.set_slot(index, item),
@@ -1334,9 +1347,10 @@ impl GameState {
         let Some(c) = &mut self.open_container else {
             return;
         };
-        let inv = c.inv_slots();
-        for i in inv.clone() {
-            c.slots[i] = self.player.inventory.slot(i - inv.start + 9).clone();
+        for i in 0..c.slots.len() {
+            if let Some(slot) = c.player_slot(i) {
+                c.slots[i] = self.player.inventory.slot(slot).clone();
+            }
         }
     }
 
@@ -4929,6 +4943,20 @@ pub fn update_game(
                     }
                     result
                 }
+                ContainerScreen::Recorded(screen) => crate::ui::recorded_screen::build(
+                    &mut elements,
+                    sw,
+                    sh,
+                    core.input.cursor_pos(),
+                    &input,
+                    screen,
+                    &container.slots,
+                    &container.title,
+                    &game.cursor_item,
+                    &mut game.inv_drag,
+                    &mut game.inv_last_click,
+                    gs,
+                ),
                 ContainerScreen::Merchant => {
                     let scroll = if bundle_scrolls { 0.0 } else { menu_scroll.1 };
                     let kind = container.click_kind(&game.recipe_book);

@@ -190,6 +190,9 @@ pub enum ContainerKind<'a> {
     Stonecutter(Option<&'a RecipeBookState>),
     /// The trading menu: two payments, the result, then the inventory.
     Merchant,
+    /// A mod's menu, whose rules only the server knows: its clicks aren't
+    /// predicted.
+    Recorded(&'static crate::ui::recorded_screen::RecordedScreen),
 }
 
 impl ContainerKind<'_> {
@@ -206,6 +209,7 @@ impl ContainerKind<'_> {
             Self::Smithing(_) => 40,
             Self::Stonecutter(_) => 38,
             Self::Merchant => 39,
+            Self::Recorded(screen) => screen.slot_count(),
         }
     }
 
@@ -223,6 +227,7 @@ impl ContainerKind<'_> {
             Self::Smithing(_) => 4,
             Self::Stonecutter(_) => 2,
             Self::Merchant => 3,
+            Self::Recorded(screen) => screen.slot_of_inventory(9).unwrap_or(screen.slot_count()),
         }
     }
 
@@ -259,6 +264,7 @@ impl ContainerKind<'_> {
             Self::Crafter { .. } => Some(45),
             Self::Furnace
             | Self::Merchant
+            | Self::Recorded(_)
             | Self::Chest { .. }
             | Self::ShulkerBox
             | Self::Enchantment
@@ -288,6 +294,10 @@ impl ContainerKind<'_> {
         match self {
             // The player menu's offhand slot sits after the hotbar.
             Self::Player => 36 + i as u16,
+            Self::Recorded(screen) => screen
+                .slot_of_inventory(usize::from(i))
+                .and_then(|slot| u16::try_from(slot).ok())
+                .unwrap_or(u16::MAX),
             _ => (self.inv_start() + 27) as u16 + i as u16,
         }
     }
@@ -414,6 +424,9 @@ pub fn apply_click(
     creative: bool,
     bundle: &mut BundleClick,
 ) -> Vec<(u16, ItemStack)> {
+    if matches!(kind, ContainerKind::Recorded(_)) {
+        return Vec::new();
+    }
     let clicked = op.slot_num().map(usize::from);
     let grid = kind.crafting_grid();
     // The anvil's result costs XP and materials; leave it to the server.
@@ -992,6 +1005,7 @@ fn quick_move(kind: ContainerKind, menu: &mut Menu, s: usize) {
             }
             ContainerKind::Stonecutter(recipes) => stonecutter_quick_move(kind, recipes, menu, s),
             ContainerKind::Merchant => merchant_quick_move(kind, menu, s),
+            ContainerKind::Recorded(_) => break,
             ContainerKind::Furnace => {
                 move_item_stack_to(kind, menu, s, 3..menu.len(), s == 2);
             }

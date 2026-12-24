@@ -11,7 +11,7 @@ port="${3:-25570}"
 cd "$here/.."
 out="target/modded/$(basename "$2" .toml)"
 mkdir -p "$out" target/modded/game
-target/debug/pomme-client --username Tester \
+"${CLIENT:-target/debug/pomme-client}" --username Tester \
     --mod-pack "$export_dir" --game-dir target/modded/game \
     --quick-access-multiplayer "127.0.0.1:$port" --no-update \
     --harness-script "$script" --harness-out "$out" \

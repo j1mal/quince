@@ -153,6 +153,13 @@ impl Pack {
         self.root.join("resources")
     }
 
+    /// The same assets as one archive, in exports a client completed. It opens
+    /// much faster than a big pack's loose files.
+    pub fn resources_zip(&self) -> Option<PathBuf> {
+        let path = self.root.join("resources.zip");
+        path.is_file().then_some(path)
+    }
+
     /// Reads one of the export's block tables (`blocks`, `state`, `piston`,
     /// `behavior`), with the ids of the server last joined.
     pub fn table(&self, name: &str) -> Result<Vec<u8>, Error> {

@@ -1454,7 +1454,10 @@ impl AppCore {
                 title: crate::chat_component::Component::text("Mod pack"),
                 known_pack_info: None,
             },
-            PhysicalPack::Folder(pack.resources_dir()),
+            pack.resources_zip().map_or_else(
+                || PhysicalPack::Folder(pack.resources_dir()),
+                PhysicalPack::Zip,
+            ),
             PackEnablementConfig {
                 required: true,
                 default_position: PackPosition::Bottom,
@@ -3075,7 +3078,8 @@ impl AppCore {
                         MenuKind::Smithing => Some(ContainerScreen::Smithing),
                         MenuKind::Stonecutter => Some(ContainerScreen::Stonecutter),
                         MenuKind::Merchant => Some(ContainerScreen::Merchant),
-                        _ => None,
+                        other => crate::ui::recorded_screen::of_menu(other.to_str())
+                            .map(ContainerScreen::Recorded),
                     };
                     tracing::info!("The server opened menu {container_id}");
                     if let Some(screen) = screen {
@@ -3690,6 +3694,7 @@ impl AppCore {
                     head_y_rot_deg,
                     data,
                     look,
+                    recording,
                 } => {
                     // `ClientLevel.addEntity` drops whatever held the id.
                     if game.entity_kinds.contains_key(&id) {
@@ -3745,6 +3750,7 @@ impl AppCore {
                             x_rot_deg,
                             data,
                         );
+                        game.non_living_store.set_recording(id, recording);
                         if is_minecart(entity_type)
                             && let Some(sound) = MinecartSound::start(&self.audio, position)
                             && let Some(replaced) = game.minecart_sounds.insert(id, sound)

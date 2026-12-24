@@ -1,9 +1,10 @@
 //! Block tables of the active mod pack, read from its export instead of the
 //! embedded per-version data.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use super::render_assets::Tint;
 use super::sound::{BlockSounds, SoundTable};
 use super::{BehaviorEntry, BlockStateData, build_table_from};
 
@@ -78,6 +79,52 @@ pub(super) fn movement(block: &str) -> Movement {
     MOVEMENT.get(block).copied().unwrap_or_default()
 }
 
+/// Whether every state of a mod's block holds water without a `waterlogged`
+/// property, as kelp does.
+pub(super) fn holds_water(block: &str) -> bool {
+    static WATER: LazyLock<HashSet<String>> =
+        LazyLock::new(|| pack_table("water").unwrap_or_default());
+    is_modded(block) && WATER.contains(block)
+}
+
+/// Whether a click on a mod's block is the block's to take. What it does with
+/// it is known only to the mod; without this the off hand would click it too,
+/// and switch a switch straight back.
+pub(crate) fn takes_clicks(block: &str) -> bool {
+    static USES: LazyLock<HashSet<String>> =
+        LazyLock::new(|| pack_table("uses").unwrap_or_default());
+    is_modded(block) && USES.contains(block)
+}
+
+/// A biome colour's name, `#rrggbb` or nothing, for each `tintindex`.
+type TintRow = Vec<Option<String>>;
+
+/// The tint a client export recorded for a mod's block: `None` when the pack
+/// has no such export, so another source has to say.
+pub(super) fn exported_tint(block: &str, index: u32) -> Option<Tint> {
+    static TINTS: LazyLock<Option<HashMap<String, TintRow>>> =
+        LazyLock::new(|| pack_table("tints"));
+    let tints = TINTS.as_ref().filter(|_| is_modded(block))?;
+    let color = tints.get(block).and_then(|row| row.get(index as usize));
+    Some(
+        color
+            .and_then(Option::as_deref)
+            .map_or(Tint::None, read_tint),
+    )
+}
+
+fn read_tint(color: &str) -> Tint {
+    match color {
+        "grass" => Tint::Grass,
+        "foliage" => Tint::Foliage,
+        "water" => Tint::Water,
+        _ => color
+            .strip_prefix('#')
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+            .map_or(Tint::None, |rgb| Tint::Constant(rgb & 0xFF_FFFF)),
+    }
+}
+
 /// Builds the pack's table. The game can't show a modded world without it, so
 /// a missing or malformed file ends the run with its reason.
 pub(super) fn build_pack_table() -> Vec<BlockStateData> {
@@ -118,6 +165,14 @@ mod tests {
             serde_json::from_str(r#"{"mod:rink":{"friction":0.98}}"#).unwrap();
         assert_eq!(rows["mod:rink"].friction, Some(0.98));
         assert_eq!(rows["mod:rink"].jump_factor, None);
+    }
+
+    #[test]
+    fn exported_tints_read_as_biome_or_fixed_colours() {
+        assert_eq!(read_tint("foliage"), Tint::Foliage);
+        assert_eq!(read_tint("#1a2b3c"), Tint::Constant(0x1A_2B3C));
+        assert_eq!(read_tint("#oops"), Tint::None);
+        assert_eq!(read_tint(""), Tint::None);
     }
 
     #[test]

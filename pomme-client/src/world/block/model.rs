@@ -41,8 +41,12 @@ impl ModelInputs {
     pub(crate) fn prepare(resources: &dyn ResourceManager) -> io::Result<Self> {
         // COMPAT: retain the existing shallow Minecraft blockstate scope;
         // item definitions and models may use any namespace and folder.
+        // A mod's block may be named with folders.
         let shallow_minecraft_json = |id: &ResourceId| {
-            (id.namespace() == "minecraft" || pomme_modpack::active().is_some())
+            if id.namespace() != "minecraft" && pomme_modpack::active().is_some() {
+                return id.path().ends_with(".json");
+            }
+            id.namespace() == "minecraft"
                 && id.path().ends_with(".json")
                 && id
                     .path()
@@ -129,7 +133,7 @@ struct ModelRef {
     x: i32,
     #[serde(default)]
     y: i32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "gson_bool")]
     uvlock: bool,
     #[serde(default = "default_weight")]
     weight: u32,
@@ -137,6 +141,27 @@ struct ModelRef {
 
 fn default_weight() -> u32 {
     1
+}
+
+/// Vanilla `GsonHelper.getAsBoolean`, which takes `"false"` in quotes too, as
+/// some mods write it.
+fn gson_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Bool(bool),
+        Text(String),
+    }
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Bool(value) => value,
+        Value::Text(text) => text.eq_ignore_ascii_case("true"),
+    })
+}
+
+fn optional_gson_bool<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<bool>, D::Error> {
+    gson_bool(deserializer).map(Some)
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -149,6 +174,7 @@ struct ModelFile {
     #[serde(default)]
     display: HashMap<String, serde_json::Value>,
     gui_light: Option<GuiLight>,
+    #[serde(default, deserialize_with = "optional_gson_bool")]
     ambientocclusion: Option<bool>,
     #[serde(flatten)]
     custom: CustomGeometry,
@@ -282,7 +308,7 @@ struct ElementDef {
     rotation: Option<ElementRotation>,
     #[serde(default)]
     faces: HashMap<String, FaceDef>,
-    #[serde(default = "default_true")]
+    #[serde(default = "default_true", deserialize_with = "gson_bool")]
     shade: bool,
     #[serde(default)]
     light_emission: u8,
@@ -297,7 +323,7 @@ struct ElementRotation {
     origin: [f32; 3],
     axis: String,
     angle: f32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "gson_bool")]
     rescale: bool,
 }
 
@@ -2489,6 +2515,18 @@ fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> T
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn booleans_may_be_quoted() {
+        let model: ModelFile = serde_json::from_str(
+            r#"{"ambientocclusion":"false","elements":[{"from":[0,0,0],"to":[1,1,1],"shade":"False"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(model.ambientocclusion, Some(false));
+        assert!(!model.elements[0].shade);
+        let plain: ModelFile = serde_json::from_str(r#"{"ambientocclusion":true}"#).unwrap();
+        assert_eq!(plain.ambientocclusion, Some(true));
+    }
 
     fn weighted(weights: &[u32]) -> WeightedModels {
         let model = || {

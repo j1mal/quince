@@ -1,0 +1,271 @@
+package rs.pomme.exporter;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.TickEvent;
+
+/**
+ * The part of an export only a running game client knows: assets mods generate while it
+ * loads, colours, and what entities look like. It completes a server's export in the same
+ * folder. With {@code -Dpomme.export.client=<folder>} the client joins
+ * {@code -Dpomme.export.connect=<host:port>} by itself, writes, and quits.
+ */
+final class ClientExport {
+    static final Gson JSON = new GsonBuilder().disableHtmlEscaping().create();
+    /** Ticks in the world before starting, for the mods' own login work. */
+    private static final int SETTLE = 60;
+    private static final int TINTS = 4;
+    /** The longest to wait for a {@link MenuTour}, in ticks. */
+    private static final int TOUR_LIMIT = 1200;
+
+    private final Path out;
+    private final List<String> warnings = Collections.synchronizedList(new ArrayList<>());
+    private int ticks;
+    private boolean connecting;
+    private boolean started;
+    private boolean toured;
+    private final VanillaTextures vanilla = new VanillaTextures();
+    private final ScreenCapture screens = new ScreenCapture(warnings::add, vanilla);
+
+    private ClientExport(Path out) {
+        this.out = out;
+    }
+
+    static void register() {
+        String folder = System.getProperty("pomme.export.client");
+        if (folder != null) {
+            ClientExport export = new ClientExport(Path.of(folder).toAbsolutePath());
+            MinecraftForge.EVENT_BUS.addListener(export::tick);
+            MinecraftForge.EVENT_BUS.addListener(export::chat);
+            MinecraftForge.EVENT_BUS.addListener(ClientExport::draw);
+            MinecraftForge.EVENT_BUS.addListener(export::laidOut);
+        }
+    }
+
+    private void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || started) {
+            return;
+        }
+        Minecraft game = Minecraft.getInstance();
+        if (game.level == null) {
+            // A loading overlay still covers the first title screen.
+            if (!connecting && game.getOverlay() == null && game.screen != null && ++ticks > SETTLE) {
+                connecting = true;
+                ticks = 0;
+                String address = System.getProperty("pomme.export.connect", "127.0.0.1:25565");
+                ConnectScreen.startConnecting(new TitleScreen(), game, ServerAddress.parseString(address),
+                        new ServerData("export", address, false), false);
+            }
+            return;
+        }
+        // Without a tour the server says nothing.
+        if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
+            return;
+        }
+        started = true;
+        run(game);
+    }
+
+    /** A tick would be too late: a busy client handles many menus in one. */
+    private void laidOut(ScreenEvent.Init.Post event) {
+        if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
+            screens.capture(Minecraft.getInstance(), screen);
+        }
+    }
+
+    /** A menu opened without its block or data may fail to draw, which would end the game. */
+    private static void draw(ScreenEvent.Render.Pre event) {
+        if (event.getScreen() instanceof AbstractContainerScreen<?>) {
+            event.setCanceled(true);
+        }
+    }
+
+    private void chat(ClientChatReceivedEvent event) {
+        toured |= event.getMessage().getString().equals(ExporterMod.MENUS_DONE);
+    }
+
+    private void run(Minecraft game) {
+        long start = System.nanoTime();
+        try {
+            Files.createDirectories(out);
+            Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
+            screens.write(out.resolve("screens.json"));
+            Map<String, JsonArray> items = itemTints(game);
+            EntityCapture entities = new EntityCapture(out.resolve("entities"), warnings::add, vanilla);
+            BlockCapture blocks = new BlockCapture(warnings::add, entities, vanilla);
+            blocks.run(game);
+            entities.run(game);
+            Thread files = new Thread(() -> {
+                try {
+                    ResourceZip.write(out, root -> new ResourceCollector(root, warnings::add)
+                            .collect(game.getResourceManager(), items, vanilla.used, blocks.files));
+                    Files.write(out.resolve("client-warnings.txt"), warnings);
+                    ExporterMod.LOG.info("Client export written to {} in {} ms", out, (System.nanoTime() - start) / 1_000_000);
+                } catch (Throwable e) {
+                    ExporterMod.LOG.error("Client export failed", e);
+                }
+                game.execute(game::stop);
+            }, "client-export");
+            files.start();
+        } catch (Throwable e) {
+            ExporterMod.LOG.error("Client export failed", e);
+            game.stop();
+        }
+    }
+
+    /** Answers a biome's colours with fixed values, to tell which of them a block uses. */
+    private record Tinter(int grass, int foliage, int water, BlockState state) implements BlockAndTintGetter {
+        @Override
+        public float getShade(Direction direction, boolean shade) {
+            return 1;
+        }
+
+        @Override
+        public LevelLightEngine getLightEngine() {
+            return Minecraft.getInstance().level.getLightEngine();
+        }
+
+        @Override
+        public int getBlockTint(BlockPos pos, ColorResolver resolver) {
+            return resolver == BiomeColors.GRASS_COLOR_RESOLVER ? grass
+                    : resolver == BiomeColors.FOLIAGE_COLOR_RESOLVER ? foliage : water;
+        }
+
+        @Override
+        public BlockEntity getBlockEntity(BlockPos pos) {
+            return null;
+        }
+
+        @Override
+        public BlockState getBlockState(BlockPos pos) {
+            return pos.equals(BlockPos.ZERO) ? state : Blocks.AIR.defaultBlockState();
+        }
+
+        @Override
+        public FluidState getFluidState(BlockPos pos) {
+            return Fluids.EMPTY.defaultFluidState();
+        }
+
+        @Override
+        public int getHeight() {
+            return 384;
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return -64;
+        }
+    }
+
+    /** Each modded block's colour per tint index: a biome colour's name, {@code #rrggbb} or null. */
+    private Map<String, JsonArray> blockTints(Minecraft game) {
+        Map<String, JsonArray> rows = new TreeMap<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            String name = Export.name(BuiltInRegistries.BLOCK.getKey(block));
+            if (!name.contains(":")) {
+                continue;
+            }
+            BlockState state = block.defaultBlockState();
+            Tinter first = new Tinter(0x3A7B11, 0x1C5D92, 0x7F2E4B, state);
+            Tinter second = new Tinter(0x91C23F, 0x54A8E6, 0xC90D77, state);
+            JsonArray row = new JsonArray();
+            boolean any = false;
+            for (int i = 0; i < TINTS; i++) {
+                try {
+                    int a = game.getBlockColors().getColor(state, first, BlockPos.ZERO, i);
+                    int b = game.getBlockColors().getColor(state, second, BlockPos.ZERO, i);
+                    String color = null;
+                    if (a != -1 || b != -1) {
+                        a &= 0xFFFFFF;
+                        b &= 0xFFFFFF;
+                        if (a == first.grass && b == second.grass) {
+                            color = "grass";
+                        } else if (a == first.foliage && b == second.foliage) {
+                            color = "foliage";
+                        } else if (a == first.water && b == second.water) {
+                            color = "water";
+                        } else {
+                            if (a != b) {
+                                warnings.add(name + ": tint " + i + " mixes a biome colour");
+                            }
+                            color = String.format("#%06x", a);
+                        }
+                    }
+                    any |= color != null;
+                    row.add(color);
+                } catch (Throwable e) {
+                    warnings.add(name + ": tint " + i + ": " + e);
+                    row.add(JsonNull.INSTANCE);
+                }
+            }
+            if (any) {
+                rows.put(name, row);
+            }
+        }
+        return rows;
+    }
+
+    /** Each modded item's colours in the form its definition file takes. */
+    private Map<String, JsonArray> itemTints(Minecraft game) {
+        Map<String, JsonArray> rows = new TreeMap<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            String name = Export.name(BuiltInRegistries.ITEM.getKey(item));
+            if (!name.contains(":")) {
+                continue;
+            }
+            JsonArray row = new JsonArray();
+            boolean any = false;
+            for (int i = 0; i < TINTS; i++) {
+                int color = -1;
+                try {
+                    color = game.getItemColors().getColor(new ItemStack(item), i);
+                } catch (Throwable e) {
+                    warnings.add(name + ": item tint " + i + ": " + e);
+                }
+                any |= color != -1;
+                JsonObject tint = new JsonObject();
+                tint.addProperty("type", "minecraft:constant");
+                tint.addProperty("value", color | 0xFF000000);
+                row.add(tint);
+            }
+            if (any) {
+                rows.put(name, row);
+            }
+        }
+        return rows;
+    }
+}

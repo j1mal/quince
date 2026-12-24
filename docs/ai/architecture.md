@@ -1,11 +1,13 @@
 # Architecture of the modded support
 
-There is no JVM here, so a mod's Java never runs. What a mod adds reaches the client three ways:
+There is no JVM here, so a mod's Java never runs. What a mod adds reaches the client four ways:
 
 1. **Pack export.** `modded/exporter`, a Forge mod, runs inside the pack's server and writes its blocks,
    states, shapes, registries and assets to a folder ([format](../modded/pack-format.md)).
 2. **The server**, over the network, as for vanilla.
-3. **Our own code and data** for what a mod does only in client code: tints, renderers, screens.
+3. **The client export.** The same exporter in a real game records what mods do only in client code: generated
+   assets, tints, mobs and container screens. The client plays those recordings back.
+4. **Our own code and data** for what neither covers.
 
 ## A join, step by step
 
@@ -35,6 +37,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Per-mod data, embedded | `modded/compat/*.json`, listed in `compat.rs` | none |
 | Tints, emissive blocks, mod fluids | `world/block/compat.rs` ([blocks](../modded/blocks.md)) | `model.rs`, `render_assets.rs`, `mesher.rs`, `fog.rs` |
 | Modded entities, signs, boats | `entity/modded.rs` ([entities](../modded/entities.md)) | `entity`, `renderer/pipelines`, `world/block_entity.rs` |
+| Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |
+| Recorded container screens | `ui/recorded_screen.rs` | `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |
 | Sky, fog and day cycle before 1.21.11 | `net/legacy_environment.rs` | `net/environment_wire.rs`, `lifecycle_wire.rs` |
 | Exporter, test mod, scripts | `modded/` | none |

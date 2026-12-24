@@ -649,7 +649,8 @@ pub(super) fn translate_commands(
     let mut out = Vec::with_capacity(payload.len() + 32);
     wire::write_varint(&mut out, id);
     let mut guessed = false;
-    for _ in 0..copy_varint(&mut cur, &mut out)? {
+    let count = copy_varint(&mut cur, &mut out)?;
+    for node in 0..count {
         let flags = read_u8(&mut cur)?;
         out.push(flags);
         for _ in 0..copy_varint(&mut cur, &mut out)? {
@@ -671,7 +672,13 @@ pub(super) fn translate_commands(
                 skip_parser_properties(&mut cur, name)?;
                 out.extend_from_slice(&payload[at..cur.position() as usize]);
             } else {
-                modded::stand_in_parser(&mut cur, &mut out, name)?;
+                let ahead = modded::NodesAhead {
+                    registries: wire_registries,
+                    count,
+                    left: count - node - 1,
+                    suggestions: flags & 0x10 != 0,
+                };
+                modded::stand_in_parser(&mut cur, &mut out, name, ahead)?;
                 guessed = true;
             }
             if flags & 0x10 != 0 {

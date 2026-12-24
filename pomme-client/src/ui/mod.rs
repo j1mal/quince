@@ -28,6 +28,7 @@ pub mod pack_prompt;
 pub mod pause;
 pub mod player_tab;
 pub mod recipe_book;
+pub mod recorded_screen;
 pub mod server_dialog;
 pub mod server_list;
 pub mod smithing;

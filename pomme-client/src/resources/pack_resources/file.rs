@@ -7,7 +7,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use self_cell::{MutBorrow, self_cell};
 use serde_json::{Map, Value};
@@ -203,19 +203,16 @@ impl PackResources for FilePackResources {
         };
         let root = self.add_prefix(&format!("{}/{namespace}/", pack_type.directory()));
         let prefix = format!("{root}{directory}/");
-        for index in 0..opened.archive.len() {
+        let names = opened.sorted_names()?;
+        let first = names.partition_point(|(name, _)| **name < *prefix);
+        for (name, index) in &names[first..] {
             opened.ensure_open()?;
-            let entry = opened.archive.by_index_data(index)?;
-            if entry.is_dir() {
-                continue;
-            }
-            let name = entry.name()?;
             if !name.starts_with(&prefix) {
-                continue;
+                break;
             }
             let path = &name[root.len()..];
             match ResourceId::from_parts(namespace, path) {
-                Ok(id) => output(id, entry_supplier(opened.clone(), index)),
+                Ok(id) => output(id, entry_supplier(opened.clone(), *index)),
                 Err(error) => {
                     tracing::warn!(path, %error, "Invalid path in ZIP pack; ignoring");
                 }
@@ -358,6 +355,7 @@ impl SharedZipFileAccess {
             Ok(archive) => {
                 let opened = Arc::new(OpenedZip {
                     archive,
+                    sorted_names: OnceLock::new(),
                     closed: AtomicBool::new(false),
                 });
                 *state = ZipState::Opened(opened.clone());
@@ -374,6 +372,7 @@ impl SharedZipFileAccess {
 
 struct OpenedZip {
     archive: Archive,
+    sorted_names: OnceLock<Vec<(Box<str>, usize)>>,
     closed: AtomicBool,
 }
 
@@ -383,6 +382,25 @@ impl OpenedZip {
             return Err(io::Error::other("ZIP pack is closed"));
         }
         Ok(())
+    }
+
+    /// The files' names in order, with their indices. A listing is one run of
+    /// them; going through every entry for each namespace and folder instead
+    /// takes minutes in a pack of hundreds of thousands.
+    fn sorted_names(&self) -> io::Result<&[(Box<str>, usize)]> {
+        self.ensure_open()?;
+        if let Some(names) = self.sorted_names.get() {
+            return Ok(names);
+        }
+        let mut names = Vec::new();
+        for index in 0..self.archive.len() {
+            let entry = self.archive.by_index_data(index)?;
+            if !entry.is_dir() {
+                names.push((Box::from(&*entry.name()?), index));
+            }
+        }
+        names.sort_unstable();
+        Ok(self.sorted_names.get_or_init(|| names))
     }
 }
 

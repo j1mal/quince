@@ -3,9 +3,11 @@ package rs.pomme.exporter;
 import com.mojang.logging.LogUtils;
 import java.nio.file.Path;
 import net.minecraft.server.MinecraftServer;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 
 /**
@@ -18,13 +20,24 @@ import org.slf4j.Logger;
 public final class ExporterMod {
     static final String ID = "pommeexport";
     static final Logger LOG = LogUtils.getLogger();
+    /** What a server says in chat once its {@link MenuTour} is over. */
+    static final String MENUS_DONE = "pomme-export: menus done";
 
     public ExporterMod() {
         MinecraftForge.EVENT_BUS.addListener(ExporterMod::onStarted);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            ClientExport.register();
+        } else {
+            MenuTour.register();
+        }
     }
 
     private static void onStarted(ServerStartedEvent event) {
-        Path out = Path.of(System.getProperty("pomme.export.dir", "pomme-export")).toAbsolutePath();
+        String folder = System.getProperty("pomme.export.dir", "pomme-export");
+        if (folder.equals("none")) {
+            return;
+        }
+        Path out = Path.of(folder).toAbsolutePath();
         MinecraftServer server = event.getServer();
         long start = System.nanoTime();
         Export export = new Export(out);
