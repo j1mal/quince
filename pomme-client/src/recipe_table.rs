@@ -128,6 +128,9 @@ struct Raw {
     drawings: Vec<Drawing>,
 }
 
+/// Its place, role and ingredients.
+type RawSlot = (f32, f32, Role, u32);
+
 #[derive(Deserialize)]
 struct RawCategory {
     id: String,
@@ -135,7 +138,7 @@ struct RawCategory {
     width: f32,
     height: f32,
     catalysts: Vec<RawIngredient>,
-    recipes: Vec<(Option<String>, u32, Vec<(f32, f32, Role, u32)>)>,
+    recipes: Vec<(Option<String>, u32, Vec<RawSlot>)>,
 }
 
 #[derive(Deserialize)]

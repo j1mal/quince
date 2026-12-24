@@ -198,6 +198,14 @@ pub(crate) fn decode_raw_game_packet(
         );
     }
     if is_custom_payload(packet_id)
+        && let Some(event) = super::body_parts::event(payload)
+    {
+        return claimed(
+            "body_parts",
+            Some(event.map(|event| send_ordered(event_tx, event))),
+        );
+    }
+    if is_custom_payload(packet_id)
         && let Some(event) = super::waybound::event(payload)
     {
         return claimed(
@@ -379,7 +387,6 @@ const IGNORED_PACKETS: &[&str] = &[
     "open_book",
     "player_combat_end",
     "player_combat_enter",
-    "player_look_at",
     "pong_response",
     "projectile_power",
     "select_advancements_tab",

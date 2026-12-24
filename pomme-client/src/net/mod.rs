@@ -1,6 +1,7 @@
 pub mod address;
 mod advancement_wire;
 mod block_wire;
+mod body_parts;
 mod border_wire;
 pub(crate) mod capture;
 pub(crate) mod chat;
@@ -208,6 +209,10 @@ pub enum NetworkEvent {
         x_rot: f32,
         relative_x: bool,
     },
+    PlayerLookAt {
+        from_eyes: bool,
+        at: glam::DVec3,
+    },
     PlayerHealth {
         health: f32,
         food: u32,
@@ -239,6 +244,11 @@ pub enum NetworkEvent {
     Curios {
         entity_id: i32,
         change: Box<curios::Change>,
+    },
+    /// Where the separate pieces of a mod's entity are.
+    BodyParts {
+        entity_id: i32,
+        parts: Vec<Option<crate::entity::body_parts::Placed>>,
     },
     /// A quest journal message.
     Waybound(Box<waybound::Message>),

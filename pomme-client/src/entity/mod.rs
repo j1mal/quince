@@ -1,4 +1,5 @@
 pub mod boat;
+pub mod body_parts;
 pub mod body_rotation;
 pub mod breeze;
 pub mod components;

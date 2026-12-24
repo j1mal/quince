@@ -2784,6 +2784,20 @@ impl AppCore {
                         flags: Default::default(),
                     });
                 }
+                NetworkEvent::PlayerLookAt { from_eyes, at } => {
+                    // `Entity.lookAt`; the next movement packet tells the
+                    // server.
+                    let from = if from_eyes {
+                        game.player.eye_pos()
+                    } else {
+                        game.player.position
+                    };
+                    if let Some(look) = LookDirection::towards(at - *from) {
+                        game.player.look_dir = look;
+                        game.player.prev_look_dir = look;
+                        renderer.reset_camera(game.player.eye_pos(), look);
+                    }
+                }
                 NetworkEvent::PlayerHealth {
                     health,
                     food,
@@ -2890,6 +2904,9 @@ impl AppCore {
                 }
                 NetworkEvent::Curios { entity_id, change } => {
                     game.curios.apply(entity_id, *change);
+                }
+                NetworkEvent::BodyParts { entity_id, parts } => {
+                    game.non_living_store.place_parts(entity_id, &parts);
                 }
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::EntityEquipment { entity_id, slots } => {

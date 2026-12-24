@@ -28,6 +28,11 @@ pub enum LifecyclePacket {
         x_rot: f32,
         relative_x: bool,
     },
+    /// Turn to face a point, from the eyes or else the feet.
+    PlayerLookAt {
+        from_eyes: bool,
+        at: glam::DVec3,
+    },
     SetTime {
         game_time: i64,
         /// `world_clock` registry ids and their states.
@@ -117,6 +122,17 @@ pub fn read(name: &str, r: &mut Reader) -> Option<DecodeResult<LifecyclePacket>>
                 x_rot: r.f32()?,
                 relative_x: r.bool()?,
             })
+        },
+        // ClientboundPlayerLookAtPacket.java:41
+        "player_look_at" => |r| {
+            let from_eyes = r.varint()? == 1;
+            let at = r.vec3()?;
+            // The entity the point is on, and whether it is its eyes.
+            if r.bool()? {
+                r.varint()?;
+                r.varint()?;
+            }
+            Ok(LifecyclePacket::PlayerLookAt { from_eyes, at })
         },
         // ClientboundSetTimePacket.java:21, ClockNetworkState.java:14
         "set_time" => |r| {

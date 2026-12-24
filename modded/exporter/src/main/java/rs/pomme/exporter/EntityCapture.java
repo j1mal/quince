@@ -38,6 +38,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraftforge.entity.PartEntity;
 
 /**
  * Draws each modded entity through its own renderer and records the quads, standing still
@@ -55,6 +56,9 @@ final class EntityCapture {
     private static final int MAX_LOOKS = 160;
     private static final int MAX_POSES = 8;
     private static final int MAX_FILE = 24 << 20;
+    /** A piece's frames, one for each pitch from straight up to straight down, and the degrees between two. */
+    private static final int PITCHES = 25;
+    private static final float PITCH_STEP = 7.5F;
     /** Positions are 16-bit, in this many steps a block. */
     private static final float STEPS = 512;
     private static final Pattern TEXTURE = Pattern.compile("texture\\[Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)]");
@@ -115,8 +119,18 @@ final class EntityCapture {
         } catch (Throwable e) {
             warn.accept("looks of " + name + ": " + e);
         }
-        if (plain.vertices() == 0 && looks.isEmpty()) {
+        JsonArray body = new JsonArray();
+        try {
+            body(game, entity, data, body);
+        } catch (Throwable e) {
+            warn.accept("pieces of " + name + ": " + e);
+        }
+        if (plain.vertices() == 0 && looks.isEmpty() && body.isEmpty()) {
             return;
+        }
+        if (!body.isEmpty()) {
+            row.add("body", body);
+            row.addProperty("pickable", entity.isPickable());
         }
         if (plain.vertices() == 0) {
             write(row, plain, data);
@@ -129,6 +143,47 @@ final class EntityCapture {
         Files.createDirectories(target.getParent());
         Files.write(target, data.out.toByteArray());
         row.addProperty("file", file);
+    }
+
+    /** What the separate pieces of an entity look like, for those a mod draws on their own. */
+    private void body(Minecraft game, Entity entity, Blobs data, JsonArray rows) {
+        PartEntity<?>[] pieces = entity.getParts();
+        if (!entity.isMultipartEntity() || pieces == null) {
+            return;
+        }
+        EntityRenderer<?> whole = game.getEntityRenderDispatcher().getRenderer(entity);
+        List<Frames> drawn = new ArrayList<>();
+        Map<Class<?>, Frames> alike = new HashMap<>();
+        for (PartEntity<?> piece : pieces) {
+            List<Map<Key, Part>> pitches = new ArrayList<>();
+            // A mod that doesn't draw its pieces gets the whole entity's renderer for them.
+            if (game.getEntityRenderDispatcher().getRenderer(piece) != whole) {
+                for (int i = 0; i < PITCHES; i++) {
+                    piece.setXRot(i * PITCH_STEP - 90);
+                    piece.xRotO = piece.getXRot();
+                    pitches.add(frame(game, piece, 0, 0, 0));
+                }
+            }
+            Map<Key, Part> first = pitches.isEmpty() ? Map.of() : pitches.get(0);
+            Frames frames = new Frames(steady("a piece", pitches, first), List.of(), first);
+            drawn.add(frames);
+            if (frames.vertices() > 0) {
+                alike.putIfAbsent(piece.getClass(), frames);
+            }
+        }
+        if (alike.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < pieces.length; i++) {
+            JsonObject row = new JsonObject();
+            // Some aren't there at first, as a hydra's later heads, but look as the others do.
+            Frames frames = drawn.get(i).vertices() > 0 ? drawn.get(i) : alike.get(pieces[i].getClass());
+            if (frames != null) {
+                write(row, frames, data);
+                row.addProperty("idle_ticks", PITCHES * PITCH_STEP);
+            }
+            rows.add(row);
+        }
     }
 
     /** A new entity as a client makes one, with {@code values} arrived from the server. */

@@ -149,6 +149,16 @@ pub struct LookDirection {
 }
 
 impl LookDirection {
+    /// Facing along `delta`, as `Entity.lookAt` turns; `None` for nowhere.
+    pub fn towards(delta: glam::DVec3) -> Option<Self> {
+        if !delta.is_finite() || delta == glam::DVec3::ZERO {
+            return None;
+        }
+        let y_rot = delta.z.atan2(delta.x).to_degrees() - 90.0;
+        let x_rot = -delta.y.atan2(delta.x.hypot(delta.z)).to_degrees();
+        Some(Self::new(y_rot as f32, x_rot as f32))
+    }
+
     pub fn new(y_rot_deg: f32, x_rot_deg: f32) -> Self {
         Self {
             y_rot_deg,

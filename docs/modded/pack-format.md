@@ -141,6 +141,10 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   position, at full speed. An animation whose frames draw different quads is cut
   to its first frame or left out. A part with `positions` has them there instead,
   as looks share what is equal.
+- `body`, for an entity made of separate pieces (Forge's `PartEntity`) that the mod draws on
+  their own: a row per piece, in the mod's order, with the same keys. A piece's idle frames are
+  its pitch instead, 25 of them from -90 to 90 degrees. Where the pieces are comes from the
+  server. `pickable` is then false if only the pieces can be aimed at.
 - An entity's `looks` are the ways it is drawn when its synced data differs from a
   new one's: its variant, being a baby. Each has the keys above and `when`:
   `{"<data index>": ["<value as a server writes it, in hexadecimal>", ...]}`, all of

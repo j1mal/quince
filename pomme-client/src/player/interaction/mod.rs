@@ -2631,6 +2631,9 @@ fn nearest_entity_hit(
     let dragon_parts = entities
         .dragon_parts()
         .map(|(entity_id, entity_pos, aabb)| (entity_id, aabb, entity_pos, true, true));
+    let body_parts = non_living
+        .body_parts()
+        .map(|(entity_id, entity_pos, aabb)| (entity_id, aabb, entity_pos, true, true));
     let non_living = non_living
         .entities()
         .filter(|(_, entity)| entity.is_pickable())
@@ -2639,6 +2642,7 @@ fn nearest_entity_hit(
         });
     let mut touched: Vec<_> = living
         .chain(dragon_parts)
+        .chain(body_parts)
         .chain(non_living)
         .filter_map(|(entity_id, aabb, entity_pos, from_inside, part)| {
             let (location, dist_sq) = if aabb.contains(from) {
