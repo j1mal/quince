@@ -17,7 +17,7 @@ use crate::renderer::pipelines::held_item;
 use crate::renderer::pipelines::lightmap::Lightmap;
 use crate::renderer::pipelines::shaderpack::PackGeometry;
 use crate::renderer::rhi::{self, VertexFormat};
-use crate::renderer::{entity_model, shader, util};
+use crate::renderer::{entity_model, shader, texture_pool, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId, resource_id};
 use crate::world::block::BedDirection;
@@ -692,8 +692,7 @@ impl MobEntry {
         } else {
             &self.adult_variants
         };
-        let idx = (variant_index as usize).min(pool.len().saturating_sub(1));
-        &pool[idx]
+        &pool[texture_pool::index(variant_index, pool.len())]
     }
 
     fn overlays(&self, is_baby: bool) -> &[Vec<MobVariant>] {
@@ -3143,6 +3142,13 @@ impl EntityRenderer {
         let mut mobs = HashMap::new();
 
         for def in defs {
+            let modded = def.adult.first().map(|v| VariantDef {
+                model: v.model.clone(),
+                tex_variants: crate::entity::modded::textures(def.kind),
+                tex_size: v.tex_size,
+                overlay_kind: v.overlay_kind,
+                invisible_outline: v.invisible_outline,
+            });
             let mut build = |v: VariantDef| {
                 build_variants(
                     device,
@@ -3153,8 +3159,9 @@ impl EntityRenderer {
                     v,
                 )
             };
-            let adult_variants: Vec<MobVariant> =
+            let mut adult_variants: Vec<MobVariant> =
                 def.adult.into_iter().flat_map(&mut build).collect();
+            let modded_variants = modded.map(build);
             let baby_variants = def.baby.map(build);
             let mut adult_overlays: Vec<Vec<MobVariant>> =
                 def.adult_overlays.into_iter().map(&mut build).collect();
@@ -3182,6 +3189,8 @@ impl EntityRenderer {
                     );
                 }
             }
+
+            adult_variants.extend(modded_variants.into_iter().flatten());
 
             mobs.insert(
                 def.kind,

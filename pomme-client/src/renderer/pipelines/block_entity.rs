@@ -13,9 +13,10 @@ use crate::renderer::pipelines::entity_renderer::{
     BlendMode, ENTITY_ALPHA_CUTOFF, ModelInput, WHITE_TINT, create_pipeline, fallback_texture,
 };
 use crate::renderer::pipelines::lightmap::Lightmap;
-use crate::renderer::{block_entity_model, rhi, util};
+use crate::renderer::{block_entity_model, rhi, texture_pool, util};
 use crate::resources::{ResourceId, ResourceManager, resource_id};
 use crate::world::block_entity::DYE_COLOR_NAMES;
+use crate::world::modded_signs;
 
 pub struct BlockEntityRenderInfo {
     pub pos: BlockPos,
@@ -559,7 +560,7 @@ pub fn variant_for_block(
             .unwrap_or(16),
         BlockEntityKind::Sign | BlockEntityKind::HangingSign => {
             crate::world::block_entity::SignBlock::of(name, props)
-                .map_or(0, |sign| sign.wood as u32)
+                .map_or(0, |sign| modded_signs::texture_variant(sign.wood))
         }
         BlockEntityKind::Skull => SkullKind::from_block(name).map_or(0, |(kind, _)| kind.index()),
         _ => 0,
@@ -614,17 +615,18 @@ fn is_christmas() -> bool {
 fn kind_definitions(resources: &dyn ResourceManager) -> Vec<KindDef> {
     let legacy_signs = matches!(resources.get_resource(&LEGACY_SIGN_TEXTURE), Ok(Some(_)));
     let mut defs = base_kind_definitions();
-    if legacy_signs {
+    if legacy_signs || modded_signs::has_any() {
+        let vanilla = |textures| if legacy_signs { textures } else { &[][..] };
         defs.push(KindDef {
             kind: BlockEntityKind::Sign,
             models: block_entity_model::bake_sign_models(),
-            tex_variants: SIGN_TEXTURES,
+            tex_variants: vanilla(SIGN_TEXTURES),
             tex_size: 64,
         });
         defs.push(KindDef {
             kind: BlockEntityKind::HangingSign,
             models: block_entity_model::bake_hanging_sign_models(),
-            tex_variants: HANGING_SIGN_TEXTURES,
+            tex_variants: vanilla(HANGING_SIGN_TEXTURES),
             tex_size: 64,
         });
     }
@@ -766,13 +768,16 @@ impl BlockEntityPipeline {
         let mut pending_uploads: Vec<util::PendingImageUpload> = Vec::new();
         let mut staging_to_free: Vec<rhi::backend::Buffer> = Vec::new();
         for def in defs {
+            let modded = modded_signs::textures(def.kind);
+            let mut tex_variants = def.tex_variants.to_vec();
+            tex_variants.extend(modded.iter().map(Vec::as_slice));
             let entry = build_entry(
                 device,
                 texture_layout,
                 texture_sampler,
                 resources,
                 def.models,
-                def.tex_variants,
+                &tex_variants,
                 def.tex_size,
                 &mut pending_uploads,
                 &mut staging_to_free,
@@ -918,7 +923,7 @@ impl BlockEntityPipeline {
                 bound_set = rhi::backend::BindGroup::default();
                 continue;
             }
-            let variant_idx = (info.variant as usize).min(entry.textures.len().saturating_sub(1));
+            let variant_idx = texture_pool::index(info.variant, entry.textures.len());
             let slot = info
                 .head_skin
                 .as_ref()

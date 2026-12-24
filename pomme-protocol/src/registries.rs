@@ -175,6 +175,8 @@ const RENAMED: &[(ClientRegistry, &str, &str)] = &[
     (ClientRegistry::Item, "chain", "iron_chain"),
     (ClientRegistry::Item, "grass", "short_grass"),
     (ClientRegistry::CommandArgumentType, "color", "team_color"),
+    (ClientRegistry::EntityType, "boat", "oak_boat"),
+    (ClientRegistry::EntityType, "chest_boat", "oak_chest_boat"),
     (
         ClientRegistry::DataComponentType,
         "swing_animation",
@@ -395,6 +397,22 @@ mod tests {
         assert_eq!(r.remap(ClientRegistry::Item, id), Some(target));
         let rev = RegistryRemaps::from_native(from.version().protocol).unwrap();
         assert_eq!(rev.remap(ClientRegistry::Item, target), Some(id));
+    }
+
+    /// 1.21.2 gave each wood's boat its own type; the older single types
+    /// stand for the oak ones, and the translation keeps the wood.
+    fn assert_boats_remapped(r: &RegistryRemaps, from: &RegistryTable) {
+        let id = |t: &RegistryTable, name| {
+            let names = t.names(ClientRegistry::EntityType);
+            names.iter().position(|n| n == name).unwrap() as u32
+        };
+        for (old, new) in [("boat", "oak_boat"), ("chest_boat", "oak_chest_boat")] {
+            let native = id(RegistryTable::native(), new);
+            assert_eq!(
+                r.remap(ClientRegistry::EntityType, id(from, old)),
+                Some(native)
+            );
+        }
     }
 
     /// Every remapped id resolves to the same entry name in the target table
@@ -722,8 +740,7 @@ mod tests {
 
         assert_bed_unmapped(r, from);
         assert_chain_remapped(r, from);
-        assert_unmapped(r, from, ClientRegistry::EntityType, "boat");
-        assert_unmapped(r, from, ClientRegistry::EntityType, "chest_boat");
+        assert_boats_remapped(r, from);
         assert_unmapped(r, from, ClientRegistry::EntityType, "potion");
         assert_unmapped(r, from, ClientRegistry::DataComponentType, "fire_resistant");
         assert_unmapped(r, from, ClientRegistry::SoundEvent, "item.goat_horn.play");
@@ -778,7 +795,7 @@ mod tests {
 
         assert_bed_unmapped(r, from);
         assert_chain_remapped(r, from);
-        assert_unmapped(r, from, ClientRegistry::EntityType, "boat");
+        assert_boats_remapped(r, from);
 
         assert_eq!(r.remap(ClientRegistry::DataComponentType, 0), None);
     }
@@ -817,7 +834,7 @@ mod tests {
 
         assert_bed_unmapped(r, from);
         assert_chain_remapped(r, from);
-        assert_unmapped(r, from, ClientRegistry::EntityType, "boat");
+        assert_boats_remapped(r, from);
         assert_unmapped(r, from, ClientRegistry::SoundEvent, "item.goat_horn.play");
 
         // No component registry exists at 765.

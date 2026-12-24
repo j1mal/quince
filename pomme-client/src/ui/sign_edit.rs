@@ -195,7 +195,7 @@ impl SignEditState {
     /// `SignEditScreen.extractSignBackground` (a wall sign shows the board
     /// without its post) and `HangingSignEditScreen.extractSignBackground`.
     fn push_background(&self, elements: &mut Vec<MenuElement>, origin: (f32, f32), gs: f32) {
-        let wood = self.block.wood as u8;
+        let wood = self.block.wood as u16;
         // The pose's offset and scale, then the blit's corner and size.
         let (sprite, offset_y, scale, [x, y, w, h], v1) = if self.block.hanging {
             let sprite = SpriteId::HangingSign(wood);

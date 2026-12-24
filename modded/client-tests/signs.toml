@@ -1,0 +1,186 @@
+# A mod's signs that follow vanilla's convention (Biomes O' Plenty's): text,
+# dye and glow on every kind, then one of each placed and edited by hand.
+# Needs an operator: `op Tester` in the server's console.
+
+[[step]]
+wait_ms = 2000
+
+[[step]]
+chat = "/gamemode creative"
+
+[[step]]
+chat = "/tp @s 200.5 -60 0.5 0 0"
+
+[[step]]
+expect = { player = { position = [200.5, -60.0, 0.5] } }
+
+[[step]]
+expect = { block = "grass_block", at = [200, -61, 3] }
+
+[[step]]
+chat = "/fill 194 -60 2 207 -56 5 minecraft:air"
+
+[[step]]
+chat = "/setblock 197 -60 3 biomesoplenty:fir_sign[rotation=8]{front_text:{messages:['{\"text\":\"Fir\"}','{\"text\":\"Plain\"}','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/setblock 199 -60 3 biomesoplenty:redwood_sign[rotation=8]{front_text:{color:\"red\",messages:['{\"text\":\"Redwood\"}','{\"text\":\"red dye\"}','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/setblock 201 -60 3 biomesoplenty:magic_sign[rotation=0]{back_text:{color:\"lime\",has_glowing_text:1b,messages:['{\"text\":\"Magic\"}','{\"text\":\"back, glow\"}','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/setblock 203 -60 3 biomesoplenty:hellbark_sign[rotation=9]{front_text:{messages:['{\"text\":\"Hellbark\",\"color\":\"gold\"}','{\"text\":\"bold\",\"bold\":true}','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/fill 197 -58 4 203 -58 4 minecraft:stone"
+
+[[step]]
+chat = "/fill 197 -56 3 203 -56 3 minecraft:stone"
+
+[[step]]
+chat = "/setblock 197 -58 3 biomesoplenty:palm_wall_sign[facing=north]{front_text:{messages:['{\"text\":\"Palm\"}','{\"text\":\"wall\"}','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/setblock 199 -57 3 biomesoplenty:umbran_hanging_sign[rotation=8]{front_text:{messages:['{\"text\":\"Umbran\"}','{\"text\":\"ceiling\"}','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/setblock 201 -57 3 biomesoplenty:jacaranda_hanging_sign[rotation=8,attached=true]{front_text:{messages:['{\"text\":\"Jacaranda\"}','\"\"','\"\"','\"\"']}}"
+
+[[step]]
+chat = "/setblock 203 -58 3 biomesoplenty:willow_wall_hanging_sign[facing=north]{front_text:{messages:['{\"text\":\"Willow\"}','{\"text\":\"wall\"}','\"\"','\"\"']}}"
+
+[[step]]
+expect = { block = "biomesoplenty:willow_wall_hanging_sign", at = [203, -58, 3], block_entity = "hanging_sign" }
+
+[[step]]
+expect = { block = "biomesoplenty:fir_sign", at = [197, -60, 3], block_entity = "sign" }
+
+[[step]]
+expect = { terrain = "settled" }
+
+[[step]]
+look_at = [200.5, -58.2, 3.5]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "signs"
+
+[[step]]
+chat = "/fill 194 -60 2 207 -56 5 minecraft:air"
+
+# Placing a sign opens its editor.
+[[step]]
+chat = "/item replace entity @s weapon.mainhand with biomesoplenty:mahogany_sign"
+
+[[step]]
+expect = { slot = 36, item = "biomesoplenty:mahogany_sign" }
+
+[[step]]
+look_at = [200.5, -60.01, 2.5]
+
+[[step]]
+mouse_down = "right"
+
+[[step]]
+wait_ms = 150
+
+[[step]]
+mouse_up = "right"
+
+[[step]]
+expect = { menu = "sign" }
+
+[[step]]
+text = "Hello"
+
+[[step]]
+press = { key = "key.keyboard.enter" }
+
+[[step]]
+text = "from Quince"
+
+[[step]]
+screenshot = "editor"
+
+[[step]]
+press = { action = "key.menu" }
+
+[[step]]
+expect = { menu = "none" }
+
+# A copy shows the text the server stored.
+[[step]]
+chat = "/clone 200 -60 2 200 -60 2 202 -60 2"
+
+[[step]]
+expect = { block = "biomesoplenty:mahogany_sign", at = [202, -60, 2], block_entity = "sign" }
+
+# A hanging sign against a wall.
+[[step]]
+chat = "/setblock 198 -59 3 minecraft:stone"
+
+[[step]]
+chat = "/item replace entity @s weapon.mainhand with biomesoplenty:dead_hanging_sign"
+
+[[step]]
+expect = { slot = 36, item = "biomesoplenty:dead_hanging_sign" }
+
+[[step]]
+expect = { block = "stone", at = [198, -59, 3] }
+
+[[step]]
+chat = "/tp @s 198.5 -60 0.5 0 0"
+
+[[step]]
+expect = { player = { position = [198.5, -60.0, 0.5] } }
+
+[[step]]
+chat = "/setblock 198 -58 2 minecraft:stone"
+
+[[step]]
+expect = { block = "stone", at = [198, -58, 2] }
+
+[[step]]
+look_at = [198.5, -58.0, 2.4]
+
+[[step]]
+mouse_down = "right"
+
+[[step]]
+wait_ms = 150
+
+[[step]]
+mouse_up = "right"
+
+[[step]]
+expect = { menu = "sign" }
+
+[[step]]
+text = "Hanging"
+
+[[step]]
+screenshot = "hanging_editor"
+
+[[step]]
+press = { action = "key.menu" }
+
+[[step]]
+expect = { menu = "none" }
+
+[[step]]
+chat = "/tp @s 200.5 -60 -0.5 0 0"
+
+[[step]]
+look_at = [200.5, -59.3, 4.0]
+
+[[step]]
+wait_ms = 500
+
+[[step]]
+screenshot = "edited"
+
+[[step]]
+chat = "/fill 194 -60 2 207 -56 5 minecraft:air"

@@ -40,7 +40,7 @@ pub fn run(command: &Command, core: &mut AppCore, phase: &mut AppPhase) -> Outco
         }
         Command::OpenInventory | Command::CloseMenu => {
             if *command == Command::OpenInventory {
-                game.open_inventory();
+                game.open_inventory(&connection.packet_tx);
             } else {
                 game.close_inventory();
             }

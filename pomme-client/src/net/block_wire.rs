@@ -131,4 +131,5 @@ pub(super) fn native_block_entity_type(id: u32) -> Option<BlockEntityKind> {
         pomme_protocol::ClientRegistry::BlockEntityType,
         id,
     )?)
+    .map(crate::world::modded_signs::vanilla_kind)
 }

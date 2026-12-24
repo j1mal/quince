@@ -6,8 +6,9 @@
 //!   then applies, leaving out the data only the mod can read
 //! - an item's NBT rides along as `custom_data`, so stacks that differ only by
 //!   it stay apart, and goes back out in `set_creative_mode_slot`
-//! - an entity type of a mod's is an interaction, invisible but hittable, and
-//!   keeps only the entity data every entity has
+//! - an entity type of a mod's is the vanilla kind `entity::modded` declares it
+//!   like, else an interaction, invisible but hittable, which keeps only the
+//!   entity data every entity has
 //! - entity data a mod's serializer wrote can't be sized, so the entries from
 //!   there on are left out rather than the whole packet
 //! - an argument type of a mod's reads as a single word
@@ -19,6 +20,8 @@ use pomme_modpack::Pack;
 use pomme_registry::builtin::{EntityKind, MobEffect};
 
 use super::*;
+use crate::entity;
+use crate::entity::modded::{Look, ModdedEntity};
 
 /// Where `Entity`'s own data ends and a subclass's begins, on 1.20.1.
 const ENTITY_DATA_END: u8 = 8;
@@ -149,12 +152,20 @@ fn read_utf<'a>(cur: &mut Cursor<&'a [u8]>) -> Option<&'a str> {
     std::str::from_utf8(read_bytes(cur, len)?).ok()
 }
 
+/// What is declared of a mod's entity type, `id` in native numbering.
+pub(super) fn declared_entity(id: u32) -> Option<&'static ModdedEntity> {
+    entity::modded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
+}
+
 /// What a mod's entity type, `id` in native numbering, spawns as; `None` for
 /// an id nothing has.
-pub fn placeholder_entity(id: u32) -> Option<EntityKind> {
+pub fn modded_entity(id: u32) -> Option<(EntityKind, Option<Look>)> {
+    if let Some(entity) = declared_entity(id) {
+        return Some((entity.kind, Some(Look::new(entity))));
+    }
     let name = RegistryTable::native().name_of(ClientRegistry::EntityType, id)?;
     tracing::debug!("Standing an interaction in for {name}");
-    Some(EntityKind::Interaction)
+    Some((EntityKind::Interaction, None))
 }
 
 /// Whether entity data at `index` means nothing on a placeholder.

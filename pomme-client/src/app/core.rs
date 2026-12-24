@@ -2848,6 +2848,7 @@ impl AppCore {
                             let key = self.input.key_bindings.key_name(Action::Sneak);
                             let hint = crate::lang::translate("mount.onboard")
                                 .unwrap_or("Press %s to Dismount")
+                                .replace("%1$s", &key)
                                 .replace("%s", &key);
                             game.action_bar = Some((
                                 vec![crate::ui::text::TextSpan::new(hint, [1.0; 4])],
@@ -3688,6 +3689,7 @@ impl AppCore {
                     y_rot_deg,
                     head_y_rot_deg,
                     data,
+                    look,
                 } => {
                     // `ClientLevel.addEntity` drops whatever held the id.
                     if game.entity_kinds.contains_key(&id) {
@@ -3711,6 +3713,9 @@ impl AppCore {
                             LookDirection::new(y_rot, x_rot_deg),
                             uuid,
                         );
+                        if let Some(entity) = game.entity_store.living.get_mut(&id) {
+                            entity.look = look;
+                        }
                         if entity_type == pomme_registry::builtin::EntityKind::Player {
                             let info = game.tab_list.players.get(&uuid);
                             if let Some(entity) = game.entity_store.living.get_mut(&id) {

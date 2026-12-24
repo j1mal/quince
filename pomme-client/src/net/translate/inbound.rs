@@ -90,12 +90,14 @@ impl Translation {
     /// packets for. A kind that syncs a field this wire lacks lifts the
     /// indices after it: 1.21.6 gave hanging entities a `direction` at 8,
     /// 1.21.2 arrows an `in_ground` at 10 and 1.20.2 displays a
-    /// `teleport_duration` at 10. A spawn of any other kind clears what its
-    /// id held.
+    /// `teleport_duration` at 10. One that syncs a variant 26.3 doesn't, as
+    /// boats did their wood until 1.21.2, lowers those after it. A spawn of
+    /// any other kind clears what its id held.
     fn record_spawn(&self, payload: &[u8], state: &mut SessionState) {
         use pomme_registry::builtin::EntityKind;
 
         use crate::entity::display::is_display;
+        use crate::entity::is_boat;
         use crate::entity::minecart::is_minecart;
         use crate::entity::non_living::{is_arrow, is_item_frame};
 
@@ -110,7 +112,10 @@ impl Translation {
         else {
             return;
         };
-        let Some(kind) = <EntityKind as pomme_registry::Registry>::from_u32(native) else {
+        let declared = modded::declared_entity(native);
+        let Some(kind) = <EntityKind as pomme_registry::Registry>::from_u32(native)
+            .or(declared.map(|entity| entity.kind))
+        else {
             state.placeholders.insert(entity);
             return;
         };
@@ -132,8 +137,15 @@ impl Translation {
         } else {
             None
         };
-        if let Some(at) = inserted_at {
-            state.index_lifts.insert(entity, at);
+        let variant_at = match declared {
+            Some(declared) => declared.variant_index,
+            None => (is_boat(kind) && ids.v767.is_some()).then_some(11),
+        };
+        let shift = variant_at
+            .map(IndexShift::Variant)
+            .or(inserted_at.map(IndexShift::Inserted));
+        if let Some(shift) = shift {
+            state.index_lifts.insert(entity, shift);
         }
     }
 

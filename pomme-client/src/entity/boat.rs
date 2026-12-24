@@ -5,7 +5,6 @@
 use glam::{DVec3, dvec3};
 
 use crate::entity::LivingEntity;
-use crate::entity::dimensions::EntityDimensions;
 use crate::physics::aabb::Aabb;
 use crate::physics::block_shape::{CollisionContext, collision_shape};
 use crate::physics::collision::{CollisionWorld, no_collision, resolve_collision};
@@ -112,7 +111,7 @@ pub fn passenger_attachment(
     passengers: usize,
     passenger_is_animal: bool,
 ) -> DVec3 {
-    let height = EntityDimensions::of(boat.entity_type).height;
+    let height = boat.type_size().height;
     let ride_height = if crate::entity::is_raft(boat.entity_type) {
         height * 0.888_888_9
     } else {
@@ -142,7 +141,7 @@ pub fn max_passengers(kind: pomme_registry::builtin::EntityKind) -> usize {
 }
 
 pub fn boat_aabb(boat: &LivingEntity) -> Aabb {
-    EntityDimensions::of(boat.entity_type).make_bounding_box(*boat.position)
+    boat.type_size().make_bounding_box(*boat.position)
 }
 
 /// The water at a block, through `FluidState.getHeight` (the same fluid
@@ -412,7 +411,7 @@ pub fn tick_controlled(
 
 /// Vanilla `floatBoat`.
 fn float_boat(boat: &mut LivingEntity, world: CollisionWorld<'_>) {
-    let height = EntityDimensions::of(boat.entity_type).height;
+    let height = boat.type_size().height;
     let hull = boat_aabb(boat);
     let sim = &mut boat.boat_sim;
     let mut vspeed = if sim.no_gravity { 0.0 } else { -BOAT_GRAVITY };

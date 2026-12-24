@@ -14,6 +14,7 @@ pub mod leash;
 pub mod light;
 pub mod minecart;
 pub mod minecart_lerp;
+pub mod modded;
 pub mod non_living;
 pub mod ravager;
 pub mod shadow;
@@ -873,6 +874,8 @@ pub struct LivingEntity {
     /// are pre-resolved to pool indices by the net handler; raw-int kinds are
     /// normalized in `EntityStore::apply_entity_data`.
     pub variant: u32,
+    /// How a mod's entity differs from the vanilla kind it has here.
+    pub look: Option<modded::Look>,
     /// Chicken wing-flap state (vanilla `Chicken.aiStep`): `flap` is the
     /// unbounded wing-cycle phase, `flap_speed` the 0..1 amplitude.
     pub flap: f32,
@@ -1301,7 +1304,7 @@ impl LivingEntity {
 }
 
 pub(crate) fn living_entity_dimensions(entity: &LivingEntity) -> EntityDimensions {
-    let mut dims = EntityDimensions::of(entity.entity_type);
+    let mut dims = entity.type_size();
     // `ArmorStand.MARKER_DIMENSIONS`.
     if entity.is_marker_stand() {
         dims.width = 0.0;
@@ -1445,6 +1448,7 @@ impl LivingEntity {
             prev_squish: 0.0,
             slime_size: 1,
             phantom_size: 0,
+            look: None,
             is_creepy: false,
             carried_block: None,
             is_converting: false,
@@ -2748,6 +2752,7 @@ impl EntityStore {
                 entity.is_fall_flying = f & 0x80 != 0;
             }
             (_, 3, Bool(b)) => entity.custom_name_visible = b,
+            (_, modded::VARIANT_INDEX, Int(id)) => entity.set_look_variant(id),
             (k, 5, Bool(b)) if is_boat(k) => entity.boat_sim.no_gravity = b,
             // Boats aren't living: `VehicleEntity` 8-10, `AbstractBoat` 11-13.
             (k, 8..=10, value) if is_boat(k) => {
