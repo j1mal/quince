@@ -30,6 +30,13 @@ Seen beside the real client in a normally generated world: terrain, trees, a vil
 match. Falling leaves were missing in the owner's screenshots and weren't looked at since. Scripted tests draw no clouds or
 particles on purpose (`deterministic`).
 
+Reported or seen, cause not looked into yet:
+
+- **Vanilla torches draw wrong** (owner's screenshot, 2026-12-24): each shows as three small pieces floating above one
+  another instead of one torch. Normal, redstone and soul torches all do it.
+- **Block packets skipped**: a session in a generated world logged 116 times `Skipping malformed block packet: expected a
+  compound tag at byte 11`. What those blocks should have shown is missing.
+
 Smaller differences still there:
 
 - Recorded mobs don't show what they hold or wear. Dragons stand where the real ones flap.
@@ -69,7 +76,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-1. An evening of real play by the owner; fix what stops it.
+1. Fix the torches and the skipped block packets (both above), then whatever else the owner finds while playing.
 2. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
 3. Item NBT in inventory clicks.
 4. A recipe viewer, then a minimap and world map.
