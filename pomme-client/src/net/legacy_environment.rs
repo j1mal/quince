@@ -7,8 +7,8 @@ use glam::{Vec3, Vec4};
 use simdnbt::owned::NbtCompound;
 
 use crate::world::environment::{
-    Argument, AttributeLayers, AttributeValue, Ease, Environment, Modifier, ModifierOp, Skybox,
-    Track, night_sky_light_color, rgb_hex,
+    Argument, AttributeValue, Ease, Environment, Modifier, ModifierOp, Skybox, Track,
+    night_sky_light_color, rgb_hex,
 };
 
 /// The clock older servers' `set_time` is translated onto.
