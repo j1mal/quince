@@ -502,8 +502,8 @@ impl QuestBook {
                 } else {
                     GRAY
                 };
-                frame.text(20.0, row[1] + 5.0, SIDE_W - 52.0, &chapter.title, TITLE);
-                frame.text(SIDE_W - 30.0, row[1] + 5.0, 29.0, &count, color);
+                frame.text(20.0, row[1] + 5.0, SIDE_W - 58.0, &chapter.title, TITLE);
+                frame.text(SIDE_W - 36.0, row[1] + 5.0, 35.0, &count, color);
                 if frame.clicks(row) {
                     open = Some(index);
                 }
@@ -654,9 +654,6 @@ impl QuestBook {
             if quest.optional {
                 y += frame.paragraph(x, y, w, "Optional", GRAY) + 2.0;
             }
-            if !quest.text.is_empty() {
-                y += frame.paragraph(x, y, w, &quest.text, GRAY) + 8.0;
-            }
             y += frame.paragraph(x, y, w, "Tasks", YELLOW) + 3.0;
             for task in &quest.tasks {
                 let done = quest.complete || task.progress >= task.count;
@@ -708,6 +705,10 @@ impl QuestBook {
                     }
                     y += 19.0;
                 }
+            }
+            if !quest.text.is_empty() {
+                y += 6.0;
+                y += frame.paragraph(x, y, w, &quest.text, GRAY) + 8.0;
             }
         });
         if let Some((reward, index)) = picked {
