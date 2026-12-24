@@ -129,7 +129,7 @@ fn one() -> u32 {
 struct File {
     particles: HashMap<String, Definition>,
     #[serde(default)]
-    blocks: HashMap<String, BlockParticles>,
+    block_particles: HashMap<String, BlockParticles>,
 }
 
 /// `modded/compat/particles/` together.
@@ -138,7 +138,7 @@ fn described() -> File {
     for json in FILES {
         let file: File = serde_json::from_str(json).expect("embedded particle data is valid");
         all.particles.extend(file.particles);
-        all.blocks.extend(file.blocks);
+        all.block_particles.extend(file.block_particles);
     }
     for (name, definition) in &mut all.particles {
         definition.name = name.clone();
@@ -166,7 +166,7 @@ pub fn by_name(name: &str) -> Option<ServerParticleKind> {
 }
 
 pub fn of_block(name: &str) -> Option<&'static BlockParticles> {
-    ACTIVE.blocks.get(name)
+    ACTIVE.block_particles.get(name)
 }
 
 /// A particle file's texture as the atlas names it.
@@ -532,7 +532,7 @@ mod tests {
                 assert!(known(name), "{name}");
             }
         }
-        for (block, particles) in &all.blocks {
+        for (block, particles) in &all.block_particles {
             let BlockParticles {
                 animate,
                 attack,

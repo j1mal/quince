@@ -14,6 +14,7 @@ use crate::entity::components::Position;
 const CROSS_FADE_TICKS: i32 = 40;
 /// `SKY_MOOD_RECOVERY_RATE`.
 const SKY_MOOD_RECOVERY: f32 = 0.001;
+const UNDER_WATER: &str = "music.under_water";
 /// Bounds what a server can make the mood search and the delays do.
 const MAX_EXTENT: i32 = 64;
 
@@ -148,6 +149,17 @@ impl Default for BiomeAudio {
 }
 
 impl BiomeAudio {
+    /// `SoundManager.stop` and a new player's handler, as a level is left. The
+    /// music manager outlives it and picks its next song in its own time.
+    pub fn leave_level(&mut self, audio: &mut AudioEngine) {
+        audio.stop_music();
+        for playing in self.loops.drain(..) {
+            audio.stop(playing.sound.id);
+        }
+        self.biome = None;
+        self.moodiness = 0.0;
+    }
+
     pub fn tick(&mut self, audio: &mut AudioEngine, at: &Surroundings) {
         let Some(sounds) = at.sounds else {
             return;
@@ -177,7 +189,8 @@ impl BiomeAudio {
                 fastrand::u64(..),
             );
         }
-        self.tick_music(audio, &situational_music(at, sounds));
+        let music = situational_music(at, sounds, self.current_music.as_deref());
+        self.tick_music(audio, &music);
     }
 
     fn tick_loops(&mut self, audio: &AudioEngine, at: &Surroundings, event: Option<&str>) {
@@ -261,7 +274,7 @@ impl BiomeAudio {
         self.next_song_delay = self.next_song_delay.min(music.max_delay);
         if self.current_music.is_none() {
             self.next_song_delay -= 1;
-            if self.next_song_delay < 0 {
+            if self.next_song_delay <= 0 {
                 audio.play_music(&music.event);
                 self.current_music = Some(music.event.clone());
                 self.next_song_delay = i32::MAX;
@@ -272,10 +285,10 @@ impl BiomeAudio {
 
 /// `Minecraft.getSituationalMusic`, but for what a screen or a boss bar picks.
 // TODO: the dragon's music, which the boss bar's `play_music` flag starts.
-fn situational_music(at: &Surroundings, sounds: &BiomeSounds) -> Music {
+fn situational_music(at: &Surroundings, sounds: &BiomeSounds, current: Option<&str>) -> Music {
     match at.dimension {
         "minecraft:the_end" => Music::new("music.end", 6000, 24000, true),
-        _ if at.under_water => Music::game("music.under_water"),
+        _ if at.under_water || current == Some(UNDER_WATER) => Music::game(UNDER_WATER),
         dimension if at.creative && dimension != "minecraft:the_nether" => {
             Music::game("music.creative")
         }
@@ -344,7 +357,7 @@ mod tests {
         );
         assert_eq!(sounds.mood.as_ref().unwrap().search_extent, 8);
         assert_eq!(sounds.additions.as_ref().unwrap().1, 0.0111);
-        let music = situational_music(&at(&sounds, &|_| (0, 0)), &sounds);
+        let music = situational_music(&at(&sounds, &|_| (0, 0)), &sounds, None);
         assert_eq!(
             music,
             Music::game("biomesoplenty:music.nether.visceral_heap")
@@ -415,7 +428,7 @@ mod tests {
                     .any(|c| matches!(c, AudioCommand::Play(_)))
             })
         };
-        assert_eq!(plays(&mut manager, &mut audio, 200), Some(101));
+        assert_eq!(plays(&mut manager, &mut audio, 200), Some(100));
         assert_eq!(plays(&mut manager, &mut audio, 30000), None);
         let playing = audio.music_id.unwrap();
         events
@@ -423,6 +436,6 @@ mod tests {
             .unwrap();
         audio.poll_events();
         let next = plays(&mut manager, &mut audio, 30000).unwrap();
-        assert!((12000..=24002).contains(&next), "{next}");
+        assert!((12000..=24000).contains(&next), "{next}");
     }
 }

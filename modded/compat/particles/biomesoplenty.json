@@ -28,7 +28,7 @@
     "biomesoplenty:orange_autumn_leaves": {"like": "falling_leaf", "sizes": [0.1, 0.125]},
     "biomesoplenty:maple_leaves": {"like": "falling_leaf", "sizes": [0.1, 0.125]}
   },
-  "blocks": {
+  "block_particles": {
     "biomesoplenty:jacaranda_leaves": {
       "animate": [{"particle": "biomesoplenty:jacaranda_leaves", "chance": 15, "below": true}]
     },

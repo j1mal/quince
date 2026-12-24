@@ -63,6 +63,12 @@ impl Jukeboxes {
         Some(description)
     }
 
+    pub fn stop_all(&mut self, audio: &AudioEngine) {
+        for (_, sound) in self.playing.drain() {
+            audio.stop(sound.id);
+        }
+    }
+
     pub fn stop(&mut self, audio: &AudioEngine, pos: BlockPos) {
         if let Some(sound) = self.playing.remove(&pos) {
             audio.stop(sound.id);

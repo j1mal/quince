@@ -23,6 +23,7 @@ pub struct ModdedLevel {
     /// Every biome's sounds by id, and the registries they were read from.
     biome_sounds: Vec<Option<BiomeSounds>>,
     read_from: Option<Arc<RegistryHolder>>,
+    dimension: String,
     /// The blocks the player is already inside of.
     touching: Vec<BlockPos>,
 }
@@ -76,11 +77,14 @@ fn tick_touch(game: &mut GameState) {
 fn tick_biome(audio: &mut AudioEngine, game: &mut GameState) {
     let level = &mut game.modded_level;
     let registry = crate::net::connection::biome_registry(&game.registries);
-    if !level
-        .read_from
-        .as_ref()
-        .is_some_and(|read| Arc::ptr_eq(read, &game.registries))
-    {
+    let same_registries =
+        matches!(&level.read_from, Some(read) if Arc::ptr_eq(read, &game.registries));
+    if !same_registries || level.dimension != game.dimension {
+        level.dimension.clone_from(&game.dimension);
+        level.biome_audio.leave_level(audio);
+        level.jukeboxes.stop_all(audio);
+    }
+    if !same_registries {
         let biomes = registry
             .into_iter()
             .flat_map(|registry| registry.map.values());

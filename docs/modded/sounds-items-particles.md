@@ -1,0 +1,46 @@
+# Sounds, items, particles
+
+What the client itself decides about a mod's blocks and items, from the pack
+export's optional tables ([pack-format.md](pack-format.md)). Without a pack none
+of this is active, except biome sounds and records, which any server from
+before those moved to other registries gets.
+
+## Blocks and items
+
+- `world/block/modded.rs` reads `block_sounds.json` and `movement.json`. Sounds
+  are asked for by block name before the embedded table.
+- `pomme-item/src/modded.rs` turns an `items.json` row into the default
+  components 26.3 has for the same behaviour, so prediction has one path. A tool
+  is 1.20.1's `DiggerItem`: tag rules, with the `needs_*_tool` tags by level.
+  Items that override their speed or use in code are not covered.
+
+## Particles
+
+- `modded/compat/particles/` describes the types: `particles` says which
+  vanilla particle each moves like (`like`) and with what numbers,
+  `block_particles` which blocks give them off, on their animate tick, when a
+  survival player hits them, or when touched. It is embedded in the client.
+  Sprites come from the pack's own particle files. `minecraft.json` holds the
+  vanilla ones such blocks need that upstream doesn't draw yet: drop an entry
+  when upstream gains it (its `from_id` arm wins already).
+- Add a mod with a file of the same shape and a line in `FILES`
+  (`particle/modded.rs`).
+- A described type is drawn, any other is skipped. A type the export doesn't
+  call `simple` has options we can't size: its packet, or the rest of the
+  entity's data, is dropped (`net/translate/modded.rs`).
+
+## Biome sounds and records
+
+- `audio/biome.rs` is 1.20.1's `BiomeAmbientSoundsHandler` and `MusicManager`,
+  for biomes with sounds in `effects`. Biomes synced as environment attributes
+  (1.21.11 on) have no music or ambience yet, and neither does upstream.
+- `audio/jukebox.rs` plays level event 1010's record before 1.21.
+- Differences from vanilla: whether a biome plays underwater music goes by its
+  name, not the tag; the ender dragon's music and the now-playing line's cycling
+  colour are missing.
+
+## Checking it
+
+`modded/client-tests/bop-sounds.toml`, with the server's console fed from
+`bop-sounds.txt`. The client needs OpenAL beside it (`just openal`) to record
+sounds; set the master volume low in `target/modded/game/options.json`.
