@@ -11,6 +11,7 @@ Updated 2026-12-24. Keep this short and true: it is what the next session starts
   Sophisticated Storage, Biomes O' Plenty, Chipped and Macaw's Furniture (153,803 block states).
 - Joining a server whose ids differ from the export's, after one restart.
 - Modded blocks with ordinary, `forge:obj` and `forge:composite` models; sky and day cycle on old servers.
+- Biomes O' Plenty's generated biomes (`bop-tour.toml`). Some bushes are grey until their tints land.
 
 ## In progress: Biomes O' Plenty
 

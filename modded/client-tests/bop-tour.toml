@@ -1,0 +1,91 @@
+# Visits Biomes O' Plenty biomes in testserver-walk's world (seed 1) and takes a picture of each.
+
+# lavender_field
+[[step]]
+chat = "/spreadplayers 752 80 0 1 false @s"
+[[step]]
+wait_ms = 5000
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+[[step]]
+chat = "/tp @s ~ ~10 ~ -45 20"
+[[step]]
+wait_ms = 300
+[[step]]
+screenshot = "lavender_field"
+
+# maple_woods
+[[step]]
+chat = "/spreadplayers -1488 -848 0 1 false @s"
+[[step]]
+wait_ms = 5000
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+[[step]]
+chat = "/tp @s ~ ~10 ~ -45 20"
+[[step]]
+wait_ms = 300
+[[step]]
+screenshot = "maple_woods"
+
+# redwood_forest
+[[step]]
+chat = "/spreadplayers 528 -80 0 1 false @s"
+[[step]]
+wait_ms = 5000
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+[[step]]
+chat = "/tp @s ~ ~10 ~ -45 20"
+[[step]]
+wait_ms = 300
+[[step]]
+screenshot = "redwood_forest"
+
+# bayou
+[[step]]
+chat = "/spreadplayers 3408 -2224 0 1 false @s"
+[[step]]
+wait_ms = 5000
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+[[step]]
+chat = "/tp @s ~ ~10 ~ -45 20"
+[[step]]
+wait_ms = 300
+[[step]]
+screenshot = "bayou"
+
+# origin_valley
+[[step]]
+chat = "/spreadplayers 2352 2416 0 1 false @s"
+[[step]]
+wait_ms = 5000
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+[[step]]
+chat = "/tp @s ~ ~10 ~ -45 20"
+[[step]]
+wait_ms = 300
+[[step]]
+screenshot = "origin_valley"
+
+# mystic_grove
+[[step]]
+chat = "/spreadplayers 1328 816 0 1 false @s"
+[[step]]
+wait_ms = 5000
+[[step]]
+expect = { terrain = "settled" }
+timeout_ms = 30000
+[[step]]
+chat = "/tp @s ~ ~10 ~ -45 20"
+[[step]]
+wait_ms = 300
+[[step]]
+screenshot = "mystic_grove"

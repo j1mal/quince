@@ -44,6 +44,8 @@ exporter and test mod into the server's `mods` each time.
   means the script's own expectations held. The log has colour codes: `sed 's/\x1b\[[0-9;]*m//g'`.
 - Scripts are in `modded/client-tests/`: `testmod.toml` checks the test mod's blocks, `look.toml` takes a picture
   towards 100 -60 109, where `testserver-join` has a row of blocks from each mod; edit it for another server. The commands are described in `tests/ingame/README.md`.
+- A script that uses commands needs its player opped. Type `op Tester` **after** it has joined once: before that the
+  server ops the real account of that name, the commands do nothing and the script still passes.
 - Don't pass `--version`: the client detects the server's version, and 1.20.1's assets lack its interface.
 - A first join to a server with other ids fails on purpose and saves them; run it again.
 - Wait for `pack.json` in the export, written last, before using it.
@@ -59,5 +61,6 @@ Next to this checkout, in `testete/pommetest/`. All of it can be recreated.
 | `testserver-real` | 25571 | about ten; `fetch.mjs` downloads them |
 | `testserver-join` | 25572 | the same, for joining |
 | `testserver-bop` | 25580 | Biomes O' Plenty and TerraBlender |
+| `testserver-walk` | 25584 | the same with real terrain, seed 1; `bop-tour.toml` visits its biomes |
 
 `export-*` are the exports and `wt-*` git worktrees (`git worktree list` shows their branches).
