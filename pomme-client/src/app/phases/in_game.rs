@@ -2683,7 +2683,9 @@ fn build_mod_screens(
     let registries = game.registries.clone();
     let mut frame = Frame::new(elements, size, pointer, &registries, advanced, &width);
     let mut screens = std::mem::take(&mut game.mod_screens);
-    let actions = screens.build(&mut frame, &game.quests, game.bench().as_ref());
+    let mut quests = std::mem::take(&mut game.quests);
+    let actions = screens.build(&mut frame, &mut quests, game.bench().as_ref());
+    game.quests = quests;
     game.mod_screens = screens;
     if frame.pressed {
         core.audio.play_ui_click();

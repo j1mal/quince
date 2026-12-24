@@ -20,6 +20,7 @@ const TO_CLIENT: u8 = 1;
 const PART_BYTES: usize = 20_000;
 const MAX_PARTS: usize = 1678;
 const MAX_SECTIONS: usize = 4096;
+const MAX_ANSWERS: usize = 64;
 const MAX_JOURNAL_BYTES: usize = 32 << 20;
 
 /// What the server says about quests.
@@ -42,6 +43,9 @@ pub struct Journal {
     sections: BTreeMap<String, Value>,
     /// Counts the changes, for a screen to notice them.
     pub version: u64,
+    /// The server's latest answers to claims, by claim id; the reader takes
+    /// them out.
+    pub answers: Vec<(String, String)>,
     parts: Option<Parts>,
     update: Option<Update>,
 }
@@ -84,7 +88,11 @@ impl Journal {
                     }
                 }
             }
-            Message::Claimed { id, result } => tracing::info!("Quest claim {id}: {result}"),
+            Message::Claimed { id, result } => {
+                tracing::info!("Quest claim {id}: {result}");
+                self.answers.truncate(MAX_ANSWERS - 1);
+                self.answers.push((id, result));
+            }
         }
     }
 

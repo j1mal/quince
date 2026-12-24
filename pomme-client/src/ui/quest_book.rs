@@ -2,7 +2,8 @@
 //! tasks and rewards. The server decides everything; this shows its journal
 //! and sends the clicks.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::time::{Duration, Instant};
 
 use pomme_item::ItemStackData;
 use serde_json::Value;
@@ -38,6 +39,49 @@ pub struct QuestBook {
     detail_scroll: f32,
     /// The option taken of each reward that has a choice, by its id.
     picks: BTreeMap<String, usize>,
+    line: ClaimLine,
+}
+
+/// The server pays out one claim at a time and turns the others away as
+/// `busy`, so they wait here for their turn.
+#[derive(Default)]
+struct ClaimLine {
+    waiting: VecDeque<String>,
+    asked: Option<(String, Instant)>,
+    /// A turned away claim is not asked again before this.
+    rest: Option<Instant>,
+}
+
+impl ClaimLine {
+    const REST: Duration = Duration::from_millis(300);
+    /// How long an answer may take.
+    const PATIENCE: Duration = Duration::from_secs(5);
+
+    fn add(&mut self, id: &str) {
+        let asked = self.asked.as_ref().is_some_and(|(asked, _)| asked == id);
+        if !asked && !self.waiting.iter().any(|other| other == id) {
+            self.waiting.push_back(id.to_owned());
+        }
+    }
+
+    fn answered(&mut self, id: &str, result: &str, now: Instant) {
+        if self.asked.take_if(|(asked, _)| asked == id).is_some() && result == "busy" {
+            self.waiting.push_front(id.to_owned());
+            self.rest = Some(now + Self::REST);
+        }
+    }
+
+    /// The claim to ask for now.
+    fn next(&mut self, now: Instant) -> Option<String> {
+        self.asked
+            .take_if(|(_, since)| now.duration_since(*since) > Self::PATIENCE);
+        if self.asked.is_some() || self.rest.is_some_and(|until| now < until) {
+            return None;
+        }
+        let id = self.waiting.pop_front()?;
+        self.asked = Some((id.clone(), now));
+        Some(id)
+    }
 }
 
 struct Chapter {
@@ -374,14 +418,30 @@ impl QuestBook {
         }
     }
 
-    pub fn build(&mut self, frame: &mut Frame, journal: &Journal, actions: &mut Vec<Action>) {
+    /// Sends the next claim in line.
+    fn ask(&mut self, journal: &mut Journal, actions: &mut Vec<Action>) {
+        let now = Instant::now();
+        for (id, result) in journal.answers.drain(..) {
+            self.line.answered(&id, &result, now);
+        }
+        if let Some(id) = self.line.next(now) {
+            match self.claims.iter().find(|claim| claim.id == id) {
+                Some(claim) if self.choices(&claim.quest).is_some() => self.claim(claim, actions),
+                // Nothing to ask, so no answer to wait for.
+                _ => self.line.asked = None,
+            }
+        }
+    }
+
+    pub fn build(&mut self, frame: &mut Frame, journal: &mut Journal, actions: &mut Vec<Action>) {
         self.refresh(journal);
+        self.ask(journal, actions);
         if self.chapters.is_empty() {
             let (x, y) = (frame.w / 2.0 - 90.0, frame.h / 2.0);
             frame.paragraph(x, y, 180.0, "This server has sent no quests.", TITLE);
             return;
         }
-        self.side(frame, actions);
+        self.side(frame);
         let selected = self.selected.take();
         let found = selected.as_ref().and_then(|id| {
             let chapter = self.chapters.get(self.chapter)?;
@@ -398,7 +458,7 @@ impl QuestBook {
         }
     }
 
-    fn side(&mut self, frame: &mut Frame, actions: &mut Vec<Action>) {
+    fn side(&mut self, frame: &mut Frame) {
         let area = [0.0, 0.0, SIDE_W, frame.h];
         frame.panel(area, PANEL, BORDER);
         frame.text(6.0, 6.0, SIDE_W - 12.0, &self.title, TITLE);
@@ -407,7 +467,7 @@ impl QuestBook {
             let label = format!("Claim all ({})", self.claims.len());
             if frame.button([6.0, frame.h - 23.0, SIDE_W - 12.0, 20.0], &label, true) {
                 for claim in &self.claims {
-                    self.claim(claim, actions);
+                    self.line.add(&claim.id);
                 }
             }
         }
@@ -564,7 +624,7 @@ impl QuestBook {
                     "Pick a reward above"
                 };
                 if frame.button(foot, label, ready) {
-                    self.claim(claim, actions);
+                    self.line.add(&claim.id);
                 }
             }
             None => {
@@ -674,5 +734,31 @@ fn line(frame: &mut Frame, from: (f32, f32), to: (f32, f32), color: [f32; 4]) {
             [from.0 + dx * t - 0.5, from.1 + dy * t - 0.5, 1.0, 1.0],
             color,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claims_wait_their_turn() {
+        let mut line = ClaimLine::default();
+        let start = Instant::now();
+        for id in ["a", "b", "a"] {
+            line.add(id);
+        }
+        assert_eq!(line.next(start).as_deref(), Some("a"));
+        assert_eq!(line.next(start), None);
+        line.answered("a", "busy", start);
+        assert_eq!(line.next(start), None);
+        let later = start + ClaimLine::REST;
+        assert_eq!(line.next(later).as_deref(), Some("a"));
+        line.answered("a", "claimed", later);
+        assert_eq!(line.next(later).as_deref(), Some("b"));
+        let forgotten = later + ClaimLine::PATIENCE * 2;
+        assert_eq!(line.next(forgotten), None);
+        line.add("b");
+        assert_eq!(line.next(forgotten).as_deref(), Some("b"));
     }
 }

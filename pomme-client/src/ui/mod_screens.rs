@@ -58,7 +58,7 @@ impl ModScreens {
     pub fn build(
         &mut self,
         frame: &mut Frame,
-        journal: &Journal,
+        journal: &mut Journal,
         bench: Option<&Bench>,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
