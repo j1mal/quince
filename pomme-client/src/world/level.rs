@@ -5,17 +5,31 @@ use glam::DVec3;
 use pomme_block::BlockState;
 
 use super::block::block_registry::BlockRegistry;
+use super::block::particles::LevelParticle;
+use super::block::{BlockStateData, BlockStateTable};
 use super::chunk::ChunkStore;
 use crate::position::BlockPos;
 
 /// World services for a block callback; never retains a chunk snapshot.
 pub struct LevelContext<'a> {
     chunks: &'a ChunkStore,
+    block_state_table: BlockStateTable,
+    /// Spawned by the callbacks, in order.
+    pub particles: Vec<LevelParticle>,
 }
 
 impl<'a> LevelContext<'a> {
-    pub(crate) fn new(chunks: &'a ChunkStore) -> Self {
-        Self { chunks }
+    pub(crate) fn new(chunks: &'a ChunkStore, block_state_table: BlockStateTable) -> Self {
+        Self {
+            chunks,
+            block_state_table,
+            particles: Vec::new(),
+        }
+    }
+
+    pub fn block_data(&self, pos: BlockPos) -> &'static BlockStateData {
+        self.block_state_table
+            .block_state_data(self.get_block_state(pos))
     }
 
     /// Missing chunks and positions outside the dimension height read as air.
@@ -39,6 +53,7 @@ impl LevelRuntime {
     }
 
     /// Vanilla `ClientLevel.animateTick`, called once per simulation tick.
+    /// Returns the particles it spawned.
     // TODO: vanilla gates this on `!pause && isLevelRunningNormally()`, as it
     // does the particle tick.
     pub(crate) fn animate_tick(
@@ -46,14 +61,16 @@ impl LevelRuntime {
         block_registry: &BlockRegistry,
         chunks: &ChunkStore,
         player_pos: DVec3,
-    ) {
+    ) -> Vec<LevelParticle> {
+        let mut level = LevelContext::new(chunks, block_registry.block_state_table());
         animate_tick_with_draw(
             block_registry,
             player_pos,
             |radius| self.animation_rng.i32(0..radius),
-            &mut LevelContext::new(chunks),
+            &mut level,
             fastrand::Rng::new(),
         );
+        level.particles
     }
 }
 

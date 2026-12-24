@@ -3874,9 +3874,11 @@ impl AppCore {
                     // broadcast; the local break's effects come from
                     // `predict_destroy`. TODO: the other level events.
                     // 1010/1011 (jukebox start/stop) only notify nearby
-                    // entities so far. TODO: the song itself and the
-                    // now-playing HUD line.
+                    // entities, and play the song before 1.21. TODO: later
+                    // versions' song and now-playing HUD line.
                     if event_type == 1010 || event_type == 1011 {
+                        let item = (event_type == 1010).then_some(data);
+                        crate::app::modded_level::jukebox_event(&self.audio, game, pos, item);
                         game.entity_store
                             .set_record_playing_nearby(pos, event_type == 1010);
                     }

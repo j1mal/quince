@@ -1,0 +1,14 @@
+# Joins the Biomes O' Plenty test server and looks at the particles its blocks
+# give off, and at the sounds they and its music disc play.
+
+[[step]]
+wait_ms = 3000
+
+[[step]]
+chat = "/gamemode survival"
+
+[[step]]
+chat = "/tp Tester 200.5 100 200.5 0 20"
+
+[[step]]
+wait_ms = 2000

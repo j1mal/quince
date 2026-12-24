@@ -50,8 +50,9 @@ impl super::Block for DefaultBlock {
 pub(crate) struct BlockFactory;
 
 impl BlockFactory {
-    pub(crate) fn create(&self, _name: &str, block_data: BlockData) -> Box<dyn Block> {
-        Box::new(DefaultBlock { block_data })
+    pub(crate) fn create(&self, name: &str, block_data: BlockData) -> Box<dyn Block> {
+        super::particles::animated(name, block_data)
+            .unwrap_or_else(|| Box::new(DefaultBlock { block_data }))
     }
 }
 

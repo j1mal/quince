@@ -18,6 +18,7 @@ pub mod item_model;
 pub mod json_bundle;
 mod modded;
 pub mod model;
+pub mod particles;
 pub mod render_assets;
 mod render_props;
 pub mod sound;
