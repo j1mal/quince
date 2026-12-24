@@ -19,6 +19,8 @@ pub(super) struct SessionState {
     /// Minecarts whose wire syncs the custom display block as a state id at
     /// 11 and a flag at 13 (before 1.21.5), by id.
     pub(super) legacy_minecarts: std::collections::HashMap<u32, LegacyMinecartDisplay>,
+    /// Entities of a mod's type, whose data only the mod can read.
+    pub(super) placeholders: std::collections::HashSet<u32>,
 }
 
 /// The two values a pre-1.21.5 minecart shows its custom block with.
@@ -41,6 +43,7 @@ impl SessionState {
         self.index_lifts.remove(&entity);
         self.tnt_minecarts.remove(&entity);
         self.legacy_minecarts.remove(&entity);
+        self.placeholders.remove(&entity);
     }
 
     /// Drops what the session tracks for every entity.
@@ -48,6 +51,7 @@ impl SessionState {
         self.index_lifts.clear();
         self.tnt_minecarts.clear();
         self.legacy_minecarts.clear();
+        self.placeholders.clear();
     }
 }
 

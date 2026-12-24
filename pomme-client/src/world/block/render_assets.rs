@@ -220,6 +220,17 @@ pub fn item_definition(stack: &ItemStackData) -> Option<String> {
         .map(|model| model.id.to_short_string())
 }
 
+/// The name the native version's assets have `block` under: a table of an
+/// older version keeps the name the block had then. 1.20.3 renamed grass and
+/// 1.21.9 the chain.
+fn asset_name(block: &str) -> &str {
+    match block {
+        "grass" => "short_grass",
+        "chain" => "iron_chain",
+        block => block,
+    }
+}
+
 impl BlockRenderAssets {
     pub fn load(
         inputs: &model::ModelInputs,
@@ -489,7 +500,7 @@ impl BlockRenderAssets {
         block: &str,
         props: &super::PropMap,
     ) -> Option<&model::BakedBlockstate> {
-        let layers = self.baked.get(block)?;
+        let layers = self.baked.get(asset_name(block))?;
         // Vanilla merges instantiated states, not JSON keys: a higher partial
         // variant definition leaves unmatched states in the lower layer.
         layers
@@ -545,9 +556,9 @@ impl<'a> BlockRenderView<'a> {
     }
 
     pub(crate) fn get_textures(self, state: BlockState) -> Option<&'a FaceTextures> {
-        self.assets
-            .textures
-            .get(self.block_state_table.block_state_data(state).id)
+        self.assets.textures.get(asset_name(
+            self.block_state_table.block_state_data(state).id,
+        ))
     }
 
     /// Whether the state's assets give it geometry to mesh.
@@ -929,6 +940,23 @@ mod tint_tests {
             display_tint(data("pink_petals"), Tint::None, grass),
             WHITE_TINT
         );
+    }
+
+    /// Every block of an older version has a name the assets know.
+    #[test]
+    fn renamed_blocks_keep_their_assets() {
+        use pomme_protocol::version::{NATIVE, TRANSLATED};
+        let native: std::collections::HashSet<&str> = BlockStateTable::native()
+            .table()
+            .iter()
+            .map(|state| state.id)
+            .collect();
+        for &protocol in TRANSLATED.iter().filter(|&&p| p < NATIVE.protocol) {
+            for state in BlockStateTable::for_protocol(protocol).table() {
+                let name = asset_name(state.id);
+                assert!(native.contains(name), "{name} at {protocol}");
+            }
+        }
     }
 
     /// A stack draws with the definition its `item_model` names, its item's

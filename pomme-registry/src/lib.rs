@@ -14,6 +14,7 @@ mod macros;
 pub mod builtin;
 pub mod data;
 pub mod identifier;
+mod modded;
 pub mod tags;
 
 use std::hash::Hash;

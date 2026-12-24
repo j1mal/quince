@@ -13,6 +13,8 @@ use std::sync::OnceLock;
 
 use crate::version::{EMBEDDED, NATIVE, ProtocolVersion};
 
+mod modded;
+
 /// Declares `ClientRegistry` with its `ALL` list and report keys from one
 /// table, so the variants, their order and their keys can't drift apart.
 macro_rules! client_registries {
@@ -105,6 +107,7 @@ impl RegistryTable {
         crate::version::embedded_get(protocol, &TABLES, |e| {
             Self::parse(e.registries, e.version)
                 .unwrap_or_else(|err| panic!("embedded {} registry table: {err}", e.version.name))
+                .with_active_pack()
         })
     }
 
@@ -283,6 +286,64 @@ mod tests {
             RegistryTable::for_protocol(protocol).unwrap(),
             RegistryTable::native(),
         )
+    }
+
+    /// With a pack, a vanilla entry maps by name from wherever the server put
+    /// it, and a modded one to an id past the native end and back.
+    #[test]
+    fn a_packs_ids_map_both_ways() {
+        let pack = pomme_modpack::Pack::for_tests(&[
+            (
+                "item",
+                &["air", "mod:gear", "stone", "", "chain", "mod:cog"],
+            ),
+            ("attribute", &["generic.armor", "forge:swim_speed"]),
+        ]);
+        let table = |protocol| {
+            let embedded = &EMBEDDED[crate::version::embedded_index(protocol).unwrap()];
+            RegistryTable::parse(embedded.registries, embedded.version)
+                .unwrap()
+                .with_pack(&pack)
+        };
+        let (wire, native) = (table(763), table(NATIVE.protocol));
+        let item = ClientRegistry::Item;
+        let vanilla = RegistryTable::native().names(item).len() as u32;
+        let to_native = RegistryRemaps::build(&wire, &native);
+        let from_native = RegistryRemaps::build(&native, &wire);
+
+        let mapped = [0, 1, 2, 3, 4, 5, 6].map(|id| to_native.remap(item, id));
+        let native_id = |name| native.id_of(item, name);
+        assert_eq!(
+            mapped,
+            [
+                Some(0),
+                Some(vanilla),
+                native_id("stone"),
+                None,
+                native_id("iron_chain"),
+                Some(vanilla + 1),
+                None,
+            ]
+        );
+        assert_eq!(native.name_of(item, vanilla), Some("mod:gear"));
+        for (wire_id, id) in (0..).zip(mapped) {
+            if let Some(id) = id {
+                assert_eq!(from_native.remap(item, id), Some(wire_id));
+            }
+        }
+        // Not a registry the client keeps modded entries of.
+        assert_eq!(to_native.remap(ClientRegistry::Attribute, 1), None);
+        // One the pack doesn't export keeps vanilla's numbering.
+        let menu = ClientRegistry::Menu;
+        assert_eq!(
+            wire.names(menu),
+            RegistryTable::for_protocol(763).unwrap().names(menu)
+        );
+        // Another version's table is left alone.
+        assert_eq!(
+            table(764).names(item),
+            RegistryTable::for_protocol(764).unwrap().names(item)
+        );
     }
 
     /// An entry the native version removed or renamed has no remap.

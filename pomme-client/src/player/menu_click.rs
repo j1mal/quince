@@ -7,6 +7,7 @@
 use pomme_item::components::{BundleContents, EquipmentSlot, Equippable};
 use pomme_item::defaults::ItemKindExt;
 use pomme_item::{ItemStack, ItemStackData};
+use pomme_registry::Registry;
 use pomme_registry::builtin::ItemKind;
 
 use crate::player::click::{
@@ -84,7 +85,7 @@ const REAGENTS_SINCE_1_21: [ItemKind; 4] = [
 /// synced `brewing_input` and `brewing_reagent` property sets, which older
 /// versions don't have.
 fn brewing_may_place(recipes: &RecipeBookState, s: usize, item: &ItemStackData) -> bool {
-    let id = item.kind as u32;
+    let id = item.kind.to_u32();
     let sets = &recipes.data.item_sets;
     let reagents = sets.get(BREWING_REAGENT);
     let in_tag = |tag| {
@@ -1245,7 +1246,7 @@ fn merchant_fill_payment(menu: &mut Menu, slot: usize, cost: &crate::trade::Item
 fn smithing_accepts(recipes: Option<&RecipeBookState>, s: usize, item: &ItemStackData) -> bool {
     recipes
         .and_then(|recipes| recipes.data.item_sets.get(SMITHING_INPUTS[s]))
-        .is_none_or(|set| set.contains(&(item.kind as u32)))
+        .is_none_or(|set| set.contains(&item.kind.to_u32()))
 }
 
 /// `SmithingMenu.canMoveIntoInputSlots`: some empty input slot takes the
@@ -1802,7 +1803,7 @@ mod quick_move_tests {
         let mut recipes = RecipeBookState::default();
         recipes.set_item_tags(crate::recipe::ItemTags::from_entries([(
             BREWING_FUEL.to_owned(),
-            vec![ItemKind::BlazePowder as u32],
+            vec![ItemKind::BlazePowder.to_u32()],
         )]));
         recipes
     }
@@ -1814,17 +1815,17 @@ mod quick_move_tests {
         recipes.data.item_sets = [
             (
                 BREWING_INPUT.to_owned(),
-                vec![ItemKind::Potion as u32, ItemKind::Stone as u32],
+                vec![ItemKind::Potion.to_u32(), ItemKind::Stone.to_u32()],
             ),
             (
                 BREWING_REAGENT.to_owned(),
-                vec![ItemKind::NetherWart as u32],
+                vec![ItemKind::NetherWart.to_u32()],
             ),
         ]
         .into();
         recipes.set_item_tags(crate::recipe::ItemTags::from_entries([(
             BREWING_POTION_INPUTS.to_owned(),
-            vec![ItemKind::GlassBottle as u32],
+            vec![ItemKind::GlassBottle.to_u32()],
         )]));
         recipes
     }
@@ -1934,7 +1935,7 @@ mod quick_move_tests {
     /// 26.3's smithing property sets, a few items each.
     fn smithing_recipes() -> RecipeBookState {
         let mut recipes = RecipeBookState::default();
-        let ids = |kinds: &[ItemKind]| kinds.iter().map(|&kind| kind as u32).collect();
+        let ids = |kinds: &[ItemKind]| kinds.iter().map(|&kind| kind.to_u32()).collect();
         recipes.data.item_sets = SMITHING_INPUTS
             .into_iter()
             .map(str::to_owned)
@@ -2001,8 +2002,8 @@ mod quick_move_tests {
             .data
             .stonecutter_recipes
             .push(crate::recipe::StonecutterRecipe {
-                input: crate::recipe::Ingredient::Items(vec![ItemKind::Stone as u32]),
-                option_display: crate::recipe::SlotDisplay::Item(ItemKind::StoneBricks as u32),
+                input: crate::recipe::Ingredient::Items(vec![ItemKind::Stone.to_u32()]),
+                option_display: crate::recipe::SlotDisplay::Item(ItemKind::StoneBricks.to_u32()),
             });
         recipes
     }

@@ -13,7 +13,7 @@ use super::*;
 /// follows one. `lift` is the index from which the entity's wire numbers its
 /// values one lower than 26.3 (`SessionState::index_lifts`); `minecart`
 /// the display of a minecart synced in the layout before 1.21.5
-/// ([`translate_legacy_minecart`]).
+/// ([`translate_legacy_minecart`]); `placeholder` that its type is a mod's.
 /// TODO: an item frame's rotation after an unwalkable stack (1.20.4 and
 /// older) keeps its wire index, where it reads as the frame's item and is
 /// ignored; the item itself still lands.
@@ -30,6 +30,7 @@ pub(super) fn translate_entity_data(
     remaps: &RegistryRemaps,
     lift: Option<u8>,
     mut minecart: Option<&mut LegacyMinecartDisplay>,
+    placeholder: bool,
 ) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
     varint_span(&mut cur)?; // entity id
@@ -37,12 +38,18 @@ pub(super) fn translate_entity_data(
     let mut out = Vec::with_capacity(payload.len() + 1);
     wire::write_varint(&mut out, id);
     out.extend_from_slice(&payload[..cur.position() as usize]);
+    let mut unwanted = None;
     loop {
+        if let Some(entry) = unwanted.take() {
+            out.truncate(entry);
+        }
+        let entry = out.len();
         let index = read_u8(&mut cur)?;
         if index == 0xFF {
             out.push(index);
             break;
         }
+        unwanted = (placeholder && modded::is_mod_entity_data(index)).then_some(entry);
         let old = var_u32(&mut cur)?;
         let Some(new) = ids.serializer_map.to_native(old) else {
             if ids
@@ -65,7 +72,7 @@ pub(super) fn translate_entity_data(
                 varint_span(&mut cur)?;
                 continue;
             }
-            return None;
+            return modded::end_entity_data(out, entry);
         };
         if let Some(cart) = minecart.as_deref_mut()
             && translate_legacy_minecart(index, new, &mut cur, cart, &mut out)?
@@ -104,7 +111,9 @@ pub(super) fn translate_entity_data(
         }
         if new == 16 || new == 17 {
             let mut particles = Vec::new();
-            translate_particles(&mut cur, &mut particles, ids, remaps, new == 17)?;
+            if translate_particles(&mut cur, &mut particles, ids, remaps, new == 17).is_none() {
+                return modded::end_entity_data(out, entry);
+            }
             out.extend_from_slice(&particles);
             continue;
         }

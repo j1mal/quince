@@ -9,6 +9,10 @@ license = "GPL-3.0-or-later"
 serde = { workspace = true }
 serde_json = { workspace = true }
 glam = { workspace = true }
+pomme-modpack = { path = "../pomme-modpack" }
+
+[dev-dependencies]
+pomme-modpack = { path = "../pomme-modpack", features = ["test-pack"] }
 
 [features]
 # Exposes `vanilla_fixtures` to other crates' tests.

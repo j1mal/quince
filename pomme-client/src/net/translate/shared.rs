@@ -291,8 +291,9 @@ pub(super) fn write_old_item(out: &mut Vec<u8>, stack: Option<(u32, u32)>) {
 
 /// A serverbound packet whose newer layout appended one byte: the last-seen
 /// checksum 1.21.5 added to `chat` and `chat_command_signed` (1.20.4's
-/// `chat_command` has the signed layout), or the `particleStatus` 1.21.2
-/// added to `client_information`.
+/// `chat_command` has the signed layout), the `particleStatus` 1.21.2
+/// added to `client_information`, or the onGround bool 1.21.4 added to
+/// `move_vehicle`.
 pub(super) fn strip_last_byte(old_id: u32, payload: &[u8]) -> Vec<Vec<u8>> {
     let Some((_, body)) = payload.split_last() else {
         return Vec::new();
@@ -370,13 +371,13 @@ pub(super) fn translate_update_attributes_uuid(
     payload: &[u8],
 ) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
-    varint_span(&mut cur)?; // entity id
+    let entity = varint_span(&mut cur)?;
     let entries = var_u32(&mut cur)?;
 
-    let mut out = Vec::with_capacity(payload.len() + 64);
-    wire::write_varint(&mut out, id);
-    out.extend_from_slice(&payload[..cur.position() as usize]);
+    let mut kept = 0;
+    let mut body = Vec::with_capacity(payload.len() + 64);
     for _ in 0..entries {
+        let entry = body.len();
         let attribute = match key_table {
             Some(table) => {
                 let len = var_u32(&mut cur)? as usize;
@@ -387,23 +388,36 @@ pub(super) fn translate_update_attributes_uuid(
                 table
                     .names(ClientRegistry::Attribute)
                     .iter()
-                    .position(|n| n == key)? as u32
+                    .position(|n| n == key)
+                    .map(|index| index as u32)
             }
-            None => var_u32(&mut cur)?,
+            None => Some(var_u32(&mut cur)?),
         };
-        wire::write_varint(
-            &mut out,
-            remaps.remap(ClientRegistry::Attribute, attribute)?,
-        );
+        let native = attribute.and_then(|id| remaps.remap(ClientRegistry::Attribute, id));
+        if native.is_none() && !modded::skips_unknown_attributes() {
+            return None;
+        }
+        wire::write_varint(&mut body, native.unwrap_or_default());
 
         let body_at = cur.position() as usize;
         advance(&mut cur, 8)?; // base
         let modifiers = var_u32(&mut cur)?;
-        out.extend_from_slice(&payload[body_at..cur.position() as usize]);
+        body.extend_from_slice(&payload[body_at..cur.position() as usize]);
         for _ in 0..modifiers {
-            translate_modifier_uuid(&mut cur, &mut out, payload)?;
+            translate_modifier_uuid(&mut cur, &mut body, payload)?;
+        }
+        if native.is_some() {
+            kept += 1;
+        } else {
+            body.truncate(entry);
         }
     }
+
+    let mut out = Vec::with_capacity(body.len() + 8);
+    wire::write_varint(&mut out, id);
+    out.extend_from_slice(&payload[entity]);
+    wire::write_varint(&mut out, kept);
+    out.extend_from_slice(&body);
     Some(out)
 }
 
@@ -634,6 +648,7 @@ pub(super) fn translate_commands(
     let mut cur = Cursor::new(payload);
     let mut out = Vec::with_capacity(payload.len() + 32);
     wire::write_varint(&mut out, id);
+    let mut guessed = false;
     for _ in 0..copy_varint(&mut cur, &mut out)? {
         let flags = read_u8(&mut cur)?;
         out.push(flags);
@@ -650,18 +665,22 @@ pub(super) fn translate_commands(
         if node_type == 2 {
             let parser = var_u32(&mut cur)?;
             let name = wire_registries.name_of(ClientRegistry::CommandArgumentType, parser)?;
-            let native = remaps.remap(ClientRegistry::CommandArgumentType, parser)?;
-            wire::write_varint(&mut out, native);
-            let at = cur.position() as usize;
-            skip_parser_properties(&mut cur, name)?;
-            out.extend_from_slice(&payload[at..cur.position() as usize]);
+            if let Some(native) = remaps.remap(ClientRegistry::CommandArgumentType, parser) {
+                wire::write_varint(&mut out, native);
+                let at = cur.position() as usize;
+                skip_parser_properties(&mut cur, name)?;
+                out.extend_from_slice(&payload[at..cur.position() as usize]);
+            } else {
+                modded::stand_in_parser(&mut cur, &mut out, name)?;
+                guessed = true;
+            }
             if flags & 0x10 != 0 {
                 copy_utf(&mut cur, &mut out)?; // suggestions
             }
         }
     }
     copy_varint(&mut cur, &mut out)?; // root index
-    Some(out)
+    (!guessed || cur.position() as usize == payload.len()).then_some(out)
 }
 
 /// Advances past an argument parser's properties (`ArgumentTypeInfos`

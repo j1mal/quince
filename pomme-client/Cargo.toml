@@ -132,5 +132,6 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 paranoid-android = "0.2"
 
 [dev-dependencies]
+pomme-modpack = { path = "../pomme-modpack", features = ["test-pack"] }
 pomme-protocol = { path = "../pomme-protocol", features = ["vanilla-fixtures"] }
 pomme-modpack = { path = "../pomme-modpack" }

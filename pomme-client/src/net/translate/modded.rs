@@ -1,0 +1,258 @@
+//! What a modded 1.20.1 server sends that vanilla's packets don't cover.
+//! Nothing here applies unless the session's version has an active mod pack.
+//!
+//! - Forge spawns entities and opens menus with its own messages on `fml:play`;
+//!   both are rewritten onto the vanilla packet, whose handling of modded ids
+//!   then applies, leaving out the data only the mod can read
+//! - an item's NBT rides along as `custom_data`, so stacks that differ only by
+//!   it stay apart, and goes back out in `set_creative_mode_slot`
+//! - an entity type of a mod's is an interaction, invisible but hittable, and
+//!   keeps only the entity data every entity has
+//! - entity data a mod's serializer wrote can't be sized, so the entries from
+//!   there on are left out rather than the whole packet
+//! - an argument type of a mod's reads as a single word
+//!
+//! TODO: `container_click` hashes its stacks, so 1.20.1 gets them without
+//! their NBT and answers by sending the slots again.
+
+use pomme_modpack::Pack;
+use pomme_registry::builtin::{EntityKind, MobEffect};
+
+use super::*;
+
+/// Where `Entity`'s own data ends and a subclass's begins, on 1.20.1.
+const ENTITY_DATA_END: u8 = 8;
+
+const TAG_COMPOUND: u8 = 10;
+
+/// Wire ids of the packets Forge's messages stand for or become, and native
+/// ids of the ones holding a registry id only the pack can name.
+pub(super) struct Modded {
+    pack: &'static Pack,
+    custom_payload_old_id: u32,
+    add_entity_old_id: u32,
+    open_screen_old_id: u32,
+    update_mob_effect_id: u32,
+    remove_mob_effect_id: u32,
+}
+
+/// The active pack, if it is for `protocol`.
+fn pack_for(protocol: i32) -> Option<&'static Pack> {
+    pomme_modpack::active()
+        .map(AsRef::as_ref)
+        .filter(|pack| pack.manifest.protocol == protocol)
+}
+
+/// Whether a pack is active, for the walkers without a [`Translation`].
+fn has_pack() -> bool {
+    pomme_modpack::active().is_some()
+}
+
+impl Modded {
+    pub(super) fn build(
+        protocol: i32,
+        table: &PacketTable,
+        native: &PacketTable,
+    ) -> Option<Modded> {
+        let pack = pack_for(protocol)?;
+        let id = |table, name| required_id(table, Phase::Game, Direction::Clientbound, name);
+        Some(Modded {
+            pack,
+            custom_payload_old_id: id(table, "custom_payload"),
+            add_entity_old_id: id(table, "add_entity"),
+            open_screen_old_id: id(table, "open_screen"),
+            update_mob_effect_id: id(native, "update_mob_effect"),
+            remove_mob_effect_id: id(native, "remove_mob_effect"),
+        })
+    }
+
+    /// The vanilla wire frame a Forge play message stands for; `None` for any
+    /// other packet.
+    pub(super) fn forge_message(&self, wire_id: u32, payload: &[u8]) -> Option<Vec<u8>> {
+        if wire_id != self.custom_payload_old_id {
+            return None;
+        }
+        let mut cur = Cursor::new(payload);
+        if read_utf(&mut cur)? != "fml:play" {
+            return None;
+        }
+        match read_u8(&mut cur)? {
+            0 => self.spawn_entity(&mut cur),
+            1 => self.open_container(&mut cur),
+            _ => None,
+        }
+    }
+
+    fn spawn_entity(&self, cur: &mut Cursor<&[u8]>) -> Option<Vec<u8>> {
+        let entity_type = var_u32(cur)?;
+        let entity = read_bytes(cur, 4)?
+            .try_into()
+            .ok()
+            .map(u32::from_be_bytes)?;
+        let mut out = Vec::with_capacity(64);
+        wire::write_varint(&mut out, self.add_entity_old_id);
+        wire::write_varint(&mut out, entity);
+        out.extend_from_slice(read_bytes(cur, 16)?); // uuid
+        wire::write_varint(&mut out, entity_type);
+        out.extend_from_slice(read_bytes(cur, 24 + 3)?); // position, pitch, yaw, head yaw
+        wire::write_varint(&mut out, 0); // data
+        out.extend_from_slice(read_bytes(cur, 6)?); // velocity
+        Some(out)
+    }
+
+    fn open_container(&self, cur: &mut Cursor<&[u8]>) -> Option<Vec<u8>> {
+        let menu = var_u32(cur)?;
+        let window = var_u32(cur)?;
+        let mut out = Vec::with_capacity(64);
+        wire::write_varint(&mut out, self.open_screen_old_id);
+        wire::write_varint(&mut out, window);
+        wire::write_varint(&mut out, menu);
+        copy_utf(cur, &mut out)?; // title
+        Some(out)
+    }
+
+    /// The payload of native packet `id` with its effect in native ids,
+    /// `Some(None)` when that is a mod's; `None` for any other packet.
+    pub(super) fn remap_effect(&self, id: u32, payload: &[u8]) -> Option<Option<Vec<u8>>> {
+        if id != self.update_mob_effect_id && id != self.remove_mob_effect_id {
+            return None;
+        }
+        // An export without the registry says nothing of its ids.
+        if self.pack.registries.names("mob_effect").is_empty() {
+            return None;
+        }
+        Some(self.native_effect(payload))
+    }
+
+    fn native_effect(&self, payload: &[u8]) -> Option<Vec<u8>> {
+        let mut cur = Cursor::new(payload);
+        let mut out = Vec::with_capacity(payload.len());
+        copy_varint(&mut cur, &mut out)?; // entity
+        let name = self
+            .pack
+            .registries
+            .name_of("mob_effect", var_u32(&mut cur)?)?;
+        wire::write_varint(&mut out, name.parse::<MobEffect>().ok()?.to_u32());
+        out.extend_from_slice(&payload[cur.position() as usize..]);
+        Some(out)
+    }
+}
+
+fn read_bytes<'a>(cur: &mut Cursor<&'a [u8]>, len: usize) -> Option<&'a [u8]> {
+    let at = cur.position() as usize;
+    advance(cur, len)?;
+    Some(&cur.get_ref()[at..at + len])
+}
+
+fn read_utf<'a>(cur: &mut Cursor<&'a [u8]>) -> Option<&'a str> {
+    let len = var_u32(cur)? as usize;
+    std::str::from_utf8(read_bytes(cur, len)?).ok()
+}
+
+/// What a mod's entity type, `id` in native numbering, spawns as; `None` for
+/// an id nothing has.
+pub fn placeholder_entity(id: u32) -> Option<EntityKind> {
+    let name = RegistryTable::native().name_of(ClientRegistry::EntityType, id)?;
+    tracing::debug!("Standing an interaction in for {name}");
+    Some(EntityKind::Interaction)
+}
+
+/// Whether entity data at `index` means nothing on a placeholder.
+pub(super) fn is_mod_entity_data(index: u8) -> bool {
+    index >= ENTITY_DATA_END
+}
+
+/// Ends the entity data in `out` before the entry begun at `entry`, which
+/// can't be read past. `None`, failing the packet, without a pack.
+pub(super) fn end_entity_data(mut out: Vec<u8>, entry: usize) -> Option<Vec<u8>> {
+    if !has_pack() {
+        return None;
+    }
+    tracing::debug!("Leaving out entity data from an entry only a mod can read");
+    out.truncate(entry);
+    out.push(0xFF);
+    Some(out)
+}
+
+/// Whether an attribute the native version lacks is left out by itself.
+pub(super) fn skips_unknown_attributes() -> bool {
+    has_pack()
+}
+
+/// Moves `cur` past the properties of a mod's argument type and writes a
+/// `brigadier:string` single word in its place. `None` without a pack.
+/// A mod's argument type rarely has any properties; one that does misreads
+/// the rest, which the caller finds by where the packet ends.
+pub(super) fn stand_in_parser(
+    cur: &mut Cursor<&[u8]>,
+    out: &mut Vec<u8>,
+    name: &str,
+) -> Option<()> {
+    if !has_pack() || !name.contains(':') {
+        return None;
+    }
+    if name == "forge:enum" {
+        skip_utf(cur)?; // the enum's class
+    }
+    let string =
+        RegistryTable::native().id_of(ClientRegistry::CommandArgumentType, "brigadier:string")?;
+    wire::write_varint(out, string);
+    wire::write_varint(out, 0); // SINGLE_WORD
+    Some(())
+}
+
+fn custom_data_id() -> Option<u32> {
+    RegistryTable::native().id_of(ClientRegistry::DataComponentType, "custom_data")
+}
+
+/// The component patch of a present 1.20.1 `stack`, the bytes of its item
+/// form: its NBT as `custom_data`, or nothing without a pack.
+pub(super) fn write_item_patch(out: &mut Vec<u8>, stack: &[u8], named_nbt: bool) {
+    let nbt = || {
+        let mut cur = Cursor::new(stack);
+        advance(&mut cur, 1)?; // present
+        varint_span(&mut cur)?; // item
+        advance(&mut cur, 1)?; // count
+        let mut nbt = Vec::new();
+        copy_unnamed_nbt(&mut cur, &mut nbt, named_nbt)?;
+        (nbt.first() == Some(&TAG_COMPOUND)).then_some((custom_data_id()?, nbt))
+    };
+    match has_pack().then(nbt).flatten() {
+        Some((id, nbt)) => {
+            wire::write_varint(out, 1); // added
+            wire::write_varint(out, 0); // removed
+            wire::write_varint(out, id);
+            out.extend_from_slice(&nbt);
+        }
+        None => out.extend_from_slice(&[0, 0]),
+    }
+}
+
+/// Takes the `custom_data` [`write_item_patch`] added back out of `patch`.
+pub(super) fn take_item_nbt(
+    patch: &mut pomme_protocol::item::ComponentPatch,
+) -> Option<(u32, Box<[u8]>)> {
+    let id = custom_data_id().filter(|_| has_pack())?;
+    let at = patch.added.iter().position(|(added, _)| *added == id)?;
+    Some(patch.added.remove(at))
+}
+
+/// Gives the 1.20.1 stack ending `out` the NBT of the patch at `cur`, if
+/// [`take_item_nbt`] left one there.
+pub(super) fn append_item_nbt(cur: &mut Cursor<&[u8]>, out: &mut Vec<u8>) -> Option<()> {
+    let added = var_u32(cur)?;
+    varint_span(cur)?; // removed
+    if added == 0 {
+        return Some(());
+    }
+    varint_span(cur)?; // custom_data
+    let len = var_u32(cur)? as usize;
+    let (tag, payload) = read_bytes(cur, len)?.split_first()?;
+    out.pop(); // the absent NBT
+    out.extend_from_slice(&[*tag, 0, 0]); // with an empty root name
+    out.extend_from_slice(payload);
+    Some(())
+}
+
+#[cfg(test)]
+mod tests;

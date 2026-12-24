@@ -93,15 +93,17 @@ pub fn translate(key: &str) -> Option<&'static str> {
 
 pub fn item_display_name(kind: ItemKind) -> String {
     let bare = item_resource_name(kind);
-    let block_key = format!("block.minecraft.{bare}");
+    let (namespace, path) = bare.split_once(':').unwrap_or(("minecraft", &bare));
+    let id = format!("{namespace}.{}", path.replace('/', "."));
+    let block_key = format!("block.{id}");
     if let Some(name) = translate(&block_key) {
         return name.to_string();
     }
-    let item_key = format!("item.minecraft.{bare}");
+    let item_key = format!("item.{id}");
     if let Some(name) = translate(&item_key) {
         return name.to_string();
     }
-    title_case_snake(&bare)
+    title_case_snake(path)
 }
 
 pub(crate) fn title_case_snake(s: &str) -> String {

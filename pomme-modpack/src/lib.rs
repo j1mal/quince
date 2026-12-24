@@ -55,6 +55,16 @@ impl Registries {
         self.registries.get(registry).map_or(&[], Vec::as_slice)
     }
 
+    /// The mods' entries of `registry` in id order. Vanilla's brigadier
+    /// argument types are the only names of its own with another namespace.
+    pub fn modded(&self, registry: &str) -> impl Iterator<Item = &str> {
+        self.names(registry)
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .filter(|name| name.contains(':') && !name.starts_with("brigadier:"))
+    }
+
     pub fn name_of(&self, registry: &str, id: u32) -> Option<&str> {
         self.names(registry).get(id as usize)?.as_deref()
     }
@@ -91,6 +101,35 @@ impl Pack {
             manifest,
             registries,
         })
+    }
+
+    /// A Forge 1.20.1 pack with these registries and no files; `""` is an
+    /// unused id.
+    #[cfg(feature = "test-pack")]
+    pub fn for_tests(registries: &[(&str, &[&str])]) -> Self {
+        let names = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| (!name.is_empty()).then(|| name.to_string()))
+                .collect()
+        };
+        Self {
+            root: PathBuf::new(),
+            manifest: Manifest {
+                format: FORMAT,
+                minecraft: "1.20.1".to_owned(),
+                protocol: 763,
+                loader: "forge".to_owned(),
+                loader_version: String::new(),
+                mods: Vec::new(),
+            },
+            registries: Registries {
+                registries: registries
+                    .iter()
+                    .map(|(key, entries)| (key.to_string(), names(entries)))
+                    .collect(),
+            },
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -165,6 +204,7 @@ mod tests {
         assert_eq!(pack.registries.name_of("item", 1), None);
         assert_eq!(pack.registries.name_of("item", 3), None);
         assert!(pack.registries.names("menu").is_empty());
+        assert!(pack.registries.modded("item").eq(["testmod:gear"]));
     }
 
     #[test]

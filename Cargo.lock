@@ -4246,6 +4246,7 @@ name = "pomme-item"
 version = "0.1.0"
 dependencies = [
  "crc32c",
+ "pomme-modpack",
  "pomme-protocol",
  "pomme-registry",
  "pomme-text",
@@ -4268,6 +4269,7 @@ name = "pomme-protocol"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "pomme-modpack",
  "serde",
  "serde_json",
 ]
@@ -4275,6 +4277,9 @@ dependencies = [
 [[package]]
 name = "pomme-registry"
 version = "0.1.0"
+dependencies = [
+ "pomme-modpack",
+]
 
 [[package]]
 name = "pomme-relay"

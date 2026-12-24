@@ -210,8 +210,6 @@ fn entity_event(id: i32, event: i8) -> Option<NetworkEvent> {
 /// The wire entity type in the native registry; translated sessions remap
 /// it from their version's ids.
 fn native_entity_type(id: u32) -> Option<EntityKind> {
-    EntityKind::from_u32(super::translate::native_id(
-        pomme_protocol::ClientRegistry::EntityType,
-        id,
-    )?)
+    let id = super::translate::native_id(pomme_protocol::ClientRegistry::EntityType, id)?;
+    EntityKind::from_u32(id).or_else(|| super::translate::placeholder_entity(id))
 }

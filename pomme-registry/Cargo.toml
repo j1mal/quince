@@ -4,3 +4,9 @@ description = "The game's registries as Rust types, generated from the reference
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
+
+[dependencies]
+pomme-modpack = { path = "../pomme-modpack" }
+
+[dev-dependencies]
+pomme-modpack = { path = "../pomme-modpack", features = ["test-pack"] }

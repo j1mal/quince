@@ -72,9 +72,18 @@ impl Translation {
         let ids = self.game_ids.as_ref()?;
         let entity = var_u32(&mut Cursor::new(payload))?;
         let lift = state.index_lifts.get(&entity).copied();
+        let placeholder = state.placeholders.contains(&entity);
         let minecart = state.legacy_minecarts.get_mut(&entity);
 
-        translate_entity_data(id, payload, ids, self.to_native, lift, minecart)
+        translate_entity_data(
+            id,
+            payload,
+            ids,
+            self.to_native,
+            lift,
+            minecart,
+            placeholder,
+        )
     }
 
     /// Notes a wire `add_entity` whose kind the session rewrites later
@@ -95,11 +104,14 @@ impl Translation {
             return;
         };
         state.forget_entity(entity);
-        let Some(kind) = advance(&mut cur, 16)
+        let Some(native) = advance(&mut cur, 16)
             .and_then(|()| var_u32(&mut cur))
             .and_then(|wire| self.remap_to_native(ClientRegistry::EntityType, wire))
-            .and_then(<EntityKind as pomme_registry::Registry>::from_u32)
         else {
+            return;
+        };
+        let Some(kind) = <EntityKind as pomme_registry::Registry>::from_u32(native) else {
+            state.placeholders.insert(entity);
             return;
         };
         if kind == EntityKind::TntMinecart {
@@ -463,6 +475,13 @@ impl Translation {
             let frame = translate_add_experience_orb(v, &raw[id_end..])?;
             return self.translate_game_frame_with_state(frame.into_boxed_slice(), state);
         }
+        if let Some(frame) = self
+            .modded
+            .as_ref()
+            .and_then(|m| m.forge_message(wire_id, &raw[id_end..]))
+        {
+            return self.translate_game_frame_with_state(frame.into_boxed_slice(), state);
+        }
         let id = match &self.game_ids {
             Some(ids) => {
                 let Some(native) = ids.inbound.get(wire_id as usize).copied().flatten() else {
@@ -504,7 +523,17 @@ impl Translation {
                 tracing::warn!("Dropping game packet {id} with an unparsable component");
                 return None;
             }
-            None => None,
+            None => match self
+                .modded
+                .as_ref()
+                .and_then(|m| m.remap_effect(id, &raw[id_end..]))
+            {
+                Some(None) => {
+                    tracing::debug!("Dropping game packet {id} with an effect of a mod's");
+                    return None;
+                }
+                remapped => remapped.flatten(),
+            },
         };
         let payload: &[u8] = converted.as_deref().unwrap_or(&raw[id_end..]);
         if let Some(v775) = self.v775.as_ref() {

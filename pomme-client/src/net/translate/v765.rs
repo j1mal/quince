@@ -96,6 +96,7 @@ pub(super) fn translate_creative_slot_765(old_id: u32, payload: &[u8]) -> Vec<Ve
         }
         let item = var_u32(&mut cur)?;
         write_old_item(&mut out, Some((item, count)));
+        modded::append_item_nbt(&mut cur, &mut out)?;
         Some(out)
     };
     match rewrite() {
@@ -126,14 +127,15 @@ pub(super) fn translate_item_765(
     out: &mut Vec<u8>,
     named_nbt: bool,
 ) -> Option<()> {
+    let at = cur.position() as usize;
     let Some((item, count)) = read_old_item(cur, named_nbt)? else {
         wire::write_varint(out, 0);
         return Some(());
     };
     wire::write_varint(out, u32::from(count));
     wire::write_varint(out, item);
-    wire::write_varint(out, 0);
-    wire::write_varint(out, 0);
+    let stack = &cur.get_ref()[at..cur.position() as usize];
+    modded::write_item_patch(out, stack, named_nbt);
     Some(())
 }
 

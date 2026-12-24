@@ -9,6 +9,7 @@
 pub mod components;
 pub mod defaults;
 pub mod hash;
+mod modded;
 mod nbt;
 
 use pomme_protocol::item as wire;
