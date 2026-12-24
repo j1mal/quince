@@ -141,7 +141,7 @@ struct FluidEntry {
 }
 
 #[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 #[derive(Default)]
 struct ModFile {
     tints: Vec<TintRule>,
