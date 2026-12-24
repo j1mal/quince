@@ -23,7 +23,8 @@ cargo clippy -p pomme-forge -p pomme-modpack -p pomme-protocol -p pomme-item -p 
 ```
 
 Give clippy and tests their own `CARGO_TARGET_DIR` (`target/lint`, `target/unit`) to run them beside a build.
-GitHub runs Pomme's CI on `main` as well.
+GitHub runs Pomme's CI on `main` as well. If a push starts no run, start it: `gh workflow run CI --ref main`.
+A release build asks for a Microsoft account that owns the game; tests use the debug build with `--username`.
 
 ## Joining a real Forge server
 
