@@ -248,6 +248,15 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::F2)],
     },
+    /// A quest mod's book, on a server that has one.
+    Quests => {
+        id: "key.quince.quests",
+        translation_id: None,
+        fallback: "Quest Book",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyJ)],
+    },
     ToggleFullscreen => {
         id: "key.fullscreen",
         translation_id: Some(StringId::new("key.fullscreen")),

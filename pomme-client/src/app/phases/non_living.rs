@@ -17,7 +17,7 @@ use crate::entity::non_living::{
     self, NonLivingEntity, PaintingShape, is_arrow, is_hurting_projectile, is_item_frame,
     is_wind_charge,
 };
-use crate::entity::recorded::{Blend, Recording};
+use crate::entity::recorded::{Blend, PosedQuad, Recording};
 use crate::position::BlockPos;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
@@ -509,28 +509,45 @@ fn recorded(
         return;
     }
     let age = e.tick_count as f32 + partial;
-    for quad in recording.pose(e.look, age, &e.walk, partial, e.lerped_y_rot(partial)) {
-        let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
-        let normal = pack_normal((c - a).cross(d - b));
-        let light = match quad.blend {
-            Blend::Emissive => LightLevels::FULL_BRIGHT,
-            Blend::Cutout | Blend::Translucent => light,
-        };
-        quads.push(CustomQuad {
-            texture: CustomTexture::Recorded(quad.texture),
-            render: match quad.blend {
-                Blend::Cutout => CustomRender::CutoutNoCull,
-                Blend::Translucent | Blend::Emissive => CustomRender::Translucent,
-            },
-            corners: quad.corners.map(|(at, uv, color)| CustomVertex {
-                position: (relative + at).into(),
-                uv: uv.into(),
-                color,
-                normal,
-                light: light.lane(),
-            }),
-        });
+    let y_rot = e.lerped_y_rot(partial);
+    for quad in recording.pose(e.look, age, &e.walk, partial, y_rot) {
+        push_recorded(quads, &quad, relative, light);
     }
+    for (index, piece) in e.body.shown() {
+        let (position, y_rot, x_rot) = piece.at(partial);
+        let relative = relative + (position - *e.lerped_position(partial)).as_vec3();
+        for quad in recording.pose_piece(index, y_rot, x_rot) {
+            push_recorded(quads, &quad, relative, light);
+        }
+    }
+}
+
+fn push_recorded(
+    quads: &mut Vec<CustomQuad>,
+    quad: &PosedQuad,
+    relative: Vec3,
+    light: LightLevels,
+) {
+    let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
+    let normal = pack_normal((c - a).cross(d - b));
+    let light = match quad.blend {
+        Blend::Emissive => LightLevels::FULL_BRIGHT,
+        Blend::Cutout | Blend::Translucent => light,
+    };
+    quads.push(CustomQuad {
+        texture: CustomTexture::Recorded(quad.texture),
+        render: match quad.blend {
+            Blend::Cutout => CustomRender::CutoutNoCull,
+            Blend::Translucent | Blend::Emissive => CustomRender::Translucent,
+        },
+        corners: quad.corners.map(|(at, uv, color)| CustomVertex {
+            position: (relative + at).into(),
+            uv: uv.into(),
+            color,
+            normal,
+            light: light.lane(),
+        }),
+    });
 }
 
 /// A camera-facing square `size` wide, its bottom a quarter of that below

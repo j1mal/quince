@@ -20,6 +20,8 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraftforge.fml.ModList;
@@ -124,8 +126,26 @@ final class ResourceCollector {
                 }));
             }
         }
-        if (!added.isEmpty()) {
-            sources.put(id.getNamespace() + "/" + id.getPath(), added);
+        if (added.isEmpty()) {
+            return;
+        }
+        String path = id.getNamespace() + "/" + id.getPath();
+        sources.put(path, added);
+        if (path.endsWith(".png")) {
+            addMetadata(id, path, versions.get(versions.size() - 1));
+        }
+    }
+
+    /** A texture's animation. The game's listings leave these files out, and it takes them from the texture's own pack. */
+    private void addMetadata(ResourceLocation id, String path, Resource texture) {
+        ResourceLocation metadata = new ResourceLocation(id.getNamespace(), id.getPath() + ".mcmeta");
+        IoSupplier<InputStream> file = texture.source().getResource(PackType.CLIENT_RESOURCES, metadata);
+        if (file != null) {
+            sources.put(path + ".mcmeta", List.of(new Source(texture.sourcePackId(), () -> {
+                try (InputStream in = file.get()) {
+                    return in.readAllBytes();
+                }
+            })));
         }
     }
 

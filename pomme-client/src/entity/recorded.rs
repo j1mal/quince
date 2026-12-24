@@ -33,6 +33,15 @@ struct Row {
     motion: Motion,
     #[serde(default)]
     looks: Vec<RowLook>,
+    #[serde(default = "pickable")]
+    pickable: bool,
+    /// Its separate pieces, each with a frame per pitch.
+    #[serde(default)]
+    body: Vec<Motion>,
+}
+
+fn pickable() -> bool {
+    true
 }
 
 /// How the entity looks once its data has certain values.
@@ -96,6 +105,9 @@ pub struct Recording {
     file: Option<String>,
     /// The plain look, then those some entity data gives.
     looks: Vec<Look>,
+    /// Whether the entity itself can be aimed at, not only its pieces.
+    pub pickable: bool,
+    body: Vec<Look>,
 }
 
 struct Look {
@@ -230,6 +242,25 @@ impl Recording {
         y_rot: f32,
     ) -> Vec<PosedQuad> {
         let look = self.looks.get(look).unwrap_or(&self.looks[0]);
+        self.pose_look(look, age, walk, partial, y_rot)
+    }
+
+    /// The quads of its `index`th piece, around that piece's feet.
+    pub fn pose_piece(&self, index: usize, y_rot: f32, x_rot: f32) -> Vec<PosedQuad> {
+        self.body.get(index).map_or_else(Vec::new, |piece| {
+            let pitch = x_rot.clamp(-90.0, 90.0) + 90.0;
+            self.pose_look(piece, pitch, &Walk::default(), 0.0, y_rot)
+        })
+    }
+
+    fn pose_look(
+        &self,
+        look: &Look,
+        age: f32,
+        walk: &Walk,
+        partial: f32,
+        y_rot: f32,
+    ) -> Vec<PosedQuad> {
         let motion = &look.motion;
         let turn = Mat3::from_rotation_y(-y_rot.to_radians());
         let idle = frames(age, motion.idle_ticks, motion.idle_frames);
@@ -408,6 +439,11 @@ impl Recordings {
                 let size = (look.width, look.height);
                 Look::new(when, size, look.motion, &mut all.textures)
             }));
+            let body = row
+                .body
+                .into_iter()
+                .map_while(|piece| Look::new(Vec::new(), (0.0, 0.0), piece, &mut all.textures));
+            let body: Vec<_> = body.collect();
             all.types.insert(
                 name.clone(),
                 Recording {
@@ -415,6 +451,9 @@ impl Recordings {
                     living: row.living,
                     file: row.file,
                     looks,
+                    // For any other it only means it was hidden or asleep.
+                    pickable: row.pickable || body.is_empty(),
+                    body,
                 },
             );
         }

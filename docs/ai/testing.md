@@ -65,6 +65,7 @@ Next to this checkout, in `testete/pommetest/`. All of it can be recreated.
 | `testserver-signs` | 25582 | the same, flat, with Tester opped: `signs.toml`, `boats.toml`, `bop-sounds.toml` |
 | `testserver-walk` | 25584 | the same with real terrain, seed 1; `bop-tour.toml` visits its biomes |
 
+| `testserver-bmc4-official` | 25591 | Better MC (BMC4 v66.1) from the pack's official server files; survival. Its export is `export-bmc4-official` |
 | `testserver-bmc4` | 25590 | Better MC (BMC4 v66.1): `all-mods/` is the pack, `mods/` what a server can load. Needs `Particle Effects` off on both sides |
 
 `export-*` are the exports (`testserver-join` keeps its own in `pomme-export`) and `wt-*` git worktrees (`git worktree list` shows their branches).

@@ -1815,6 +1815,7 @@ impl AppCore {
             .close(crate::ui::chat::ChatExitReason::Interrupted);
         game.game_mode_switcher = None;
         game.server_dialog = None;
+        game.mod_screens.close();
     }
 
     /// `Minecraft.setScreen` for a screen over the whole game: whatever was
@@ -2783,6 +2784,20 @@ impl AppCore {
                         flags: Default::default(),
                     });
                 }
+                NetworkEvent::PlayerLookAt { from_eyes, at } => {
+                    // `Entity.lookAt`; the next movement packet tells the
+                    // server.
+                    let from = if from_eyes {
+                        game.player.eye_pos()
+                    } else {
+                        game.player.position
+                    };
+                    if let Some(look) = LookDirection::towards(at - *from) {
+                        game.player.look_dir = look;
+                        game.player.prev_look_dir = look;
+                        renderer.reset_camera(game.player.eye_pos(), look);
+                    }
+                }
                 NetworkEvent::PlayerHealth {
                     health,
                     food,
@@ -2890,6 +2905,14 @@ impl AppCore {
                 NetworkEvent::Curios { entity_id, change } => {
                     game.curios.apply(entity_id, *change);
                 }
+                NetworkEvent::BodyParts { entity_id, parts } => {
+                    game.non_living_store.place_parts(entity_id, &parts);
+                }
+                NetworkEvent::Dialogue(dialogue) => {
+                    game.mod_screens.dialogue = Some(dialogue);
+                    self.apply_cursor_grab(window, Some(game));
+                }
+                NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::EntityEquipment { entity_id, slots } => {
                     if let Some(e) = game.entity_store.living.get_mut(&entity_id) {
                         for (slot, item) in slots {
@@ -2981,6 +3004,7 @@ impl AppCore {
                             game.cursor_item = carried;
                         }
                     } else if game.open_menu_id() == Some(container_id) {
+                        game.lay_out_plain_menu(items.len());
                         for (i, item) in items.into_iter().enumerate() {
                             game.set_menu_slot(i, item);
                         }
@@ -3057,7 +3081,7 @@ impl AppCore {
 
                     use crate::app::phases::in_game::ContainerScreen;
                     use crate::ui::furnace::FurnaceVariant;
-                    let screen = match menu_type {
+                    let screen = match crate::compat::menu(menu_type) {
                         MenuKind::Crafting => Some(ContainerScreen::CraftingTable),
                         MenuKind::Furnace => {
                             Some(ContainerScreen::Furnace(FurnaceVariant::Furnace))
@@ -3083,6 +3107,7 @@ impl AppCore {
                         MenuKind::Stonecutter => Some(ContainerScreen::Stonecutter),
                         MenuKind::Merchant => Some(ContainerScreen::Merchant),
                         other => crate::ui::recorded_screen::of_menu(other.to_str())
+                            .or_else(|| crate::ui::recorded_screen::plain(36))
                             .map(ContainerScreen::Recorded),
                     };
                     tracing::info!("The server opened menu {container_id}");

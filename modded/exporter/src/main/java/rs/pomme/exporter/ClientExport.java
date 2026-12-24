@@ -37,6 +37,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.ModList;
 
 /**
  * The part of an export only a running game client knows: assets mods generate while it
@@ -137,6 +138,13 @@ final class ClientExport {
                 warnings.add("worn items: " + e);
             }
             entities.run(game);
+            if (ModList.get().isLoaded("jei")) {
+                try {
+                    RecipeCapture.write(game, out.resolve("recipes.json"), warnings::add, vanilla);
+                } catch (Throwable e) {
+                    warnings.add("recipes: " + e);
+                }
+            }
             Thread files = new Thread(() -> {
                 try {
                     ResourceZip.write(out, root -> new ResourceCollector(root, warnings::add)

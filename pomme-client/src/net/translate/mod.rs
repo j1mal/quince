@@ -234,6 +234,7 @@
 //!   the recipe book/stonecutter UIs stay empty on 1.21.1 servers (the
 //!   1.21.1-only `recipe` packet drops via the id map); `explode` is dropped
 //!   too, but only for want of a rewriter, so no explosions render either
+//!   (before 1.20.3 its layout differs, and `translate_explode_764` reads it)
 //! - every attribute was renamed by dropping its category prefix
 //!   (`generic.armor` -> `armor`), handled by the registry-remap alias;
 //!   `boat`/`chest_boat` entities split per wood type, so they spawn as oak

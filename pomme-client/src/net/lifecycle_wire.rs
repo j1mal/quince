@@ -175,6 +175,9 @@ fn handle(
                 relative_x,
             },
         ),
+        LifecyclePacket::PlayerLookAt { from_eyes, at } => {
+            send_ordered(event_tx, NetworkEvent::PlayerLookAt { from_eyes, at });
+        }
         LifecyclePacket::SetTime { game_time, clocks } => {
             let names = registry_holder.get(&Identifier::new("minecraft:world_clock"));
             let clocks = clocks

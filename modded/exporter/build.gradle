@@ -1,1 +1,9 @@
 // See the root build.gradle.
+repositories {
+    maven { url = 'https://maven.blamejared.com/' }
+}
+
+dependencies {
+    // Only to compile against; RecipeCapture runs where the pack has JEI.
+    compileOnly fg.deobf("mezz.jei:jei-1.20.1-common-api:${jei_version}")
+}

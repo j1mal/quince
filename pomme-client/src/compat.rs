@@ -2,7 +2,10 @@
 //! client code, which no server or export knows. Each reader takes the
 //! sections it knows.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
+
+use pomme_registry::builtin::MenuKind;
 
 use crate::attribute::AttributeKind;
 use crate::player::LocalPlayer;
@@ -12,15 +15,46 @@ pub const FILES: &[(&str, &str)] = &[
         "minecraft",
         include_str!("../../modded/compat/minecraft.json"),
     ),
+    ("aether", include_str!("../../modded/compat/aether.json")),
     (
         "biomesoplenty",
         include_str!("../../modded/compat/biomesoplenty.json"),
+    ),
+    (
+        "easyanvils",
+        include_str!("../../modded/compat/easyanvils.json"),
+    ),
+    (
+        "easymagic",
+        include_str!("../../modded/compat/easymagic.json"),
     ),
     (
         "shieldexp",
         include_str!("../../modded/compat/shieldexp.json"),
     ),
 ];
+
+/// Mods' menus that work as one of the game's own does.
+static MENUS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        menus: HashMap<String, String>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.menus)
+        .collect()
+});
+
+/// The menu whose screen shows `menu`.
+pub fn menu(menu: MenuKind) -> MenuKind {
+    MENUS
+        .get(menu.to_str())
+        .and_then(|like| like.parse().ok())
+        .unwrap_or(menu)
+}
 
 /// Changes to the walking speed that a mod keeps out of the field of view, by
 /// their 1.20.1 UUID.
@@ -57,6 +91,14 @@ pub fn steady_view_speed(player: &LocalPlayer) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn menus_are_like_one_of_the_games() {
+        assert!(!super::MENUS.is_empty());
+        for like in super::MENUS.values() {
+            assert!(like.parse::<super::MenuKind>().is_ok(), "{like}");
+        }
+    }
+
     #[test]
     fn a_shields_speed_is_known_by_the_id_the_wire_gives_it() {
         assert_eq!(

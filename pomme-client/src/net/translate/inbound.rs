@@ -540,6 +540,10 @@ impl Translation {
             tracing::debug!("Dropping unconsumed component packet {id}");
             return None;
         }
+        let v763 = self.game_ids.as_ref().and_then(|g| g.v763.as_ref());
+        if v763.is_some_and(|v| v.is_empty_block_entity(id, &raw[id_end..])) {
+            return None;
+        }
         // The 764 JSON components convert first; the rest of the chain then
         // runs on the (765-form) converted payload.
         let converted = match v764.and_then(|v| v.component_pass(id, &raw[id_end..])) {

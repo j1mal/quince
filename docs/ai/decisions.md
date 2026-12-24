@@ -2,6 +2,13 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-24: Waybound (quests) is spoken by the client itself.** The server sends the whole journal and does all the
+  counting, but no screen of the mod can be recorded: it is drawn from that data. Its message format is therefore named in
+  `net/waybound.rs`, as are the Twilight Forest's messages for bosses made of pieces.
+- **2026-12-24: reward claims wait in a line.** The server pays one at a time and answers the others "busy".
+- **2026-12-24: a menu nobody recorded still opens, as a plain chest-like window** sized from its slot count. Closing it, as
+  before, made its block useless. Menus that replace one of vanilla's (Easy Anvils, Easy Magic) show vanilla's screen,
+  through `menus` in the mod's compat file.
 - **2026-12-24: predict that a mod's held item always starts.** Its real rule is in the mod's code. A wrong guess only
   shows a raised arm and slows the player, which the server allows; waiting for the server would make every bow lag.
 - **2026-12-24: find limbs and variants by trying, not by knowing.** The exporter moves one limb of a real player and

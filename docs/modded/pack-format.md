@@ -110,7 +110,8 @@ in a real client records the results into an existing server export:
    `-Dpomme.export.menus=<player>` to have it open every menu it can for them.
 2. Once it logs "Pack export written", start the game with the same pack, the
    exporter, `-Dpomme.export.client=<folder>` and
-   `-Dpomme.export.connect=<host:port>`. It joins, writes its part and quits.
+   `-Dpomme.export.connect=<host:port>`. It joins, writes its part and quits. The same settings can
+   be `name=value` lines in `pomme-export.properties` in the game folder instead.
 
 A server export deletes `resources.zip`, so the client's part has to be written
 again after each one. `-Dpomme.export.dir=none` starts a server without exporting. What couldn't be recorded is in `client-warnings.txt`.
@@ -129,6 +130,8 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `tints.json`: `{name: [four tints]}` by tint index, each `"grass"`,
   `"foliage"`, `"water"`, `"#rrggbb"` or `null` for none. Items' colours are
   `minecraft:constant` tints of their item definitions.
+- `recipes.json`, for the recipe viewer: every recipe category the pack's own viewer shows, with each
+  recipe's size and its inputs and outputs in place. Read by `recipe_table.rs`.
 - `entities/entities.json`, by type: `width`, `height`, `category`, `living`,
   `eye_height`, and for one that draws something `file`, `idle_frames`,
   `idle_ticks`, `walk_frames`, `walk_length` and `parts`, each `{"texture",
@@ -141,6 +144,10 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   position, at full speed. An animation whose frames draw different quads is cut
   to its first frame or left out. A part with `positions` has them there instead,
   as looks share what is equal.
+- `body`, for an entity made of separate pieces (Forge's `PartEntity`) that the mod draws on
+  their own: a row per piece, in the mod's order, with the same keys. A piece's idle frames are
+  its pitch instead, 25 of them from -90 to 90 degrees. Where the pieces are comes from the
+  server. `pickable` is then false if only the pieces can be aimed at.
 - An entity's `looks` are the ways it is drawn when its synced data differs from a
   new one's: its variant, being a baby. Each has the keys above and `when`:
   `{"<data index>": ["<value as a server writes it, in hexadecimal>", ...]}`, all of

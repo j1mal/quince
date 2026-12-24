@@ -334,6 +334,7 @@ pub fn inventory(game: &GameState) -> InventoryInfo {
             None if game.paused && !matches!(game.pause_screen, PauseScreen::Hidden) => {
                 "pause".into()
             }
+            None if game.mod_screen_on_top() => "mod_screen".into(),
             None if game.sign_editor.is_some() => "sign".into(),
             None if game.win_screen.is_some() => "win".into(),
             None => "none".into(),

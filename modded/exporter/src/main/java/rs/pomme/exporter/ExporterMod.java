@@ -1,7 +1,11 @@
 package rs.pomme.exporter;
 
 import com.mojang.logging.LogUtils;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
@@ -24,11 +28,28 @@ public final class ExporterMod {
     static final String MENUS_DONE = "pomme-export: menus done";
 
     public ExporterMod() {
+        settings();
         MinecraftForge.EVENT_BUS.addListener(ExporterMod::onStarted);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             ClientExport.register();
         } else {
             MenuTour.register();
+        }
+    }
+
+    /** The JVM properties may stand in this file in the game's folder instead, which wins over them. */
+    private static void settings() {
+        Path file = Path.of("pomme-export.properties");
+        if (!Files.exists(file)) {
+            return;
+        }
+        Properties settings = new Properties();
+        try (Reader in = Files.newBufferedReader(file)) {
+            settings.load(in);
+            settings.stringPropertyNames().stream().filter(name -> name.startsWith("pomme."))
+                    .forEach(name -> System.setProperty(name, settings.getProperty(name)));
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.error("{} can't be read", file, e);
         }
     }
 

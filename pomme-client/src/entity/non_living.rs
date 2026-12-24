@@ -272,6 +272,8 @@ pub struct NonLivingEntity {
     pub lightning: Option<LightningState>,
     /// What an interaction standing in for a mod's entity is drawn as.
     pub recording: Option<&'static Recording>,
+    /// Its separate pieces, if it has any.
+    pub body: super::body_parts::Body,
     /// Which of the recording's looks its data gives.
     pub look: usize,
     pub walk: super::recorded::Walk,
@@ -347,6 +349,7 @@ impl NonLivingEntity {
             following_player: None,
             interpolation: None,
             recording: None,
+            body: super::body_parts::Body::default(),
             look: 0,
             walk: super::recorded::Walk::default(),
             minecart: MinecartState::new(kind),
@@ -574,6 +577,9 @@ impl NonLivingEntity {
     /// `Interaction`, `PrimedTnt`, `FallingBlockEntity`, `ShulkerBullet`, and
     /// `Projectile` for a `#redirectable_projectile`.
     pub fn is_pickable(&self) -> bool {
+        if self.recording.is_some_and(|recording| !recording.pickable) {
+            return false;
+        }
         self.is_block_anchored()
             || self.picks_by_its_box()
             || self.kind == EntityKind::ShulkerBullet
@@ -996,6 +1002,18 @@ impl NonLivingStore {
         }
     }
 
+    /// Where the server has the pieces of entity `id`.
+    pub fn place_parts(&mut self, id: i32, parts: &[Option<super::body_parts::Placed>]) {
+        if let Some(e) = self.entities.get_mut(&id) {
+            e.body.place(parts);
+        }
+    }
+
+    /// The pieces' ids, positions and pick boxes.
+    pub fn body_parts(&self) -> impl Iterator<Item = (i32, DVec3, Aabb)> + '_ {
+        self.entities.iter().flat_map(|(&id, e)| e.body.boxes(id))
+    }
+
     /// `Projectile.recreateFromPacket`: the add-entity data names the owner,
     /// which the caller passes only if that entity is loaded.
     pub fn set_owner(&mut self, id: i32, owner: i32) {
@@ -1292,6 +1310,7 @@ impl NonLivingStore {
             if e.recording.is_some() {
                 let moved = *e.position - *e.prev_position;
                 e.walk.tick(moved.x.hypot(moved.z) as f32);
+                e.body.tick();
             }
             let alive = match e.kind {
                 kind if is_arrow(kind) => tick_arrow(e, id, world),

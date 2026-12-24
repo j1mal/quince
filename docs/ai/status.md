@@ -4,9 +4,10 @@ Updated 2026-12-24. Keep this short and true: it is what the next session starts
 
 **Goal:** play the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server, properly.
 **Now:** it joins, looks right beside the real client, and the basics of survival work in scripted tests: crafting,
-sleeping, fighting, modded tools and armour, structures and their loot. Nobody has played it for an evening yet.
-**Priority (owner):** what is needed to play comes first, client-side extras later. Of those, a JEI-like recipe
-viewer and a minimap with a world map are wanted most.
+sleeping, fighting, modded tools and armour, structures and their loot. All 144 quests were completed on the pack's
+official server files by test players using commands to skip travel and grinding ([quest list](../modded/bmc4-quests.md)).
+Nobody has played it for an evening yet.
+**Priority (owner):** the pack must be completable, even if rough. Then comfort: a minimap with a world map, looks.
 
 ## BMC4
 
@@ -19,7 +20,10 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. No attack or special animations |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
-| Screens | 47 of 80 menu types recorded. 7 of 8 tried opened; Chipped's workbench didn't. Moving items into Supplementaries' safe was seen to last |
+| Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
+| Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
+| Bosses | Every boss a quest asks for was killed, most with their health lowered by command. They have no attack animations |
+| Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
@@ -30,12 +34,15 @@ Seen beside the real client in a normally generated world: terrain, trees, a vil
 match. Falling leaves were missing in the owner's screenshots and weren't looked at since. Scripted tests draw no clouds or
 particles on purpose (`deterministic`).
 
-Reported or seen, cause not looked into yet:
+Known problems:
 
-- **Vanilla torches draw wrong** (owner's screenshot, 2026-12-24): each shows as three small pieces floating above one
-  another instead of one torch. Normal, redstone and soul torches all do it.
-- **Block packets skipped**: a session in a generated world logged 116 times `Skipping malformed block packet: expected a
-  compound tag at byte 11`. What those blocks should have shown is missing.
+- A brand-new player's first reward claim can end as "pending review": the pack's Fast Async World Save writes their file late.
+  The server decides this, not the client. The two claims it hit stayed stuck.
+- "Too Expensive!" is drawn from 40 levels on, though the pack has no limit. Easy Magic's reroll button isn't shown.
+- A trading post opened nothing with no villagers near; its own offers message isn't read. Mowzie's trade buttons do nothing.
+- Dragon eggs show `block.dragonmounts.dragon_egg` as their name: the mod adds the breed in code.
+- `alexsmobs:tendon_segment` and `cataclysm:tidal_tentacle` lost their recordings in the last client export, cause unknown.
+- Friends&Foes' spawn eggs log `color integer is outside i32`.
 
 Smaller differences still there:
 
@@ -50,7 +57,7 @@ Smaller differences still there:
 - In the real pack zombies and husks don't show the item they hold (some mod's doing, not traced). Ours do, as in vanilla.
 - Night vision brightens blocks but not the sky's fog.
 
-Known gaps: item NBT in inventory clicks; menus of changing size show only the recorded slots; canvas sign textures
+Known gaps: menus of changing size show only the recorded slots; canvas sign textures
 (Farmer's Delight); `caxton` fonts; `zeta:main`'s login message is only acknowledged.
 
 ## Biomes O' Plenty
@@ -76,10 +83,10 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-1. Fix the torches and the skipped block packets (both above), then whatever else the owner finds while playing.
-2. Live parts of recorded screens: progress bars and buttons. Then the 33 menu types not recorded.
-3. Item NBT in inventory clicks.
-4. A recipe viewer, then a minimap and world map.
+1. A real evening of play by the owner, without commands, and whatever that turns up.
+2. Live parts of recorded screens: progress bars and buttons. Then the menu types not recorded.
+3. Attack animations of bosses, so their hits can be seen coming.
+4. A minimap and world map. Quest boards and parties.
 5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried
