@@ -206,6 +206,12 @@ pub(crate) fn decode_raw_game_packet(
         );
     }
     if is_custom_payload(packet_id)
+        && let Some(talk) = dialogue(payload)
+    {
+        send_ordered(event_tx, NetworkEvent::Dialogue(talk));
+        return claimed("dialogue", Some(Ok::<(), String>(())));
+    }
+    if is_custom_payload(packet_id)
         && let Some(event) = super::waybound::event(payload)
     {
         return claimed(
@@ -397,6 +403,13 @@ const IGNORED_PACKETS: &[&str] = &[
     "test_instance_block_status",
     "transfer",
 ];
+
+fn dialogue(payload: &[u8]) -> Option<crate::ui::dialogue::Conversation> {
+    let mut reader = Reader::new(payload);
+    let channel = reader.utf(32767).ok()?;
+    let (&kind, body) = payload.get(reader.pos()..)?.split_first()?;
+    crate::ui::dialogue::opened(channel, kind, body)
+}
 
 fn is_custom_payload(packet_id: u32) -> bool {
     use pomme_protocol::{Direction, PacketTable, Phase};

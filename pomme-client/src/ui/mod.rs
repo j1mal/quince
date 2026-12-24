@@ -13,6 +13,7 @@ pub mod creative_tab_data;
 pub mod credits_roll;
 pub mod death;
 pub mod debug_entries;
+pub mod dialogue;
 pub mod effects_in_inventory;
 pub mod enchantment;
 pub mod font;

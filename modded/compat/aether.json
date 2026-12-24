@@ -1,0 +1,27 @@
+{
+  "dialogues": [
+    {
+      "channel": "aether:main",
+      "opens": 17,
+      "reply": 29,
+      "leave": 3,
+      "pages": [
+        {
+          "text": "gui.aether.queen.title",
+          "choices": [
+            { "text": "gui.aether.player.dialog.question", "says": 0 },
+            { "text": "gui.aether.player.dialog.challenge", "page": 1 },
+            { "text": "gui.aether.player.dialog.leave", "says": 3 }
+          ]
+        },
+        {
+          "text": "gui.aether.queen.dialog.challenge",
+          "choices": [
+            { "text": "gui.aether.player.dialog.have_medals", "says": 1 },
+            { "text": "gui.aether.player.dialog.deny_fight", "says": 2 }
+          ]
+        }
+      ]
+    }
+  ]
+}

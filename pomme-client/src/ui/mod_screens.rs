@@ -23,6 +23,7 @@ pub struct ModScreens {
     pub quests: QuestBook,
     pub quests_open: bool,
     pub recipes: RecipeViewer,
+    pub dialogue: Option<super::dialogue::Conversation>,
 }
 
 /// What a screen wants done outside it.
@@ -34,13 +35,15 @@ pub enum Action {
 
 impl ModScreens {
     pub fn is_open(&self) -> bool {
-        self.quests_open || self.recipes.is_open()
+        self.quests_open || self.recipes.is_open() || self.dialogue.is_some()
     }
 
     /// Escape: closes the screen on top.
     pub fn escape(&mut self) {
         if self.recipes.is_open() {
             self.recipes.close();
+        } else if let Some(dialogue) = &mut self.dialogue {
+            dialogue.leaving = true;
         } else {
             self.quests_open = false;
         }
@@ -49,6 +52,7 @@ impl ModScreens {
     pub fn close(&mut self) {
         self.recipes.close();
         self.quests_open = false;
+        self.dialogue = None;
     }
 
     pub fn build(
@@ -61,6 +65,10 @@ impl ModScreens {
         frame.elements.push(MenuElement::BlurBackground);
         if self.recipes.is_open() {
             self.recipes.build(frame, bench, &mut actions);
+        } else if let Some(dialogue) = &mut self.dialogue {
+            if !dialogue.build(frame, &mut actions) {
+                self.dialogue = None;
+            }
         } else {
             self.quests.build(frame, journal, &mut actions);
         }

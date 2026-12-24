@@ -250,6 +250,8 @@ pub enum NetworkEvent {
         entity_id: i32,
         parts: Vec<Option<crate::entity::body_parts::Placed>>,
     },
+    /// A mod's character wants an answer.
+    Dialogue(crate::ui::dialogue::Conversation),
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     EntityEquipment {

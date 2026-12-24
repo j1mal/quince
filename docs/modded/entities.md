@@ -65,3 +65,13 @@ Not covered:
 - A player sits 0.0375 higher in a boat than on 1.20.1 (26.3's rule).
 
 `modded/client-tests/signs.toml` and `boats.toml` check both on a live server.
+
+## Talking to them
+
+Some characters open a window that only the mod's client code knows, such as the Aether's Valkyrie
+Queen, who doesn't fight before she is asked to. `dialogues` in `modded/compat/<mod>.json` describes
+these: the Forge `channel`, the number of the message that `opens` one (its body is the character's
+entity id as an int), and the `reply` message (that id and one byte). Each page has a `text` and
+`choices`, by translation key: a choice `says` a number to the server or turns to another `page`.
+Closing the window says `leave`. An answer that changes its words with what you carry always has the
+same words here; the server checks what you carry either way.

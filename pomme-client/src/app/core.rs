@@ -2908,6 +2908,10 @@ impl AppCore {
                 NetworkEvent::BodyParts { entity_id, parts } => {
                     game.non_living_store.place_parts(entity_id, &parts);
                 }
+                NetworkEvent::Dialogue(dialogue) => {
+                    game.mod_screens.dialogue = Some(dialogue);
+                    self.apply_cursor_grab(window, Some(game));
+                }
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::EntityEquipment { entity_id, slots } => {
                     if let Some(e) = game.entity_store.living.get_mut(&entity_id) {
