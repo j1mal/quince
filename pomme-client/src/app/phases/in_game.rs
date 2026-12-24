@@ -6433,7 +6433,10 @@ pub fn update_game(
         },
         effective_rd,
         distant_terrain,
-        player_preview,
+        player_preview.map(|preview| crate::renderer::PlayerPreview {
+            curios: game.curios.shown(game.player.entity_id),
+            ..preview
+        }),
         book_preview,
         entity_preview,
         game.player.eyes_in_water,

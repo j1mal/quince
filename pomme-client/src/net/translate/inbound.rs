@@ -72,6 +72,9 @@ impl Translation {
         let ids = self.game_ids.as_ref()?;
         let entity = var_u32(&mut Cursor::new(payload))?;
         let lift = state.index_lifts.get(&entity).copied();
+        let added = state.added_data.get(&entity).copied();
+        // Only the player's own entity isn't spawned by the server.
+        let added = added.unwrap_or_else(|| modded::AddedData::of("minecraft:player"));
         let placeholder = state.placeholders.get_mut(&entity);
         let minecart = state.legacy_minecarts.get_mut(&entity);
 
@@ -81,6 +84,7 @@ impl Translation {
             ids,
             self.to_native,
             lift,
+            added,
             minecart,
             placeholder,
         )
@@ -112,6 +116,8 @@ impl Translation {
         else {
             return;
         };
+        let added = modded::AddedData::of_type(native);
+        state.added_data.insert(entity, added);
         let declared = modded::declared_entity(native);
         let Some(kind) = <EntityKind as pomme_registry::Registry>::from_u32(native)
             .or(declared.map(|entity| entity.kind))
@@ -141,6 +147,11 @@ impl Translation {
         };
         let variant_at = match declared {
             Some(declared) => declared.variant_index,
+            // A llama's carpet was a number until 1.20.5 made it equipment.
+            // TODO: show it, as that equipment.
+            None if matches!(kind, EntityKind::Llama | EntityKind::TraderLlama) => {
+                ids.v765.is_some().then_some(20)
+            }
             None => (is_boat(kind) && ids.v767.is_some()).then_some(11),
         };
         let shift = variant_at

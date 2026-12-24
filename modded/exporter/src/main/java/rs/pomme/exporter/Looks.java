@@ -32,7 +32,6 @@ final class Looks {
     /** Where {@code Entity}'s and {@code LivingEntity}'s own fields end; those never pick a look. */
     private static final int ENTITY_FIELDS = 8;
     private static final int LIVING_FIELDS = 15;
-    private static final int MOB_FLAGS = 15;
     private static final byte AGGRESSIVE = 4;
     private static final int LARGEST_NUMBER = 47;
     private static final int MOST_VALUES = 256;
@@ -56,17 +55,19 @@ final class Looks {
     /** The fields of {@code entity} and what to try in each. Those nothing is known of are left out. */
     static List<List<Value>> fields(Minecraft game, Entity entity) throws ReflectiveOperationException {
         List<List<Value>> fields = new ArrayList<>();
+        int mobFlags = DataLayout.mobFlags();
+        List<Integer> added = DataLayout.added(entity);
         int first = entity instanceof LivingEntity ? LIVING_FIELDS : ENTITY_FIELDS;
         for (SynchedEntityData.DataItem<?> item : items(entity.getEntityData())) {
             int index = item.getAccessor().getId();
-            if (index < first) {
+            if (index < first || added.contains(index)) {
                 continue;
             }
             @SuppressWarnings("unchecked")
             EntityDataAccessor<Object> field = (EntityDataAccessor<Object>) item.getAccessor();
             Object now = item.getValue();
             Set<Object> values = new LinkedHashSet<>();
-            if (index == MOB_FLAGS && entity instanceof Mob) {
+            if (index == mobFlags && entity instanceof Mob) {
                 values.add(AGGRESSIVE);
             } else if (now instanceof Boolean on) {
                 values.add(!on);
@@ -147,7 +148,7 @@ final class Looks {
     }
 
     @SuppressWarnings("unchecked")
-    private static Collection<SynchedEntityData.DataItem<?>> items(SynchedEntityData data) throws ReflectiveOperationException {
+    static Collection<SynchedEntityData.DataItem<?>> items(SynchedEntityData data) throws ReflectiveOperationException {
         for (Field field : SynchedEntityData.class.getDeclaredFields()) {
             if (field.getType() == Int2ObjectMap.class) {
                 field.setAccessible(true);

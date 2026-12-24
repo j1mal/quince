@@ -1,3 +1,5 @@
+mod worn;
+
 use std::f32::consts::PI;
 
 use glam::camera::rh::{proj, view};
@@ -7,6 +9,7 @@ use crate::renderer::entity_model::{
     HumanoidArmPose, HumanoidArmorSlot, ModelCube, cube_face_positions, cube_face_uvs,
     humanoid_armor_parts,
 };
+use crate::renderer::pipelines::custom_geometry::CustomGeometryPipeline;
 use crate::renderer::pipelines::entity_renderer::{
     ARMOR_ALPHA_CUTOFF, ARMOR_SUBMIT_ORDER, EntityRenderer, WHITE_TINT,
 };
@@ -93,6 +96,7 @@ pub struct SkinPreviewPipeline {
     arm_mvp_sets: [Vec<rhi::backend::BindGroup>; 2],
     arm_mvp_buffers: [Vec<rhi::backend::Buffer>; 2],
     armor_meshes: [PreviewArmorMesh; 4],
+    worn: worn::Vertices,
     swing_start: Option<std::time::Instant>,
     slim: bool,
 }
@@ -180,6 +184,7 @@ impl SkinPreviewPipeline {
             arm_mvp_sets: [right_arm_sets, left_arm_sets],
             arm_mvp_buffers: [right_arm_buffers, left_arm_buffers],
             armor_meshes,
+            worn: worn::vertices(device),
             swing_start: None,
             slim,
             body_buffer,
@@ -245,12 +250,14 @@ impl SkinPreviewPipeline {
     #[allow(clippy::too_many_arguments)]
     pub fn draw_in_box(
         &mut self,
+        device: &rhi::backend::Device,
         pass: &mut rhi::backend::RenderPassEncoder,
         frame: usize,
         p: &PlayerPreview,
         sw: f32,
         sh: f32,
         entity_renderer: &EntityRenderer,
+        custom_textures: &CustomGeometryPipeline,
         arm_poses: [HumanoidArmPose; 2],
     ) -> PreviewHands {
         let cx = p.rect[0] + p.rect[2] / 2.0;
@@ -289,6 +296,9 @@ impl SkinPreviewPipeline {
             arm_rots,
         );
         self.draw_armor(pass, frame, p, entity_renderer);
+        let head_turn = Mat4::from_rotation_y(head_yaw_rad - body_rot_rad)
+            * Mat4::from_rotation_x(head_pitch_rad);
+        self.draw_worn(device, pass, frame, p, custom_textures, head_turn, arm_rots);
 
         let body_rot_mat = Mat4::from_rotation_y(body_rot_rad);
         let hands = [0, 1].map(|i| {
@@ -433,6 +443,7 @@ impl SkinPreviewPipeline {
         for mesh in &mut self.armor_meshes {
             destroy(&mut mesh.buffer);
         }
+        self.worn.destroy(device);
 
         self.pipeline.destroy(device);
         self.armor_pipeline.destroy(device);

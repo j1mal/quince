@@ -1566,6 +1566,10 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if crate::restart::wanted() {
+            event_loop.exit();
+            return;
+        }
         // Vanilla `FramerateLimitTracker` holds its loading screen to 60 fps
         // (`OUT_OF_LEVEL_MENU_LIMIT`).
         if let AppPhase::Setup {

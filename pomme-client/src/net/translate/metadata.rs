@@ -11,7 +11,8 @@ use super::*;
 /// always be walked without full component codecs — the remainder is copied
 /// verbatim, which is correct unless a shifted serializer or a lifted index
 /// follows one. `lift` is how the entity's wire numbers its values other than
-/// 26.3 (`SessionState::index_lifts`); `minecart`
+/// 26.3 (`SessionState::index_lifts`), once what mods `added` is out;
+/// `minecart`
 /// the display of a minecart synced in the layout before 1.21.5
 /// ([`translate_legacy_minecart`]); `placeholder` what is
 /// known of one whose type is a mod's.
@@ -30,6 +31,7 @@ pub(super) fn translate_entity_data(
     ids: &GameIds,
     remaps: &RegistryRemaps,
     lift: Option<IndexShift>,
+    added: modded::AddedData,
     mut minecart: Option<&mut LegacyMinecartDisplay>,
     mut placeholder: Option<&mut modded::Placeholder>,
 ) -> Option<Vec<u8>> {
@@ -58,9 +60,11 @@ pub(super) fn translate_entity_data(
         }
         let old = var_u32(&mut cur)?;
         let value_at = cur.position() as usize;
-        if placeholder.is_some() && modded::is_mod_entity_data(index) {
+        let own = added.vanilla(index);
+        if own.is_none() || placeholder.is_some() && modded::is_mod_entity_data(index) {
             unwanted = Some((entry, index, value_at));
         }
+        let index = own.unwrap_or(index);
         let Some(new) = ids.serializer_map.to_native(old) else {
             if ids
                 .serializer_map

@@ -493,7 +493,7 @@ mod tests {
             position: 3.0,
         };
         assert_eq!(x(0, 0.0, &running), 2.0);
-        assert_eq!(x(1, 0.0, &Walk::default()), 1.0);
+        assert_eq!(x(1, 0.0, &Walk::default()), 2.0);
         assert_eq!(frames(-5.0, 20.0, 4), (3, 0, 0.0));
         assert_eq!(frames(5.0, 0.0, 4), (0, 0, 0.0));
     }

@@ -17,7 +17,9 @@
 //! TODO: `container_click` hashes its stacks, so 1.20.1 gets them without
 //! their NBT and answers by sending the slots again.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use pomme_modpack::Pack;
 use pomme_registry::builtin::{EntityKind, MobEffect};
@@ -226,6 +228,43 @@ impl Placeholder {
             out.extend_from_slice(&[entity::modded::VARIANT_INDEX, INT_SERIALIZER]);
             wire::write_varint(out, look as u32);
         }
+    }
+}
+
+/// The numbers of the entity data mods add to a vanilla entity, in order.
+#[derive(Clone, Copy)]
+pub(super) struct AddedData(&'static [u8]);
+
+impl AddedData {
+    /// For an entity of type `id`, in native numbering.
+    pub(super) fn of_type(id: u32) -> Self {
+        let native = RegistryTable::native();
+        let name = native.name_of(ClientRegistry::EntityType, id);
+        Self::of(name.unwrap_or_default())
+    }
+
+    pub(super) fn of(name: &str) -> Self {
+        static ALL: OnceLock<HashMap<String, Vec<u8>>> = OnceLock::new();
+        let Some(pack) = pomme_modpack::active() else {
+            return Self(&[]);
+        };
+        let load = || pack.optional_table("entity_data").unwrap_or_default();
+        let name = if name.contains(':') {
+            Cow::Borrowed(name)
+        } else {
+            Cow::Owned(format!("minecraft:{name}"))
+        };
+        Self(ALL.get_or_init(load).get(&*name).map_or(&[], Vec::as_slice))
+    }
+
+    /// The number vanilla has for the data at `index`, `None` if a mod added
+    /// it.
+    pub(super) fn vanilla(self, index: u8) -> Option<u8> {
+        if self.0.contains(&index) {
+            return None;
+        }
+        let before = self.0.iter().filter(|added| **added < index).count();
+        index.checked_sub(u8::try_from(before).ok()?)
     }
 }
 

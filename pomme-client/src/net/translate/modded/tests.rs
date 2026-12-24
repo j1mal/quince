@@ -386,3 +386,13 @@ fn a_direct_section_is_padded_by_a_byte_more() {
     assert!(chunk(1).is_some());
     assert!(chunk(0).is_none());
 }
+
+#[test]
+fn data_a_mod_added_is_taken_out_and_the_rest_moves_down() {
+    let added = AddedData(&[15, 18]);
+    let vanilla = [14, 15, 16, 17, 18, 19].map(|index| added.vanilla(index));
+    assert_eq!(
+        vanilla,
+        [Some(14), None, Some(15), Some(16), None, Some(17)]
+    );
+}

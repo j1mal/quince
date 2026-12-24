@@ -18,8 +18,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 3. The login goes through `pomme-forge`: FML3 inside vanilla login queries. It answers the mod and channel
    lists and compares every registry's ids with the export.
 4. Forge numbers content **per world**. If ids differ, `Pack::save_server_ids` writes `server-ids.json`
-   into the export and the login ends asking for a restart; the next load applies it
-   (`pomme-modpack/src/renumber.rs`). Content the export lacks refuses the login.
+   into the export and the client starts itself again, joining the same server (`restart.rs`);
+   the next load applies it (`pomme-modpack/src/renumber.rs`). Content the export lacks refuses the login.
 5. In game, block state ids stay the server's. Items, entities, menus, sounds and block entities are
    remapped by name to native ids, with modded ones numbered past the native end
    ([registries](../modded/registries.md)).
@@ -37,6 +37,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Per-mod data, embedded | `modded/compat/*.json`, listed in `compat.rs` | none |
 | Tints, emissive blocks, mod fluids | `world/block/compat.rs` ([blocks](../modded/blocks.md)) | `model.rs`, `render_assets.rs`, `mesher.rs`, `fog.rs` |
 | Modded entities, signs, boats | `entity/modded.rs` ([entities](../modded/entities.md)) | `entity`, `renderer/pipelines`, `world/block_entity.rs` |
+| Restarting for a new numbering | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
+| Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
 | Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |
 | Recorded container screens | `ui/recorded_screen.rs` | `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |

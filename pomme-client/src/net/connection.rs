@@ -115,9 +115,11 @@ pub fn spawn_connection(rt: &tokio::runtime::Runtime, args: ConnectArgs) -> Conn
     let (packet_tx, packet_rx) = mpsc::unbounded_channel::<Outbound>();
     let game_packet_tx = packet_tx.clone();
     let packet_tx = PacketSender::new(packet_tx);
+    let server = crate::restart::address(&args.transport);
     let task = rt.spawn(async move {
         if let Err(e) = connect_to_server(args, event_tx.clone(), game_packet_tx, packet_rx).await {
             tracing::error!("Network error: {e}");
+            crate::restart::note(&e, server);
             let reason = friendly_error_reason(&e);
             send_ordered(&event_tx, NetworkEvent::Disconnected { reason });
         }
