@@ -1,0 +1,46 @@
+# Architecture of the modded support
+
+There is no JVM here, so a mod's Java never runs. What a mod adds reaches the client three ways:
+
+1. **Pack export.** `modded/exporter`, a Forge mod, runs inside the pack's server and writes its blocks,
+   states, shapes, registries and assets to a folder ([format](../modded/pack-format.md)).
+2. **The server**, over the network, as for vanilla.
+3. **Our own code and data** for what a mod does only in client code: tints, renderers, screens.
+
+## A join, step by step
+
+1. `--mod-pack <dir>`: `pomme-client/src/lib.rs` loads the export with `pomme_modpack::Pack::load` and
+   `activate`s it, once per run and **before any block or registry table is built**.
+2. The export's `resources/` becomes a resource pack (`app/core.rs`, `register_mod_pack_assets`). The
+   vanilla block cache is off, since models now depend on the pack.
+3. The login goes through `pomme-forge`: FML3 inside vanilla login queries. It answers the mod and channel
+   lists and compares every registry's ids with the export.
+4. Forge numbers content **per world**. If ids differ, `Pack::save_server_ids` writes `server-ids.json`
+   into the export and the login ends asking for a restart; the next load applies it
+   (`pomme-modpack/src/renumber.rs`). Content the export lacks refuses the login.
+5. In game, block state ids stay the server's. Items, entities, menus, sounds and block entities are
+   remapped by name to native ids, with modded ones numbered past the native end
+   ([registries](../modded/registries.md)).
+
+## Where our code is
+
+| Area | Ours | Hooks in Pomme's files |
+|---|---|---|
+| Export reading, renumbering | `pomme-modpack/` | `lib.rs`, `args.rs` |
+| Forge login | `pomme-forge/` | `net/connection.rs`, `net/resolve.rs`, `pomme-protocol/src/login.rs` |
+| Registry ids | `modded.rs` in `pomme-protocol/src/registries`, `pomme-registry/src`, `pomme-item/src` | `registries.rs`, `macros.rs`, `defaults.rs` |
+| Packets | `net/translate/modded.rs` | `net/translate/*` |
+| Block tables | `world/block/modded.rs` | `world/block/mod.rs`, `block_state_table.rs`, `json_bundle.rs` |
+| Forge model loaders (`forge:obj`, `forge:composite`, part lists) | `world/block/model/custom.rs` | `world/block/model.rs` |
+| Sky, fog and day cycle before 1.21.11 | `net/legacy_environment.rs` | `net/environment_wire.rs`, `lifecycle_wire.rs` |
+| Exporter, test mod, scripts | `modded/` | none |
+
+Paths without a crate are in `pomme-client/src`. For the full list of touched files:
+`git diff --stat master...main`.
+
+## Limits worth knowing
+
+- Block state ids are `u32`, up to 2^24. Pomme had `u16`, and real packs pass 65,535.
+- The block atlas holds 65,536 textures, the terrain vertex's 16-bit sprite field. The quad's face, which
+  shared that field in Pomme, moved to `PackVertex::shade`.
+- One pack per process, because the tables are built once.
