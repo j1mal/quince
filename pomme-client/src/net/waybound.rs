@@ -80,6 +80,7 @@ impl Journal {
             } => {
                 if self.part(transfer, index, total, &bytes) {
                     tracing::info!("Quest journal: {} sections", self.sections.len());
+                    #[cfg(feature = "test-harness")]
                     if let Ok(path) = std::env::var("QUINCE_DUMP_QUESTS") {
                         let _ = std::fs::write(
                             path,
