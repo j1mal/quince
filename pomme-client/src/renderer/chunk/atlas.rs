@@ -1058,16 +1058,18 @@ impl TextureAtlas {
         let mut sprite_alpha_masks = HashMap::new();
         let mut sprite_pixels = HashMap::new();
         let mut rects = vec![missing_region.pixel_rect];
+        let mut overflow = 0usize;
         for src in &sources {
             match placements.get(src.name.as_str()) {
                 Some(Some((cx, cy))) => {
                     let mut region = pixel_region(*cx, *cy, src.w, src.h, atlas_size);
-                    // TODO: an atlas past 8192 sprites needs a wider vertex
-                    // sprite field (`SPRITE_BITS`).
-                    region.sprite = u16::try_from(rects.len())
-                        .ok()
-                        .filter(|&id| id < 1 << crate::renderer::chunk::mesher::SPRITE_BITS)
-                        .expect("the atlas holds fewer than 8192 sprites");
+                    // The terrain vertex's sprite field is 16 bits.
+                    let Ok(sprite) = u16::try_from(rects.len()) else {
+                        overflow += 1;
+                        regions.insert(src.name.clone(), missing_region);
+                        continue;
+                    };
+                    region.sprite = sprite;
                     region.opaque = src.opaque;
                     region.translucent = src.translucent;
                     rects.push(region.pixel_rect);
@@ -1103,6 +1105,9 @@ impl TextureAtlas {
             }
         }
 
+        if overflow > 0 {
+            tracing::warn!("{overflow} textures past the atlas's 65536 show as missing");
+        }
         let uv_map = AtlasUVMap::new(
             regions,
             sprite_alpha_masks,

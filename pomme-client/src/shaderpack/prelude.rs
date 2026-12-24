@@ -10,7 +10,7 @@
 use super::glsl::translate::Prelude;
 use super::preprocess::render_stage;
 use crate::renderer::chunk::mesher::{
-    POS_BIAS, POS_RANGE, SPRITE_BITS, TERRAIN_UV_BITS, TERRAIN_UV_FIXED_SCALE,
+    POS_BIAS, POS_RANGE, TERRAIN_UV_BITS, TERRAIN_UV_FIXED_SCALE,
 };
 
 /// How a pack wants terrain's `gl_Color`, from `shaders.properties`.
@@ -275,7 +275,6 @@ const float POMME_POS_RANGE = {POS_RANGE:?};
 const float POMME_POS_BIAS = {POS_BIAS:?};
 const float POMME_UV_SCALE = {TERRAIN_UV_FIXED_SCALE:?};
 const uint POMME_UV_BITS = {TERRAIN_UV_BITS}u;
-const uint POMME_SPRITE_BITS = {SPRITE_BITS}u;
 
 layout(location = 0) in vec2 pomme_in_pos_xy;
 layout(location = 1) in float pomme_in_pos_z;
@@ -308,11 +307,10 @@ const TERRAIN_SETUP: &str = "
     vec3 local = vec3(pomme_in_pos_xy, pomme_in_pos_z) * POMME_POS_RANGE - POMME_POS_BIAS;
     vec3 rel = pomme_section_origin() - pomme_eye.xyz + local;
     pomme_Vertex = vec4(rel, 1.0);
-    uint sprite = pomme_in_sprite & ((1u << POMME_SPRITE_BITS) - 1u);
-    pomme_Normal = POMME_FACE_NORMALS[min(pomme_in_sprite >> POMME_SPRITE_BITS, 6u)];
+    pomme_Normal = POMME_FACE_NORMALS[min(uint(round(pomme_in_shade.w * 255.0)), 6u)];
     uint mask = (1u << POMME_UV_BITS) - 1u;
     vec2 sprite_uv = vec2(pomme_in_uv & mask, (pomme_in_uv >> POMME_UV_BITS) & mask) / POMME_UV_SCALE;
-    uvec4 rect = pomme_sprite_rects[sprite];
+    uvec4 rect = pomme_sprite_rects[pomme_in_sprite];
     vec2 atlas_uv = (vec2(rect.xy) + sprite_uv * vec2(rect.zw)) / pomme_atlas_size.xy;
     pomme_MultiTexCoord0 = vec4(atlas_uv, 0.0, 1.0);
     pomme_MultiTexCoord1 = vec4(round(pomme_in_light_tint.r * 255.0), float(pomme_in_uv >> 24), 0.0, 1.0);

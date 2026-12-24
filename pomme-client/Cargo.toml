@@ -133,3 +133,4 @@ paranoid-android = "0.2"
 
 [dev-dependencies]
 pomme-protocol = { path = "../pomme-protocol", features = ["vanilla-fixtures"] }
+pomme-modpack = { path = "../pomme-modpack", features = ["test-pack"] }

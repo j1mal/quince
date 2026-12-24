@@ -9,6 +9,10 @@ use pomme_registry::DataRegistryKey;
 use pomme_registry::data::DecoratedPotPatternKey;
 use serde::Deserialize;
 
+mod custom;
+
+use custom::{Chain, CustomGeometry, CustomParts};
+
 use super::json_bundle::JsonBundle;
 use super::render_assets::{FaceTextures, LoadProgress, Tint};
 use crate::assets::AssetId;
@@ -27,6 +31,8 @@ use crate::world::block_entity::pottery_pattern;
 pub(crate) struct ModelInputs {
     pub(super) blockstates: BTreeMap<ResourceId, Vec<ResourceContent>>,
     pub(crate) models: BTreeMap<ResourceId, ResourceContent>,
+    /// The Wavefront meshes and materials mods keep beside their models.
+    meshes: BTreeMap<ResourceId, ResourceContent>,
     pub(crate) items: BTreeMap<ResourceId, ResourceContent>,
     grass_colormap: Option<ResourceContent>,
 }
@@ -53,6 +59,13 @@ impl ModelInputs {
             .into_iter()
             .map(|(id, resource)| (id, resource.content().clone()))
             .collect();
+        let meshes = resources
+            .list_resources("models", &|id| {
+                id.path().ends_with(".obj") || id.path().ends_with(".mtl")
+            })?
+            .into_iter()
+            .map(|(id, resource)| (id, resource.content().clone()))
+            .collect();
         let items = resources
             .list_resources("items", &|id| id.path().ends_with(".json"))?
             .into_iter()
@@ -66,6 +79,7 @@ impl ModelInputs {
         Ok(Self {
             blockstates,
             models,
+            meshes,
             items,
             grass_colormap,
         })
@@ -136,6 +150,8 @@ struct ModelFile {
     display: HashMap<String, serde_json::Value>,
     gui_light: Option<GuiLight>,
     ambientocclusion: Option<bool>,
+    #[serde(flatten)]
+    custom: CustomGeometry,
 }
 
 /// Model files parsed so far, and the bundle they're read from when there's
@@ -144,6 +160,8 @@ struct ModelFile {
 struct ModelLoader<'a> {
     models: HashMap<String, Option<ModelFile>>,
     bundle: Option<&'a JsonBundle>,
+    /// How many custom models the one being resolved is nested in.
+    depth: u32,
 }
 
 impl<'a> ModelLoader<'a> {
@@ -151,6 +169,7 @@ impl<'a> ModelLoader<'a> {
         Self {
             models: HashMap::new(),
             bundle,
+            depth: 0,
         }
     }
 }
@@ -998,7 +1017,7 @@ pub fn bake_item_models(
             // A generated flat item may have several layers. Vanilla assigns
             // tint index N to layerN, so keep every layer in order instead of
             // collapsing the item to layer0.
-            if parts.len() == 1 && resolved.elements.is_empty() {
+            if parts.len() == 1 && !resolved.has_shape() {
                 let mut keys = Vec::new();
                 for layer in 0..5 {
                     let Some(value) = resolved.textures.get(&format!("layer{layer}")) else {
@@ -1800,6 +1819,7 @@ struct ResolvedModel {
     gui_transform: DisplayTransform,
     gui_light: GuiLight,
     ground_transform: Mat4,
+    custom: CustomParts,
 }
 
 fn resolve_model(
@@ -1814,6 +1834,7 @@ fn resolve_model(
     let mut ground_transform: Option<Mat4> = None;
     let mut ambient_occlusion: Option<bool> = None;
     let mut current_id = model_id.to_string();
+    let mut custom = Chain::default();
 
     for _ in 0..20 {
         let Some(model) = load_model(&current_id, inputs, cache) else {
@@ -1826,8 +1847,11 @@ fn resolve_model(
                 .or_insert_with(|| value.clone());
         }
 
-        if elements.is_none() && !model.elements.is_empty() {
-            elements = Some(model.elements.clone());
+        if elements.is_none() {
+            custom.visit(&current_id, &model.custom);
+            if !custom.is_custom() && !model.elements.is_empty() {
+                elements = Some(model.elements.clone());
+            }
         }
         if gui_transform.is_none()
             && let Some(transform) = model.display.get("gui").and_then(parse_display_transform)
@@ -1860,14 +1884,22 @@ fn resolve_model(
         resolved_textures.insert(key.clone(), resolve_ref(value, &texture_map, 0));
     }
 
-    ResolvedModel {
+    let custom = custom.resolve(&resolved_textures, inputs, cache);
+    let mut resolved = ResolvedModel {
         textures: resolved_textures,
         elements: elements.unwrap_or_default(),
         ambient_occlusion: ambient_occlusion.unwrap_or(true),
         gui_transform: gui_transform.unwrap_or(DisplayTransform::IDENTITY),
         gui_light: gui_light.unwrap_or_default(),
         ground_transform: ground_transform.unwrap_or(Mat4::IDENTITY),
+        custom,
+    };
+    if gui_transform.is_none()
+        && let Some(transform) = resolved.part_gui_transform()
+    {
+        resolved.gui_transform = transform;
     }
+    resolved
 }
 
 fn resolve_ref(value: &str, map: &HashMap<String, String>, depth: u32) -> String {
@@ -1902,7 +1934,9 @@ fn read_model(
     let id = AssetId::parse(model_id)
         .resource_id("models", ".json")
         .ok()?;
-    let contents = read_json(bundle, &id, || inputs.models.get(&id))?;
+    let Some(contents) = read_json(bundle, &id, || inputs.models.get(&id)) else {
+        return renamed_model(model_id);
+    };
     match serde_json::from_str(&contents) {
         Ok(model) => Some(model),
         Err(error) => {
@@ -1912,6 +1946,26 @@ fn read_model(
             None
         }
     }
+}
+
+/// A vanilla model that older mods build on and later versions renamed.
+fn renamed_model(model_id: &str) -> Option<ModelFile> {
+    let (parent, slots): (&str, &[(&str, &str)]) = match strip_mc_prefix(model_id) {
+        "block/chain" => ("block/iron_chain", &[]),
+        "block/template_farmland" => (
+            "block/template_cube_bottom_top_indented",
+            &[("bottom", "#dirt"), ("side", "#dirt")],
+        ),
+        _ => return None,
+    };
+    Some(ModelFile {
+        parent: Some(parent.to_owned()),
+        textures: slots
+            .iter()
+            .map(|&(slot, texture)| (slot.to_owned(), texture.to_owned()))
+            .collect(),
+        ..Default::default()
+    })
 }
 
 /// Contents from the selected bundle, else the same source-pinned input.
@@ -1963,12 +2017,14 @@ fn bake_resolved_model(
     uvlock: bool,
     tint: super::render_assets::Tint,
 ) -> Option<BakedModel> {
-    if resolved.elements.is_empty() {
-        return None;
-    }
     let rotation = (rot_x != 0 || rot_y != 0).then(|| model_rotation(rot_x, rot_y));
-
     let mut quads = Vec::new();
+    custom::bake_mesh(resolved, rotation, &mut quads);
+    for part in &resolved.custom.models {
+        if let Some(part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
+            quads.extend(part.quads);
+        }
+    }
 
     for element in &resolved.elements {
         let from = [
@@ -2678,6 +2734,7 @@ mod tests {
             gui_transform: DisplayTransform::IDENTITY,
             gui_light: GuiLight::Side,
             ground_transform: Mat4::IDENTITY,
+            custom: CustomParts::default(),
         };
 
         let baked = bake_resolved_model(&resolved, 0, 270, false, Tint::None).unwrap();
@@ -2711,6 +2768,7 @@ mod tests {
             gui_transform: DisplayTransform::IDENTITY,
             gui_light: GuiLight::default(),
             ground_transform: Mat4::IDENTITY,
+            custom: CustomParts::default(),
         }
     }
 
@@ -2782,6 +2840,7 @@ mod tests {
             gui_transform: DisplayTransform::IDENTITY,
             gui_light: GuiLight::default(),
             ground_transform: Mat4::IDENTITY,
+            custom: CustomParts::default(),
         };
         let baked = bake_resolved_model(&resolved, 0, 0, false, Tint::None).unwrap();
         assert_eq!(baked.quads[0].tint_index, Some(1));

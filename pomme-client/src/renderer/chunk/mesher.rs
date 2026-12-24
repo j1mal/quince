@@ -29,7 +29,7 @@ struct TerrainVertex {
     /// `AtlasRegion::sprite`, resolved to a rectangle in the fragment shader.
     sprite: u16,
     /// The quad's face, as [`face_code`] packs it.
-    face: u16,
+    face: u8,
     light: VertexLight,
     /// The quad's tint, as [`pack_tint_shifted`] packs it.
     tint: u32,
@@ -64,7 +64,8 @@ pub struct PackedVertex {
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct PackVertex {
     pub vertex: PackedVertex,
-    /// Ambient occlusion, face shade and flat shade, then padding.
+    /// Ambient occlusion, face shade and flat shade, then the quad's face as
+    /// [`face_code`] packs it.
     pub shade: [u8; 4],
     pub entity: u32,
 }
@@ -184,7 +185,7 @@ fn pack_shader_vertex(v: &TerrainVertex) -> PackVertex {
             unorm8(v.light.ao),
             unorm8(v.light.face),
             unorm8(v.flat_shade),
-            0,
+            v.face,
         ],
         entity: v.entity,
     }
@@ -198,7 +199,7 @@ fn packed_with_shade(v: &TerrainVertex, shade: f32) -> PackedVertex {
             quantize_coord(v.position[1]),
             quantize_coord(v.position[2]),
         ],
-        sprite: v.sprite | v.face << SPRITE_BITS,
+        sprite: v.sprite,
         uv: pack_sprite_uv(v.sprite_uv[0])
             | pack_sprite_uv(v.sprite_uv[1]) << TERRAIN_UV_BITS
             | u32::from(v.light.sky) << 24,
@@ -210,10 +211,9 @@ fn packed_with_shade(v: &TerrainVertex, shade: f32) -> PackedVertex {
     }
 }
 
-/// A quad's face for [`PackedVertex::sprite`]'s top bits: `Direction` + 1,
-/// or 0 for none.
-fn face_code(face: Option<Direction>) -> u16 {
-    face.map_or(0, |dir| dir as u16 + 1)
+/// A quad's face for [`PackVertex::shade`]: `Direction` + 1, or 0 for none.
+fn face_code(face: Option<Direction>) -> u8 {
+    face.map_or(0, |dir| dir as u8 + 1)
 }
 
 fn section_aabb(verts: &[TerrainVertex]) -> ChunkAABB {

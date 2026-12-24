@@ -2228,9 +2228,9 @@ mod tests {
         let world = quiet_world(&chunks);
         let sand = BlockStateTable::native().find_state("sand", &[]);
         let at = DVec3::new(2.5, 70.0, 3.5);
-        let mut store = spawn(EntityKind::FallingBlock, at, i32::from(sand.id()));
+        let mut store = spawn(EntityKind::FallingBlock, at, sand.id() as i32);
         let block = store.get(1).unwrap();
-        assert_eq!(block.block_state, Some(u32::from(sand.id())));
+        assert_eq!(block.block_state, Some(sand.id()));
         assert_eq!(block.start_pos, BlockPos::new(2, 70, 3));
         assert!(store.tick(&world).is_empty());
         let block = store.get(1).unwrap();

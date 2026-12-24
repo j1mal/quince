@@ -8,7 +8,7 @@ expect = { terrain = "settled" }
 timeout_ms = 30000
 
 [[step]]
-look_at = [100.5, -60.5, 108.5]
+look_at = [100.5, -60.0, 109.5]
 
 [[step]]
 wait_ms = 500
