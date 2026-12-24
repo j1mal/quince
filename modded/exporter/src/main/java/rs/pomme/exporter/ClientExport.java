@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
@@ -34,6 +35,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 
 /**
@@ -56,7 +58,8 @@ final class ClientExport {
     private boolean connecting;
     private boolean started;
     private boolean toured;
-    private final ScreenCapture screens = new ScreenCapture(warnings::add);
+    private final VanillaTextures vanilla = new VanillaTextures();
+    private final ScreenCapture screens = new ScreenCapture(warnings::add, vanilla);
 
     private ClientExport(Path out) {
         this.out = out;
@@ -68,6 +71,8 @@ final class ClientExport {
             ClientExport export = new ClientExport(Path.of(folder).toAbsolutePath());
             MinecraftForge.EVENT_BUS.addListener(export::tick);
             MinecraftForge.EVENT_BUS.addListener(export::chat);
+            MinecraftForge.EVENT_BUS.addListener(ClientExport::draw);
+            MinecraftForge.EVENT_BUS.addListener(export::laidOut);
         }
     }
 
@@ -87,13 +92,26 @@ final class ClientExport {
             }
             return;
         }
-        screens.tick(game);
         // Without a tour the server says nothing.
         if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
             return;
         }
         started = true;
         run(game);
+    }
+
+    /** A tick would be too late: a busy client handles many menus in one. */
+    private void laidOut(ScreenEvent.Init.Post event) {
+        if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
+            screens.capture(Minecraft.getInstance(), screen);
+        }
+    }
+
+    /** A menu opened without its block or data may fail to draw, which would end the game. */
+    private static void draw(ScreenEvent.Render.Pre event) {
+        if (event.getScreen() instanceof AbstractContainerScreen<?>) {
+            event.setCanceled(true);
+        }
     }
 
     private void chat(ClientChatReceivedEvent event) {
@@ -107,10 +125,14 @@ final class ClientExport {
             Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
             screens.write(out.resolve("screens.json"));
             Map<String, JsonArray> items = itemTints(game);
-            new EntityCapture(out.resolve("entities"), warnings::add).run(game);
+            EntityCapture entities = new EntityCapture(out.resolve("entities"), warnings::add, vanilla);
+            BlockCapture blocks = new BlockCapture(warnings::add, entities, vanilla);
+            blocks.run(game);
+            entities.run(game);
             Thread files = new Thread(() -> {
                 try {
-                    new ResourceCollector(out.resolve("resources"), warnings::add).collect(game.getResourceManager(), items);
+                    ResourceZip.write(out, root -> new ResourceCollector(root, warnings::add)
+                            .collect(game.getResourceManager(), items, vanilla.used, blocks.files));
                     Files.write(out.resolve("client-warnings.txt"), warnings);
                     ExporterMod.LOG.info("Client export written to {} in {} ms", out, (System.nanoTime() - start) / 1_000_000);
                 } catch (Throwable e) {

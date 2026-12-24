@@ -1454,7 +1454,10 @@ impl AppCore {
                 title: crate::chat_component::Component::text("Mod pack"),
                 known_pack_info: None,
             },
-            PhysicalPack::Folder(pack.resources_dir()),
+            pack.resources_zip().map_or_else(
+                || PhysicalPack::Folder(pack.resources_dir()),
+                PhysicalPack::Zip,
+            ),
             PackEnablementConfig {
                 required: true,
                 default_position: PackPosition::Bottom,
@@ -3075,7 +3078,8 @@ impl AppCore {
                         MenuKind::Smithing => Some(ContainerScreen::Smithing),
                         MenuKind::Stonecutter => Some(ContainerScreen::Stonecutter),
                         MenuKind::Merchant => Some(ContainerScreen::Merchant),
-                        _ => None,
+                        other => crate::ui::recorded_screen::of_menu(other.to_str())
+                            .map(ContainerScreen::Recorded),
                     };
                     tracing::info!("The server opened menu {container_id}");
                     if let Some(screen) = screen {

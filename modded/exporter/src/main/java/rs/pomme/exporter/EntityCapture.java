@@ -24,6 +24,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -46,8 +47,11 @@ final class EntityCapture {
 
     private final Path out;
     private final Consumer<String> warn;
+    private final VanillaTextures vanilla;
+    private final Sprites sprites = new Sprites(Minecraft.getInstance());
 
-    EntityCapture(Path out, Consumer<String> warn) {
+    EntityCapture(Path out, Consumer<String> warn, VanillaTextures vanilla) {
+        this.vanilla = vanilla;
         this.out = out;
         this.warn = warn;
     }
@@ -112,7 +116,7 @@ final class EntityCapture {
         JsonArray parts = new JsonArray();
         for (Map.Entry<Key, Part> entry : first.entrySet()) {
             JsonObject part = new JsonObject();
-            part.addProperty("texture", entry.getKey().texture);
+            part.addProperty("texture", vanilla.name(new ResourceLocation(entry.getKey().texture)));
             part.addProperty("blend", entry.getKey().blend);
             part.addProperty("vertices", entry.getValue().count());
             part.addProperty("offset", data.position());
@@ -150,7 +154,7 @@ final class EntityCapture {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Map<Key, Part> frame(Minecraft game, Entity entity, double age, double walk, float speed) {
+    private Map<Key, Part> frame(Minecraft game, Entity entity, double age, double walk, float speed) {
         entity.tickCount = (int) age;
         float partial = (float) (age - (int) age);
         if (entity instanceof LivingEntity living) {
@@ -167,14 +171,45 @@ final class EntityCapture {
         }
         entity.setYRot(0);
         entity.yRotO = 0;
-        Capture capture = new Capture();
         EntityRenderer renderer = game.getEntityRenderDispatcher().getRenderer(entity);
-        renderer.render(entity, 0, partial, new PoseStack(), capture, LightTexture.FULL_BRIGHT);
-        capture.parts.values().removeIf(part -> part.count() < 4);
-        return capture.parts;
+        return record(source -> renderer.render(entity, 0, partial, new PoseStack(), source, LightTexture.FULL_BRIGHT));
     }
 
-    private record Key(String texture, String blend) {}
+    /** What {@code draw} draws, by the image file and blending it uses. */
+    Map<Key, Part> record(Consumer<MultiBufferSource> draw) {
+        Capture capture = new Capture();
+        draw.accept(capture);
+        Map<Key, Part> parts = new LinkedHashMap<>();
+        capture.parts.forEach((key, part) -> {
+            if (sprites.isAtlas(key.texture)) {
+                unstitch(key, part, parts);
+            } else {
+                parts.computeIfAbsent(key, k -> new Part()).vertices.addAll(part.vertices.subList(0, part.count()));
+            }
+        });
+        parts.values().removeIf(part -> part.count() < 4);
+        return parts;
+    }
+
+    /** Splits an atlas's quads by the image each shows, which the client has as a file. */
+    private void unstitch(Key key, Part part, Map<Key, Part> parts) {
+        for (int i = 0; i < part.count(); i += 4) {
+            List<float[]> quad = part.vertices.subList(i, i + 4);
+            float u = (quad.get(0)[3] + quad.get(2)[3]) / 2;
+            float v = (quad.get(0)[4] + quad.get(2)[4]) / 2;
+            sprites.at(key.texture, u, v).ifPresent(source -> {
+                Part own = parts.computeIfAbsent(new Key(source.texture(), key.blend), k -> new Part());
+                for (float[] vertex : quad) {
+                    float[] moved = vertex.clone();
+                    moved[3] = source.u(vertex[3]);
+                    moved[4] = source.v(vertex[4]);
+                    own.vertices.add(moved);
+                }
+            });
+        }
+    }
+
+    record Key(String texture, String blend) {}
 
     /** Hands each textured quad render type a recorder, and everything else one that is dropped. */
     private static final class Capture implements MultiBufferSource {
@@ -195,9 +230,13 @@ final class EntityCapture {
     }
 
     /** One texture's vertices, four to a quad. */
-    private static final class Part implements VertexConsumer {
+    static final class Part implements VertexConsumer {
         private final List<float[]> vertices = new ArrayList<>();
         private float[] next = {0, 0, 0, 0, 0, 1, 1, 1, 1};
+
+        List<float[]> corners() {
+            return vertices.subList(0, count());
+        }
 
         int count() {
             return vertices.size() / 4 * 4;

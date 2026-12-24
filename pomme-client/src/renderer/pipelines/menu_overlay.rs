@@ -2616,6 +2616,9 @@ pub enum MenuElement {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SpriteId {
+    /// An image of a mod's screen, by its index in
+    /// `ui::recorded_screen::textures`.
+    Recorded(u16),
     Hotbar,
     HotbarSelection,
     HotbarOffhandLeft,
@@ -4470,6 +4473,13 @@ fn build_sprite_atlas(
                 tracing::warn!("Failed to load sprite {asset_key}: {e}");
                 images.push((id, vec![255, 0, 255, 255], 1, 1, 0.0));
             }
+        }
+    }
+    for (index, id) in crate::ui::recorded_screen::textures().iter().enumerate() {
+        if let (Ok(index), Ok(image)) = (u16::try_from(index), load_resource_image(resources, id)) {
+            let (w, h) = (image.width(), image.height());
+            let pixels = image.to_rgba8().into_raw();
+            images.push((SpriteId::Recorded(index), pixels, w, h, 0.0));
         }
     }
     for (wood, [standing, hanging]) in crate::world::modded_signs::gui_images(resources) {

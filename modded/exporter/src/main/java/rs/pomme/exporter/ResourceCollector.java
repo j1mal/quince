@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -84,9 +85,12 @@ final class ResourceCollector {
 
     /**
      * What a running client uses, vanilla's own files aside: the mods' files, those they
-     * generate, and the enabled resource packs. {@code tints} are the items' colours.
+     * generate, and the enabled resource packs. {@code tints} are the items' colours, and
+     * {@code vanilla} the game's own files that recordings need. {@code recorded} files replace
+     * the mods' own.
      */
-    void collect(ResourceManager resources, Map<String, JsonArray> tints) throws IOException {
+    void collect(ResourceManager resources, Map<String, JsonArray> tints, Set<ResourceLocation> vanilla,
+            Map<String, byte[]> recorded) throws IOException {
         clear();
         Files.createDirectories(out);
         Files.writeString(out.resolve("pack.mcmeta"), METADATA);
@@ -97,6 +101,15 @@ final class ResourceCollector {
             ResourceLocation sounds = new ResourceLocation(namespace, "sounds.json");
             add(sounds, resources.getResourceStack(sounds));
         }
+        for (ResourceLocation id : vanilla) {
+            Resource file = resources.getResourceOrThrow(id);
+            sources.put(VanillaTextures.NAMESPACE + "/" + id.getPath(), List.of(new Source("vanilla", () -> {
+                try (InputStream in = file.open()) {
+                    return in.readAllBytes();
+                }
+            })));
+        }
+        recorded.forEach((path, data) -> sources.put(path, List.of(new Source("recorded", () -> data))));
         write(tints);
     }
 

@@ -33,7 +33,11 @@ public final class ExporterMod {
     }
 
     private static void onStarted(ServerStartedEvent event) {
-        Path out = Path.of(System.getProperty("pomme.export.dir", "pomme-export")).toAbsolutePath();
+        String folder = System.getProperty("pomme.export.dir", "pomme-export");
+        if (folder.equals("none")) {
+            return;
+        }
+        Path out = Path.of(folder).toAbsolutePath();
         MinecraftServer server = event.getServer();
         long start = System.nanoTime();
         Export export = new Export(out);

@@ -271,6 +271,9 @@ impl CustomGeometryPipeline {
         let recorded = crate::entity::recorded::textures().iter().enumerate();
         sources.extend(recorded.filter_map(|(index, id)| {
             let index = u16::try_from(index).ok()?;
+            // A texture the mod makes at run time isn't in the export; its
+            // quads aren't drawn.
+            crate::assets::resource_content(resources, id).ok()?;
             Some((CustomTexture::Recorded(index), vec![id.clone()]))
         }));
         for (key, ids) in sources {

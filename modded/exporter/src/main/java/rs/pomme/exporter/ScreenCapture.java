@@ -25,15 +25,15 @@ final class ScreenCapture {
     private final Map<String, JsonObject> screens = new TreeMap<>();
     private final Consumer<String> warn;
 
-    ScreenCapture(Consumer<String> warn) {
+    private final VanillaTextures vanilla;
+
+    ScreenCapture(Consumer<String> warn, VanillaTextures vanilla) {
+        this.vanilla = vanilla;
         this.warn = warn;
     }
 
-    /** Called each tick; a screen is recorded once, after it has been laid out. */
-    void tick(Minecraft game) {
-        if (!(game.screen instanceof AbstractContainerScreen<?> screen)) {
-            return;
-        }
+    /** Called when a screen has been laid out; each menu type is recorded once. */
+    void capture(Minecraft game, AbstractContainerScreen<?> screen) {
         String name;
         try {
             name = Export.name(BuiltInRegistries.MENU.getKey(screen.getMenu().getType()));
@@ -57,9 +57,10 @@ final class ScreenCapture {
         ExporterMod.LOG.info("Captured {} screens", screens.size());
     }
 
-    private static void record(Minecraft game, AbstractContainerScreen<?> screen, JsonObject row) {
+    private void record(Minecraft game, AbstractContainerScreen<?> screen, JsonObject row) {
         row.addProperty("width", screen.getXSize());
         row.addProperty("height", screen.getYSize());
+        row.addProperty("title", screen.getTitle().getString());
         JsonArray slots = new JsonArray();
         for (Slot slot : screen.getMenu().slots) {
             JsonArray at = new JsonArray();
@@ -71,7 +72,7 @@ final class ScreenCapture {
             slots.add(at);
         }
         row.add("slots", slots);
-        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop());
+        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
         screen.render(recorder, -4096, -4096, 0);
         row.add("images", recorder.images);
         row.add("texts", recorder.texts);
@@ -84,9 +85,12 @@ final class ScreenCapture {
         private final int left;
         private final int top;
 
-        Recorder(Minecraft game, int left, int top) {
+        private final VanillaTextures vanilla;
+
+        Recorder(Minecraft game, int left, int top, VanillaTextures vanilla) {
             super(game, game.renderBuffers().bufferSource());
             this.left = left;
+            this.vanilla = vanilla;
             this.top = top;
         }
 
@@ -98,7 +102,7 @@ final class ScreenCapture {
         private void image(ResourceLocation texture, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th) {
             float[] at = place(x, y);
             JsonObject image = new JsonObject();
-            image.addProperty("texture", texture.toString());
+            image.addProperty("texture", vanilla.name(texture));
             JsonArray rect = new JsonArray();
             for (float value : new float[] {at[0], at[1], w, h}) {
                 rect.add(value);

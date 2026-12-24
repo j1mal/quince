@@ -16,8 +16,15 @@ block_sounds.json  optional: what each block sounds like
 movement.json      optional: blocks with odd friction, speed or jump factors
 items.json         optional: what the client predicts of each item
 particles.json     optional: every particle type
+water.json         optional: blocks always full of water
+tints.json         client: each block's tint colours
+entities/          client: recordings of the modded entities
+screens.json       client: recordings of the modded container screens
 resources/         a resource pack: pack.mcmeta and assets/<namespace>/...
+resources.zip      client: a fuller pack in one file, read instead of resources/ when present
 ```
+
+The ones marked *client* need the real game, see [the client export](#the-client-export).
 
 Rules:
 
@@ -82,3 +89,45 @@ nothing). One that doesn't parse is logged and treated as missing.
 - `particles.json`: `{name: {"simple", "always_show"}}`. `simple` is a type with
   no options on the wire. The client can't size any other of a mod's, so it
   drops the packet, or the rest of the entity's data, that has one.
+- `water.json`: names of modded blocks with no `waterlogged` property that hold
+  a water source in every state, such as sea plants.
+
+## The client export
+
+Mods do much in client code alone: they generate models and textures while the
+game loads, colour blocks and draw their own mobs and screens. The same exporter
+in a real client records the results into an existing server export:
+
+1. Start the server with `-Dpomme.export.dir=<folder>`, and
+   `-Dpomme.export.menus=<player>` to have it open every menu it can for them.
+2. Once it logs "Pack export written", start the game with the same pack, the
+   exporter, `-Dpomme.export.client=<folder>` and
+   `-Dpomme.export.connect=<host:port>`. It joins, writes its part and quits.
+
+A server export deletes `resources.zip`, so the client's part has to be written
+again after each one. `-Dpomme.export.dir=none` starts a server without exporting. What couldn't be recorded is in `client-warnings.txt`.
+
+- `resources.zip` is what the client really uses: the assets mods generate and
+  the resource packs that were on, vanilla's own left out. Recordings that draw
+  one of vanilla's images name it `vanilla-1.20.1:...`, since newer versions
+  moved or redrew some.
+- Blocks without a model that a block entity renderer draws, like chests, get a
+  blockstate file and `forge:obj` meshes in `models/block/pomme_export/`, as they
+  look when just placed.
+- `tints.json`: `{name: [four tints]}` by tint index, each `"grass"`,
+  `"foliage"`, `"water"`, `"#rrggbb"` or `null` for none. Items' colours are
+  `minecraft:constant` tints of their item definitions.
+- `entities/entities.json`, by type: `width`, `height`, `category`, `living`,
+  `eye_height`, and for one that draws something `file`, `idle_frames`,
+  `idle_ticks`, `walk_frames`, `walk_length` and `parts`, each `{"texture",
+  "blend", "vertices", "offset"}` with `blend` one of `cutout`, `translucent` and
+  `emissive`. The file is little-endian. At a part's `offset` each vertex has its
+  look, `u` and `v` as `f32` and four colour bytes; then every idle frame and
+  every walking frame has each vertex's position as three `i16`, 512 to a block.
+  Four vertices make a quad. The entity faces yaw 0. The idle frames spread over
+  `idle_ticks`; the walking ones over `walk_length` of vanilla's walk animation
+  position, at full speed. An animation whose frames draw different quads is cut
+  to its first frame or left out.
+- `screens.json`, by menu type: `width`, `height`, `title`, `slots` (`[x, y, the
+  player inventory index or -1, active]`), `images` (`{"texture", "rect": [x, y,
+  w, h], "uv": [u0, v0, u1, v1]}`) and `texts`, all from the panel's corner.

@@ -9,6 +9,8 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,11 +19,13 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.network.NetworkHooks;
 
 /**
  * Opens a menu of every modded type for a player, a few ticks each, so that a client export
@@ -111,9 +115,17 @@ final class MenuTour {
             if (!state.hasBlockEntity() && provider == null) {
                 return false;
             }
+            // The client's side of the menu may look for the block, which is otherwise sent later.
+            visitor.connection.send(new ClientboundBlockUpdatePacket(level, spot));
+            BlockEntity entity = level.getBlockEntity(spot);
+            Packet<?> data = entity == null ? null : entity.getUpdatePacket();
+            if (data != null) {
+                visitor.connection.send(data);
+            }
             state.use(level, visitor, InteractionHand.MAIN_HAND, hit);
             if (visitor.containerMenu == visitor.inventoryMenu && provider != null) {
-                visitor.openMenu(provider);
+                // Most mods' menus read their block's position from the packet.
+                NetworkHooks.openScreen(visitor, provider, spot);
             }
             if (visitor.containerMenu == visitor.inventoryMenu) {
                 return false;

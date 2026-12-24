@@ -2,6 +2,14 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-24: record client-only content from a real game instead of rebuilding it per mod.** Better MC has 891 modded
+  entity types from dozens of mods and several animation libraries; writing each by hand never ends. A recording of the
+  drawn quads works for all of them. The cost: a mob shows one look and two motions (idle, walking), not its variants,
+  attacks or head turning, and somebody has to run the pack in the real game once. Compat files win over recordings.
+- **2026-12-24: clicks in recorded screens aren't predicted.** Only the server knows such a menu's rules, so the client
+  waits for its answer. Items move a round trip later, but never wrongly.
+- **2026-12-24: read a big pack's assets from one zip.** Better MC's export is 336,000 files, and a first start from a
+  cold disk took minutes.
 - **2026-12-24: mod support is general features plus one small data file per mod** (`modded/compat/<mod>.json`), in this
   repository. A separate, downloadable compat repository can come once three to five mods work and the format is stable.
   Mods needing real code get general building blocks ("spin this model"), and a small module in the client if that isn't

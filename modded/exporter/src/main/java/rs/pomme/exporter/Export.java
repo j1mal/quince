@@ -67,6 +67,8 @@ final class Export {
 
     /** The mods' files, which take much longer; no game thread is needed. Call it last. */
     void resources() throws IOException {
+        // An older run's archive would hide what is written now.
+        Files.deleteIfExists(ResourceZip.of(out));
         new ResourceCollector(out.resolve("resources"), this::warn).collect();
         Files.write(out.resolve("warnings.txt"), warnings);
         writeManifest();
