@@ -35,7 +35,9 @@ before running client builds or `just client-pre-pr`.
 For builds run from an editor or agent, launch it from the configured environment
 so its build processes inherit the SDK variables.
 
-Clone with submodules, since singleplayer builds SteelMC by default:
+Clone with submodules. Quince leaves singleplayer (SteelMC) out of its builds by
+default, but Cargo still needs the submodule checked out; add
+`--features singleplayer` to build it in:
 
 ```bash
 git clone --recurse-submodules https://github.com/PommeMC/Client.git

@@ -12,6 +12,7 @@ mod attribute;
 mod audio;
 mod benchmark;
 mod chat_component;
+mod compat;
 #[cfg(feature = "cpu-bench")]
 mod cpu_bench;
 mod dirs;

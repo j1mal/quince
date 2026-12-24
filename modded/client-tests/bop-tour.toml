@@ -1,91 +1,74 @@
 # Visits Biomes O' Plenty biomes in testserver-walk's world (seed 1) and takes a picture of each.
 
+[[step]]
+wait_ms = 4000
+[[step]]
+chat = "/gamemode spectator"
+[[step]]
+wait_ms = 500
+
 # lavender_field
 [[step]]
-chat = "/spreadplayers 752 80 0 1 false @s"
+chat = "/tp @s 752.5 80 80.5 -45 20"
 [[step]]
 wait_ms = 5000
 [[step]]
 expect = { terrain = "settled" }
 timeout_ms = 30000
-[[step]]
-chat = "/tp @s ~ ~10 ~ -45 20"
-[[step]]
-wait_ms = 300
 [[step]]
 screenshot = "lavender_field"
 
 # maple_woods
 [[step]]
-chat = "/spreadplayers -1488 -848 0 1 false @s"
+chat = "/tp @s -1487.5 91 -846.5 -45 20"
 [[step]]
 wait_ms = 5000
 [[step]]
 expect = { terrain = "settled" }
 timeout_ms = 30000
-[[step]]
-chat = "/tp @s ~ ~10 ~ -45 20"
-[[step]]
-wait_ms = 300
 [[step]]
 screenshot = "maple_woods"
 
 # redwood_forest
 [[step]]
-chat = "/spreadplayers 528 -80 0 1 false @s"
+chat = "/tp @s 529.5 119 -79.5 -45 20"
 [[step]]
 wait_ms = 5000
 [[step]]
 expect = { terrain = "settled" }
 timeout_ms = 30000
-[[step]]
-chat = "/tp @s ~ ~10 ~ -45 20"
-[[step]]
-wait_ms = 300
 [[step]]
 screenshot = "redwood_forest"
 
 # bayou
 [[step]]
-chat = "/spreadplayers 3408 -2224 0 1 false @s"
+chat = "/tp @s 3407.5 106 -2223.5 -45 20"
 [[step]]
 wait_ms = 5000
 [[step]]
 expect = { terrain = "settled" }
 timeout_ms = 30000
-[[step]]
-chat = "/tp @s ~ ~10 ~ -45 20"
-[[step]]
-wait_ms = 300
 [[step]]
 screenshot = "bayou"
 
 # origin_valley
 [[step]]
-chat = "/spreadplayers 2352 2416 0 1 false @s"
+chat = "/tp @s 2352.5 78 2415.5 -45 20"
 [[step]]
 wait_ms = 5000
 [[step]]
 expect = { terrain = "settled" }
 timeout_ms = 30000
-[[step]]
-chat = "/tp @s ~ ~10 ~ -45 20"
-[[step]]
-wait_ms = 300
 [[step]]
 screenshot = "origin_valley"
 
 # mystic_grove
 [[step]]
-chat = "/spreadplayers 1328 816 0 1 false @s"
+chat = "/tp @s 1328.5 75 816.5 -45 20"
 [[step]]
 wait_ms = 5000
 [[step]]
 expect = { terrain = "settled" }
 timeout_ms = 30000
-[[step]]
-chat = "/tp @s ~ ~10 ~ -45 20"
-[[step]]
-wait_ms = 300
 [[step]]
 screenshot = "mystic_grove"

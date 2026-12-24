@@ -1,6 +1,6 @@
 //! Entity types of mods that behave as a vanilla kind, in their own textures
 //! and size. `EntityKind` is closed, so such an entity has the vanilla kind
-//! and a [`Look`] beside it. `modded/compat/entities/<mod>.json` declares
+//! and a [`Look`] beside it. `modded/compat/<mod>.json` declares
 //! them; docs/modded/entities.md describes the format.
 
 use std::collections::HashMap;
@@ -10,13 +10,9 @@ use pomme_registry::builtin::EntityKind;
 
 use super::LivingEntity;
 use super::dimensions::EntityDimensions;
+use crate::compat::FILES as DECLARED;
 use crate::renderer::texture_pool;
 use crate::resources::ResourceId;
-
-const DECLARED: &[(&str, &str)] = &[(
-    "biomesoplenty",
-    include_str!("../../../modded/compat/biomesoplenty.json"),
-)];
 
 /// Where the translation puts the entity data entry choosing a [`Look`]'s
 /// variant, or an old vanilla boat's wood. No entity's own data gets there.

@@ -3,35 +3,42 @@
 Updated 2026-12-24. Keep this short and true: it is what the next session starts from.
 
 **Goal:** join someone's Forge 1.20.1 modpack server with this client and have it work properly.
-**Now:** Biomes O' Plenty 18.0.0.592 (needs TerraBlender) at parity with a real Forge client.
+**Now:** Biomes O' Plenty 18.0.0.592 is nearly done; modded container screens come next.
 
-## Works, seen in game
+## Mods
 
-- Joining offline-mode Forge 47.4.0 servers, including one with Create, Farmer's Delight, Supplementaries,
-  Sophisticated Storage, Biomes O' Plenty, Chipped and Macaw's Furniture (153,803 block states).
-- Joining a server whose ids differ from the export's, after one restart.
-- Modded blocks with ordinary, `forge:obj` and `forge:composite` models; sky and day cycle on old servers.
-- Biomes O' Plenty's generated biomes (`bop-tour.toml`). Some bushes are grey until their tints land.
+| Mod | State |
+|---|---|
+| Biomes O' Plenty | Nearly complete, see below |
+| Create | Joins. Plain, obj and composite block models draw; spinning parts, machine screens and contraptions don't |
+| Farmer's Delight, Macaw's Furniture, Supplementaries | Join, most blocks draw. No screens; Supplementaries' own model loaders and code-drawn blocks are missing |
+| Chipped | Joins, blocks draw, connected textures don't connect |
+| Sophisticated Storage | Joins, barrels draw. Chests and shulkers don't, nor does any screen |
 
-## In progress: Biomes O' Plenty
+Other than Biomes O' Plenty, only a row of placed blocks was looked at (`look.toml`).
 
-| Part | Branch | State |
-|---|---|---|
-| Tints, blood fluid, biome colours, shapes | `feat/bop-blocks` | in progress |
-| Signs, hanging signs, boats | `feat/bop-signs-boats` | in progress |
-| Sounds, item and block properties, particles | `feat/bop-sounds-items` | in progress |
+## Biomes O' Plenty
 
-These branches are on the owner's PC until merged, in the worktrees `wt-handshake` (blocks), `wt-registries` (signs,
-boats) and `wt-sounds`. Check `git log main..<branch>` and each worktree's `git status` before starting over.
+Compared side by side with real Forge 47.4.10 in six biomes, same spots: terrain, plants, tints, water and fog match.
+Ours is slightly brighter (about 3%), not explained yet; the lightmap is the first suspect.
 
-Then: make `--no-default-features` (no SteelMC singleplayer) the default build and drop it from CI, as the owner asked.
+Seen in game: all 345 blocks, the blood fluid with fog, signs and hanging signs with editing, all boats and chest boats,
+block sounds, biome music, the music disc, most particles.
+
+Not done or not checked:
+
+- Blood's faint screen overlay. Underwater music goes by biome name, not tag.
+- The boat seat is 0.0375 too high. Turning a boat and second passengers weren't tried.
+- Emissive blocks at night, slowdown in flesh and webbing, the huge lily pad and cattail.
+- `/fillbiome` on an old server needs a chunk reload to show.
 
 ## Next
 
-1. Finish Biomes O' Plenty: a walk through its real biomes, not only placed blocks.
-2. Screens for modded chests and machines; today they close at once.
-3. Item NBT in inventory clicks, then modded mobs.
-4. Create's moving parts, connected textures (Athena), Sophisticated Storage's chests.
+1. Screens for modded chests and machines; today they close at once. Build general parts (slots, background, progress
+   bars) that a compat file arranges.
+2. Item NBT in inventory clicks, then modded mobs.
+3. Read compat files from a folder on disk too, so a mod can be fixed without a new build. Give the format a version then.
+4. General spinning models for Create, connected textures (Athena), Sophisticated Storage's chests.
 
 ## Never tried
 

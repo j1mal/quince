@@ -11,11 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::model::ItemTintSource;
 use super::render_assets::Tint;
 use super::{FluidKind, FluidModel};
-
-const FILES: &[(&str, &str)] = &[(
-    "biomesoplenty",
-    include_str!("../../../../modded/compat/biomesoplenty.json"),
-)];
+use crate::compat::FILES;
 
 /// `FoliageColor.getDefaultColor` in 1.20.1.
 const DEFAULT_FOLIAGE: u32 = 0x48_B518;

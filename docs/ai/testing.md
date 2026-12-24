@@ -8,7 +8,7 @@ export CARGO_BUILD_JOBS=8                    # leaves the PC usable; fewer when 
 cargo build -p pomme-client --no-default-features --features test-harness
 ```
 
-`--no-default-features` leaves out singleplayer, but `third_party/SteelMC` must still be checked out. On
+Singleplayer is off by default, but `third_party/SteelMC` must still be checked out. On
 Windows set `git config core.longpaths true` first. The client is silent until OpenAL is staged:
 `python tools/fetch_openal.py target/debug target/release` (what `just openal` runs).
 
@@ -61,6 +61,19 @@ Next to this checkout, in `testete/pommetest/`. All of it can be recreated.
 | `testserver-real` | 25571 | about ten; `fetch.mjs` downloads them |
 | `testserver-join` | 25572 | the same, for joining |
 | `testserver-bop` | 25580 | Biomes O' Plenty and TerraBlender |
+| `testserver-signs` | 25582 | the same, flat, with Tester opped: `signs.toml`, `boats.toml`, `bop-sounds.toml` |
 | `testserver-walk` | 25584 | the same with real terrain, seed 1; `bop-tour.toml` visits its biomes |
 
-`export-*` are the exports and `wt-*` git worktrees (`git worktree list` shows their branches).
+`export-*` are the exports (`testserver-join` keeps its own in `pomme-export`) and `wt-*` git worktrees (`git worktree list` shows their branches).
+
+## Comparing with real Forge
+
+The owner allows PrismLauncher for this when a question can't be settled otherwise. Use only the instance
+`Quince-BoP-reference` (Forge 47.4.10, Biomes O' Plenty, TerraBlender, the test mod); leave their others alone.
+
+1. `prismlauncher -l Quince-BoP-reference -o RefClient`, then join from Direct Connection. Joining with `-s` starts
+   before the game has loaded and times out.
+2. `refclient.ps1` beside this checkout sends clicks and keys to that window and captures it, without taking the mouse.
+3. Move both players to the same place in spectator mode with `tp <player> <x> <y> <z> <yaw> <pitch>`.
+
+Our test runs hide clouds, so their absence isn't a bug.

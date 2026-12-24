@@ -2,6 +2,13 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-24: mod support is general features plus one small data file per mod** (`modded/compat/<mod>.json`), in this
+  repository. A separate, downloadable compat repository can come once three to five mods work and the format is stable.
+  Mods needing real code get general building blocks ("spin this model"), and a small module in the client if that isn't
+  enough. No downloadable native code: it is unsafe, and needs a build per system and release. Sandboxed WebAssembly
+  plugins are the option if others want to add mods.
+- **2026-12-24: singleplayer (SteelMC) is off by default** and out of CI, at the owner's wish. The submodule and the
+  mobile crates stay, since removing them makes upstream merges harder.
 - **2026-12-24: one mod at a time, starting with Biomes O' Plenty.** It has many blocks but almost no custom
   screens or machines, so it exercises the basics every mod needs.
 - **2026-12-24: `main` is our branch, `master` mirrors Pomme.** Merges stay easy to reason about.

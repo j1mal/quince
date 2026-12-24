@@ -137,7 +137,7 @@ ios-upload team:
 
 # Everything CI checks for the Rust crates; CI runs the same recipes below,
 # so the two can't drift.
-client-pre-pr: ci-fmt ci-lint ci-test ci-singleplayer
+client-pre-pr: ci-fmt ci-lint ci-test
 
 # The client's optional features clippy covers; `ttf-fonts` needs the system
 # FreeType.
@@ -162,7 +162,7 @@ ci-test:
 # SteelMC's crate, the client with it, and the test that boots a real world.
 ci-singleplayer:
     @cargo clippy -p pomme-singleplayer --release --all-targets -- -D warnings
-    @cargo clippy -p pomme-client --release --all-targets --features {{ lint_features }} -- -D warnings
+    @cargo clippy -p pomme-client --release --all-targets --features singleplayer,{{ lint_features }} -- -D warnings
     @cargo nextest run -p pomme-singleplayer --run-ignored all
 
 # Regenerate a version's packet-id table from the decompiled reference.

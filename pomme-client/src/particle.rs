@@ -958,7 +958,7 @@ pub enum ServerParticleKind {
     GustEmitterLarge,
     /// `ParticleTypes.GUST_EMITTER_SMALL`.
     GustEmitterSmall,
-    /// One `modded/compat/particles/` describes.
+    /// One `modded/compat` describes.
     Modded(&'static modded::Definition),
 }
 

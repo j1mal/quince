@@ -1,5 +1,5 @@
 //! Mods' blocks that give off particles by themselves, as
-//! `modded/compat/particles/` describes them.
+//! `modded/compat` describes them.
 
 use glam::{DVec3, dvec3};
 use pomme_block::BlockState;

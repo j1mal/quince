@@ -170,7 +170,8 @@ jobs:
   # the only check that steel actually starts.
   singleplayer:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Quince leaves singleplayer out of its builds.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

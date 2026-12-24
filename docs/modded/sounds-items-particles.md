@@ -16,7 +16,7 @@ before those moved to other registries gets.
 
 ## Particles
 
-- `modded/compat/particles/` describes the types: `particles` says which
+- `modded/compat/` describes the types: `particles` says which
   vanilla particle each moves like (`like`) and with what numbers,
   `block_particles` which blocks give them off, on their animate tick, when a
   survival player hits them, or when touched. It is embedded in the client.

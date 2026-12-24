@@ -1,5 +1,5 @@
 //! Mods' particles, and the vanilla ones their blocks need that pomme has no
-//! other code for. `modded/compat/particles/` says for each which vanilla
+//! other code for. `modded/compat` says for each which vanilla
 //! particle it moves like and with what numbers; the sprites come from the
 //! pack. A type nobody described isn't drawn.
 
@@ -10,11 +10,7 @@ use pomme_protocol::registries::{ClientRegistry, RegistryTable};
 use serde::Deserialize;
 
 use super::*;
-
-const FILES: [&str; 2] = [
-    include_str!("../../../modded/compat/particles/minecraft.json"),
-    include_str!("../../../modded/compat/particles/biomesoplenty.json"),
-];
+use crate::compat::FILES;
 
 /// The vanilla particle whose code a modded one shares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -127,15 +123,16 @@ fn one() -> u32 {
 
 #[derive(Default, Deserialize)]
 struct File {
+    #[serde(default)]
     particles: HashMap<String, Definition>,
     #[serde(default)]
     block_particles: HashMap<String, BlockParticles>,
 }
 
-/// `modded/compat/particles/` together.
+/// `modded/compat`'s particles together.
 fn described() -> File {
     let mut all = File::default();
-    for json in FILES {
+    for (_, json) in FILES {
         let file: File = serde_json::from_str(json).expect("embedded particle data is valid");
         all.particles.extend(file.particles);
         all.block_particles.extend(file.block_particles);
