@@ -201,6 +201,7 @@ final class ChoiceCapture {
     private Recorder draw(double x, double y) {
         Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
         screen.renderWithTooltip(recorder, (int) x, (int) y, 0);
+        recorder.once();
         return recorder;
     }
 

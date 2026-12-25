@@ -27,6 +27,9 @@ final class ScreenCapture {
     final PacketTap tap = new PacketTap();
     private ScreenSession session;
     private int waiting;
+    private int idle;
+    /** Called after each, as a mod's screen may yet end the game. */
+    Runnable save = () -> {};
 
     ScreenCapture(Consumer<String> warn, VanillaTextures vanilla) {
         this.vanilla = vanilla;
@@ -52,6 +55,9 @@ final class ScreenCapture {
         int slots = screen.getMenu().slots.size();
         if (session != null && session.wants(name, slots)) {
             session.opened(screen);
+            return;
+        }
+        if (session != null && session.pressing()) {
             return;
         }
         finish();
@@ -83,8 +89,13 @@ final class ScreenCapture {
 
     void tick(Minecraft game) {
         if (session == null) {
+            // The server may have opened something that isn't recorded.
+            if (++idle % PATIENCE == 0) {
+                next(game);
+            }
             return;
         }
+        idle = 0;
         boolean done;
         try {
             waiting = session.open() ? 0 : waiting + 1;
@@ -112,6 +123,12 @@ final class ScreenCapture {
         }
         try {
             JsonObject row = session.row();
+            if (!row.has("slots")) {
+                warn.accept("screen " + session.name + ": it didn't stay open");
+                session = null;
+                waiting = 0;
+                return;
+            }
             JsonObject known = screens.putIfAbsent(session.name, row);
             if (known != null) {
                 if (!known.has("sizes")) {
@@ -124,6 +141,7 @@ final class ScreenCapture {
         }
         session = null;
         waiting = 0;
+        save.run();
     }
 
     void write(Path file) throws IOException {

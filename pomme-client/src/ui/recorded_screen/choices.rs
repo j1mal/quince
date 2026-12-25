@@ -156,9 +156,9 @@ impl Layout {
         };
         let usual = from(&images, second);
         let mut states = [usual.clone(), from(&hover, second), from(&chosen, second)];
-        for at in 1..3 {
-            if states[at].is_empty() {
-                states[at] = usual.clone();
+        for state in &mut states[1..] {
+            if state.is_empty() {
+                *state = usual.clone();
             }
         }
         images.retain(|image| !row.cells.iter().any(|&cell| around(image, cell)));

@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,10 +74,22 @@ final class ClientExport {
         String folder = System.getProperty("pomme.export.client");
         if (folder != null) {
             ClientExport export = new ClientExport(Path.of(folder).toAbsolutePath());
+            if ("screens".equals(System.getProperty("pomme.export.only"))) {
+                export.screens.save = export::saveScreens;
+            }
             MinecraftForge.EVENT_BUS.addListener(export::tick);
             MinecraftForge.EVENT_BUS.addListener(export::chat);
             MinecraftForge.EVENT_BUS.addListener(ClientExport::draw);
             MinecraftForge.EVENT_BUS.addListener(export::laidOut);
+        }
+    }
+
+    private void saveScreens() {
+        try {
+            Files.createDirectories(out);
+            screens.write(out.resolve("screens.json"));
+        } catch (IOException e) {
+            ExporterMod.LOG.warn("Saving the screens so far", e);
         }
     }
 

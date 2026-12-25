@@ -37,6 +37,20 @@ class Recorder extends GuiGraphics {
         this.top = top;
     }
 
+    /** Some mods draw the open screen once more for themselves, while it is drawn. */
+    void once() {
+        for (JsonArray rows : new JsonArray[] {images, texts, tips}) {
+            int half = rows.size() / 2;
+            boolean twice = half > 0 && rows.size() % 2 == 0;
+            for (int i = 0; twice && i < half; i++) {
+                twice = rows.get(i).equals(rows.get(half + i));
+            }
+            while (twice && rows.size() > half) {
+                rows.remove(rows.size() - 1);
+            }
+        }
+    }
+
     record Drawn(ItemStack stack, float x, float y) {}
 
     /** JEI draws its own list around every screen, which isn't the screen's. */

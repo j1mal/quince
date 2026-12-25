@@ -183,7 +183,7 @@ fn read_hex(text: &str, out: &mut Vec<u8>) -> Option<()> {
     if !digits.len().is_multiple_of(2) || !text.is_ascii() {
         return None;
     }
-    for pair in digits.chunks_exact(2) {
+    for pair in digits.as_chunks::<2>().0 {
         let pair = std::str::from_utf8(pair).ok()?;
         out.push(u8::from_str_radix(pair, 16).ok()?);
     }

@@ -112,6 +112,8 @@ final class ScreenSession {
     private JsonObject scroll;
     /** Null until looked for. */
     private String ghosts;
+    /** What the button being pressed sent. */
+    private JsonArray sent = new JsonArray();
     private final List<Count> counts = new ArrayList<>();
     private JsonObject choices;
     private String before;
@@ -129,6 +131,11 @@ final class ScreenSession {
 
     boolean shows(AbstractContainerScreen<?> other) {
         return screen == other;
+    }
+
+    /** Whether a press may just have opened another screen. */
+    boolean pressing() {
+        return pressed != null;
     }
 
     boolean wants(String type, int count) {
@@ -156,12 +163,35 @@ final class ScreenSession {
 
     private Recorder draw(double x, double y) {
         Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
+        List<AbstractWidget> hidden = new ArrayList<>();
+        for (GuiEventListener child : screen.children()) {
+            if (child instanceof EditBox box) {
+                box.setFocused(false); // its cursor blinks
+            } else if (child instanceof AbstractWidget widget && widget.visible && foreign(widget)) {
+                widget.visible = false;
+                hidden.add(widget);
+            }
+        }
         try {
             screen.renderWithTooltip(recorder, (int) x, (int) y, 0);
         } catch (RuntimeException e) {
             recorder.flush();
         }
+        hidden.forEach(widget -> widget.visible = true);
+        recorder.once();
         return recorder;
+    }
+
+    /** Whether a mod that the screen's own doesn't know put it there. */
+    private boolean foreign(Object part) {
+        String from = part.getClass().getModule().getName();
+        String own = screen.getClass().getModule().getName();
+        if (from == null || own == null || from.equals(own) || from.equals("minecraft") || from.equals("forge")) {
+            return false;
+        }
+        return net.minecraftforge.fml.ModList.get().getModContainerById(from).isPresent()
+                && net.minecraftforge.fml.ModList.get().getModContainerById(own).map(mod -> mod.getModInfo().getDependencies()
+                        .stream().noneMatch(needed -> needed.getModId().equals(from))).orElse(false);
     }
 
     /** One step; true when there is nothing left to do. */
@@ -170,7 +200,7 @@ final class ScreenSession {
             if (!reopening) {
                 if (pressed != null) {
                     pressed.closes = game.screen == null;
-                    pressed.send = PacketTap.describe(game, tap.take(game), target(), ItemStack.EMPTY);
+                    pressed.send = sent;
                     if (game.screen != null) {
                         pressed.send = new JsonArray(); // some other screen, which we don't have
                     }
@@ -202,7 +232,7 @@ final class ScreenSession {
         }
         int look = look();
         if (pressed != null) {
-            pressed.send = PacketTap.describe(game, tap.take(game), target(), ItemStack.EMPTY);
+            pressed.send = sent;
             pressed.to = look;
             if (pressedIn != look) {
                 looks.get(pressedIn).ways.putIfAbsent(look, pressed);
@@ -240,6 +270,8 @@ final class ScreenSession {
             tap.take(game);
             draw(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
             press(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
+            // Later messages are other mods' own: some send every tick.
+            sent = PacketTap.describe(game, tap.take(game), target(), ItemStack.EMPTY);
             wait = ANSWER;
             return false;
         }
@@ -366,9 +398,9 @@ final class ScreenSession {
         return all;
     }
 
-    private static void widgets(List<? extends GuiEventListener> from, List<AbstractWidget> to, int depth) {
+    private void widgets(List<? extends GuiEventListener> from, List<AbstractWidget> to, int depth) {
         for (GuiEventListener child : from) {
-            if (child.getClass().getName().startsWith("mezz.jei.") || to.size() >= MOST_BUTTONS) {
+            if (child.getClass().getName().startsWith("mezz.jei.") || foreign(child) || to.size() >= MOST_BUTTONS) {
                 continue;
             }
             if (child instanceof AbstractWidget widget) {
@@ -554,7 +586,8 @@ final class ScreenSession {
                 continue;
             }
             Button button = spot(left + slot.x + 8, top + slot.y + 8);
-            if (button != null) {
+            // A library may send the click itself in its own way.
+            if (button != null && own(button.send)) {
                 button.x = slot.x;
                 button.y = slot.y;
                 button.w = 16;
@@ -594,6 +627,18 @@ final class ScreenSession {
                 look.buttons.add(button);
             }
         }
+    }
+
+    /** Whether the messages are the game's or the screen's own mod's. */
+    private boolean own(JsonArray messages) {
+        String mod = screen.getClass().getModule().getName();
+        for (JsonElement message : messages) {
+            JsonElement channel = message.getAsJsonObject().get("channel");
+            if (channel != null && !channel.getAsString().startsWith(mod + ":")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean inside(List<float[]> taken, float x, float y) {

@@ -19,7 +19,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -60,6 +59,10 @@ final class MenuTour {
     }
 
     private record Candidate(String name, Attempt attempt) {}
+
+    /** The menu types to open, as a pattern: {@code -Dpomme.export.menu=curios:.*}. */
+    private static final java.util.regex.Pattern WANTED =
+            java.util.regex.Pattern.compile(System.getProperty("pomme.export.menu", ".*"));
 
     private final String player;
     private final Set<String> seen = new HashSet<>();
@@ -121,6 +124,7 @@ final class MenuTour {
             left = new ArrayDeque<>(blocks());
             left.addAll(items());
             left.addAll(entities());
+            left.addAll(types());
             home = visitor.position();
             ExporterMod.LOG.info("Trying {} things for menus", left.size());
         }
@@ -264,6 +268,27 @@ final class MenuTour {
         return entities;
     }
 
+    /** Menus that only a key opens, which need no more than the player. */
+    private List<Candidate> types() {
+        List<Candidate> types = new ArrayList<>();
+        for (net.minecraft.world.inventory.MenuType<?> type : BuiltInRegistries.MENU) {
+            net.minecraft.resources.ResourceLocation name = BuiltInRegistries.MENU.getKey(type);
+            if (modded(name)) {
+                types.add(new Candidate(name.toString(), (visitor, level, spot) -> {
+                    if (open == null && seen.stream().anyMatch(known -> known.startsWith(name + "/"))) {
+                        return;
+                    }
+                    // One that needs a block or the like fails to read it here, before the client hears of it.
+                    NetworkHooks.openScreen(visitor, new net.minecraft.world.SimpleMenuProvider(
+                            (id, inventory, player) -> type.create(id, inventory,
+                                    new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer())),
+                            net.minecraft.network.chat.Component.empty()));
+                }));
+            }
+        }
+        return types;
+    }
+
     private static void meet(ServerPlayer visitor, ServerLevel level, EntityType<?> type) {
         Entity entity = type.create(level);
         if (entity == null) {
@@ -311,10 +336,11 @@ final class MenuTour {
             if (visitor.containerMenu == visitor.inventoryMenu) {
                 return false;
             }
-            MenuType<?> type = visitor.containerMenu.getType();
+            net.minecraft.resources.ResourceLocation type =
+                    BuiltInRegistries.MENU.getKey(visitor.containerMenu.getType());
             // Some come in several sizes.
-            return modded(BuiltInRegistries.MENU.getKey(type))
-                    && (seen.add(BuiltInRegistries.MENU.getKey(type) + "/" + visitor.containerMenu.slots.size()) || again);
+            return modded(type) && WANTED.matcher(type.toString()).matches()
+                    && (seen.add(type + "/" + visitor.containerMenu.slots.size()) || again);
         } catch (Throwable e) {
             ExporterMod.LOG.warn("Menu of {}: {}", what.name, e.toString());
             return false;
