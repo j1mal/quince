@@ -258,6 +258,7 @@ impl GameIds {
             }),
             v770: (protocol <= 770).then(|| Ids770 {
                 chunks_biomes_id: id(Clientbound, "chunks_biomes"),
+                player_input_id: id(Serverbound, "player_input"),
                 player_command_id: id(Serverbound, "player_command"),
                 player_command_old_id: required_id(
                     table,

@@ -582,6 +582,7 @@ impl Translation {
             } else if id == v775.game_login_id {
                 // A new level holds none of the old entities.
                 state.forget_entities();
+                state.sneak.log_in(payload);
             }
         }
         let Some(rewrite) = self.rewrites.get(id as usize).copied().flatten() else {

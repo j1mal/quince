@@ -1838,7 +1838,7 @@ fn translate_set_carried_item_767() {
 }
 
 /// Outbound `player_input` becomes 767's vehicle-steering layout (axis
-/// floats + jump/shift flags).
+/// floats + jump/shift flags), after the news that sneaking started.
 #[test]
 fn translate_player_input_767() {
     let mut frame = Vec::new();
@@ -1857,7 +1857,9 @@ fn translate_player_input_767() {
     expected.extend_from_slice(&1.0f32.to_be_bytes()); // xxa: left
     expected.extend_from_slice(&1.0f32.to_be_bytes()); // zza: forward
     expected.push(3); // jump | shift
-    assert_eq!(frames, [expected]);
+    // Sneaking was a `player_command` of its own (PRESS_SHIFT_KEY).
+    let command = old_id(767, Direction::Serverbound, "player_command") as u8;
+    assert_eq!(frames, [vec![command, 0, 0, 0], expected]);
 }
 
 /// Outbound move_player flags drop 1.21.2's horizontal-collision bit,

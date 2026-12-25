@@ -33,6 +33,8 @@ pub(super) struct SessionState {
     /// The recorded actions mods' entities began in the last frame, `None`
     /// where one ended.
     pub(super) actions: Vec<(i32, Option<usize>)>,
+    /// Whether the server knows the player to be sneaking.
+    pub(super) sneak: Sneak,
 }
 
 /// How an entity's data indices differ from its native kind's.
@@ -158,6 +160,10 @@ impl TranslationSession {
 
     /// Translates an outbound game frame into the wire version's frames.
     pub fn translate_outbound_game_frame(&self, frame: Vec<u8>) -> Vec<Vec<u8>> {
-        self.tables.translate_outbound_game_frame(frame)
+        let sneak = self
+            .tables
+            .sneak_frame(&frame, &mut self.state.lock().unwrap().sneak);
+        let translated = self.tables.translate_outbound_game_frame(frame);
+        sneak.into_iter().chain(translated).collect()
     }
 }

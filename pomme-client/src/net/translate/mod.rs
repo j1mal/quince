@@ -141,7 +141,9 @@
 //!   `change_game_mode`/`custom_click_action` serverbound; the id remap absorbs
 //!   the shifts and `change_game_mode` (which doesn't exist yet) is suppressed
 //! - serverbound `player_command` still opens its action enum with
-//!   PRESS/RELEASE_SHIFT_KEY, so newer action ordinals sit two higher
+//!   PRESS/RELEASE_SHIFT_KEY, so newer action ordinals sit two higher; those
+//!   two are sent as `player_input`'s shift bit changes, which only says so
+//!   itself from 1.21.6 on
 //! - 1.21.6 inserted the `hex_color` and `dialog` argument types (and 1.20.3
 //!   `style`), shifting the `commands` parser ids after them
 //! - `change_difficulty` read an unsigned byte where 1.21.6 reads a varint;
@@ -688,9 +690,11 @@ struct Ids769 {
     container_click_old_id: u32,
 }
 
-/// Dispatch ids for the one outbound rewrite protocol 770 needs (see
-/// [`translate_player_command`]), and the `chunks_biomes` it drops.
+/// Dispatch ids for the outbound rewrites protocol 770 needs (see
+/// [`translate_player_command`] and [`Translation::sneak_frame`]), and the
+/// `chunks_biomes` it drops.
 struct Ids770 {
+    player_input_id: u32,
     player_command_id: u32,
     player_command_old_id: u32,
     chunks_biomes_id: u32,
