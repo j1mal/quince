@@ -16,6 +16,8 @@ use super::creative_inventory::CreativeTab;
 use crate::chat_component::Component;
 use crate::recipe::ItemTags;
 
+mod jei;
+
 /// Tabs on a page, and in each of its two rows.
 const PAGE: usize = 10;
 const ROW: usize = PAGE / 2;
@@ -62,6 +64,7 @@ struct Raw {
     lines: Vec<Value>,
     stacks: Vec<RawStack>,
     tabs: Vec<RawTab>,
+    jei: Option<jei::Search>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +104,8 @@ pub struct PackTabs {
     texts: Mutex<Option<(u32, Arc<Vec<String>>)>>,
     by_item: HashMap<ItemKind, Vec<u32>>,
     pages: usize,
+    /// JEI's search, in a pack that has it do the creative inventory's.
+    jei: Option<jei::Search>,
 }
 
 struct Stack {
@@ -290,6 +295,7 @@ impl PackTabs {
             texts: Mutex::new(None),
             by_item,
             pages: paged.div_ceil(PAGE),
+            jei: raw.jei.map(|jei| jei.with_places(&known)),
         }
     }
 
@@ -395,6 +401,19 @@ impl PackTabs {
             return contents.items.clone();
         }
         let mut found = contents.search.clone();
+        if let Some(jei) = &self.jei {
+            let everywhere = tab == CreativeTab::Search;
+            if everywhere || self.tab(tab).is_some_and(|tab| jei.knows(&tab.id)) {
+                let mut found = jei.find(query);
+                found.retain(|place| everywhere || contents.holds.contains(place));
+                return found;
+            }
+            // Its tree for a tab JEI doesn't have only looks in the text.
+            let text = query.strip_prefix('#').unwrap_or(query);
+            let lines = self.lines_with(text);
+            found.retain(|place| self.has_line(*place, &lines));
+            return found;
+        }
         if let Some(tag) = query.strip_prefix('#') {
             // The namespace and the path may come from two of its tags.
             let (namespace, path) = parts(tag);
@@ -413,19 +432,12 @@ impl PackTabs {
             return found;
         }
         let (namespace, text) = parts(query);
-        let lines: Vec<bool> = self
-            .texts()
-            .iter()
-            .map(|line| line.contains(text))
-            .collect();
+        let lines = self.lines_with(text);
         found.retain(|place| {
             let Some(stack) = self.stacks.get(*place as usize) else {
                 return false;
             };
-            let in_text = || {
-                let line = |line: &u32| lines.get(*line as usize).copied().unwrap_or(false);
-                stack.lines.iter().any(line)
-            };
+            let in_text = || self.has_line(*place, &lines);
             match namespace {
                 Some(namespace) => {
                     stack.namespace.contains(namespace) && (stack.path.contains(text) || in_text())
@@ -434,6 +446,18 @@ impl PackTabs {
             }
         });
         found
+    }
+
+    /// Which of the tooltips' lines have `text`.
+    fn lines_with(&self, text: &str) -> Vec<bool> {
+        let texts = self.texts();
+        texts.iter().map(|line| line.contains(text)).collect()
+    }
+
+    fn has_line(&self, place: u32, lines: &[bool]) -> bool {
+        let line = |line: &u32| lines.get(*line as usize).copied().unwrap_or(false);
+        let stack = self.stacks.get(place as usize);
+        stack.is_some_and(|stack| stack.lines.iter().any(line))
     }
 }
 
@@ -574,7 +598,7 @@ mod tests {
         assert_eq!(found(&tabs, false, "stone"), both);
         assert_eq!(found(&tabs, false, "oak_planks"), []);
         assert_eq!(found(&tabs, false, "craft: oak_pl"), [ItemKind::OakPlanks]);
-        assert_eq!(found(&tabs, false, "a:"), []);
+        assert_eq!(found(&tabs, false, "chipped:"), []);
         assert_eq!(found(&tabs, false, "block"), []);
         assert_eq!(found(&tabs, true, "block"), [ItemKind::CommandBlock]);
     }

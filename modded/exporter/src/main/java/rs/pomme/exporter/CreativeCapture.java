@@ -32,6 +32,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraftforge.common.CreativeModeTabRegistry;
+import net.minecraftforge.fml.ModList;
 
 /** The creative inventory's tabs as the game shows them: {@code creative_tabs.json}. */
 final class CreativeCapture {
@@ -81,12 +82,23 @@ final class CreativeCapture {
             }
             tabs.add(row);
         }
+        JsonObject jei = null;
+        if (ModList.get().isLoaded("jei") && SearchCapture.used()) {
+            try {
+                jei = new SearchCapture().write(RecipeCapture.runtime(), stack -> place(game, stack));
+            } catch (Throwable e) {
+                warn.accept("creative search: " + e);
+            }
+        }
         JsonObject root = new JsonObject();
         JsonArray texts = new JsonArray();
         lines.keySet().forEach(texts::add);
         root.add("lines", texts);
         root.add("stacks", stacks);
         root.add("tabs", tabs);
+        if (jei != null) {
+            root.add("jei", jei);
+        }
         try (BufferedWriter w = Files.newBufferedWriter(file)) {
             ClientExport.JSON.toJson(root, w);
         }

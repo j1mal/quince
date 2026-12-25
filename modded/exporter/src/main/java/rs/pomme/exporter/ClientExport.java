@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -133,6 +134,15 @@ final class ClientExport {
         toured |= event.getMessage().getString().equals(ExporterMod.MENUS_DONE);
     }
 
+    /** For a partial export: what a whole one puts into its resources. */
+    private void writeAssets(Map<String, byte[]> files) throws IOException {
+        for (Map.Entry<String, byte[]> asset : files.entrySet()) {
+            Path file = out.resolve("assets").resolve(asset.getKey());
+            Files.createDirectories(file.getParent());
+            Files.write(file, asset.getValue());
+        }
+    }
+
     private void run(Minecraft game) {
         long start = System.nanoTime();
         try {
@@ -145,6 +155,10 @@ final class ClientExport {
                 warnings.add("creative inventory: " + e);
             }
             if ("creative".equals(System.getProperty("pomme.export.only"))) {
+                Map<String, byte[]> files = new TreeMap<>();
+                SheetCapture.run(game.getResourceManager(), warnings::add, files);
+                LangCapture.run(game, warnings::add, files);
+                writeAssets(files);
                 Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, creative inventory only", out);
                 game.stop();
@@ -160,11 +174,7 @@ final class ClientExport {
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
                 SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
-                for (Map.Entry<String, byte[]> picture : pictures.entrySet()) {
-                    Path file = out.resolve("assets").resolve(picture.getKey());
-                    Files.createDirectories(file.getParent());
-                    Files.write(file, picture.getValue());
-                }
+                writeAssets(pictures);
                 Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, tooltips and pictures only", out);
                 game.stop();
@@ -186,6 +196,7 @@ final class ClientExport {
             }
             entities.run(game);
             SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
+            LangCapture.run(game, warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));
             if (ModList.get().isLoaded("jei")) {
                 try {
