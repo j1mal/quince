@@ -1550,6 +1550,7 @@ impl AppCore {
             .resources
             .reload_with_preparation(opened, prepare, |resources| {
                 crate::lang::load(resources);
+                crate::entity::player_action::load(resources);
                 menu.load_splashes(resources);
                 audio.reload_assets(resources);
             })?;
@@ -2929,6 +2930,9 @@ impl AppCore {
                 }
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
+                NetworkEvent::PlayerAction(message) => {
+                    game.player_actions.apply(message, game.tick_count);
+                }
                 NetworkEvent::Jade(data) => game.mod_screens.jade.hear(*data),
                 NetworkEvent::MenuData(data) => game.menu_data = data,
                 NetworkEvent::Traders(message) => {

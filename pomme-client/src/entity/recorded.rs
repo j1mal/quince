@@ -3,6 +3,8 @@
 //! docs/modded/pack-format.md). Playing them back needs none of the mod's
 //! code, whichever animation library it uses.
 
+pub mod painted;
+
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -133,6 +135,7 @@ struct Part {
 
 pub struct Recording {
     name: String,
+    painted: Vec<painted::Layer>,
     pub living: bool,
     file: Option<String>,
     /// The plain look, then those some entity data gives.
@@ -334,6 +337,18 @@ impl Recording {
             .filter(|value| !value.is_empty() && data.starts_with(value))
             .map(Vec::len)
             .max()
+    }
+
+    /// Where the entity data at `index` goes in native entity data, if it is
+    /// a painted layer's.
+    pub fn painted_places(&self, index: u8) -> impl Iterator<Item = u8> + '_ {
+        painted::places(&self.painted, index)
+    }
+
+    /// Gives a quad of [`Recording::pose`] the colour and pattern its layer
+    /// has.
+    pub fn paint(&self, quad: &mut PosedQuad, paint: &painted::Paint) {
+        paint.apply(&self.painted, quad);
     }
 
     /// The action `cue` starts.
@@ -633,6 +648,7 @@ impl Recordings {
             all.types.insert(
                 name.clone(),
                 Recording {
+                    painted: painted::layers(&name, &mut all.textures),
                     name,
                     living: row.living,
                     file: row.file,
@@ -655,6 +671,8 @@ fn recordings() -> &'static Recordings {
         };
         let mut all = Recordings::load(&pack.root().join("entities").join("entities.json"));
         all.worn = AllWorn::load(pack.root(), &mut all.textures);
+        all.textures
+            .index(crate::app::phases::mod_blocks::WAYSTONE_RUNES);
         all
     });
     &ALL
@@ -667,6 +685,11 @@ pub(super) fn worn() -> &'static AllWorn {
 /// The recording of the entity type `name`, `mod:type`.
 pub fn of_type(name: &str) -> Option<&'static Recording> {
     recordings().types.get(name)
+}
+
+/// The place of `name` in [`textures`].
+pub fn texture_index(name: &str) -> Option<u16> {
+    recordings().textures.known.get(name).copied()
 }
 
 /// Every texture the recordings use, by the index their quads give.

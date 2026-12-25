@@ -17,6 +17,7 @@ pub mod minecart;
 pub mod minecart_lerp;
 pub mod modded;
 pub mod non_living;
+pub mod player_action;
 pub mod ravager;
 pub mod recorded;
 pub mod shadow;

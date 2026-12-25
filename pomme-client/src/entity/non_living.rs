@@ -278,6 +278,7 @@ pub struct NonLivingEntity {
     pub body: super::body_parts::Body,
     /// Which of the recording's looks its data gives.
     pub look: usize,
+    pub paint: super::recorded::painted::Paint,
     pub walk: super::recorded::Walk,
     /// What of its recorded actions it is doing, and its age when it began.
     pub action: Option<(usize, u32)>,
@@ -287,6 +288,7 @@ pub struct NonLivingEntity {
     pub health: Option<f32>,
     pub attributes: AttributeMap,
     pub custom_name: Option<Vec<TextSpan>>,
+    pub custom_name_visible: bool,
 }
 
 /// `LivingEntity.hurtDuration`.
@@ -364,12 +366,14 @@ impl NonLivingEntity {
             recording: None,
             body: super::body_parts::Body::default(),
             look: 0,
+            paint: Default::default(),
             walk: super::recorded::Walk::default(),
             action: None,
             hurt_time: 0,
             health: None,
             attributes: AttributeMap::default(),
             custom_name: None,
+            custom_name_visible: false,
             minecart: MinecartState::new(kind),
             block_pos: BlockPos::new(0, 0, 0),
             direction: Direction::South,
@@ -1196,6 +1200,7 @@ impl NonLivingStore {
         };
         match (index, value) {
             (0, MetaValue::Byte(flags)) => e.shared_flags = flags,
+            (3, MetaValue::Bool(visible)) => e.custom_name_visible = visible,
             (5, MetaValue::Bool(no_gravity)) => e.no_gravity = no_gravity,
             (super::modded::VARIANT_INDEX, MetaValue::Int(look)) => {
                 if let (Some(recording), Ok(look)) = (e.recording, usize::try_from(look)) {
@@ -1204,6 +1209,7 @@ impl NonLivingStore {
                 }
             }
             (super::modded::HEALTH_INDEX, MetaValue::Float(health)) => e.health = Some(health),
+            (index, MetaValue::Int(value)) if e.paint.set(index, value) => {}
             // `HangingEntity.DATA_DIRECTION`.
             (8, MetaValue::Direction(direction)) if e.is_hanging() => {
                 e.set_direction(Direction::from_3d(direction as i32));

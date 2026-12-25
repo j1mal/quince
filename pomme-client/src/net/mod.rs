@@ -259,6 +259,7 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    PlayerAction(crate::entity::player_action::Message),
     Jade(Box<jade::Data>),
     Seasons(crate::world::seasons::Message),
     Traders(translate::trading_post::Message),

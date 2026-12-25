@@ -465,6 +465,7 @@ pub struct GameState {
     pub carried: crate::net::carried::Carriers,
     pub quests: crate::net::waybound::Journal,
     pub waystones: crate::net::waystones::Known,
+    pub player_actions: crate::entity::player_action::Actions,
     pub seasons: crate::world::seasons::Seasons,
     /// What the mod's menu that opens next starts from.
     pub menu_data: Vec<u8>,
@@ -674,6 +675,7 @@ impl GameState {
             carried: Default::default(),
             quests: Default::default(),
             waystones: Default::default(),
+            player_actions: Default::default(),
             seasons: Default::default(),
             menu_data: Vec::new(),
             mod_screens: Default::default(),
@@ -4186,6 +4188,8 @@ pub fn update_game(
 
     let enter = core.input.enter_pressed();
     let tab = core.input.tab_pressed();
+    let keys = core.input.key_mods();
+    crate::ui::pack_tooltips::hold_keys([keys.shift, keys.ctrl, keys.alt]);
     let shift = core.input.shift_held();
     let up = core.input.up_pressed();
     let down = core.input.down_pressed();
@@ -6166,6 +6170,7 @@ pub fn update_game(
                     player_arms: super::carried::arms(
                         game,
                         entity_id,
+                        partial_tick,
                         player_arms(e, partial_tick),
                     ),
                     // `EnderDragonRenderer.affectedByCulling`, and a guardian's
@@ -6290,6 +6295,7 @@ pub fn update_game(
             player_arms: super::carried::arms(
                 game,
                 game.player.entity_id,
+                partial_tick,
                 PlayerArms::new(
                     hands,
                     game.interaction.using_hand(partial_tick),
@@ -6439,6 +6445,7 @@ pub fn update_game(
         super::non_living::build(&game.non_living_store, &mut gfx.renderer, &frame)
     };
     entity_renders.extend(non_living.entities);
+    super::carried::turn_bodies(&mut entity_renders);
     if !benchmark_running {
         entity_renders.extend(spawner_renders(
             game,
@@ -6758,6 +6765,32 @@ pub fn update_game(
             });
         }
     }
+    if !benchmark_running {
+        let block_at = |pos: BlockPos| {
+            let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+            game.block_registry.block_state_data(state)
+        };
+        for (pos, be) in game.chunk_store.block_entities.near(eye, 64.0) {
+            if let Some(surface) = crate::world::cauldrons::surface(block_at(*pos), &be.nbt)
+                && block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true)
+            {
+                super::mod_blocks::push_surface(
+                    &mut custom_quads,
+                    gfx.renderer.uv_map(),
+                    &surface,
+                    (pos.corner() - anchor).as_vec3(),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
+        }
+        super::mod_blocks::push_waystones(
+            &mut custom_quads,
+            game.waystones.places(game.dimension.as_str()),
+            |(x, y, z)| block_at(BlockPos::new(x, y, z)),
+            eye,
+            anchor,
+        );
+    }
     gfx.renderer.set_custom_geometry(
         custom_quads,
         ((game.sky_state.game_time % 24000) as f32 + partial_tick) / 24000.0,
@@ -6865,6 +6898,15 @@ pub fn update_game(
                 ),
             });
         }
+        if !game.hide_gui {
+            list.extend(super::non_living::name_tags(
+                &game.non_living_store,
+                target,
+                camera,
+                partial_tick,
+                &world_light,
+            ));
+        }
         list
     };
     // Off without sky light (see `renderer::distant`'s TODO) or under a
@@ -6903,6 +6945,7 @@ pub fn update_game(
     };
     let (held_items, shown_hands, use_anim) =
         super::carried::in_hands(game, held_items, shown_hands, use_anim);
+    let use_anim = super::carried::act(game, use_anim, !core.menu.main_hand_right(), partial_tick);
     // Recompute after this frame's state changes (a finished benchmark releases
     // the cursor mid-frame), so the renderer doesn't re-hide it from a stale
     // value.

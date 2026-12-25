@@ -1,0 +1,19 @@
+{
+  "painted": {
+    "alexsmobs:terrapin": [
+      { "texture": "alexsmobs:textures/entity/terrapin/overlay/terrapin_with_overlays.png", "color": 25 },
+      {
+        "texture": "alexsmobs:textures/entity/terrapin/overlay/terrapin_shell_pattern_{}.png",
+        "color": 26,
+        "pattern": 23,
+        "patterns": 6
+      },
+      {
+        "texture": "alexsmobs:textures/entity/terrapin/overlay/terrapin_skin_pattern_{}.png",
+        "color": 27,
+        "pattern": 24,
+        "patterns": 4
+      }
+    ]
+  }
+}

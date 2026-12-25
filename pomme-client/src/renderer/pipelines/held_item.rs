@@ -57,6 +57,8 @@ pub enum UseAnim {
     Bow { time_held: f32 },
     /// A block carried in both arms, in this place whatever its own display.
     Carry(Mat4),
+    /// Moved like this by a mod's animation, without the swing.
+    Act(Mat4),
 }
 
 /// The inputs to vanilla `applyEatTransform`.
@@ -236,6 +238,7 @@ impl HeldItemPipeline {
                     item_arm_matrix(invert) * bow_matrix(time_held, invert)
                 }
                 Some(UseAnim::Carry(place)) => place,
+                Some(UseAnim::Act(moved)) => moved * first_person_item_matrix(0.0, invert),
                 None => first_person_item_matrix(hand.swing_progress, invert),
             };
             // Vanilla `submitArmWithItem`'s crossbow branch: a charged one

@@ -1,3 +1,25 @@
 {
-  "animations": { "mowziesmobs:net": { "number": 0, "varints": true } }
+  "animations": { "mowziesmobs:net": { "number": 0, "varints": true } },
+  "player_animations": {
+    "mowziesmobs:net": {
+      "start": 9,
+      "stop": 11,
+      "third_person": "mowziesmobs:animated_player",
+      "first_person": "mowziesmobs:animated_player_first_person",
+      "animations": {
+        "4": {
+          "ticks": 34,
+          "right": "axe_swing_start_right",
+          "left": "axe_swing_start_left",
+          "first_person": "axe_swing_start"
+        },
+        "5": {
+          "ticks": 33,
+          "right": "axe_swing_vertical",
+          "left": "axe_swing_vertical",
+          "first_person": "axe_swing_vertical"
+        }
+      }
+    }
+  }
 }

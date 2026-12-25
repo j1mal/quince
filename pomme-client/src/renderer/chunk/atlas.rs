@@ -793,6 +793,7 @@ pub(crate) fn atlas_texture_names(
         .texture_names()
         .chain(generated_item_textures.iter().copied())
         .chain(particle::atlas_sprites())
+        .chain(crate::world::cauldrons::atlas_sprites())
         .chain(FluidModel::sprites())
         .collect();
     (texture_names, generated_item_textures)

@@ -96,6 +96,8 @@ pub struct PlayerArms {
     pub ticks_using_item: f32,
     /// How far both reach forward around something carried, in radians.
     pub carrying: Option<f32>,
+    /// A mod's animation, in place of all the rest.
+    pub action: Option<crate::entity::player_action::Playing>,
 }
 
 impl PlayerArms {
@@ -119,6 +121,7 @@ impl PlayerArms {
             left_handed,
             ticks_using_item: using.map_or(0.0, |(_, ticks)| ticks),
             carrying: None,
+            action: None,
         }
     }
 
@@ -200,7 +203,46 @@ pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAni
         m.rot[p.right_arm] = glam::Vec3::new(-reach, 0.0, -0.05);
         m.rot[p.left_arm] = glam::Vec3::new(-reach, 0.0, 0.05);
     }
+    play_action(model, &mut m, &p, s);
     m.emit(model)
+}
+
+/// Puts each part where a mod's animation has it.
+fn play_action(model: &BakedEntityModel, m: &mut ModelPose, p: &Parts, s: &PlayerState) {
+    let lift = |right| match s.arms.pose(right) {
+        PlayerArmPose::Item => 0.31415927,
+        PlayerArmPose::Block => 0.9424779,
+        _ => 0.0,
+    };
+    let body = crate::entity::player_action::Body {
+        head_x_rot: s.head_x_rot_deg.to_radians(),
+        local_head_y_rot: s.local_head_y_rot_deg.to_radians(),
+        walk_pos: s.walk_pos,
+        walk_speed: s.walk_speed,
+        age_in_ticks: s.age_in_ticks,
+        is_crouching: s.is_crouching,
+        is_passenger: s.is_passenger,
+        left_handed: s.arms.left_handed,
+        lift: [lift(true), lift(false)],
+    };
+    let Some(limbs) = s.arms.action.and_then(|action| action.limbs(&body)) else {
+        return;
+    };
+    let parts = [
+        p.head,
+        p.body,
+        p.right_arm,
+        p.left_arm,
+        p.right_leg,
+        p.left_leg,
+    ];
+    for (part, limb) in parts.into_iter().zip(limbs) {
+        let placed = limb * glam::Mat4::from_translation(model.parts[part].offset);
+        let (scale, turn, pos) = placed.to_scale_rotation_translation();
+        let (z, y, x) = turn.to_euler(glam::EulerRot::ZYX);
+        (m.pos[part], m.scale[part]) = (pos, scale);
+        m.rot[part] = glam::Vec3::new(x, y, z);
+    }
 }
 
 /// `poseRightArm` and `poseLeftArm`.

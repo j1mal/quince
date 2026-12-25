@@ -778,6 +778,11 @@ fn average_rgb(colors: &[i32]) -> Option<u32> {
     ))
 }
 
+/// The colour of a potion in 1.20.1, which has no plain one but water's.
+pub(crate) fn potion_color(contents: &PotionContents) -> u32 {
+    potion_contents_color(contents, 0x38_5D_C6)
+}
+
 fn potion_contents_color(contents: &PotionContents, default: u32) -> u32 {
     if let Some(color) = contents.custom_color {
         return opaque_rgb(color as u32);

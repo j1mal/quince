@@ -48,6 +48,12 @@ pub enum Message {
 pub struct Known(Vec<Waystone>);
 
 impl Known {
+    /// Where those of `dimension` stand.
+    pub fn places<'a>(&'a self, dimension: &'a str) -> impl Iterator<Item = (i32, i32, i32)> + 'a {
+        let here = self.0.iter().filter(move |w| w.dimension == dimension);
+        here.map(|waystone| waystone.at)
+    }
+
     pub fn apply(&mut self, message: Message) {
         match message {
             Message::Known(kind, all) if kind == WAYSTONE => self.0 = all,

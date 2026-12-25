@@ -34,6 +34,7 @@ use crate::renderer::pipelines::entity_renderer::{
 };
 use crate::renderer::pipelines::entity_shadow::ShadowCaster;
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
+use crate::renderer::pipelines::nameplate::NameplateRenderInfo;
 use crate::world::block::item_model::DisplayContext;
 use crate::world::block::render_assets::BlockRenderView;
 
@@ -109,6 +110,41 @@ pub fn build(
         );
     }
     out
+}
+
+/// The name tags of mods' mobs, by the rule of `MobRenderer.shouldShowName`:
+/// a custom name that shows always, or of the mob under the crosshair.
+pub fn name_tags(
+    store: &non_living::NonLivingStore,
+    target: Option<i32>,
+    camera: DVec3,
+    partial: f32,
+    world_light: &WorldLight,
+) -> Vec<NameplateRenderInfo> {
+    let tag = |(id, e): (i32, &NonLivingEntity)| {
+        let recording = e.recording.filter(|recording| recording.living)?;
+        let name = e.custom_name.as_ref()?;
+        let shown = !e.is_invisible() && (e.custom_name_visible || target == Some(id));
+        let far = e.position.distance_squared(camera) >= 64.0 * 64.0;
+        if !shown || far {
+            return None;
+        }
+        let height = f64::from(recording.size(e.look).1);
+        let position = *e.lerped_position(partial);
+        Some(NameplateRenderInfo {
+            position: position + DVec3::Y * (height + 0.5),
+            spans: name.clone(),
+            discrete: false,
+            light: entity_light(
+                world_light,
+                e.kind,
+                (position + DVec3::Y * height * 0.85).into(),
+                e.is_on_fire(),
+                0,
+            ),
+        })
+    };
+    store.entities().filter_map(tag).collect()
 }
 
 /// `live` is false for a pickup's frozen copy, which isn't culled, has no
@@ -514,7 +550,8 @@ fn recorded(
         .action
         .map(|(action, since)| (action, e.tick_count.wrapping_sub(since) as f32 + partial));
     let red = e.hurt_time > 0 || recording.is_dying(action);
-    for quad in recording.pose(e.look, age, &e.walk, partial, y_rot, action) {
+    for mut quad in recording.pose(e.look, age, &e.walk, partial, y_rot, action) {
+        recording.paint(&mut quad, &e.paint);
         push_recorded(quads, &quad, relative, light, red);
     }
     for (index, piece) in e.body.shown() {

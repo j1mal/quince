@@ -1,4 +1,5 @@
-//! Drawing the blocks players carry in their arms.
+//! Drawing the blocks players carry in their arms, and what a mod's animation
+//! does with the arms.
 
 use glam::DVec3;
 use pomme_item::ItemStackData;
@@ -8,7 +9,7 @@ use crate::entity::lerp_angle;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{WorldLight, light_coords};
 use crate::renderer::entity_model::PlayerArms;
-use crate::renderer::pipelines::entity_renderer::NO_OVERLAY;
+use crate::renderer::pipelines::entity_renderer::{EntityRenderInfo, NO_OVERLAY};
 use crate::renderer::pipelines::held_item::{HandRenderSelection, UseAnim};
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
 use crate::world::block::item_model::DisplayContext;
@@ -42,12 +43,45 @@ pub fn in_hands(
     }
 }
 
-/// `arms`, reaching forward when `entity` carries something.
-pub fn arms(game: &GameState, entity: i32, mut arms: PlayerArms) -> PlayerArms {
+/// `anims`, with the main hand moved by a mod's animation.
+pub fn act(
+    game: &GameState,
+    mut anims: [Option<UseAnim>; 2],
+    left_handed: bool,
+    partial_tick: f32,
+) -> [Option<UseAnim>; 2] {
+    let player = &game.player;
+    let playing = game
+        .player_actions
+        .playing(player.entity_id, game.tick_count, partial_tick);
+    let from = player.prev_look_dir.x_rot_deg();
+    let pitch = from + (player.look_dir.x_rot_deg() - from) * partial_tick;
+    if let Some(place) = playing.and_then(|action| action.first_person(left_handed, pitch)) {
+        anims[0] = Some(UseAnim::Act(place));
+    }
+    anims
+}
+
+/// `arms`, reaching forward when `entity` carries something, or in a mod's
+/// animation.
+pub fn arms(game: &GameState, entity: i32, partial_tick: f32, mut arms: PlayerArms) -> PlayerArms {
+    arms.action = game
+        .player_actions
+        .playing(entity, game.tick_count, partial_tick);
     if let Some(carried) = game.carried.get(entity) {
         arms.carrying = Some(if carried.item.is_some() { 1.0 } else { 1.3 });
     }
     arms
+}
+
+/// Turns players' bodies as their animations do.
+pub fn turn_bodies(entities: &mut [EntityRenderInfo]) {
+    for info in entities {
+        if let Some(action) = &info.player_arms.action {
+            let (body, head) = (info.body_y_rot_deg, info.head_y_rot_deg);
+            info.body_y_rot_deg = action.turn_body(info.player_arms.left_handed, body, head);
+        }
+    }
 }
 
 /// The blocks players hold in front of them in third person; `own` says

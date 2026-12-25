@@ -4150,9 +4150,14 @@ impl EntityRenderer {
                 glam::Mat4::IDENTITY
             }
         };
+        let arms = &info.player_arms;
+        let grip = |right_arm| match &arms.action {
+            Some(action) => action.grip(arms.left_handed, right_arm),
+            None => to_hand(right_arm),
+        };
         Some([
-            right * to_hand(true) * held_item::arm_to_item(true, baby_offset),
-            left * to_hand(false) * held_item::arm_to_item(false, baby_offset),
+            right * grip(true) * held_item::arm_to_item(true, baby_offset),
+            left * grip(false) * held_item::arm_to_item(false, baby_offset),
         ])
     }
 

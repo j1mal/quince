@@ -232,6 +232,12 @@ pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> 
     entity::recorded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
 }
 
+/// Whether `value` is one whole varint.
+fn is_varint(value: &[u8]) -> bool {
+    let end = value.iter().position(|byte| byte & 0x80 == 0);
+    value.len() <= 5 && end.is_some_and(|end| end + 1 == value.len())
+}
+
 /// An entity of a mod's type: the data only the mod reads, which picks one of
 /// the looks its recording has.
 pub(super) struct Placeholder {
@@ -242,6 +248,8 @@ pub(super) struct Placeholder {
     health: Option<[u8; 4]>,
     /// The action the last entity data began, or `None` for having ended it.
     action: Option<Option<usize>>,
+    /// The painted layers' data that changed, by its native index.
+    paint: Vec<(u8, Vec<u8>)>,
 }
 
 impl Placeholder {
@@ -257,6 +265,7 @@ impl Placeholder {
             look: 0,
             health: None,
             action: None,
+            paint: Vec::new(),
         }
     }
 
@@ -270,6 +279,12 @@ impl Placeholder {
         }
         if index == LIVING_HEALTH && self.recording.is_some_and(|recording| recording.living) {
             self.health = value.try_into().ok();
+        }
+        if let Some(recording) = self.recording
+            && is_varint(value)
+        {
+            let places = recording.painted_places(index);
+            self.paint.extend(places.map(|at| (at, value.to_vec())));
         }
         let action = |value: &[u8]| self.action(&Cue::Data(index, value.to_vec()));
         if let Some(begun) = action(value) {
@@ -307,6 +322,10 @@ impl Placeholder {
         if let Some(health) = self.health.take() {
             out.extend_from_slice(&[entity::modded::HEALTH_INDEX, FLOAT_SERIALIZER]);
             out.extend_from_slice(&health);
+        }
+        for (index, value) in self.paint.drain(..) {
+            out.extend_from_slice(&[index, INT_SERIALIZER]);
+            out.extend_from_slice(&value);
         }
     }
 }

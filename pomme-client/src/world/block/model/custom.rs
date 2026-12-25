@@ -33,6 +33,10 @@ pub(super) struct CustomGeometry {
     children: Option<Value>,
     base: Option<Value>,
     overlay: Option<Value>,
+    /// Amendments' two, the fluid without a texture if only the block entity
+    /// knows it.
+    cauldron: Option<Value>,
+    fluid: Option<Value>,
     model_parts: Option<Value>,
 }
 
@@ -118,6 +122,8 @@ impl Chain {
             ("model", geometry.model),
             ("base", geometry.base),
             ("overlay", geometry.overlay),
+            ("cauldron", geometry.cauldron),
+            ("fluid", geometry.fluid),
         ] {
             parts.extend(inline_model(value.as_ref()).map(|model| (name.to_owned(), model)));
         }

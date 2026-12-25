@@ -1,0 +1,20 @@
+{
+  "cauldrons": {
+    "blocks": { "amendments:dye_cauldron": [9, 12, 15], "amendments:liquid_cauldron": [9, 11, 13, 15] },
+    "fluids": {
+      "amendments:dye": { "texture": "amendments:block/dye_still", "color": "3f76e4" },
+      "moonlight:beetroot_soup": { "texture": "amendments:block/beetroot_soup_cauldron", "color": "c93434" },
+      "moonlight:dragon_breath": { "texture": "moonlight:block/soft_fluids/dragon_breath_liquid", "color": "ff33ff", "light": 3 },
+      "moonlight:experience": { "texture": "moonlight:block/soft_fluids/xp_still", "light": 5 },
+      "moonlight:ghast_tear": { "texture": "moonlight:block/soft_fluids/milk_liquid", "color": "bff0f0" },
+      "moonlight:honey": { "texture": "moonlight:block/soft_fluids/honey_liquid" },
+      "moonlight:magma_cream": { "texture": "moonlight:block/soft_fluids/magma_still", "color": "ffa100" },
+      "moonlight:milk": { "texture": "moonlight:block/soft_fluids/milk_liquid" },
+      "moonlight:mushroom_stew": { "texture": "amendments:block/mushroom_stew_cauldron", "color": "ffad89" },
+      "moonlight:potion": { "texture": "amendments:block/potion_cauldron", "color": "f800f8" },
+      "moonlight:rabbit_stew": { "texture": "amendments:block/rabbit_stew_cauldron", "color": "ff904f" },
+      "moonlight:slime": { "texture": "minecraft:block/slime_block" },
+      "moonlight:suspicious_stew": { "texture": "amendments:block/suspicious_stew_cauldron", "color": "bae85f" }
+    }
+  }
+}
