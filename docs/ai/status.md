@@ -62,9 +62,9 @@ particles on purpose (`deterministic`).
 
 Known problems:
 
-- **"Hold Shift" tooltips still need a new client export.** The client and the exporter are done, and a hand-made entry was
-  seen to work; no real one exists, because PrismLauncher's Microsoft sign-in has to be renewed before the game can export.
-  An export from before 2026-12-25 also lacks the axe's animation files (`animations`, `geo`).
+- An export from before 2026-12-25 lacks the text shown while Shift is held and the axe's animation files (`animations`,
+  `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, not yet
+  with the real ones.
 - **The Ferrous Wroughtnaut gets lighter during its attacks** (owner; low priority). Its recorded colours are plain white
   throughout, so the cause is elsewhere: perhaps its looks, since the plain look's action plays while the active look, with 12
   more quads and glowing eyes, is showing.
@@ -131,7 +131,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-0. Renew PrismLauncher's sign-in, then `tips.sh` for the Shift tooltips. The bugs the owner found, at the top of the known problems.
+0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
 3. Buttons of recorded screens. Then the menu types not recorded.
