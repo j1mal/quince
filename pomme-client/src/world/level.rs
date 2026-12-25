@@ -8,6 +8,7 @@ use super::block::block_registry::BlockRegistry;
 use super::block::particles::LevelParticle;
 use super::block::{BlockStateData, BlockStateTable};
 use super::chunk::ChunkStore;
+use crate::particle::ParticleSound;
 use crate::position::BlockPos;
 
 /// World services for a block callback; never retains a chunk snapshot.
@@ -16,6 +17,7 @@ pub struct LevelContext<'a> {
     block_state_table: BlockStateTable,
     /// Spawned by the callbacks, in order.
     pub particles: Vec<LevelParticle>,
+    pub sounds: Vec<ParticleSound>,
 }
 
 impl<'a> LevelContext<'a> {
@@ -24,6 +26,7 @@ impl<'a> LevelContext<'a> {
             chunks,
             block_state_table,
             particles: Vec::new(),
+            sounds: Vec::new(),
         }
     }
 
@@ -53,7 +56,7 @@ impl LevelRuntime {
     }
 
     /// Vanilla `ClientLevel.animateTick`, called once per simulation tick.
-    /// Returns the particles it spawned.
+    /// Returns the particles it spawned and the sounds it made.
     // TODO: vanilla gates this on `!pause && isLevelRunningNormally()`, as it
     // does the particle tick.
     pub(crate) fn animate_tick(
@@ -61,7 +64,7 @@ impl LevelRuntime {
         block_registry: &BlockRegistry,
         chunks: &ChunkStore,
         player_pos: DVec3,
-    ) -> Vec<LevelParticle> {
+    ) -> (Vec<LevelParticle>, Vec<ParticleSound>) {
         let mut level = LevelContext::new(chunks, block_registry.block_state_table());
         animate_tick_with_draw(
             block_registry,
@@ -70,7 +73,7 @@ impl LevelRuntime {
             &mut level,
             fastrand::Rng::new(),
         );
-        level.particles
+        (level.particles, level.sounds)
     }
 }
 

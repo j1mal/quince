@@ -1,0 +1,422 @@
+//! Particles nobody wrote code for, played back from the export's
+//! `particles.json`: the exporter let some of each kind live and noted every
+//! tick where it was and how it looked. One of these lives is picked for each
+//! particle, the one that set out most like it.
+
+use std::sync::{LazyLock, OnceLock};
+
+use pomme_protocol::registries::{ClientRegistry, RegistryTable};
+use serde::Deserialize;
+
+use super::*;
+use crate::world::block::idle::{Given, Row};
+
+/// A number every kept tick, or one for all of them.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum Column {
+    Same(f32),
+    Each(Vec<f32>),
+}
+
+impl Default for Column {
+    fn default() -> Self {
+        Self::Same(0.0)
+    }
+}
+
+impl Column {
+    /// The value at `tick`, of which every `step`th was kept.
+    fn at(&self, tick: i32, step: i32) -> f32 {
+        match self {
+            Self::Same(value) => *value,
+            Self::Each(values) => {
+                let at = tick.max(0) as f32 / step.max(1) as f32;
+                let get = |i: usize| values.get(i).or(values.last()).copied().unwrap_or(0.0);
+                let (from, to) = (get(at as usize), get(at as usize + 1));
+                from + (to - from) * at.fract()
+            }
+        }
+    }
+
+    /// Without blending, for a sprite's number.
+    fn step_at(&self, tick: i32, step: i32) -> usize {
+        match self {
+            Self::Same(value) => *value as usize,
+            Self::Each(values) => {
+                let at = (tick.max(0) / step.max(1)) as usize;
+                values.get(at).or(values.last()).copied().unwrap_or(0.0) as usize
+            }
+        }
+    }
+}
+
+/// A tick and what was given off on it.
+#[derive(Clone, Deserialize)]
+#[serde(untagged)]
+enum RawLeft {
+    Particle(i32, String, f64, f64, f64, f64, f64, f64),
+    Sound(i32, String, String, f64, f64, f64, f32, f32),
+}
+
+impl RawLeft {
+    fn resolve(self) -> Option<(i32, Given)> {
+        let (tick, row) = match self {
+            Self::Particle(tick, name, x, y, z, vx, vy, vz) => {
+                (tick, Row::Particle(name, x, y, z, vx, vy, vz))
+            }
+            Self::Sound(tick, name, category, x, y, z, volume, pitch) => {
+                (tick, Row::Sound(name, category, x, y, z, volume, pitch))
+            }
+        };
+        Some((tick, row.resolve()?))
+    }
+}
+
+#[derive(Deserialize)]
+struct Run {
+    speed: [f64; 3],
+    life: i32,
+    step: i32,
+    #[serde(default)]
+    x: Column,
+    #[serde(default)]
+    y: Column,
+    #[serde(default)]
+    z: Column,
+    #[serde(default)]
+    size: Column,
+    #[serde(default)]
+    roll: Column,
+    #[serde(default)]
+    r: Column,
+    #[serde(default)]
+    g: Column,
+    #[serde(default)]
+    b: Column,
+    #[serde(default)]
+    a: Column,
+    #[serde(default)]
+    light: Column,
+    #[serde(default)]
+    sprite: Column,
+    /// The part of the sprite it shows: `u` from and to, `v` from and to.
+    part: Option<[f32; 4]>,
+    #[serde(default)]
+    leaves: Vec<RawLeft>,
+    #[serde(skip)]
+    given: OnceLock<Vec<(i32, Given)>>,
+}
+
+#[derive(Deserialize)]
+pub struct Recording {
+    #[serde(skip)]
+    name: String,
+    sprites: Vec<String>,
+    /// `ParticleType.getOverrideLimiter`.
+    #[serde(default)]
+    pub(super) always: bool,
+    #[serde(default)]
+    translucent: bool,
+    /// Whether blocks stop it.
+    #[serde(default)]
+    physics: bool,
+    #[serde(default)]
+    gone_on_ground: bool,
+    #[serde(default)]
+    lands: Vec<RawLeft>,
+    #[serde(skip)]
+    given_landed: OnceLock<Vec<(i32, Given)>>,
+    runs: Vec<Run>,
+}
+
+impl std::fmt::Debug for Recording {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
+/// There is one of each.
+impl PartialEq for Recording {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+static RECORDINGS: LazyLock<HashMap<String, Recording>> = LazyLock::new(|| {
+    let mut all: HashMap<String, Recording> = pomme_modpack::active()
+        .and_then(|pack| pack.optional_table("particles"))
+        .unwrap_or_default();
+    all.retain(|_, recording| !recording.runs.is_empty());
+    for (name, recording) in &mut all {
+        recording.name = name.clone();
+    }
+    all
+});
+
+impl Run {
+    fn region(&self, mut sprite: AtlasRegion) -> AtlasRegion {
+        if let Some([u0, u1, v0, v1]) = self.part {
+            let (width, height) = (sprite.u_max - sprite.u_min, sprite.v_max - sprite.v_min);
+            (sprite.u_min, sprite.u_max) = (sprite.u_min + width * u0, sprite.u_min + width * u1);
+            (sprite.v_min, sprite.v_max) = (sprite.v_min + height * v0, sprite.v_min + height * v1);
+        }
+        sprite
+    }
+}
+
+/// By the particle's name with its options as commands write them.
+pub(super) fn by_options(options: &str) -> Option<&'static Recording> {
+    RECORDINGS.get(options)
+}
+
+/// The simple particle of a native registry id.
+pub(super) fn by_id(id: u32) -> Option<&'static Recording> {
+    let name = RegistryTable::native().name_of(ClientRegistry::ParticleType, id)?;
+    by_options(name).or_else(|| by_options(&format!("minecraft:{name}")))
+}
+
+/// A recording's sprite as the atlas names it.
+fn atlas_name(sprite: &str) -> &str {
+    sprite.strip_prefix("minecraft:").unwrap_or(sprite)
+}
+
+pub(super) fn atlas_sprites() -> impl Iterator<Item = &'static str> {
+    let sprites = RECORDINGS.values().flat_map(|recording| &recording.sprites);
+    sprites.map(|sprite| atlas_name(sprite))
+}
+
+/// Resolved once asked for, as they may name any recording.
+fn given<'a>(cell: &'a OnceLock<Vec<(i32, Given)>>, raw: &[RawLeft]) -> &'a [(i32, Given)] {
+    cell.get_or_init(|| raw.iter().cloned().filter_map(RawLeft::resolve).collect())
+}
+
+/// A particle being played back.
+pub(super) struct Playing {
+    recording: &'static Recording,
+    run: &'static Run,
+    sprites: Vec<AtlasRegion>,
+    prev_roll: f32,
+    roll: f32,
+    /// The block light it has of its own, up to 15.
+    light: f32,
+    /// How many ticks it has been on the ground.
+    landed: u32,
+}
+
+impl Playing {
+    pub(super) fn translucent(&self) -> bool {
+        self.recording.translucent
+    }
+
+    pub(super) fn light(&self) -> f32 {
+        self.light
+    }
+
+    pub(super) fn roll(&self, partial_tick: f32) -> f32 {
+        let turn = self.roll - self.prev_roll;
+        // The recording's angles jump by a whole turn.
+        if turn.abs() > std::f32::consts::PI {
+            return self.roll;
+        }
+        self.prev_roll + turn * partial_tick
+    }
+
+    /// Where it is on `tick`, from where it set out.
+    fn at(&self, tick: i32) -> DVec3 {
+        let run = self.run;
+        let [x, y, z] = [&run.x, &run.y, &run.z].map(|c| f64::from(c.at(tick, run.step)));
+        dvec3(x, y, z)
+    }
+}
+
+impl Particle {
+    /// Takes its looks from tick `age` of its recording.
+    fn look(&mut self) {
+        let Kind::Recorded(playing) = &mut self.kind else {
+            return;
+        };
+        let (run, age) = (playing.run, self.age);
+        let get = |column: &Column| column.at(age, run.step);
+        self.size = get(&run.size);
+        self.color = [get(&run.r), get(&run.g), get(&run.b)];
+        self.alpha = get(&run.a);
+        playing.prev_roll = std::mem::replace(&mut playing.roll, get(&run.roll));
+        playing.light = get(&run.light);
+        let sprite = playing
+            .sprites
+            .get(run.sprite.step_at(age, run.step))
+            .copied();
+        if let Some(sprite) = sprite {
+            self.set_sprite(&sprite);
+        }
+    }
+
+    pub(super) fn tick_recorded(
+        &mut self,
+        chunks: &ChunkStore,
+        block_state_table: BlockStateTable,
+    ) -> bool {
+        let Kind::Recorded(playing) = &self.kind else {
+            return false;
+        };
+        let recording = playing.recording;
+        self.vel = playing.at(self.age + 1) - playing.at(self.age);
+        self.age += 1;
+        if recording.physics {
+            self.move_with_collision(chunks, block_state_table);
+        } else {
+            self.pos += self.vel;
+        }
+        self.look();
+        if self.on_ground
+            && let Kind::Recorded(playing) = &mut self.kind
+        {
+            playing.landed += 1;
+            return !recording.gone_on_ground;
+        }
+        true
+    }
+}
+
+impl Particle {
+    /// Adds what it gave off on its last tick, and from where.
+    pub(super) fn gives(&self, all: &mut Vec<(DVec3, Given)>) {
+        let Kind::Recorded(playing) = &self.kind else {
+            return;
+        };
+        let middle = DVec3::splat(0.5);
+        if playing.landed == 1 {
+            let landed = given(&playing.recording.given_landed, &playing.recording.lands);
+            for (_, given) in landed {
+                all.push((self.pos, given.clone().placed(DVec3::ZERO)));
+            }
+        }
+        // The recording sets out in the middle of a block.
+        let from = middle + playing.at(self.age);
+        for (tick, given) in given(&playing.run.given, &playing.run.leaves) {
+            if tick + 1 == self.age {
+                let off = given.place() - from;
+                all.push((self.pos, given.clone().placed(off)));
+            }
+        }
+    }
+}
+
+impl ParticleStore {
+    pub(super) fn add_recorded(&mut self, recording: &'static Recording, pos: DVec3, vel: DVec3) {
+        // Of the lives that began most alike, any.
+        let away = |run: &Run| DVec3::from(run.speed).distance_squared(vel);
+        let nearest = recording.runs.iter().map(away).fold(f64::MAX, f64::min);
+        let alike: Vec<&Run> = recording
+            .runs
+            .iter()
+            .filter(|run| away(run) <= nearest + 1.0e-4)
+            .collect();
+        let Some(&run) = fastrand::choice(&alike) else {
+            return;
+        };
+        let sprites = recording
+            .sprites
+            .iter()
+            .map(|name| run.region(self.uv_map.get_region(atlas_name(name))))
+            .collect();
+        let playing = Playing {
+            recording,
+            run,
+            sprites,
+            prev_roll: 0.0,
+            roll: 0.0,
+            light: 0.0,
+            landed: 0,
+        };
+        let at = playing.at(0);
+        let mut particle = Particle::base(Kind::Recorded(Box::new(playing)), pos + at, DVec3::ZERO);
+        particle.lifetime = run.life;
+        particle.look();
+        if let Kind::Recorded(playing) = &mut particle.kind {
+            playing.prev_roll = playing.roll;
+        }
+        self.push(particle);
+    }
+
+    /// Adds what the recorded particles left on their last tick.
+    pub(super) fn finish_recorded(&mut self, left: Vec<(DVec3, Given)>) {
+        for (from, given) in left {
+            match given {
+                Given::Particle { kind, at, velocity } => {
+                    let camera = self.modded.camera_pos;
+                    self.add_server_particle(kind, false, from + at, velocity, camera);
+                }
+                Given::Sound {
+                    event,
+                    category,
+                    at,
+                    volume,
+                    pitch,
+                } => self.add_sounds(vec![ParticleSound {
+                    event,
+                    category,
+                    pos: from + at,
+                    volume,
+                    pitch,
+                }]),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn recording(json: &str) -> &'static Recording {
+        Box::leak(Box::new(serde_json::from_str(json).unwrap()))
+    }
+
+    #[test]
+    fn columns_blend_between_the_ticks_kept() {
+        let column: Column = serde_json::from_str("[0, 1, 3]").unwrap();
+        assert_eq!(column.at(1, 2), 0.5);
+        assert_eq!(column.at(4, 2), 3.0);
+        assert_eq!(column.at(90, 2), 3.0);
+        assert_eq!(column.step_at(3, 2), 1);
+        assert_eq!(serde_json::from_str::<Column>("4").unwrap().at(9, 1), 4.0);
+    }
+
+    #[test]
+    fn a_particle_follows_its_recording_and_leaves_what_it_left() {
+        let recording = recording(
+            r#"{"sprites": ["minecraft:flame"], "runs": [{
+                "speed": [0, 0, 0], "life": 3, "step": 1, "y": [0, 1, 2], "size": 0.1,
+                "a": 1, "leaves": [[1, "minecraft:flame", 0.5, 2.5, 0.5, 0, 0, 0]]
+            }]}"#,
+        );
+        let playing = Playing {
+            recording,
+            run: &recording.runs[0],
+            sprites: vec![AtlasRegion::UNIT],
+            prev_roll: 0.0,
+            roll: 0.0,
+            light: 0.0,
+            landed: 0,
+        };
+        let mut particle = Particle::base(
+            Kind::Recorded(Box::new(playing)),
+            DVec3::Y * 80.0,
+            DVec3::ZERO,
+        );
+        particle.lifetime = 3;
+        let chunks = ChunkStore::new(2);
+        let table = BlockStateTable::native();
+        let mut given = Vec::new();
+        assert!(particle.tick_recorded(&chunks, table));
+        particle.gives(&mut given);
+        assert_eq!(particle.pos.y, 81.0);
+        assert!(given.is_empty());
+        particle.tick_recorded(&chunks, table);
+        particle.gives(&mut given);
+        assert_eq!(given.len(), 1);
+        assert_eq!(given[0].0 + given[0].1.place(), DVec3::Y * 82.0);
+    }
+}

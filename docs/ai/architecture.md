@@ -65,6 +65,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Tooltips | `ui/pack_tooltips.rs`, from the export's `tooltips.json` and `modded/compat/{quark,enchdesc}.json` | `item_tooltip_lines` in `ui/chat.rs`, `ui/common.rs` (potion names), `menu_overlay.rs` (Forge's wrapping), `object_glyph.rs` (loose textures) |
 | Talking to a mod's character | `ui/dialogue.rs`, `dialogues` in compat files ([entities](../modded/entities.md)) | the same |
 | Bosses made of pieces | `entity/body_parts.rs`, `net/body_parts.rs` | `app/phases/non_living.rs`, `player/interaction` |
+| What blocks give off | `world/block/idle.rs`, from `idle.json`; `particle/recorded.rs` plays back `particles.json` | `animated` in `world/block/particles.rs`, `LevelContext::sounds`, `particle.rs` (`Kind::Recorded`), `tick_idle` in `app/modded_level.rs` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |
 | Sky, fog and day cycle before 1.21.11 | `net/legacy_environment.rs` | `net/environment_wire.rs`, `lifecycle_wire.rs` |
 | Exporter, test mod, scripts | `modded/` | none |

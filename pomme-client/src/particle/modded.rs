@@ -162,6 +162,16 @@ pub fn by_name(name: &str) -> Option<ServerParticleKind> {
         .and_then(ServerParticleKind::from_id)
 }
 
+/// The particle a command would write as `options`. With options that matter
+/// to its looks it is always one of the export's.
+pub fn by_options(options: &str) -> Option<ServerParticleKind> {
+    let recorded = || recorded::by_options(options).map(ServerParticleKind::Recorded);
+    if options.contains(' ') {
+        return recorded();
+    }
+    by_name(options.strip_prefix("minecraft:").unwrap_or(options)).or_else(recorded)
+}
+
 pub fn of_block(name: &str) -> Option<&'static BlockParticles> {
     ACTIVE.block_particles.get(name)
 }
@@ -223,8 +233,10 @@ pub(super) fn atlas_sprites() -> impl Iterator<Item = &'static str> {
 /// A sound a particle made, for the level to play.
 pub struct ParticleSound {
     pub event: &'static str,
+    pub category: u8,
     pub pos: DVec3,
     pub volume: f32,
+    pub pitch: f32,
 }
 
 /// What a particle left for the store to do.
@@ -271,6 +283,11 @@ impl ParticleStore {
             }
             self.modded.sounds.extend(sound);
         }
+    }
+
+    /// Sounds blocks made by themselves, to play with the particles' own.
+    pub fn add_sounds(&mut self, sounds: Vec<ParticleSound>) {
+        self.modded.sounds.extend(sounds);
     }
 
     /// The sounds particles made since the last call. `camera_pos` is where
@@ -482,8 +499,10 @@ impl Particle {
                 let [low, high] = sound.volume;
                 ParticleSound {
                     event: &sound.event,
+                    category: crate::audio::CATEGORY_BLOCKS,
                     pos: self.pos,
                     volume: fastrand::f32() * (high - low) + low,
+                    pitch: 1.0,
                 }
             }),
         })

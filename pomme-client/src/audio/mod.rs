@@ -73,6 +73,22 @@ pub const CATEGORY_AMBIENT: u8 = SoundCategory::Ambient as u8;
 impl SoundCategory {
     pub const COUNT: usize = Self::Ui as usize + 1;
 
+    /// `SoundSource.getName`.
+    pub fn by_name(name: &str) -> Self {
+        match name {
+            "music" => Self::Music,
+            "record" => Self::Records,
+            "weather" => Self::Weather,
+            "block" => Self::Blocks,
+            "hostile" => Self::Hostile,
+            "neutral" => Self::Neutral,
+            "player" => Self::Players,
+            "ambient" => Self::Ambient,
+            "voice" => Self::Voice,
+            _ => Self::Master,
+        }
+    }
+
     pub fn from_index(index: u8) -> Self {
         match index {
             1 => Self::Music,

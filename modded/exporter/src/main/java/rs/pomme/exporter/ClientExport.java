@@ -124,6 +124,11 @@ final class ClientExport {
         try {
             Files.createDirectories(out);
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
+            try {
+                new IdleCapture(warnings::add).write(game, out.resolve("idle.json"), out.resolve("particles.json"));
+            } catch (Throwable e) {
+                warnings.add("idle particles: " + e);
+            }
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
                 Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
                 Map<String, byte[]> pictures = new TreeMap<>();

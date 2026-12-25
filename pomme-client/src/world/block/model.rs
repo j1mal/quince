@@ -670,7 +670,14 @@ impl WeightedModels {
     /// the same entry).
     #[inline]
     pub fn pick(&self, random: &mut crate::util::JavaRandom) -> &BakedModel {
-        let mut selection = random.next_int(self.total_weight as i32) as u32;
+        let mut selection = if crate::world::old_light::applies() {
+            // 1.20.1's `WeightedBakedModel`; Java's `abs` leaves the least int
+            // negative, which picks the first.
+            let drawn = (random.next_long() as i32).wrapping_abs();
+            (drawn % self.total_weight as i32).max(0) as u32
+        } else {
+            random.next_int(self.total_weight as i32) as u32
+        };
         for (model, weight) in &self.entries {
             if selection < *weight {
                 return model;

@@ -9,12 +9,14 @@ use glam::DVec3;
 use crate::app::phases::in_game::GameState;
 use crate::audio::biome::{BiomeAudio, BiomeSounds, Surroundings};
 use crate::audio::jukebox::Jukeboxes;
-use crate::audio::{AudioEngine, CATEGORY_BLOCKS, SoundRef};
+use crate::audio::{AudioEngine, SoundRef};
 use crate::entity::components::Position;
 use crate::net::registry_holder::RegistryHolder;
 use crate::position::BlockPos;
 use crate::ui::text::TextSpan;
+use crate::world::block::idle::Entities;
 use crate::world::block::particles::on_touch;
+use crate::world::level::LevelContext;
 
 #[derive(Default)]
 pub struct ModdedLevel {
@@ -24,23 +26,42 @@ pub struct ModdedLevel {
     biome_sounds: Vec<Option<BiomeSounds>>,
     read_from: Option<Arc<RegistryHolder>>,
     dimension: String,
+    idle: Entities,
     /// The blocks the player is already inside of.
     touching: Vec<BlockPos>,
 }
 
 pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     tick_touch(game);
+    tick_idle(game);
     for sound in game.particle_store.take_sounds(camera_pos) {
         audio.play_world_sound(
             &SoundRef::from_id(sound.event),
-            CATEGORY_BLOCKS,
+            sound.category,
             Position::from(sound.pos),
             sound.volume,
-            1.0,
+            sound.pitch,
             fastrand::u64(..),
         );
     }
     tick_biome(audio, game);
+}
+
+/// What the block entities around the player give off by themselves.
+fn tick_idle(game: &mut GameState) {
+    if game.deterministic || pomme_modpack::active().is_none() {
+        return;
+    }
+    let registry = &game.block_registry;
+    let mut level = LevelContext::new(&game.chunk_store, registry.block_state_table());
+    let idle = &mut game.modded_level.idle;
+    let mut random = fastrand::Rng::new();
+    idle.tick(registry, *game.player.position, &mut level, &mut random);
+    let LevelContext {
+        particles, sounds, ..
+    } = level;
+    game.particle_store.add_level_particles(particles);
+    game.particle_store.add_sounds(sounds);
 }
 
 /// `Entity.checkInsideBlocks` for the blocks that give off particles. The

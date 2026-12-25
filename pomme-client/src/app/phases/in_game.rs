@@ -3930,12 +3930,13 @@ fn run_ticks(
             camera_pos,
         );
         if !game.deterministic {
-            let spawned = game.level_runtime.animate_tick(
+            let (spawned, sounds) = game.level_runtime.animate_tick(
                 &game.block_registry,
                 &game.chunk_store,
                 *game.player.position,
             );
             game.particle_store.add_level_particles(spawned);
+            game.particle_store.add_sounds(sounds);
         }
         crate::app::modded_level::tick(&mut core.audio, game, camera_pos);
         game.particle_store

@@ -21,6 +21,9 @@ pub struct LevelParticle {
 
 /// The block `name` if it animates by itself.
 pub(super) fn animated(name: &str, block_data: BlockData) -> Option<Box<dyn Block>> {
+    if let Some(recorded) = super::idle::animated(name, block_data) {
+        return Some(recorded);
+    }
     let emissions = resolve(&particle::of_block(name)?.animate);
     (!emissions.is_empty()).then(|| {
         Box::new(EmittingBlock {
@@ -118,7 +121,7 @@ fn all(emissions: &'static [Emission], pos: BlockPos) -> Vec<LevelParticle> {
 }
 
 /// `Block.isFaceFull(collisionShape, UP)`.
-fn covers_top(block: &BlockStateData) -> bool {
+pub(super) fn covers_top(block: &BlockStateData) -> bool {
     let Some(boxes) = collision_shape(block, 0, &CollisionContext::EMPTY) else {
         return true;
     };

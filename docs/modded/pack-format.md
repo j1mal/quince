@@ -25,6 +25,8 @@ worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
 tooltips.json      client: what mods write under an item's name
 item_pictures.json client: pictures some stacks of an item have
+idle.json          client: what blocks give off by themselves
+particles.json     client: how each kind of particle looks and moves
 resources/         a resource pack: pack.mcmeta and assets/<namespace>/...
 resources.zip      client: a fuller pack in one file, read instead of resources/ when present
 ```
@@ -199,3 +201,15 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   `empty` and `full` the edges (left, top, right, bottom, then the same in the
   texture) with none and all of it shown, `max` the number that fills it or `of` a
   fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0.
+- `idle.json`: `{"recordings": [{"chance", "ticks"}], "blocks": {name: [states]}}`. The exporter lets every block tick in
+  an empty level. A recording has the share of ticks on which something came of it and some of those ticks, each a list of
+  particles `[options as in a command, x, y, z, vx, vy, vz]` and sounds `[id, source, x, y, z, volume, pitch]`, from the
+  block's corner. A block's `states` are `when` (the properties that matter) and numbers of recordings: `ground` and `air`
+  for its random `animateTick` with a full block below and without, `entity_ground` and `entity_air` for its block
+  entity's tick, run every tick.
+- `particles.json`, by the particle's name with its options: `sprites`, `always` (seen from any distance), `translucent`,
+  `physics` (blocks stop it), `gone_on_ground`, `lands` (what it leaves there) and `runs`, up to eight recorded lives. A run
+  has the `speed` it set out with, its `life` in ticks and, for every `step`th tick or once if it never changes, `x y z`
+  from where it began, `size`, `roll`, `r g b a`, its own block `light` and the number of its `sprite`; `part` is the piece
+  of the sprite it shows, `leaves` the particles and sounds it gives off, each with its tick first. The client plays the
+  run whose speed is nearest.

@@ -26,8 +26,9 @@ use crate::world::block::{BlockStateTable, FluidKind};
 use crate::world::chunk::ChunkStore;
 
 mod modded;
+mod recorded;
 
-pub use modded::{Emission, by_name, of_block};
+pub use modded::{Emission, ParticleSound, by_name, by_options, of_block};
 
 /// Vanilla `ParticleGroup.RESERVOIR_START` — above this, new particles are
 /// probabilistically dropped.
@@ -82,6 +83,8 @@ enum Kind {
     SmallGust,
     /// A mod's, moving like one of vanilla's.
     Modded(Box<modded::Motion>),
+    /// One the pack's export shows.
+    Recorded(Box<recorded::Playing>),
 }
 
 impl Kind {
@@ -98,6 +101,7 @@ impl Kind {
     fn translucent(&self) -> bool {
         match self {
             Kind::Modded(motion) => motion.translucent(),
+            Kind::Recorded(playing) => playing.translucent(),
             _ => matches!(self, Kind::EndRod),
         }
     }
@@ -423,6 +427,7 @@ impl Particle {
             | Kind::Bubble
             | Kind::Gust
             | Kind::SmallGust
+            | Kind::Recorded(_)
             | Kind::FlyTowards => self.size,
         }
     }
@@ -442,6 +447,7 @@ impl Particle {
             | Kind::Bubble
             | Kind::DragonBreath
             | Kind::Modded(_)
+            | Kind::Recorded(_)
             | Kind::FlyTowards => self.world_light(world),
             // `SimpleAnimatedParticle`, `HugeExplosionParticle`'s and
             // `GustParticle`'s 15728880.
@@ -471,6 +477,7 @@ impl Particle {
         let emission = match self.kind {
             Kind::Flame => (self.age as f32 + partial_tick) / self.lifetime as f32,
             Kind::FlyTowards => (self.age as f32 / self.lifetime as f32).powi(4),
+            Kind::Recorded(ref playing) => playing.light() / 15.0,
             _ => return levels.lane(),
         };
         let emitted = (emission.clamp(0.0, 1.0) * SMOOTH_LIGHT_MAX).trunc();
@@ -522,6 +529,7 @@ impl Particle {
             Kind::Modded(motion) if !motion.plain() => {
                 return self.tick_modded(chunks, block_state_table);
             }
+            Kind::Recorded(_) => return self.tick_recorded(chunks, block_state_table),
             Kind::Bubble => return self.tick_bubble(chunks, block_state_table),
             Kind::Crit => {
                 self.tick_crit();
@@ -567,6 +575,7 @@ impl Particle {
             | Kind::DragonBreath
             | Kind::Gust
             | Kind::SmallGust
+            | Kind::Recorded(_)
             | Kind::FlyTowards => {}
         }
         if self.speed_up_when_y_blocked {
@@ -586,6 +595,7 @@ impl Particle {
             | Kind::DragonBreath
             | Kind::Gust
             | Kind::SmallGust
+            | Kind::Recorded(_)
             | Kind::FlyTowards => {}
             // `BaseAshSmokeParticle.tick`: `setSpriteFromAge`.
             Kind::Smoke | Kind::Poof => {
@@ -759,6 +769,7 @@ pub fn atlas_sprites<'a>() -> impl Iterator<Item = &'a str> {
     .flatten()
     .copied()
     .chain(modded::atlas_sprites().map(|name| -> &'a str { name }))
+    .chain(recorded::atlas_sprites().map(|name| -> &'a str { name }))
 }
 
 /// The frames of each sprite set the particle kinds sample.
@@ -960,6 +971,8 @@ pub enum ServerParticleKind {
     GustEmitterSmall,
     /// One `modded/compat` describes.
     Modded(&'static modded::Definition),
+    /// One the pack's export shows.
+    Recorded(&'static recorded::Recording),
 }
 
 impl ServerParticleKind {
@@ -982,7 +995,9 @@ impl ServerParticleKind {
             39 => Some(Self::Flame),
             72 => Some(Self::Smoke),
             85 => Some(Self::Nautilus),
-            _ => modded::by_id(id).map(Self::Modded),
+            _ => modded::by_id(id)
+                .map(Self::Modded)
+                .or_else(|| recorded::by_id(id).map(Self::Recorded)),
         }
     }
 
@@ -1005,6 +1020,7 @@ impl ServerParticleKind {
             // `ParticleTypes.register("explosion", true)`.
             Self::Explosion | Self::ExplosionEmitter => true,
             Self::Modded(definition) => definition.always_show,
+            Self::Recorded(recording) => recording.always,
         }
     }
 }
@@ -1469,6 +1485,7 @@ impl ParticleStore {
                 self.pending_emitters.push(ExplosionEmitter { pos, age: 0 })
             }
             ServerParticleKind::Modded(definition) => self.add_modded(definition, pos, vel),
+            ServerParticleKind::Recorded(recording) => self.add_recorded(recording, pos, vel),
         }
     }
 
@@ -1537,12 +1554,15 @@ impl ParticleStore {
     pub fn tick(&mut self, chunks: &ChunkStore, block_state_table: BlockStateTable) {
         let sprites = &self.sprites;
         let mut left = Vec::new();
+        let mut given = Vec::new();
         self.particles.retain_mut(|p| {
             let alive = p.tick(chunks, block_state_table, sprites);
             left.extend(p.leaves(alive));
+            p.gives(&mut given);
             alive
         });
         self.finish_modded(left);
+        self.finish_recorded(given);
         self.tick_emitters();
         self.tick_gust_emitters();
         self.particles.append(&mut self.pending);
@@ -1636,6 +1656,7 @@ impl ParticleStore {
                     translucent: p.kind.translucent(),
                     roll: match &p.kind {
                         Kind::Modded(motion) => motion.roll(partial_tick),
+                        Kind::Recorded(playing) => playing.roll(partial_tick),
                         _ => 0.0,
                     },
                 }

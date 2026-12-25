@@ -15,6 +15,7 @@ mod block_state_table;
 pub(crate) mod compat;
 mod condition;
 mod flow;
+pub mod idle;
 pub mod item_model;
 pub mod json_bundle;
 pub(crate) mod modded;

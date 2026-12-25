@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: particles are recorded, not described.** The pack has hundreds of kinds with code of their own. The exporter
+  lets a few of each live in an empty level and notes every tick, so one player handles them all. The price: a particle
+  can't react to the world beyond being stopped by it, and only a few lives of each kind repeat.
 - **2026-12-25: a pack's block sheet has no padding between its pictures.** Forge keeps four mip levels whatever the
   sizes, and the padding Pomme uses for that would make BMC4's sheet 16384 pixels wide (over a gigabyte). 1.20.1 has
   none either; like it, we take a hundredth of a texel off each picture's edges.

@@ -44,7 +44,9 @@ use pipelines::book_preview::BookPreviewPipeline;
 use pipelines::chunk::ChunkPipeline;
 use pipelines::clouds::CloudPipeline;
 use pipelines::entity_outline::EntityOutline;
-use pipelines::entity_renderer::{ArmorRenderInfo, DrawTarget, EntityRenderInfo, EntityRenderer};
+use pipelines::entity_renderer::{
+    ArmorRenderInfo, DrawTarget, EntityRenderInfo, EntityRenderer, PackShadow,
+};
 use pipelines::entity_shadow::{EntityShadowPipeline, ShadowScene};
 use pipelines::hand::HandPipeline;
 use pipelines::lightmap::{Lightmap, LightmapInfo};
@@ -2397,7 +2399,9 @@ impl Renderer {
         }
         let holders = entities
             .iter()
-            .filter(|info| info.held_items.iter().any(Option::is_some));
+            .filter(|info| info.held_items.iter().any(Option::is_some))
+            // Only in the list for shader pack shadows.
+            .filter(|info| info.pack_shadow != PackShadow::FirstPersonPlayer);
         for info in holders {
             let Some(hands) = self.entity_renderer.hand_poses(info, anchor) else {
                 continue;
