@@ -459,6 +459,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
     rendered_kind(name).is_some() // chests, copper chests, shulker boxes
         || modded_signs::is_modded_sign(name)
         || crate::world::cauldrons::is_cauldron(name)
+        || crate::world::paintings::is_painting(name)
         || matches!(
         name,
         // Signs

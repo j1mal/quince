@@ -1464,10 +1464,10 @@ impl AppCore {
                 title: crate::chat_component::Component::text("Mod pack"),
                 known_pack_info: None,
             },
-            pack.resources_zip().map_or_else(
+            PhysicalPack::ModPack(Box::new(pack.resources_zip().map_or_else(
                 || PhysicalPack::Folder(pack.resources_dir()),
                 PhysicalPack::Zip,
-            ),
+            ))),
             PackEnablementConfig {
                 required: true,
                 default_position: PackPosition::Bottom,

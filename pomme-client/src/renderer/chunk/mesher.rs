@@ -5,6 +5,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use pomme_block::BlockState;
 
 use super::block_lighter::{self, LightLevels, LightSource, VertexLight};
+use super::connected::{Blocks, Quadrilateral, Spot};
 use super::occlusion_graph::{VisibilitySet, compute_visibility};
 use crate::position::ChunkPos;
 use crate::renderer::chunk::atlas::{AtlasRegion, AtlasUVMap};
@@ -412,6 +413,7 @@ pub struct BiomeClimate {
     pub foliage_color_override: Option<[f32; 3]>,
     pub dry_foliage_color_override: Option<[f32; 3]>,
     pub water_color: [f32; 3],
+    pub name: &'static str,
 }
 
 impl Default for BiomeClimate {
@@ -425,6 +427,7 @@ impl Default for BiomeClimate {
             foliage_color_override: None,
             dry_foliage_color_override: None,
             water_color: int_to_rgb(0x3F76E4),
+            name: "",
         }
     }
 }
@@ -2130,7 +2133,24 @@ fn emit_block_model(
     by: i32,
     bz: i32,
 ) -> bool {
-    if let Some(baked) = registry.get_baked_model(state, seed) {
+    let spot = Spot {
+        pos: [bx, by, bz],
+        state,
+        block: snapshot.block_state_table.block_state_data(state),
+    };
+    if let Some(quads) = uv_map.athena.quads(snapshot, spot) {
+        emit_quads(
+            sink,
+            model_pos,
+            state,
+            quads.iter(),
+            snapshot,
+            uv_map,
+            bx,
+            by,
+            bz,
+        );
+    } else if let Some(baked) = registry.get_baked_model(state, seed) {
         emit_quads(
             sink,
             model_pos,
@@ -2245,6 +2265,13 @@ fn emit_quads<'q>(
     let data = snapshot.block_state_table.block_state_data(state);
     // A block's quads nearly all share one tint, and each costs a biome blend.
     let mut last_tint = (Tint::None, PACKED_WHITE_SHIFTED);
+    let block = Spot {
+        pos: [bx, by, bz],
+        state,
+        block: data,
+    };
+    let connected = uv_map.connected.at(block, snapshot.block_state_table);
+    let mut overlays = Vec::new();
     for quad in quads {
         if quad
             .cullface
@@ -2253,7 +2280,18 @@ fn emit_quads<'q>(
             continue;
         }
 
-        let region = uv_map.region(quad.texture);
+        let direction = direction_from_positions(&quad.positions);
+        let texture = match (&connected, direction) {
+            (Some(rules), Some(face)) => {
+                let shape = Quadrilateral {
+                    positions: &quad.positions,
+                    uvs: &quad.uvs,
+                };
+                rules.texture(snapshot, quad.texture, shape, face, &mut overlays)
+            }
+            _ => quad.texture,
+        };
+        let region = uv_map.region(texture);
         if quad.tint != last_tint.0 {
             last_tint = (
                 quad.tint,
@@ -2261,7 +2299,6 @@ fn emit_quads<'q>(
             );
         }
         let tint = last_tint.1;
-        let direction = direction_from_positions(&quad.positions);
         let lights = quad_light(
             snapshot,
             smooth,
@@ -2282,6 +2319,31 @@ fn emit_quads<'q>(
             region,
             tint,
         );
+    }
+    for overlay in overlays {
+        let (positions, uvs) = cube_face_geometry(overlay.face);
+        let face = Some(overlay.face);
+        let pos = [bx, by, bz];
+        let lights = quad_light(snapshot, smooth, pos, &positions, face, face, face, 0);
+        let region = uv_map.region(overlay.tile);
+        let tint = tint_color(overlay.tint, snapshot, state, bx, by, bz);
+        emit_face(
+            sink, block_pos, &positions, face, &uvs, lights, region, tint,
+        );
+    }
+}
+
+impl Blocks for ChunkStoreSnapshot {
+    fn block(&self, pos: [i32; 3]) -> &BlockStateData {
+        self.state_data(pos)
+    }
+
+    fn state(&self, [x, y, z]: [i32; 3]) -> BlockState {
+        self.get_block_state(x, y, z)
+    }
+
+    fn biome_name(&self, [x, y, z]: [i32; 3]) -> &'static str {
+        self.climate_at(x, y, z).name
     }
 }
 
@@ -2398,8 +2460,6 @@ fn face_occlusion_shape(block_state_data: &BlockStateData, direction: Direction)
 /// Vanilla `Block.shouldRenderFace`: a quad facing `direction` is drawn
 /// unless the neighbour's facing occlusion shape covers it, or the block
 /// skips rendering against its own kind (`skipRendering`).
-// TODO: `IronBarsBlock.skipRendering` (panes and bars hide the edge strip
-// against a connected neighbour of their kind).
 pub(crate) fn should_render_face(
     block_state_data: &BlockStateData,
     neighbour: &BlockStateData,

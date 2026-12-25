@@ -725,11 +725,12 @@ pub(crate) fn biome_count(holder: &crate::net::registry_holder::RegistryHolder) 
 fn extract_biome_climate(
     holder: &crate::net::registry_holder::RegistryHolder,
 ) -> std::collections::HashMap<u32, crate::renderer::chunk::mesher::BiomeClimate> {
+    use crate::renderer::chunk::connected::biome_name;
     use crate::renderer::chunk::mesher::{BiomeClimate, GrassColorModifier, int_to_rgb};
 
     let mut result = std::collections::HashMap::new();
     if let Some(registry) = biome_registry(holder) {
-        for (id, (_, nbt)) in registry.map.iter().enumerate() {
+        for (id, (key, nbt)) in registry.map.iter().enumerate() {
             let temp = nbt_float(nbt, "temperature").unwrap_or(0.8);
             let downfall = nbt_float(nbt, "downfall").unwrap_or(0.4);
 
@@ -775,6 +776,7 @@ fn extract_biome_climate(
                     foliage_color_override,
                     dry_foliage_color_override,
                     water_color,
+                    name: biome_name(&key.to_string()),
                 },
             );
         }

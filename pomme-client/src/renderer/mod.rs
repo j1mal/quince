@@ -2466,6 +2466,10 @@ impl Renderer {
         self.custom_geometry_pipeline.has_texture(texture)
     }
 
+    pub fn painting_size(&self, picture: &str) -> Option<(u32, u32)> {
+        self.custom_geometry_pipeline.painting_size(picture)
+    }
+
     /// `stack`'s mesh key, tints and display transform in `context`; none
     /// when it draws nothing.
     pub fn item_context_draw(

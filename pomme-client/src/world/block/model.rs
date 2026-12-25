@@ -2607,7 +2607,7 @@ fn apply_block_tints(model: &mut BakedModel, block_name: &str) {
 ///
 /// Most blocks use layer 0. Pink petals and wildflowers intentionally register
 /// a blank layer 0 and grass on layer 1, so tint selection must be per quad.
-fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> Tint {
+pub(crate) fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> Tint {
     match (block_name, tint_index) {
         ("redstone_wire", 0) => Tint::Redstone,
 

@@ -58,6 +58,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/enchdesc.json"),
     ),
     (
+        "fastpaintings",
+        include_str!("../../modded/compat/fastpaintings.json"),
+    ),
+    (
         "lionfishapi",
         include_str!("../../modded/compat/lionfishapi.json"),
     ),
@@ -85,6 +89,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "veinmining",
         include_str!("../../modded/compat/veinmining.json"),
+    ),
+    (
+        "vanillabackport",
+        include_str!("../../modded/compat/vanillabackport.json"),
     ),
 ];
 

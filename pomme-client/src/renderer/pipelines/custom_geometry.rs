@@ -160,6 +160,8 @@ pub struct CustomGeometryPipeline {
     /// (`AbstractTexture.sampler`).
     repeat_sampler: rhi::backend::Sampler,
     textures: HashMap<CustomTexture, LoadedTexture>,
+    /// Each picture's size in blocks, a block being 16 texels.
+    painting_sizes: HashMap<String, (u32, u32)>,
     /// `END_PORTAL_LOCATION`, bound at set 2 for the portals.
     end_portal: Option<LoadedTexture>,
     /// `Globals.GameTime` for the frame.
@@ -219,6 +221,7 @@ impl CustomGeometryPipeline {
             sampler,
             repeat_sampler,
             textures: HashMap::new(),
+            painting_sizes: HashMap::new(),
             end_portal: None,
             game_time: 0.0,
             atlas_set: rhi::backend::BindGroup::default(),
@@ -277,6 +280,7 @@ impl CustomGeometryPipeline {
             crate::assets::resource_content(resources, id).ok()?;
             Some((CustomTexture::Recorded(index), vec![id.clone()]))
         }));
+        self.painting_sizes = crate::world::paintings::sizes(resources, &sources);
         for (key, ids) in sources {
             let texture = super::entity_renderer::load_entity_texture(device, resources, &ids, 16);
             self.insert_texture(device, key, texture);
@@ -367,6 +371,11 @@ impl CustomGeometryPipeline {
 
     pub fn has_texture(&self, texture: &CustomTexture) -> bool {
         self.texture_set(texture).is_some()
+    }
+
+    /// The size in blocks of a painting that is made of blocks.
+    pub fn painting_size(&self, picture: &str) -> Option<(u32, u32)> {
+        self.painting_sizes.get(picture).copied()
     }
 
     pub fn update_camera(&mut self, frame: usize, uniform: &CameraUniform) {

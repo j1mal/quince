@@ -57,6 +57,9 @@ final class ResourceCollector {
     private static final List<String> FOLDERS = List.of("animations", "atlases", "blockstates", "font", "geo", "lang",
             "models", "particles", "sounds", "textures");
 
+    /** The folders the client takes the game's own files of, in place of its newer ones. */
+    private static final List<String> GAME_FOLDERS = List.of("models/block", "textures/block", "textures/item");
+
     private final Path out;
     /** Every mod's version of each file, in load order. */
     private final Map<String, List<Source>> sources = new LinkedHashMap<>();
@@ -103,6 +106,9 @@ final class ResourceCollector {
             ResourceLocation sounds = new ResourceLocation(namespace, "sounds.json");
             add(sounds, resources.getResourceStack(sounds));
         }
+        for (String folder : GAME_FOLDERS) {
+            resources.listResourceStacks(folder, id -> id.getNamespace().equals("minecraft")).forEach(this::addGame);
+        }
         for (ResourceLocation id : vanilla) {
             Resource file = resources.getResourceOrThrow(id);
             sources.put(VanillaTextures.NAMESPACE + "/" + id.getPath(), List.of(new Source("vanilla", () -> {
@@ -111,8 +117,40 @@ final class ResourceCollector {
                 }
             })));
         }
+        JsonArray connected = ConnectedTextures.collect(resources, (path, pack, file) -> sources.put(path,
+                List.of(new Source(pack, () -> {
+                    try (InputStream in = file.get()) {
+                        return in.readAllBytes();
+                    }
+                }))), warn);
+        if (!connected.isEmpty()) {
+            byte[] rules = connected.toString().getBytes(StandardCharsets.UTF_8);
+            sources.put(ConnectedTextures.FILE, List.of(new Source("exporter", () -> rules)));
+        }
+        JsonObject models = ConnectedTextures.models(resources);
+        if (models.size() > 0) {
+            byte[] shapes = models.toString().getBytes(StandardCharsets.UTF_8);
+            sources.put(ConnectedTextures.MODELS, List.of(new Source("exporter", () -> shapes)));
+        }
         recorded.forEach((path, data) -> sources.put(path, List.of(new Source("recorded", () -> data))));
         write(tints);
+    }
+
+    /** The game's own version of a file, which a newer game may have changed. */
+    private void addGame(ResourceLocation id, List<Resource> versions) {
+        Resource own = versions.get(0);
+        if (!own.sourcePackId().equals("vanilla")) {
+            return;
+        }
+        String path = VanillaTextures.NAMESPACE + "/" + id.getPath();
+        sources.put(path, List.of(new Source("vanilla", () -> {
+            try (InputStream in = own.open()) {
+                return in.readAllBytes();
+            }
+        })));
+        if (path.endsWith(".png")) {
+            addMetadata(id, path, own);
+        }
     }
 
     private void add(ResourceLocation id, List<Resource> versions) {

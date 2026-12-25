@@ -12,6 +12,7 @@ pub mod light;
 pub mod modded_signs;
 pub mod old_light;
 pub mod open_book;
+pub mod paintings;
 pub mod piston;
 pub mod seasons;
 pub mod spawner;

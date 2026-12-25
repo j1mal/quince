@@ -143,17 +143,21 @@ final class ClientExport {
             } catch (Throwable e) {
                 warnings.add("idle particles: " + e);
             }
+            if ("models".equals(System.getProperty("pomme.export.only"))) {
+                BlockCapture blocks = new BlockCapture(warnings::add, new EntityCapture(out.resolve("entities"), warnings::add, vanilla), vanilla);
+                blocks.run(game);
+                new ModelCapture(warnings::add, blocks, vanilla).run(game);
+                writeLoose(blocks.files);
+                ExporterMod.LOG.info("Client export written to {}, block models only", out);
+                game.stop();
+                return;
+            }
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
                 Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
                 SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
-                for (Map.Entry<String, byte[]> picture : pictures.entrySet()) {
-                    Path file = out.resolve("assets").resolve(picture.getKey());
-                    Files.createDirectories(file.getParent());
-                    Files.write(file, picture.getValue());
-                }
-                Files.write(out.resolve("client-warnings.txt"), warnings);
+                writeLoose(pictures);
                 ExporterMod.LOG.info("Client export written to {}, tooltips and pictures only", out);
                 game.stop();
                 return;
@@ -201,6 +205,16 @@ final class ClientExport {
             ExporterMod.LOG.error("Client export failed", e);
             game.stop();
         }
+    }
+
+    /** Part of an export, to be put into an earlier one by hand. */
+    private void writeLoose(Map<String, byte[]> assets) throws java.io.IOException {
+        for (Map.Entry<String, byte[]> asset : assets.entrySet()) {
+            Path file = out.resolve("assets").resolve(asset.getKey());
+            Files.createDirectories(file.getParent());
+            Files.write(file, asset.getValue());
+        }
+        Files.write(out.resolve("client-warnings.txt"), warnings);
     }
 
     /** Answers a biome's colours with fixed values, to tell which of them a block uses. */

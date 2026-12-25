@@ -3,6 +3,8 @@ use std::sync::Arc;
 
 use crate::assets::AssetId;
 use crate::particle;
+use crate::renderer::chunk::athena::AthenaModels;
+use crate::renderer::chunk::connected::ConnectedTextures;
 use crate::renderer::{glint, packing, rhi, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId};
@@ -73,6 +75,9 @@ pub struct AtlasUVMap {
     /// Level-0 rectangles by sprite index, as `(x, y, width, height)`.
     rects: Vec<[u32; 4]>,
     missing: AtlasRegion,
+    /// What faces show in place of their own textures.
+    pub(super) connected: Arc<ConnectedTextures>,
+    pub(super) athena: Arc<AthenaModels>,
 }
 
 impl AtlasUVMap {
@@ -94,6 +99,8 @@ impl AtlasUVMap {
             sprite_pixels,
             rects,
             missing,
+            connected: Arc::default(),
+            athena: Arc::default(),
         }
     }
 
@@ -704,6 +711,8 @@ fn sprite_alpha_mask_from_rgba(
 pub(crate) struct AtlasInputs {
     glint: (Vec<u8>, u32, u32),
     sprites: HashMap<ResourceId, SpriteInput>,
+    connected: Vec<u8>,
+    athena: Vec<u8>,
 }
 
 struct SpriteInput {
@@ -727,6 +736,8 @@ impl AtlasInputs {
         Ok(Self {
             glint: glint::load(resources),
             sprites,
+            connected: ConnectedTextures::read(resources),
+            athena: AthenaModels::read(resources),
         })
     }
 }
@@ -1022,7 +1033,11 @@ impl TextureAtlas {
         generated_item_textures: &HashSet<&str>,
         progress: Option<&LoadProgress>,
     ) -> AtlasCpu {
-        let names: Vec<&str> = texture_names.iter().copied().collect();
+        // After the models, whose textures its rules look for.
+        let connected = Arc::new(ConnectedTextures::parse(&inputs.connected));
+        let athena = Arc::new(AthenaModels::parse(&inputs.athena));
+        let tiles: HashSet<&str> = connected.tiles().chain(athena.textures()).collect();
+        let names: Vec<&str> = texture_names.union(&tiles).copied().collect();
         LoadProgress::begin_stage(progress, LoadStage::Textures, names.len());
         let mut sources: Vec<Source> = crate::util::parallel_map(&names, |&name| {
             let source = load_source(name, inputs, generated_item_textures.contains(name));
@@ -1138,13 +1153,15 @@ impl TextureAtlas {
         if overflow > 0 {
             tracing::warn!("{overflow} textures past the atlas's 65536 show as missing");
         }
-        let uv_map = AtlasUVMap::new(
+        let mut uv_map = AtlasUVMap::new(
             regions,
             sprite_alpha_masks,
             sprite_pixels,
             rects,
             missing_region,
         );
+        uv_map.connected = connected;
+        uv_map.athena = athena;
 
         AtlasCpu {
             uv_map,

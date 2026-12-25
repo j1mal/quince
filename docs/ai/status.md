@@ -28,6 +28,9 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 |---|---|
 | Joining | Works on a local server in offline mode, and on a hosted one in online mode with a Microsoft account (the owner, once). About 25 s from start to in game, terrain a second after joining. The first join of a new world restarts the game by itself for that world's numbering, about 20 s more |
 | Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
+| Joined blocks | Needs an export with `connected_textures.json` and `connected_models.json`. Seen beside the real client: Continuity's glass, panes, bookshelves, logs, planks and ground edges; Athena's (Chipped) blocks, glass, pillars, carpets and glass panes. Only tested in code: the ends of Athena's pane pillars, its large patterns. The exporter writes both files but that part was never run; BMC4's were made by a script |
+| Fast Paintings | Its hung pictures draw. Single blocks seen; wider pictures only showed their first block, and the fix for that was not seen in game yet |
+| Blocks still wrong | No model, so a pink cube: Amendments' carpet slab and stairs, wall lantern, tool hook; Supplementaries' flower box, blackboard, sign post, rope knot; Twilight Forest's moss and clover patches; BetterEnd's flower pots until the models are exported again. Different looks: castle doors, aurora block, giant cobblestone, bells, `minecraft:grass` under Stay True |
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
 | Owner's list of 2026-12-25 | Seen working, not compared with the real client: diagonal fences and walls in their own wood or stone, coloured terrapins, name tags on mods' mobs, dye cauldrons, the runes of an activated waystone, both swings of the Axe of a Thousand Metals in first and third person. Its left-handed swings are only written. Sneaking wasn't told to any server older than 1.21.6; now it is. A command sent after a chat message no longer gets the player kicked (servers before 1.20.5), and mods' texts with `%d` or `%f` show their numbers |
@@ -63,8 +66,8 @@ particles on purpose (`deterministic`).
 Known problems:
 
 - An export from before 2026-12-25 lacks the text shown while Shift is held and the axe's animation files (`animations`,
-  `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, not yet
-  with the real ones.
+  `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, and
+  with four of the real ones on 2026-12-25.
 - **The Ferrous Wroughtnaut gets lighter during its attacks** (owner; low priority). Its recorded colours are plain white
   throughout, so the cause is elsewhere: perhaps its looks, since the plain look's action plays while the active look, with 12
   more quads and glowing eyes, is showing.

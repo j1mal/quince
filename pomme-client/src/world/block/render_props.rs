@@ -106,6 +106,7 @@ fn mesh_kind(data: &BlockStateData) -> MeshKind {
         "lava" => MeshKind::Lava,
         // Drawn by the block-entity pipeline; nothing to mesh.
         id if crate::world::block_entity::rendered_kind(id).is_some() => MeshKind::Air,
+        id if crate::world::paintings::is_painting(id) => MeshKind::Air,
         _ => MeshKind::Solid,
     }
 }
@@ -136,10 +137,21 @@ fn shades(data: &BlockStateData) -> bool {
 }
 
 /// Vanilla `skipRendering`: `HalfTransparentBlock`, `LiquidBlock` and powder
-/// snow on every side, mangrove roots only above and below.
+/// snow on every side, mangrove roots only above and below, panes and bars
+/// (`IronBarsBlock`) also where they join.
 fn culls_same(data: &BlockStateData, direction: Direction) -> bool {
     match data.id() {
         "mangrove_roots" => matches!(direction, Direction::Up | Direction::Down),
+        id if id.ends_with("_pane") || id.ends_with("_bars") => {
+            let side = match direction {
+                Direction::Up | Direction::Down => return true,
+                Direction::North => "north",
+                Direction::South => "south",
+                Direction::West => "west",
+                Direction::East => "east",
+            };
+            data.properties().get(side) == Some("true")
+        }
         id => data.is_fluid_block() || data.is_half_transparent() || id == "powder_snow",
     }
 }

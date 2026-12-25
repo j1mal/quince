@@ -1,13 +1,16 @@
 package rs.pomme.exporter;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -45,7 +48,7 @@ final class BlockCapture {
     }
 
     /** The most different states of one block worth a mesh each. */
-    private static final int MAX_STATES = 512;
+    static final int MAX_STATES = 512;
 
     private final Consumer<String> warn;
     private final EntityCapture quads;
@@ -106,17 +109,80 @@ final class BlockCapture {
         if (!drawn) {
             return false;
         }
-        meshes.forEach((mesh, model) -> {
-            if (mesh.isMesh()) {
-                write(name, model, mesh.text(), new JsonObject());
-            } else {
-                put(name.getNamespace() + "/models/" + model + ".json", mesh.text());
-            }
-        });
+        meshes.forEach((mesh, model) -> write(name, model, mesh));
         JsonObject blockstate = new JsonObject();
         blockstate.add("variants", variants);
         put(name.getNamespace() + "/blockstates/" + name.getPath() + ".json", ClientExport.JSON.toJson(blockstate));
         return true;
+    }
+
+    /** Draws a state without the quads in the first set, and puts every quad it has into the second. */
+    interface Parts {
+        Model draw(BlockState state, Set<String> without, Set<String> all);
+    }
+
+    /**
+     * A block of too many states, such as a pot by plant, soil and light: the untouched block, and what each
+     * value of a property adds to it. False if some value takes a piece away.
+     */
+    boolean captureParts(ResourceLocation name, Block block, Parts parts) {
+        BlockState plain = block.defaultBlockState();
+        Set<String> pieces = new HashSet<>();
+        Model base = parts.draw(plain, Set.of(), pieces);
+        if (base.text().isEmpty()) {
+            return false;
+        }
+        String path = "block/pomme_export/" + name.getPath();
+        Map<String, Model> written = new LinkedHashMap<>();
+        JsonArray multipart = new JsonArray();
+        written.put(path, base);
+        multipart.add(part(null, name.getNamespace() + ":" + path));
+        for (Property<?> property : plain.getProperties()) {
+            for (BlockState state : with(plain, property)) {
+                Set<String> all = new HashSet<>();
+                Model added = parts.draw(state, pieces, all);
+                if (all.isEmpty() || added.text().isEmpty()) {
+                    continue;
+                }
+                if (!all.containsAll(pieces)) {
+                    return false;
+                }
+                String own = path + "_" + property.getName() + "_" + value(state, property);
+                written.put(own, added);
+                JsonObject when = new JsonObject();
+                when.addProperty(property.getName(), value(state, property));
+                multipart.add(part(when, name.getNamespace() + ":" + own));
+            }
+        }
+        written.forEach((model, drawn) -> write(name, model, drawn));
+        models.put(plain, name.getNamespace() + ":" + path);
+        JsonObject blockstate = new JsonObject();
+        blockstate.add("multipart", multipart);
+        put(name.getNamespace() + "/blockstates/" + name.getPath() + ".json", ClientExport.JSON.toJson(blockstate));
+        return true;
+    }
+
+    private void write(ResourceLocation name, String model, Model drawn) {
+        if (drawn.isMesh()) {
+            write(name, model, drawn.text(), new JsonObject());
+        } else {
+            put(name.getNamespace() + "/models/" + model + ".json", drawn.text());
+        }
+    }
+
+    private static JsonObject part(JsonObject when, String model) {
+        JsonObject part = new JsonObject();
+        if (when != null) {
+            part.add("when", when);
+        }
+        JsonObject apply = new JsonObject();
+        apply.addProperty("model", model);
+        part.add("apply", apply);
+        return part;
+    }
+
+    private static <T extends Comparable<T>> List<BlockState> with(BlockState state, Property<T> property) {
+        return property.getPossibleValues().stream().map(value -> state.setValue(property, value)).toList();
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

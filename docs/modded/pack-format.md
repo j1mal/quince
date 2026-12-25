@@ -144,10 +144,17 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `resources.zip` is what the client really uses: the assets mods generate and
   the resource packs that were on, vanilla's own left out. It includes GeckoLib's `animations` and `geo` folders. Recordings that draw
   one of vanilla's images name it `vanilla-1.20.1:...`, since newer versions
-  moved or redrew some.
+  moved or redrew some. All of the game's own `models/block`, `textures/block` and `textures/item` are there too, and
+  the client uses them in place of its newer ones, under the mods' and resource packs' files. An export without them
+  shows the newer looks.
+- `assets/pomme/connected_textures.json` in it: the resource packs' OptiFine connected texture rules that Continuity
+  would use, first match first, each `{"path", "properties"}`. `assets/pomme/connected_models.json`: the blocks Athena
+  shapes, `{block: {"loader", "textures", "width", "height"}}`.
 - Blocks without a model that a block entity renderer draws, like chests, get a
   blockstate file and `forge:obj` meshes in `models/block/pomme_export/`, as they
-  look when just placed.
+  look when just placed. Blocks whose model a mod builds in code get theirs too. One with more than 512 states, such as a
+  pot by plant, soil and light, is written as `multipart`: the plain block and what each value adds.
+  `-Dpomme.export.only=models` writes just these, into `assets/`, to be added to `resources.zip` by hand.
 - Blocks and items whose models a mod builds in memory, as BetterEnd does, have
   no files either. Their finished models are written back as ordinary model
   files, a face to an element, or as a mesh if a face isn't an upright

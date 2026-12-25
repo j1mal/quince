@@ -12,6 +12,7 @@ use crate::renderer::pipelines::custom_geometry::{
 };
 use crate::world::block::BlockStateData;
 use crate::world::cauldrons::Surface;
+use crate::world::paintings::Piece;
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -42,6 +43,129 @@ pub fn push_surface(
             light,
         }),
     });
+}
+
+/// One block of a painting `size` blocks wide and high: a slab a texel thick
+/// on the wall, its edges showing the picture's own.
+pub fn push_painting(
+    quads: &mut Vec<CustomQuad>,
+    piece: &Piece,
+    size: (u32, u32),
+    origin: Vec3,
+    light: LightLevels,
+) {
+    const THICK: f32 = 1.0 / 16.0;
+    let turn = Mat4::from_rotation_y(-piece.facing.to_radians());
+    let pose =
+        Mat4::from_translation(origin + 0.5) * turn * Mat4::from_translation(-Vec3::splat(0.5));
+    let (width, height) = (size.0 as f32, size.1 as f32);
+    let (across, down) = (f32::from(piece.across), f32::from(piece.down));
+    // Corners as (x, y, z) in the block facing south, each with its place on
+    // this block's piece of the picture.
+    let mut face = |texture: CustomTexture, normal: Vec3, corners: [([f32; 3], [f32; 2]); 4]| {
+        let whole = matches!(texture, CustomTexture::PaintingBack);
+        let color = side_shade(turn.transform_vector3(normal));
+        quads.push(CustomQuad {
+            texture,
+            render: CustomRender::Solid,
+            corners: corners.map(|(at, [u, v])| CustomVertex {
+                position: pose.transform_point3(at.into()).into(),
+                uv: if whole {
+                    [u, v]
+                } else {
+                    [(across + u) / width, (down + v) / height]
+                },
+                color: [color, color, color, 255],
+                // Lit as a block is, by the colour alone.
+                normal: pack_normal(Vec3::Y),
+                light: light.lane(),
+            }),
+        });
+    };
+    let front = CustomTexture::Painting(piece.picture.clone());
+    let (o, i, t) = (0.0, 1.0, THICK);
+    face(
+        front.clone(),
+        Vec3::Z,
+        [
+            ([o, i, t], [o, o]),
+            ([o, o, t], [o, i]),
+            ([i, o, t], [i, i]),
+            ([i, i, t], [i, o]),
+        ],
+    );
+    face(
+        CustomTexture::PaintingBack,
+        Vec3::NEG_Z,
+        [
+            ([i, i, o], [o, o]),
+            ([i, o, o], [o, i]),
+            ([o, o, o], [i, i]),
+            ([o, i, o], [i, o]),
+        ],
+    );
+    if piece.across == 0 {
+        face(
+            front.clone(),
+            Vec3::NEG_X,
+            [
+                ([o, i, o], [o, o]),
+                ([o, o, o], [o, i]),
+                ([o, o, t], [t, i]),
+                ([o, i, t], [t, o]),
+            ],
+        );
+    }
+    if u32::from(piece.across) + 1 == size.0 {
+        face(
+            front.clone(),
+            Vec3::X,
+            [
+                ([i, i, t], [i - t, o]),
+                ([i, o, t], [i - t, i]),
+                ([i, o, o], [i, i]),
+                ([i, i, o], [i, o]),
+            ],
+        );
+    }
+    if piece.down == 0 {
+        face(
+            front.clone(),
+            Vec3::Y,
+            [
+                ([o, i, o], [o, o]),
+                ([o, i, t], [o, t]),
+                ([i, i, t], [i, t]),
+                ([i, i, o], [i, o]),
+            ],
+        );
+    }
+    if u32::from(piece.down) + 1 == size.1 {
+        face(
+            front,
+            Vec3::NEG_Y,
+            [
+                ([o, o, t], [o, i - t]),
+                ([o, o, o], [o, i]),
+                ([i, o, o], [i, i]),
+                ([i, o, t], [i, i - t]),
+            ],
+        );
+    }
+}
+
+/// `BlockAndTintGetter.getShade`, for a normal along an axis.
+fn side_shade(normal: Vec3) -> u8 {
+    let shade = if normal.y < -0.5 {
+        0.5
+    } else if normal.y > 0.5 {
+        1.0
+    } else if normal.x.abs() > 0.5 {
+        0.6
+    } else {
+        0.8
+    };
+    (shade * 255.0) as u8
 }
 
 pub const WAYSTONE_RUNES: &str = "minecraft:textures/waystone_overlays/waystone_active.png";
@@ -152,6 +276,32 @@ fn push_runes(quads: &mut Vec<CustomQuad>, texture: u16, pose: Mat4, [r, g, b]: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_painting_hangs_on_the_wall_behind_it() {
+        let mut quads = Vec::new();
+        let piece = |facing, across| Piece {
+            picture: "minecraft:pool".into(),
+            across,
+            down: 0,
+            facing,
+        };
+        let light = LightLevels::FULL_BRIGHT;
+        // Facing east, its wall is to the west.
+        push_painting(&mut quads, &piece(270.0, 1), (2, 1), Vec3::ZERO, light);
+        let front = &quads[0].corners;
+        assert!(
+            front
+                .iter()
+                .all(|c| (c.position[0] - 1.0 / 16.0).abs() < 1e-4)
+        );
+        assert_eq!(front.map(|c| c.uv[0]), [0.5, 0.5, 1.0, 1.0]);
+        assert_eq!(front[0].color[0], 153);
+        // Looking west at it, the picture's right is to the north.
+        assert!(front[2].position[2].abs() < 1e-4);
+        // Front, back, right, top and bottom.
+        assert_eq!(quads.len(), 5);
+    }
 
     #[test]
     fn the_runes_sit_around_the_top_of_the_stone() {
