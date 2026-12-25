@@ -82,6 +82,12 @@ pub fn block(id: &str) -> Option<&'static Block> {
     TOOLTIPS.blocks.get(short(id))
 }
 
+/// Whether the game the export was made with has the mod `id`; the server's
+/// list lacks the ones only a client needs.
+pub fn client_has_mod(id: &str) -> bool {
+    TOOLTIPS.mods.contains_key(id)
+}
+
 /// The name of the mod whose things are in `namespace`.
 pub fn mod_name(namespace: &str) -> String {
     let name = TOOLTIPS.mods.get(namespace);

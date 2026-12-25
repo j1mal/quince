@@ -127,6 +127,7 @@ final class ClientExport {
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
+                SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
                 for (Map.Entry<String, byte[]> picture : pictures.entrySet()) {
                     Path file = out.resolve("assets").resolve(picture.getKey());
                     Files.createDirectories(file.getParent());
@@ -152,6 +153,7 @@ final class ClientExport {
                 warnings.add("worn items: " + e);
             }
             entities.run(game);
+            SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));
             if (ModList.get().isLoaded("jei")) {
                 try {

@@ -4,6 +4,7 @@ use glam::DVec3;
 use pomme_item::ItemStack;
 
 use super::common::{self, FONT_SIZE, TextWidthFn, WHITE, push_item_icon_with_owner};
+use super::pack_hud;
 use crate::app::input::{Action, KeyBindings};
 use crate::entity::wrap_degrees;
 use crate::mob_effect::ActiveMobEffects;
@@ -685,6 +686,8 @@ pub fn build_hud(
     hardcore: bool,
     food: u32,
     armor: u32,
+    // A mod pack's way to show these.
+    pack_bars: Option<pack_hud::Bars>,
     // Gated to survival by the caller.
     air_bubbles: Option<AirBubbles>,
     eyes_in_water: bool,
@@ -868,7 +871,10 @@ pub fn build_hud(
         });
     }
 
-    if !screen_shows_effects {
+    if screen_shows_effects {
+    } else if pack_hud::lists_effects() {
+        pack_hud::effects(elements, screen_h, effects, spans_width_fn, gs);
+    } else {
         build_effect_icons(elements, screen_w, gs, effects);
     }
 
@@ -895,17 +901,30 @@ pub fn build_hud(
     if is_survival {
         let absorption_halves = absorption.ceil().max(0.0) as i32;
         let layout = heart_layout(max_health, health, absorption_halves);
-        build_hearts(
-            elements,
-            hotbar_x,
-            status_bar_y,
-            &layout,
-            health,
-            absorption_halves,
-            hardcore,
-            &mut hud_rng,
-            gs,
-        );
+        if let Some(bars) = pack_bars {
+            bars.build(
+                elements,
+                [hotbar_x, hotbar_x + hotbar_w, status_bar_y],
+                (health, max_health, absorption),
+                armor as i32,
+                hardcore,
+                air_bubbles.is_some(),
+                &mut hud_rng,
+                gs,
+            );
+        } else {
+            build_hearts(
+                elements,
+                hotbar_x,
+                status_bar_y,
+                &layout,
+                health,
+                absorption_halves,
+                hardcore,
+                &mut hud_rng,
+                gs,
+            );
+        }
         // Mount hearts replace the food bar (vanilla extractPlayerHealth).
         // TODO: food shake consumes from hud_rng between hearts and bubbles in
         // vanilla.
@@ -923,7 +942,7 @@ pub fn build_hud(
             );
         }
 
-        if armor > 0 {
+        if armor > 0 && pack_bars.is_none() {
             // Vanilla `yLineBase - (rows - 1) * rowHeight - 10`.
             let armor_y =
                 (status_bar_y - ((layout.rows - 1) * layout.row_height + 10) as f32 * gs).round();
@@ -1018,27 +1037,28 @@ pub fn build_hud(
     if is_survival && experience_level > 0 {
         let text = experience_level.to_string();
         let fs = FONT_SIZE * gs;
-        let ty = (bar_y - 6.0 * gs).round();
+        // `move_experience_above_bar` of Overflowing Bars.
+        let up = if pack_bars.is_some() { 9.0 } else { 6.0 };
+        let ty = (bar_y - up * gs).round();
         let shadow = [0.0, 0.0, 0.0, 1.0];
         let main = [0.5, 1.0, 0.125, 1.0];
-        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-            elements.push(MenuElement::Text {
-                x: (cx + dx * gs).round(),
+        // Vanilla draws no shadow, only this outline.
+        let tx = cx - (text_width_fn(&text, FONT_SIZE) / 2.0).ceil() * gs;
+        for (dx, dy, color) in [
+            (1.0, 0.0, shadow),
+            (-1.0, 0.0, shadow),
+            (0.0, 1.0, shadow),
+            (0.0, -1.0, shadow),
+            (0.0, 0.0, main),
+        ] {
+            elements.push(MenuElement::TextFlat {
+                x: (tx + dx * gs).round(),
                 y: (ty + dy * gs).round(),
                 text: text.clone(),
                 scale: fs,
-                color: shadow,
-                centered: true,
+                color,
             });
         }
-        elements.push(MenuElement::Text {
-            x: cx,
-            y: ty,
-            text,
-            scale: fs,
-            color: main,
-            centered: true,
-        });
     }
 
     if let ContextualBarKind::Locator {
@@ -1090,6 +1110,9 @@ pub fn build_hud(
 /// second.
 /// How far down the effects' icons reach, in GUI units.
 pub fn effect_icons_height(effects: &ActiveMobEffects) -> f32 {
+    if pack_hud::lists_effects() {
+        return 0.0;
+    }
     let mut height: f32 = 0.0;
     for instance in effects.sorted_desc() {
         if let Some(info) = crate::mob_effect::info(instance.effect_id)
@@ -1140,22 +1163,13 @@ fn build_effect_icons(
             sprite: background,
             tint: WHITE,
         });
-        let mut alpha = 1.0f32;
-        if !instance.ambient && instance.ends_within(200) {
-            let d = instance.duration as f32;
-            let used_seconds = 10 - instance.duration / 20;
-            alpha = (d / 10.0 / 5.0 * 0.5).clamp(0.0, 0.5)
-                + (d * std::f32::consts::PI / 5.0).cos()
-                    * (used_seconds as f32 / 10.0 * 0.25).clamp(0.0, 0.25);
-            alpha = alpha.clamp(0.0, 1.0);
-        }
         elements.push(MenuElement::Image {
             x: (screen_w + (x_gui + 3.0) * gs).round(),
             y: ((y_gui + 3.0) * gs).round(),
             w: 18.0 * gs,
             h: 18.0 * gs,
             sprite: SpriteId::MobEffect(instance.effect_id as u8),
-            tint: [1.0, 1.0, 1.0, alpha],
+            tint: [1.0, 1.0, 1.0, instance.icon_alpha()],
         });
     }
 }

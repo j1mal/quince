@@ -40,6 +40,17 @@ pub fn push(
         return None;
     }
     let s = panel.scale;
+    if super::pack_hud::lists_effects() {
+        return super::pack_hud::effects_beside(
+            elements,
+            [panel.ox + panel.w, panel.oy, panel.h],
+            cursor,
+            effects,
+            effect_name,
+            spans_width_fn,
+            s,
+        );
+    }
     let max_width = if available >= 120.0 {
         available - SPACING
     } else {

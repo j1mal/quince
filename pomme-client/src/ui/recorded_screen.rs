@@ -349,6 +349,8 @@ fn screens() -> &'static Screens {
             .map(Screens::new)
             .map(|mut all| {
                 all.textures.push(CHEST);
+                let others = super::pack_hud::TEXTURES.into_iter();
+                all.textures.extend(others.map(ResourceId::literal));
                 all
             })
             .unwrap_or_default()
@@ -376,6 +378,13 @@ pub fn plain(slots: usize) -> Option<&'static RecordedScreen> {
         .entry(slots)
         .or_insert_with(|| Box::leak(Box::new(RecordedScreen::plain(slots, texture))));
     Some(screen)
+}
+
+/// The sprite of an image that is among [`textures`].
+pub fn texture(name: &str) -> Option<SpriteId> {
+    let mut known = textures().iter();
+    let place = known.position(|id| id.to_string() == name)?;
+    u16::try_from(place).ok().map(SpriteId::Recorded)
 }
 
 /// The images the screens draw, by the index their sprites carry.

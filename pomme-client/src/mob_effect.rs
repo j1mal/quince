@@ -91,6 +91,19 @@ impl MobEffectInstance {
         self.duration == INFINITE_DURATION
     }
 
+    /// `Hud.extractEffects`: an icon blinks in its last ten seconds.
+    pub fn icon_alpha(&self) -> f32 {
+        if self.ambient || !self.ends_within(200) {
+            return 1.0;
+        }
+        let d = self.duration as f32;
+        let used_seconds = 10 - self.duration / 20;
+        let alpha = (d / 10.0 / 5.0 * 0.5).clamp(0.0, 0.5)
+            + (d * std::f32::consts::PI / 5.0).cos()
+                * (used_seconds as f32 / 10.0 * 0.25).clamp(0.0, 0.25);
+        alpha.clamp(0.0, 1.0)
+    }
+
     /// Vanilla `endsWithin`.
     pub fn ends_within(&self, ticks: i32) -> bool {
         !self.is_infinite() && self.duration <= ticks

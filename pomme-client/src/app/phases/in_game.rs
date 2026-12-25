@@ -2927,6 +2927,11 @@ fn build_item_list(
         },
         None => 176.0,
     };
+    // The effects beside it, whose room it takes on both sides here.
+    let effects = game.effects_screen_panel(sw, sh, gs).is_some()
+        && !game.player.effects.is_empty()
+        && crate::ui::pack_hud::lists_effects();
+    let panel_w = panel_w + if effects { 60.0 } else { 0.0 };
     let keys = !game.wants_text_input();
     // The slot under the pointer in the last frame.
     if keys && let Some((_, slot, _)) = game.bundle_hovered {
@@ -4584,6 +4589,7 @@ pub fn update_game(
             game.hardcore,
             game.player.food,
             game.player.armor,
+            crate::ui::pack_hud::Bars::of_pack(&game.player.attributes, &game.player.effects),
             air_bubbles,
             game.player.eyes_in_water,
             game.vehicle_health(),
