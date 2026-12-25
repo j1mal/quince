@@ -45,7 +45,8 @@ Known problems:
 - Right-clicking with a name tag doesn't open Easy Anvils' editor for it; an anvil names it.
 - Mowzie's trade buttons do nothing. The trading post's search box lacks its magnifying glass picture.
 - Every dragon egg looks like the fire one, held or placed; the mod picks the picture in code. Their names are right.
-- `alexsmobs:tendon_segment` and `cataclysm:tidal_tentacle` lost their recordings in the last client export, cause unknown.
+- Whips that stretch between two entities (`alexsmobs:tendon_segment`, `cataclysm:tidal_tentacle`) draw nothing. The older
+  export only had them for one entity number that happened to exist, so a recording can't show them; they need drawing code.
 - Friends&Foes' spawn eggs log `color integer is outside i32`.
 
 Smaller differences still there:
