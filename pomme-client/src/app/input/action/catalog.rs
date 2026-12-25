@@ -257,6 +257,15 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyJ)],
     },
+    /// Held to break a whole vein, on a server with a mod for it.
+    MineVein => {
+        id: "key.quince.mine_vein",
+        translation_id: None,
+        fallback: "Mine Whole Vein (Hold)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyZ)],
+    },
     ToggleFullscreen => {
         id: "key.fullscreen",
         translation_id: Some(StringId::new("key.fullscreen")),

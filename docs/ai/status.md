@@ -23,6 +23,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. They have no attack animations |
+| Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; the carried thing isn't drawn yet. Grown trees fall whole |
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |

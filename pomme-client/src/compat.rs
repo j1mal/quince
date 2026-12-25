@@ -20,6 +20,7 @@ pub const FILES: &[(&str, &str)] = &[
         "biomesoplenty",
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),
+    ("carryon", include_str!("../../modded/compat/carryon.json")),
     (
         "easyanvils",
         include_str!("../../modded/compat/easyanvils.json"),
@@ -31,6 +32,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "shieldexp",
         include_str!("../../modded/compat/shieldexp.json"),
+    ),
+    (
+        "veinmining",
+        include_str!("../../modded/compat/veinmining.json"),
     ),
 ];
 

@@ -435,6 +435,7 @@ pub struct GameState {
     /// Last frame's switcher presence, to re-apply the cursor grab on change.
     switcher_was_open: bool,
     pub last_sent_input: PlayerInputState,
+    pub held_keys: crate::player::held_keys::HeldKeys,
     pub last_sent_pos: Position,
     pub last_sent_look_dir: LookDirection,
     pub last_sent_on_ground: bool,
@@ -783,6 +784,7 @@ impl GameState {
             spectator: Default::default(),
             switcher_was_open: false,
             last_sent_input: PlayerInputState::default(),
+            held_keys: Default::default(),
             last_sent_pos: Position::default(),
             last_sent_look_dir: LookDirection::default(),
             last_sent_on_ground: false,

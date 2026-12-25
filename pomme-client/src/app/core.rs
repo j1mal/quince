@@ -4336,6 +4336,7 @@ impl AppCore {
                     // kept sprint flag re-sends START_SPRINTING next tick as
                     // vanilla does.
                     game.last_sent_input = PlayerInputState::default();
+                    game.held_keys = Default::default();
                     game.was_sprinting = false;
                     game.last_sent_pos = Position::default();
                     game.last_sent_look_dir = LookDirection::default();
@@ -5213,6 +5214,9 @@ impl AppCore {
             sender.send(GamePacket::PlayerInput(serverbound_player_input(&current)));
             game.last_sent_input = current;
         }
+        let held = |action| input.performing_action(action);
+        game.held_keys
+            .tick(game.tick_count, held, |packet| sender.send(packet));
     }
 
     /// `ServerboundPlayerCommandPacket(player, action)`.
