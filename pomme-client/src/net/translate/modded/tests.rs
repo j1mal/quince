@@ -269,6 +269,7 @@ fn a_forge_menu_opens_as_its_own_kind() {
         };
         assert_eq!((container_id, title.as_str()), (4, "Press"));
         assert_eq!(menu_type.to_str(), "mod:press");
+        assert_eq!(session.take_menu_data(), Some(vec![0xAB]));
 
         let mut anvil = vec![4, 1];
         wire::write_utf(&mut anvil, r#"{"text":""}"#);

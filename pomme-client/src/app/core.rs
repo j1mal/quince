@@ -2913,6 +2913,8 @@ impl AppCore {
                     self.apply_cursor_grab(window, Some(game));
                 }
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
+                NetworkEvent::Waystones(message) => game.waystones.apply(message),
+                NetworkEvent::MenuData(data) => game.menu_data = data,
                 NetworkEvent::EntityEquipment { entity_id, slots } => {
                     if let Some(e) = game.entity_store.living.get_mut(&entity_id) {
                         for (slot, item) in slots {
@@ -3111,6 +3113,12 @@ impl AppCore {
                             .map(ContainerScreen::Recorded),
                     };
                     tracing::info!("The server opened menu {container_id}");
+                    let menu_data = std::mem::take(&mut game.menu_data);
+                    let waystones = crate::net::waystones::menu(
+                        menu_type.to_str(),
+                        &menu_data,
+                        &game.waystones,
+                    );
                     if let Some(screen) = screen {
                         if game.inventory_open || game.recipe_book_ui.captures_typing() {
                             game.recipe_book_ui
@@ -3140,6 +3148,8 @@ impl AppCore {
                                 .then(crate::ui::merchant::MerchantState::default),
                             state_id: 0,
                         });
+                        game.mod_screens.waystones =
+                            waystones.map(crate::ui::waystones::Waystones::new);
                         game.sync_container_from_inventory();
                         // The new menu replaces any previous one server-side;
                         // don't send a close for the replaced menu (the server

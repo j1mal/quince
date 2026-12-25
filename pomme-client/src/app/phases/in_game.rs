@@ -459,6 +459,9 @@ pub struct GameState {
     pub non_living_store: crate::entity::non_living::NonLivingStore,
     pub curios: crate::net::curios::Wearers,
     pub quests: crate::net::waybound::Journal,
+    pub waystones: crate::net::waystones::Known,
+    /// What the mod's menu that opens next starts from.
+    pub menu_data: Vec<u8>,
     pub mod_screens: crate::ui::mod_screens::ModScreens,
     pub particle_store: crate::particle::ParticleStore,
     pub level_runtime: crate::world::level::LevelRuntime,
@@ -659,6 +662,8 @@ impl GameState {
             non_living_store: crate::entity::non_living::NonLivingStore::new(),
             curios: Default::default(),
             quests: Default::default(),
+            waystones: Default::default(),
+            menu_data: Vec::new(),
             mod_screens: Default::default(),
             particle_store: {
                 let (grass, foliage, dry_foliage) = mesh_dispatcher.colormaps();
@@ -1471,6 +1476,7 @@ impl GameState {
     /// gesture so a stale drag can't commit on reopen.
     pub fn close_menu(&mut self) {
         self.mod_screens.recipes.stop_typing();
+        self.mod_screens.waystones = None;
         self.inventory_open = false;
         self.open_container = None;
         self.cursor_item = pomme_item::ItemStack::Empty;
@@ -1576,7 +1582,7 @@ impl GameState {
             return true;
         }
         if self.mod_screens.is_open() {
-            return false;
+            return self.mod_screens.wants_text();
         }
         if self.creative_inventory_open {
             return self.creative_state.tab.captures_typing();
@@ -2661,6 +2667,7 @@ fn build_mod_screens(
     gfx: &Gfx,
     connection: &ConnectionHandle,
     game: &mut GameState,
+    typed: &[crate::ui::text_edit::TextInputEvent],
 ) {
     use crate::ui::mod_screens::{Action, Frame};
     if !game.mod_screens.is_open() {
@@ -2682,9 +2689,15 @@ fn build_mod_screens(
     let advanced = core.menu.advanced_item_tooltips;
     let registries = game.registries.clone();
     let mut frame = Frame::new(elements, size, pointer, &registries, advanced, &width);
+    frame.typed = typed;
+    let here = crate::ui::waystones::Here {
+        dimension: &game.dimension,
+        at: *game.player.position,
+        creative: crate::player::is_creative(game.player.game_mode),
+    };
     let mut screens = std::mem::take(&mut game.mod_screens);
     let mut quests = std::mem::take(&mut game.quests);
-    let actions = screens.build(&mut frame, &mut quests, game.bench().as_ref());
+    let actions = screens.build(&mut frame, &here, &mut quests, game.bench().as_ref());
     game.quests = quests;
     game.mod_screens = screens;
     if frame.pressed {
@@ -2694,6 +2707,11 @@ fn build_mod_screens(
         match action {
             Action::Send(packet) => connection.packet_tx.send(packet),
             Action::Fill(grid) => fill_crafting_grid(&grid, game, connection, &core.audio),
+            Action::Waystones(change) => game.waystones.apply(change),
+            Action::CloseMenu => {
+                game.close_menu();
+                core.apply_cursor_grab(&gfx.window, Some(game));
+            }
         }
     }
     core.input.clear_just_pressed_actions();
@@ -5531,7 +5549,16 @@ pub fn update_game(
         core.input.clear_just_pressed_actions();
     }
 
-    build_mod_screens(&mut elements, (sw, sh, gs), core, gfx, connection, game);
+    let size = (sw, sh, gs);
+    build_mod_screens(
+        &mut elements,
+        size,
+        core,
+        gfx,
+        connection,
+        game,
+        &text_events,
+    );
     build_server_screens(
         &mut elements,
         sw,

@@ -39,6 +39,12 @@ pub enum Command {
     Block {
         at: [i32; 3],
     },
+    /// The block states in the box from `from` to `to`, both included: x
+    /// runs fastest, then z, then y.
+    Blocks {
+        from: [i32; 3],
+        to: [i32; 3],
+    },
     /// Turns the player to face `at`, as a mouse look would.
     LookAt {
         at: [f64; 3],
@@ -641,6 +647,25 @@ pub fn block(game: &GameState, [x, y, z]: [i32; 3]) -> String {
             .block_state_data(game.chunk_store.get_block_state(x, y, z))
             .id(),
     )
+}
+
+/// The most blocks one `blocks` command answers with.
+const MAX_BLOCKS: i64 = 1 << 18;
+
+/// The block state names in a box, x running fastest, then z, then y.
+pub fn blocks(game: &GameState, from: [i32; 3], to: [i32; 3]) -> Result<Vec<String>, String> {
+    let count = (0..3)
+        .map(|i| (i64::from(to[i]) - i64::from(from[i]) + 1).max(0))
+        .try_fold(1i64, |n, side| n.checked_mul(side))
+        .filter(|n| *n <= MAX_BLOCKS)
+        .ok_or("the box is too big")?;
+    let mut names = Vec::with_capacity(count as usize);
+    for y in from[1]..=to[1] {
+        for z in from[2]..=to[2] {
+            names.extend((from[0]..=to[0]).map(|x| block(game, [x, y, z])));
+        }
+    }
+    Ok(names)
 }
 
 /// The biome the client stores at `at`, e.g. `swamp`.

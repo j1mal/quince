@@ -74,6 +74,7 @@ pub fn run(command: &Command, core: &mut AppCore, phase: &mut AppPhase) -> Outco
         Command::Hud => to_value(protocol::hud(game)),
         Command::Sounds => to_value(core.audio.recent_sounds()),
         Command::Block { at } => Ok(json!(protocol::block(game, *at))),
+        Command::Blocks { from, to } => protocol::blocks(game, *from, *to).and_then(to_value),
         Command::Bind(bind) => bind_keys(core, bind),
         Command::Option(options) => set_options(core, options).inspect(|_| {
             if options.resource_pack.is_some() {

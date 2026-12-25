@@ -44,6 +44,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Recorded container screens | `ui/recorded_screen.rs` | `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |
 | Recipe viewer | `recipe_table.rs`, `ui/recipe_viewer.rs`, `player/recipe_fill.rs` | the same |
+| Waystones | `net/waystones.rs`, `ui/waystones.rs`; the data a mod's menu opens with is `NetworkEvent::MenuData` | the same |
 | Talking to a mod's character | `ui/dialogue.rs`, `dialogues` in compat files ([entities](../modded/entities.md)) | the same |
 | Bosses made of pieces | `entity/body_parts.rs`, `net/body_parts.rs` | `app/phases/non_living.rs`, `player/interaction` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |

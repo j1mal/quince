@@ -76,7 +76,12 @@ impl Modded {
 
     /// The vanilla wire frame a Forge play message stands for; `None` for any
     /// other packet.
-    pub(super) fn forge_message(&self, wire_id: u32, payload: &[u8]) -> Option<Vec<u8>> {
+    pub(super) fn forge_message(
+        &self,
+        wire_id: u32,
+        payload: &[u8],
+        menu_data: &mut Option<Vec<u8>>,
+    ) -> Option<Vec<u8>> {
         if wire_id != self.custom_payload_old_id {
             return None;
         }
@@ -86,7 +91,14 @@ impl Modded {
         }
         match read_u8(&mut cur)? {
             0 => self.spawn_entity(&mut cur),
-            1 => self.open_container(&mut cur),
+            1 => {
+                let screen = self.open_container(&mut cur)?;
+                // What the mod's screen starts from, which `open_screen` can't
+                // carry.
+                let len = var_u32(&mut cur)? as usize;
+                *menu_data = Some(read_bytes(&mut cur, len)?.to_vec());
+                Some(screen)
+            }
             _ => None,
         }
     }

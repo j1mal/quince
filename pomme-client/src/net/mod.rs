@@ -42,6 +42,7 @@ pub mod stream;
 pub mod translate;
 pub mod waybound;
 mod waypoint_wire;
+pub mod waystones;
 #[cfg(test)]
 mod wire_corpus;
 #[cfg(test)]
@@ -254,6 +255,9 @@ pub enum NetworkEvent {
     Dialogue(crate::ui::dialogue::Conversation),
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
+    Waystones(waystones::Message),
+    /// What the mod's menu that opens next starts from.
+    MenuData(Vec<u8>),
     EntityEquipment {
         entity_id: i32,
         slots: Vec<(EquipmentSlot, ItemStack)>,

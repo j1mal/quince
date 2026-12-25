@@ -1003,6 +1003,9 @@ async fn game_loop(
             },
             None => raw,
         };
+        if let Some(data) = translation.and_then(|t| t.take_menu_data()) {
+            send_ordered(event_tx, NetworkEvent::MenuData(data));
+        }
         match super::chat::handle_raw_chat_packet(&raw, event_tx, &chat_types, &mut inbound_chat) {
             Some(Err(ChatPacketError::Malformed(error))) => {
                 tracing::warn!("Skipping malformed chat packet: {error}");

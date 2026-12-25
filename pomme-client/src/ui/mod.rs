@@ -44,6 +44,7 @@ pub mod text_edit;
 pub mod title;
 pub mod toast;
 pub mod touch_controls;
+pub mod waystones;
 pub mod win_screen;
 pub mod world_list;
 

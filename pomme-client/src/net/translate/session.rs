@@ -23,6 +23,8 @@ pub(super) struct SessionState {
     /// Where mods added entity data, for each entity spawned while a pack is
     /// active.
     pub(super) added_data: std::collections::HashMap<u32, modded::AddedData>,
+    /// What the mod's menu that just opened starts from.
+    pub(super) menu_data: Option<Vec<u8>>,
 }
 
 /// How an entity's data indices differ from its native kind's.
@@ -124,6 +126,11 @@ impl TranslationSession {
     pub fn translate_game_frame(&self, raw: Box<[u8]>) -> Option<Box<[u8]>> {
         self.tables
             .translate_game_frame_with_state(raw, &mut self.state.lock().unwrap())
+    }
+
+    /// The data a mod's menu came with, if the last frame opened one.
+    pub fn take_menu_data(&self) -> Option<Vec<u8>> {
+        self.state.lock().unwrap().menu_data.take()
     }
 
     /// Translates an outbound game frame into the wire version's frames.

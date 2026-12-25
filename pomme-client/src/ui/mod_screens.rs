@@ -9,6 +9,8 @@ use super::common::{self, FONT_SIZE, LINE_HEIGHT, WHITE};
 use super::quest_book::QuestBook;
 use super::recipe_viewer::RecipeViewer;
 use super::text::{TextSpan, legacy_format_spans};
+use super::text_edit::TextInputEvent;
+use super::waystones::{Here, Waystones};
 use crate::net::registry_holder::RegistryHolder;
 use crate::net::waybound::Journal;
 use crate::player::recipe_fill::{Bench, Grid};
@@ -24,6 +26,8 @@ pub struct ModScreens {
     pub quests_open: bool,
     pub recipes: RecipeViewer,
     pub dialogue: Option<super::dialogue::Conversation>,
+    /// Over the open menu that it shows.
+    pub waystones: Option<Waystones>,
 }
 
 /// What a screen wants done outside it.
@@ -31,11 +35,16 @@ pub enum Action {
     Send(pomme_protocol::serverbound::GamePacket),
     /// Lay these ingredients in the open crafting grid.
     Fill(Box<Grid>),
+    CloseMenu,
+    Waystones(crate::net::waystones::Message),
 }
 
 impl ModScreens {
     pub fn is_open(&self) -> bool {
-        self.quests_open || self.recipes.is_open() || self.dialogue.is_some()
+        self.quests_open
+            || self.recipes.is_open()
+            || self.dialogue.is_some()
+            || self.waystones.is_some()
     }
 
     /// Escape: closes the screen on top.
@@ -44,6 +53,8 @@ impl ModScreens {
             self.recipes.close();
         } else if let Some(dialogue) = &mut self.dialogue {
             dialogue.leaving = true;
+        } else if let Some(waystones) = &mut self.waystones {
+            waystones.leaving = true;
         } else {
             self.quests_open = false;
         }
@@ -53,11 +64,18 @@ impl ModScreens {
         self.recipes.close();
         self.quests_open = false;
         self.dialogue = None;
+        self.waystones = None;
+    }
+
+    /// Whether typing goes to the screen on top.
+    pub fn wants_text(&self) -> bool {
+        !self.recipes.is_open() && self.dialogue.is_none() && self.waystones.is_some()
     }
 
     pub fn build(
         &mut self,
         frame: &mut Frame,
+        here: &Here,
         journal: &mut Journal,
         bench: Option<&Bench>,
     ) -> Vec<Action> {
@@ -69,6 +87,8 @@ impl ModScreens {
             if !dialogue.build(frame, &mut actions) {
                 self.dialogue = None;
             }
+        } else if let Some(waystones) = &mut self.waystones {
+            waystones.build(frame, here, &mut actions);
         } else {
             self.quests.build(frame, journal, &mut actions);
         }
@@ -81,7 +101,7 @@ impl ModScreens {
         &mut self,
         frame: &mut Frame,
         panel_w: f32,
-        typed: &[super::text_edit::TextInputEvent],
+        typed: &[TextInputEvent],
     ) -> bool {
         let over = self.recipes.build_list(frame, panel_w, typed);
         self.finish(frame);
@@ -120,6 +140,8 @@ pub struct Frame<'a> {
     pub registries: &'a RegistryHolder,
     pub advanced: bool,
     pub spans_width: &'a dyn Fn(&[TextSpan], f32) -> f32,
+    /// What was typed since the last frame.
+    pub typed: &'a [TextInputEvent],
     /// A click that something took, for its sound.
     pub pressed: bool,
     /// The item whose recipes, or uses, were asked for.
@@ -149,6 +171,7 @@ impl<'a> Frame<'a> {
             registries,
             advanced,
             spans_width,
+            typed: &[],
             pressed: false,
             show: None,
             clip: None,
