@@ -47,7 +47,6 @@ use crate::renderer::chunk::mesher::{BiomeClimate, ChunkMeshData, MeshDispatcher
 use crate::renderer::chunk::occlusion_graph::{self, section_mask};
 use crate::renderer::distant::gpu::View as DistantView;
 use crate::renderer::entity_model::{PlayerArms, lerp, triangle_wave};
-use crate::renderer::pipelines::block_entity;
 use crate::renderer::pipelines::block_entity::PotRender;
 use crate::renderer::pipelines::entity_renderer::{
     EntityRenderInfo, FallFlyingPose, MAX_OVERLAYS, NO_OVERLAY, PackShadow, WHITE_TINT,
@@ -59,6 +58,7 @@ use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
 use crate::renderer::pipelines::post_effect::PostEffect;
 use crate::renderer::pipelines::shaderpack::PackWorld;
 use crate::renderer::pipelines::sign_text::{SignFace, SignRenderInfo};
+use crate::renderer::pipelines::{block_entity, mod_sky};
 use crate::renderer::{Renderer, SkyState};
 use crate::resources::managers::ResourceManager;
 use crate::ui::chat::{ChatState, ChatUiAction};
@@ -534,8 +534,10 @@ impl GameState {
     /// The day time is the dimension's default clock, unless it stands still.
     pub fn sync_day_time(&mut self) {
         let fixed = self.environment.fixed_time;
+        self.sky_state.mod_sky = mod_sky::of(&self.dimension);
         self.sky_state.day_time =
             fixed.unwrap_or_else(|| self.clocks.total_ticks(self.default_clock.as_deref()));
+        self.sky_state.world_day_time = self.clocks.total_ticks(self.default_clock.as_deref());
     }
 
     /// The mob a spectator views the world from, if it's one the client knows.
@@ -3666,11 +3668,24 @@ fn should_render_local_player(
     !benchmark_running && (!first_person || sleeping) && !death_animation_finished
 }
 
+/// Whether `sky`'s dimension has thick fog where the player is.
+fn thick_fog(game: &GameState, sky: &mod_sky::ModSky) -> bool {
+    if sky.thick_fog.is_empty() {
+        return false;
+    }
+    let at = game.player.position;
+    let block = at.floor().as_ivec3();
+    let biome = game.chunk_store.biome_id(block.x, block.y, block.z);
+    crate::net::connection::biome_registry(&game.registries)
+        .and_then(|registry| registry.map.get_index(biome as usize))
+        .and_then(|(name, _)| sky.thick_fog.get(&name.to_string()))
+        .is_some_and(|below| below.is_none_or(|height| at.y <= height))
+}
+
 fn eye_lightmap_brightness(game: &GameState) -> f32 {
     let eye = game.player.eye_pos();
-    // 1.20.1's client never updates its own value, which stays 0.
     let sky_darken = if old_light::applies() {
-        0
+        old_light::sky_darken(game.environment.fixed_time)
     } else {
         game.sky_darken()
     };
@@ -3958,7 +3973,13 @@ fn run_ticks(
         // the darkness of the eye block's light level; the harness's
         // deterministic step sets it outright, so shots don't depend on time
         // in game.
-        let target = (1.0 - eye_lightmap_brightness(game)).clamp(0.0, 1.0);
+        let corners = mod_sky::of(&game.dimension).is_none_or(|sky| sky.corners);
+        let light = if corners {
+            eye_lightmap_brightness(game)
+        } else {
+            1.0
+        };
+        let target = (1.0 - light).clamp(0.0, 1.0);
         let rate = if game.deterministic { 1.0 } else { 0.01 };
         game.vignette_brightness += (target - game.vignette_brightness) * rate;
         // Vanilla `Hud.tickAutosaveIndicator`.
@@ -6296,10 +6317,19 @@ pub fn update_game(
     let min_y = game.chunk_store.min_y();
     // `ClientLevelData.getHorizonHeight`.
     let horizon = if game.flat { f64::from(min_y) } else { 63.0 };
+    let mod_sky = mod_sky::of(&game.dimension);
+    let horizon = mod_sky.and_then(|sky| sky.horizon).unwrap_or(horizon);
     let sky = crate::renderer::SkyState {
         partial_tick: clock_partial_tick,
-        attributes: game.environment_probe.at(clock_partial_tick),
+        attributes: old_light::sky(
+            game.environment_probe.at(clock_partial_tick),
+            game.environment.skybox,
+            mod_sky,
+            mod_sky.is_some_and(|sky| thick_fog(game, sky)),
+            game.last_render_distance,
+        ),
         skybox: game.environment.skybox,
+        mod_sky,
         void_darkness: crate::renderer::fog::void_darkness(
             gfx.renderer.camera_render_position().y,
             min_y,
@@ -6938,7 +6968,7 @@ pub fn update_game(
         } else {
             core.menu.cloud_mode
         },
-        effective_rd,
+        old_light::fog_chunks(effective_rd, core.menu.render_distance),
         distant_terrain,
         player_preview.map(|preview| crate::renderer::PlayerPreview {
             curios: game.curios.shown(game.player.entity_id),

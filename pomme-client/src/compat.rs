@@ -23,6 +23,14 @@ pub const FILES: &[(&str, &str)] = &[
         "biomesoplenty",
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),
+    (
+        "betterend",
+        include_str!("../../modded/compat/betterend.json"),
+    ),
+    (
+        "blue_skies",
+        include_str!("../../modded/compat/blue_skies.json"),
+    ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
     ("citadel", include_str!("../../modded/compat/citadel.json")),
     (
@@ -61,6 +69,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "tradingpost",
         include_str!("../../modded/compat/tradingpost.json"),
+    ),
+    (
+        "twilightforest",
+        include_str!("../../modded/compat/twilightforest.json"),
     ),
     (
         "veinmining",

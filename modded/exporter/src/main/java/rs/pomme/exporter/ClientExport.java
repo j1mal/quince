@@ -125,6 +125,7 @@ final class ClientExport {
             Files.createDirectories(out);
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
+                Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
                 SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
@@ -224,6 +225,32 @@ final class ClientExport {
         }
     }
 
+    /** The biome colour that explains {@code a} and {@code b} as {@code colour * percent + fixed}, or null. */
+    private static String mix(int a, int b, Tinter first, Tinter second) {
+        int[][] sources = {{first.grass, second.grass}, {first.foliage, second.foliage}};
+        for (int s = 0; s < sources.length; s++) {
+            double least = Double.MAX_VALUE;
+            double most = -Double.MAX_VALUE;
+            for (int shift = 0; shift < 24; shift += 8) {
+                double from = (sources[s][1] >> shift & 255) - (sources[s][0] >> shift & 255);
+                double share = ((b >> shift & 255) - (a >> shift & 255)) / from;
+                least = Math.min(least, share);
+                most = Math.max(most, share);
+            }
+            double share = (least + most) / 2;
+            if (most - least > 0.04 || share < 0.02 || share > 1) {
+                continue;
+            }
+            int add = 0;
+            for (int shift = 0; shift < 24; shift += 8) {
+                long rest = Math.round((a >> shift & 255) - share * (sources[s][0] >> shift & 255));
+                add |= (int) Math.max(0, Math.min(255, rest)) << shift;
+            }
+            return String.format("%s*%d+#%06x", s == 0 ? "grass" : "foliage", Math.round(share * 100), add);
+        }
+        return null;
+    }
+
     /** Each modded block's colour per tint index: a biome colour's name, {@code #rrggbb} or null. */
     private Map<String, JsonArray> blockTints(Minecraft game) {
         Map<String, JsonArray> rows = new TreeMap<>();
@@ -252,10 +279,13 @@ final class ClientExport {
                         } else if (a == first.water && b == second.water) {
                             color = "water";
                         } else {
-                            if (a != b) {
-                                warnings.add(name + ": tint " + i + " mixes a biome colour");
+                            color = a == b ? null : mix(a, b, first, second);
+                            if (color == null) {
+                                if (a != b) {
+                                    warnings.add(name + ": tint " + i + " mixes a biome colour");
+                                }
+                                color = String.format("#%06x", a);
                             }
-                            color = String.format("#%06x", a);
                         }
                     }
                     any |= color != null;

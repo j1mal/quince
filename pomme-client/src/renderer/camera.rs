@@ -687,7 +687,8 @@ impl CameraUniform {
         eyes_in_water: bool,
         haze_scale: f32,
     ) -> Self {
-        let fog_color = sky.fog_color.to_array();
+        let brighter = sky.mod_sky.map_or(1.0, |sky| sky.fog);
+        let fog_color = (sky.fog_color * brighter).min(Vec3::ONE).to_array();
         let anchor = camera.anchor();
         let offset = camera.third_person_offset();
         let pos = (*camera.position - anchor).as_vec3() + offset;
@@ -729,7 +730,12 @@ impl CameraUniform {
             camera_pos: [pos.x, pos.y, pos.z, fog_start],
             fog_color: [fog_rgb[0], fog_rgb[1], fog_rgb[2], fog_end],
             camera_block: anchor.as_ivec3().extend(0).to_array(),
-            fog_env: [env_start, env_end, 0.0, 0.0],
+            fog_env: [
+                env_start,
+                env_end,
+                f32::from(crate::world::old_light::applies()),
+                0.0,
+            ],
         }
         .with_cardinal_light(sky.cardinal_light)
     }

@@ -3,22 +3,98 @@
 
 use std::f32::consts::{PI, TAU};
 
+use glam::Vec4;
+
 use crate::renderer::pipelines::lightmap::LightmapInfo;
+use crate::renderer::pipelines::mod_sky::ModSky;
 use crate::renderer::pipelines::sky::SkyState;
+use crate::world::environment::{EnvAttributes, Skybox};
 
 pub fn applies() -> bool {
     pomme_modpack::active().is_some()
 }
 
-/// `ClientLevel.getSkyDarken`, at most 1.
-fn daylight(day_time: u64, rain: f32, thunder: f32) -> f32 {
-    // `DimensionType.timeOfDay`
+/// The chunks the fog and the sky reckon with: the player's own setting where
+/// Farsight has the game ignore the server's.
+pub fn fog_chunks(server: u32, own: u32) -> u32 {
+    if applies() && crate::ui::pack_tooltips::client_has_mod("farsight_view") {
+        own
+    } else {
+        server
+    }
+}
+
+/// 1 with the sun overhead and -1 with it right below: the cosine of
+/// `DimensionType.timeOfDay`.
+fn sun_height(day_time: u64) -> f32 {
     let day = ((day_time % 24000) as f32 / 24000.0 + 0.75).fract();
     let turned = 0.5 - (day * PI).cos() / 2.0;
-    let angle = (day * 2.0 + turned) / 3.0;
-    let light = ((angle * TAU).cos() * 2.0 + 0.8).clamp(0.0, 1.0);
+    ((day * 2.0 + turned) / 3.0 * TAU).cos()
+}
+
+/// How much of the day's colours the sky has.
+pub fn day_colors(day_time: u64) -> f32 {
+    (sun_height(day_time) * 2.0 + 0.5).clamp(0.0, 1.0)
+}
+
+/// `ClientLevel.getStarBrightness`.
+pub fn stars(day_time: u64) -> f32 {
+    (0.75 - sun_height(day_time) * 2.0).clamp(0.0, 1.0).powi(2) * 0.5
+}
+
+/// `Level.updateSkyBrightness`, which the client calls once, on entering a
+/// dimension, before it knows the time: only a stopped one counts.
+pub fn sky_darken(fixed_time: Option<u64>) -> u8 {
+    let light = 0.5 + 2.0 * sun_height(fixed_time.unwrap_or(0)).clamp(-0.25, 0.25);
+    ((1.0 - light) * 11.0) as u8
+}
+
+/// `ClientLevel.getSkyDarken`, at most 1.
+fn daylight(day_time: u64, rain: f32, thunder: f32) -> f32 {
+    let light = (sun_height(day_time) * 2.0 + 0.2).clamp(0.0, 1.0);
     let weather = (1.0 - rain * 5.0 / 16.0) * (1.0 - thunder * 5.0 / 16.0);
     light * weather * 0.8 + 0.2
+}
+
+/// `DimensionSpecialEffects.getSunriseColor` for the sun at `degrees`, its
+/// strength in `w`.
+fn sunrise(degrees: f32) -> Vec4 {
+    let height = degrees.to_radians().cos();
+    if height.abs() > 0.4 {
+        return Vec4::ZERO;
+    }
+    let t = height / 0.4 * 0.5 + 0.5;
+    let strength = 1.0 - (1.0 - (t * PI).sin()) * 0.99;
+    Vec4::new(t * 0.3 + 0.7, t * t * 0.7 + 0.2, 0.2, strength * strength)
+}
+
+/// Only the edge of what is loaded fades; far enough away to never show.
+const NO_HAZE: f32 = 1.0e6;
+
+/// `attributes` with a pack's sunrise, if `mod_sky` has one, and its fog.
+pub fn sky(
+    mut attributes: EnvAttributes,
+    skybox: Skybox,
+    mod_sky: Option<&ModSky>,
+    thick_fog: bool,
+    render_distance: u32,
+) -> EnvAttributes {
+    if !applies() {
+        return attributes;
+    }
+    let blocks = (render_distance * 16) as f32;
+    (attributes.fog_start_distance, attributes.fog_end_distance) = if thick_fog {
+        (blocks * 0.05, blocks.min(192.0) * 0.5)
+    } else {
+        (NO_HAZE, NO_HAZE * 2.0)
+    };
+    if skybox == Skybox::Overworld {
+        attributes.sunrise_sunset_color = match mod_sky {
+            Some(sky) if !sky.has_glow() => Vec4::ZERO,
+            _ => sunrise(attributes.sun_angle),
+        };
+    }
+    attributes
 }
 
 /// `info` as `lightmap_1201.glsl` reads it. `constant` is for the
@@ -37,7 +113,12 @@ pub fn lightmap(
     LightmapInfo {
         block_light_tint: [0.0, 0.0, 0.0, flicker + 1.5],
         sky_light_color: [faded, faded, 1.0, strength],
-        ambient_color: [ambient, f32::from(constant), 0.0, info.ambient_color[3]],
+        ambient_color: [
+            ambient,
+            f32::from(constant),
+            0.0,
+            info.ambient_color[3].min(sky.mod_sky.map_or(1.0, |sky| sky.brightness)),
+        ],
         old: 1.0,
         ..info
     }
@@ -48,10 +129,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stopped_dusk_darkens_the_sky_for_good() {
+        assert_eq!(sky_darken(None), 0);
+        assert_eq!(sky_darken(Some(6000)), 0);
+        assert_eq!(sky_darken(Some(13000)), 6);
+        assert_eq!(sky_darken(Some(18000)), 11);
+    }
+
+    #[test]
+    fn the_sunrise_glows_while_the_sun_is_low() {
+        assert_eq!(sunrise(0.0), Vec4::ZERO);
+        let low = sunrise(90.0);
+        assert!(
+            low.abs_diff_eq(Vec4::new(0.85, 0.375, 0.2, 1.0), 1e-4),
+            "{low}"
+        );
+    }
+
+    #[test]
     fn daylight_follows_the_time_and_the_weather() {
         assert_eq!(daylight(6000, 0.0, 0.0), 1.0);
         assert!((daylight(18000, 0.0, 0.0) - 0.2).abs() < 1e-4);
         assert!((daylight(6000, 1.0, 0.0) - 0.75).abs() < 1e-4);
+        // Half a minute into the night it is nearly as dark as at midnight.
+        assert!((daylight(13000, 0.0, 0.0) - 0.263).abs() < 1e-2);
         assert!((daylight(30000, 0.0, 0.0) - 1.0).abs() < 1e-4);
     }
 }

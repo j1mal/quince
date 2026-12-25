@@ -113,7 +113,51 @@ pub(super) fn exported_tint(block: &str, index: u32) -> Option<Tint> {
     )
 }
 
+/// A biome's colour, faded, plus a fixed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BiomeMix {
+    /// Of the grass, else of the leaves.
+    pub grass: bool,
+    percent: u8,
+    add: u32,
+}
+
+impl BiomeMix {
+    /// `<grass or foliage>*<percent>+#<rrggbb>`.
+    fn read(text: &str) -> Option<Self> {
+        let (biome, rest) = text.split_once('*')?;
+        let (percent, add) = rest.split_once("+#")?;
+        Some(Self {
+            grass: match biome {
+                "grass" => true,
+                "foliage" => false,
+                _ => return None,
+            },
+            percent: percent.parse().ok()?,
+            add: u32::from_str_radix(add, 16).ok()? & 0xFF_FFFF,
+        })
+    }
+
+    pub(crate) fn rgb(self, biome: [f32; 3]) -> [f32; 3] {
+        let [_, r, g, b] = self.add.to_be_bytes();
+        let add = [r, g, b].map(|c| f32::from(c) / 255.0);
+        let part = f32::from(self.percent) / 100.0;
+        std::array::from_fn(|i| (biome[i] * part + add[i]).min(1.0))
+    }
+
+    /// Where no biome is at hand: with the colour an item of leaves has.
+    pub(crate) fn anywhere(self) -> u32 {
+        let [r, g, b] = self
+            .rgb([0x48, 0xB5, 0x18].map(|c| c as f32 / 255.0))
+            .map(|c| (c * 255.0).round() as u8);
+        u32::from_be_bytes([0, r, g, b])
+    }
+}
+
 fn read_tint(color: &str) -> Tint {
+    if let Some(mix) = BiomeMix::read(color) {
+        return Tint::BiomeMix(mix);
+    }
     match color {
         "grass" => Tint::Grass,
         "foliage" => Tint::Foliage,
@@ -172,6 +216,13 @@ mod tests {
         assert_eq!(read_tint("foliage"), Tint::Foliage);
         assert_eq!(read_tint("#1a2b3c"), Tint::Constant(0x1A_2B3C));
         assert_eq!(read_tint("#oops"), Tint::None);
+        assert_eq!(read_tint("foliage*x+#000000"), Tint::None);
+        let Tint::BiomeMix(mix) = read_tint("foliage*50+#234d33") else {
+            panic!("a mix");
+        };
+        let half = mix.rgb([0.0, 1.0, 0.0]);
+        assert_eq!(half[0], 35.0 / 255.0);
+        assert!((half[1] - 0.5 - 77.0 / 255.0).abs() < 1e-6);
         assert_eq!(read_tint(""), Tint::None);
     }
 

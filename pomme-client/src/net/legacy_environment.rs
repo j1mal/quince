@@ -10,6 +10,7 @@ use crate::world::environment::{
     Argument, AttributeValue, Ease, Environment, Modifier, ModifierOp, Skybox, Track,
     night_sky_light_color, rgb_hex,
 };
+use crate::world::old_light;
 
 /// The clock older servers' `set_time` is translated onto.
 pub(super) const CLOCK: &str = "minecraft:overworld";
@@ -69,6 +70,21 @@ fn overworld_day(environment: &mut Environment) {
     environment.cloud_color.dimension = Some(set(Vec4::new(1.0, 1.0, 1.0, 0.8)));
     environment.cloud_color.tracks = day_night(sky, Vec4::ONE, rgb_hex(0x191926).extend(1.0));
     environment.sky_light_level.tracks = day_night(sky, 1.0, 4.0 / 15.0);
+    if old_light::applies() {
+        let day = |tint: Vec3| {
+            // `f * (1 - tint) + tint`, f being how much of the day is left.
+            let at = |ticks: u64| tint.lerp(Vec3::ONE, old_light::day_colors(ticks));
+            curve(at)
+        };
+        environment.sky_color.tracks = day(Vec3::ZERO);
+        environment.fog_color.tracks = day(Vec3::new(0.06, 0.06, 0.09));
+        let cloud = Vec3::new(0.1, 0.1, 0.15);
+        environment.cloud_color.tracks = curve(|ticks| {
+            cloud
+                .lerp(Vec3::ONE, old_light::day_colors(ticks))
+                .extend(1.0)
+        });
+    }
     let light = dim(730, 13140);
     environment.sky_light_factor.tracks = day_night(light, 1.0, 0.24);
     environment.sky_light_color.tracks = day_night(light, Vec3::ONE, night_sky_light_color());
@@ -89,6 +105,13 @@ fn overworld_day(environment: &mut Environment) {
     let stars = [(300, 0.0), (11700, 0.0), (13800, 0.5), (22200, 0.5)];
     environment.star_brightness.tracks =
         vec![(track(ModifierOp::Override, Ease::Linear, &stars), Some(DAY))];
+    if old_light::applies() {
+        let mut stars = curve(old_light::stars);
+        stars
+            .iter_mut()
+            .for_each(|(track, _)| track.op = ModifierOp::Override);
+        environment.star_brightness.tracks = stars;
+    }
     let glow = Vec4::new(0.85, 0.45, 0.2, 0.0);
     let bright = glow.with_w(0.8);
     let glow = [
@@ -119,6 +142,18 @@ fn track<T: AttributeValue>(op: ModifierOp, ease: Ease, frames: &[(i64, T)]) -> 
             .map(|&(ticks, value)| (ticks, Argument::opaque(value)))
             .collect(),
     }
+}
+
+/// Multiplies by `at` over the day, in steps too small to see.
+fn curve<T: AttributeValue>(at: impl Fn(u64) -> T) -> Tracks<T> {
+    let frames: Vec<_> = (0..DAY as u64)
+        .step_by(200)
+        .map(|ticks| (ticks as i64, at(ticks)))
+        .collect();
+    vec![(
+        track(ModifierOp::Multiply, Ease::Linear, &frames),
+        Some(DAY),
+    )]
 }
 
 /// Multiplies by `day` between the first two times and by `night` between the

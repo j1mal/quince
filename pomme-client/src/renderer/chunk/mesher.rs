@@ -473,6 +473,11 @@ fn tint_color(
             .block_state_data(state)
             .stem_rgb(),
         Tint::HueWave(wave) => wave.rgb(x, z),
+        Tint::BiomeMix(mix) => mix.rgb(if mix.grass {
+            snapshot.grass_tint(x, sample_y, z)
+        } else {
+            snapshot.foliage_tint(x, sample_y, z)
+        }),
     };
     pack_tint_shifted(color)
 }

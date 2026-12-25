@@ -1493,6 +1493,11 @@ impl ParticleStore {
                     grass_color(&climate, &self.grass_colormap, x, z)
                 }
                 Tint::Foliage => foliage_color(&climate, &self.foliage_colormap),
+                Tint::BiomeMix(mix) => mix.rgb(if mix.grass {
+                    grass_color(&climate, &self.grass_colormap, x, z)
+                } else {
+                    foliage_color(&climate, &self.foliage_colormap)
+                }),
                 Tint::DryFoliage => dry_foliage_color(&climate, &self.dry_foliage_colormap),
                 Tint::Water => climate.water_color,
                 // State/fixed colors are resolved by the caller.

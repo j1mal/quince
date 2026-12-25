@@ -2,12 +2,14 @@ use std::f32::consts::{FRAC_PI_4, TAU};
 
 use glam::{Mat4, Vec3, Vec4};
 
+use super::mod_sky::{ModSkies, ModSky};
 use crate::renderer::camera::Camera;
 use crate::renderer::{rhi, shader, util};
 use crate::resources::{ResourceManager, resource_id};
 use crate::world::block::compat::FluidFog;
 use crate::world::block::model::CardinalLightType;
 use crate::world::environment::{EnvAttributes, Skybox};
+use crate::world::old_light;
 
 const STAR_COUNT: u32 = 1500;
 const SUN_SIZE: f32 = 30.0;
@@ -26,8 +28,8 @@ const HORIZONS: usize = (HORIZON_MAX_DISTANCE - HORIZON_MIN_DISTANCE + 1) as usi
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SkyVertex {
-    position: [f32; 3],
-    uv: [f32; 2],
+    pub position: [f32; 3],
+    pub uv: [f32; 2],
 }
 
 impl SkyVertex {
@@ -41,6 +43,8 @@ struct SkyUniform {
     view_proj: [[f32; 4]; 4],
     /// rgb: the fog colour (sRGB), w: vanilla's `FogSkyEnd`.
     fog_color: [f32; 4],
+    /// x: whether the fog comes in 1.20.1's soft way.
+    eased: [f32; 4],
 }
 
 /// What a sky draw is: Iris's render stage for it (`MC_RENDER_STAGE_*`),
@@ -93,7 +97,7 @@ pub struct SkyDraw {
 }
 
 impl SkyDraw {
-    fn new(
+    pub fn new(
         stage: SkyStage,
         pose: Mat4,
         color: Vec4,
@@ -116,6 +120,8 @@ impl SkyDraw {
 #[derive(Clone)]
 pub struct SkyState {
     pub day_time: u64,
+    /// The world's own day time, which a dimension may ignore.
+    pub world_day_time: u64,
     pub game_time: u64,
     pub rain_level: f32,
     pub thunder_level: f32,
@@ -123,6 +129,8 @@ pub struct SkyState {
     /// The environment attributes, blended for this frame.
     pub attributes: EnvAttributes,
     pub skybox: Skybox,
+    /// What a mod draws in place of parts of it.
+    pub mod_sky: Option<&'static ModSky>,
     /// `FogRenderer`'s void darkness at the camera
     /// ([`crate::renderer::fog::void_darkness`]).
     pub void_darkness: f32,
@@ -143,12 +151,14 @@ impl SkyState {
     pub fn default_day() -> Self {
         Self {
             day_time: 6000,
+            world_day_time: 6000,
             game_time: 6000,
             rain_level: 0.0,
             thunder_level: 0.0,
             partial_tick: 0.0,
             attributes: EnvAttributes::default(),
             skybox: Skybox::Overworld,
+            mod_sky: None,
             void_darkness: 0.0,
             dark_disc: false,
             fog_color: Vec3::ZERO,
@@ -188,6 +198,7 @@ pub struct SkyPipeline {
     moons: Vec<rhi::backend::Texture>,
     end_sky: rhi::backend::Texture,
     end_sky_sampler: rhi::backend::Sampler,
+    mod_skies: ModSkies,
 }
 
 impl SkyPipeline {
@@ -253,7 +264,8 @@ impl SkyPipeline {
         let end_sky_set =
             util::create_texture_group(device, tex_layout, end_sky.handle(), end_sky_sampler);
 
-        let (vertices, ranges) = build_all_geometry();
+        let (mut vertices, ranges) = build_all_geometry();
+        let mod_skies = ModSkies::new(device, resources, tex_layout, &mut vertices);
         let vertex_buffer = rhi::backend::Buffer::with_data(
             device,
             "sky_vertices",
@@ -279,6 +291,7 @@ impl SkyPipeline {
             moons,
             end_sky,
             end_sky_sampler,
+            mod_skies,
         }
     }
 
@@ -295,6 +308,7 @@ impl SkyPipeline {
         let uniform = SkyUniform {
             view_proj: camera.sky_view_projection().to_cols_array_2d(),
             fog_color: sky.fog_color.extend(sky_fog_end).to_array(),
+            eased: [f32::from(old_light::applies()), 0.0, 0.0, 0.0],
         };
         self.ubo_buffers[frame].write(bytemuck::bytes_of(&uniform));
 
@@ -317,7 +331,11 @@ impl SkyPipeline {
     /// [`elements`] with their textures and vertices; `tilt` is a shader
     /// pack's `sunPathRotation`.
     pub fn draws(&self, camera: &Camera, sky: &SkyState, tilt: f32) -> Vec<SkyDraw> {
-        elements(sky, camera.top_down().is_some(), tilt)
+        let mut elements = elements(sky, camera.top_down().is_some(), tilt);
+        if let Some(mod_sky) = sky.mod_sky {
+            mod_sky.adjust(&mut elements);
+        }
+        let mut draws: Vec<_> = elements
             .into_iter()
             .map(|(stage, pose, color)| {
                 let (texture, vertices) = match stage {
@@ -334,7 +352,12 @@ impl SkyPipeline {
                 };
                 SkyDraw::new(stage, pose, color, texture, vertices)
             })
-            .collect()
+            .collect();
+        // The void hides what a mod draws below the horizon.
+        let at = draws.iter().position(|draw| draw.stage == SkyStage::Void);
+        let at = at.unwrap_or(draws.len());
+        draws.splice(at..at, self.mod_skies.draws(sky, tilt, self.sun_set));
+        draws
     }
 
     /// Iris's `HorizonRenderer`, which a shader pack's sky starts with: the
@@ -387,6 +410,7 @@ impl SkyPipeline {
 
         self.sampler.destroy(device);
         self.end_sky_sampler.destroy(device);
+        self.mod_skies.destroy(device);
         std::mem::take(&mut self.sun).destroy(device);
         std::mem::take(&mut self.end_sky).destroy(device);
 
@@ -481,12 +505,12 @@ fn elements(sky: &SkyState, top_down: bool, tilt: f32) -> Vec<(SkyStage, Mat4, V
     elements
 }
 
-struct JavaRandom {
+pub struct JavaRandom {
     seed: u64,
 }
 
 impl JavaRandom {
-    fn new(seed: i64) -> Self {
+    pub fn new(seed: i64) -> Self {
         Self {
             seed: (seed as u64 ^ 25214903917) & 0xFFFF_FFFF_FFFF,
         }
@@ -497,11 +521,16 @@ impl JavaRandom {
         (self.seed >> (48 - bits)) as i32
     }
 
-    fn next_float(&mut self) -> f32 {
+    pub fn next_float(&mut self) -> f32 {
         self.next(24) as f32 / (1u32 << 24) as f32
     }
 
-    fn next_double(&mut self) -> f64 {
+    /// `nextInt(bound)` for a power of two.
+    pub fn next_below_power_of_two(&mut self, bound: u32) -> u32 {
+        ((u64::from(bound) * self.next(31) as u64) >> 31) as u32
+    }
+
+    pub fn next_double(&mut self) -> f64 {
         let hi = self.next(26) as i64;
         let lo = self.next(27) as i64;
         ((hi << 27) + lo) as f64 / (1i64 << 53) as f64

@@ -1,0 +1,19 @@
+{
+  "skies": {
+    "blue_skies:everbright": {
+      "brightness": 0.5,
+      "hides": ["moon", "stars"],
+      "layers": [
+        {"shape": {"scatter": {"seed": 1337, "count": 1500, "size": [0.15, 0.25], "floats": true}}, "with_sun": true, "rain": true, "turns": [{"axis": [0, 1, 0], "speed": -0.015}, {"axis": [1, 0, 0], "speed": 0.015}]}
+      ]
+    },
+    "blue_skies:everdawn": {
+      "brightness": 0.5,
+      "hides": ["stars"],
+      "glow": [0.9474, 0.3713, 0.3713],
+      "layers": [
+        {"shape": {"scatter": {"seed": 1337, "count": 1500, "size": [0.15, 0.25], "floats": true}}, "with_sun": true, "rain": true, "turns": [{"axis": [0, 1, 0], "speed": -0.015}, {"axis": [1, 0, 0], "speed": 0.015}]}
+      ]
+    }
+  }
+}

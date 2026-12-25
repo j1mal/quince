@@ -12,13 +12,19 @@ float linear_fog_value(float dist, float fog_start, float fog_end) {
     return (dist - fog_start) / (fog_end - fog_start);
 }
 
+// 1.20.1 let the fog in softly (`fog_env.z`, for the packs made for it).
+float eased_fog(float fog) {
+    return smoothstep(0.0, 1.0, fog);
+}
+
 float total_fog_value(vec3 rel, vec4 fog_env, float rd_start, float rd_end) {
     float spherical = length(rel);
     float cylindrical = max(length(rel.xz), abs(rel.y));
-    return max(
+    float fog = max(
         linear_fog_value(spherical, fog_env.x, fog_env.y),
         linear_fog_value(cylindrical, rd_start, rd_end)
     );
+    return fog_env.z > 0.0 ? eased_fog(fog) : fog;
 }
 
 vec3 apply_fog(vec3 color, float fog, vec3 fog_color) {

@@ -19,6 +19,7 @@ pub mod item_entity;
 pub mod lightmap;
 pub mod map_patch;
 pub mod menu_overlay;
+pub mod mod_sky;
 pub mod nameplate;
 pub mod panorama;
 pub mod particle;

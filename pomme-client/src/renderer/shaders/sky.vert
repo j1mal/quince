@@ -3,6 +3,7 @@
 layout(set = 0, binding = 0) uniform SkyUBO {
     mat4 view_proj;
     vec4 fog_color;
+    vec4 eased;
 };
 
 layout(push_constant) uniform SkyDraw {

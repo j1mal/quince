@@ -1,0 +1,13 @@
+{
+  "skies": {
+    "twilightforest:twilight_forest": {
+      "hides": ["glow", "sun", "moon", "stars"],
+      "horizon": 0,
+      "corners": false,
+      "thick_fog": {"twilightforest:spooky_forest": null, "twilightforest:dark_forest": 20, "twilightforest:dark_forest_center": 20},
+      "layers": [
+        {"shape": {"scatter": {"seed": 10842, "count": 3000, "size": [0.15, 0.25], "floats": true}}, "with_sun": true}
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@
 layout(set = 0, binding = 0) uniform SkyUBO {
     mat4 view_proj;
     vec4 fog_color;
+    vec4 eased;
 };
 
 layout(set = 1, binding = 0) uniform texture2D celestial_tex;
@@ -36,7 +37,7 @@ vec3 fogged(vec3 color) {
         linear_fog_value(v_spherical, 0.0, end),
         linear_fog_value(v_cylindrical, end, end)
     );
-    return mix(color, fog_color.rgb, fog);
+    return mix(color, fog_color.rgb, eased.x > 0.0 ? eased_fog(fog) : fog);
 }
 
 void main() {

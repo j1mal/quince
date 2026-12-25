@@ -2,6 +2,8 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: mods' skies are described in data files, not recorded.** They are a few textured shapes that turn, so
+  numbers looked up in the mod give the same picture; a recording would lose the movement and the sharp stars.
 - **2026-12-25: packs are lit the way 1.20.1 does it.** Pomme's light mix is the newest game's, which is bluer at night and in
   rain. With a pack we use the old formula; without one nothing changes.
 - **2026-12-25: our own map instead of playing back Xaero's.** It is drawn from what the client knows, so nothing can be

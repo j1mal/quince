@@ -1,0 +1,17 @@
+{
+  "skies": {
+    "minecraft:the_end": {
+      "hides": ["end"],
+      "fog": 4,
+      "layers": [
+        {"shape": {"cylinder": {"sides": 16, "height": 50, "radius": 100}}, "texture": "betterend:textures/sky/nebula_1.png", "color": [0.77, 0.31, 0.73, 0.7], "turns": [{"axis": [0, 1, 0], "speed": 0.001, "daytime": true}]},
+        {"shape": {"scatter": {"seed": 11515, "count": 30, "size": [80, 120], "distance": 200, "spread": 0.5}}, "texture": "betterend:textures/sky/nebula_2.png", "color": [0.77, 0.31, 0.73, 0.2], "turns": [{"axis": [0, 1, 0], "speed": -0.001, "daytime": true}]},
+        {"shape": {"scatter": {"seed": 14151, "count": 10, "size": [80, 120], "distance": 200, "spread": 0.5}}, "texture": "betterend:textures/sky/nebula_3.png", "color": [0.77, 0.31, 0.73, 0.2], "turns": [{"axis": [0, 1, 0], "speed": 0.002, "daytime": true}]},
+        {"shape": {"scatter": {"seed": 61354, "count": 1000, "size": [0.4, 1.2], "rows": 4}}, "texture": "betterend:textures/sky/stars.png", "color": [0.77, 0.31, 0.73, 0.6], "turns": [{"axis": [0.591258, 0.201622, 0.780873], "speed": 0.001, "daytime": true}]},
+        {"shape": {"scatter": {"seed": 61355, "count": 1000, "size": [0.4, 1.2], "rows": 4}}, "texture": "betterend:textures/sky/stars.png", "color": [1, 1, 1, 0.6], "turns": [{"axis": [0.855885, 0.495574, 0.147876], "speed": 0.002, "daytime": true}]},
+        {"shape": {"scatter": {"seed": 41315, "count": 3500, "size": [0.1, 0.3]}}, "color": [1, 1, 1, 0.6], "turns": [{"axis": [0.885163, 0.150544, 0.440254], "speed": 0.003, "daytime": true}]},
+        {"shape": {"scatter": {"seed": 35151, "count": 2000, "size": [0.1, 0.35]}}, "color": [0.95, 0.64, 0.93, 0.6], "turns": [{"axis": [0.463468, 0.120698, 0.877855], "speed": 0.002, "daytime": true}]}
+      ]
+    }
+  }
+}
