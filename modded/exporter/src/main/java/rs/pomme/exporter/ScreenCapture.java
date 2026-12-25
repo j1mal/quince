@@ -11,77 +11,123 @@ import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.Slot;
 
 /**
- * Records each modded menu's screen as it opens: its size, slots and the images it draws,
- * by menu type. docs/modded/pack-format.md has the format.
+ * Records each modded menu's screen as it opens, by menu type: what it looks like, then what its
+ * buttons send and change ({@link ScreenSession}). A type that comes in several sizes has a
+ * recording of each. docs/modded/pack-format.md has the format.
  */
 final class ScreenCapture {
+    /** The longest a menu may take to open again, in ticks. */
+    private static final int PATIENCE = 60;
+
     private final Map<String, JsonObject> screens = new TreeMap<>();
     private final Consumer<String> warn;
-
     private final VanillaTextures vanilla;
+    final PacketTap tap = new PacketTap();
+    private ScreenSession session;
+    private int waiting;
 
     ScreenCapture(Consumer<String> warn, VanillaTextures vanilla) {
         this.vanilla = vanilla;
         this.warn = warn;
     }
 
-    /** Called when a screen has been laid out; each menu type is recorded once. */
-    void capture(Minecraft game, AbstractContainerScreen<?> screen) {
-        String name;
+    /** The type of a mod's menu; null for others. */
+    static String name(AbstractContainerScreen<?> screen) {
         try {
-            name = Export.name(BuiltInRegistries.MENU.getKey(screen.getMenu().getType()));
+            String name = Export.name(BuiltInRegistries.MENU.getKey(screen.getMenu().getType()));
+            return name.contains(":") ? name : null;
         } catch (UnsupportedOperationException e) {
-            return; // the player's own inventory has no type
+            return null; // the player's own inventory has no type
         }
-        if (!name.contains(":") || screens.containsKey(name)) {
+    }
+
+    /** Called when a screen has been laid out. */
+    void laidOut(Minecraft game, AbstractContainerScreen<?> screen) {
+        String name = name(screen);
+        if (name == null || session != null && session.shows(screen)) {
             return;
         }
-        JsonObject row = new JsonObject();
-        screens.put(name, row);
-        try {
-            record(game, screen, row);
-        } catch (Throwable e) {
-            warn.accept("screen " + name + ": " + e);
+        int slots = screen.getMenu().slots.size();
+        if (session != null && session.wants(name, slots)) {
+            session.opened(screen);
+            return;
         }
+        finish();
+        JsonObject known = screens.get(name);
+        boolean wanted = !"tooltips".equals(System.getProperty("pomme.export.only"));
+        if (!wanted || known != null && sizes(known).contains(slots)) {
+            next(game);
+            return;
+        }
+        tap.listen(game);
+        session = new ScreenSession(game, name, screen, vanilla, tap, warn);
+    }
+
+    private static java.util.Set<Integer> sizes(JsonObject row) {
+        java.util.Set<Integer> sizes = new java.util.HashSet<>();
+        if (row.has("slots")) {
+            sizes.add(row.getAsJsonArray("slots").size());
+        }
+        if (row.has("sizes")) {
+            row.getAsJsonArray("sizes").forEach(size -> sizes.addAll(sizes(size.getAsJsonObject())));
+        }
+        return sizes;
+    }
+
+    /** Whether something is being recorded. */
+    boolean busy() {
+        return session != null;
+    }
+
+    void tick(Minecraft game) {
+        if (session == null) {
+            return;
+        }
+        boolean done;
+        try {
+            waiting = session.open() ? 0 : waiting + 1;
+            done = waiting > PATIENCE || session.tick();
+        } catch (Throwable e) {
+            warn.accept("screen " + session.name + ": " + e);
+            ExporterMod.LOG.warn("Screen {}", session.name, e);
+            done = true;
+        }
+        if (done) {
+            finish();
+            next(game);
+        }
+    }
+
+    private void next(Minecraft game) {
+        if (game.getConnection() != null) {
+            game.getConnection().send(TourLink.NEXT.packet());
+        }
+    }
+
+    private void finish() {
+        if (session == null) {
+            return;
+        }
+        try {
+            JsonObject row = session.row();
+            JsonObject known = screens.putIfAbsent(session.name, row);
+            if (known != null) {
+                if (!known.has("sizes")) {
+                    known.add("sizes", new JsonArray());
+                }
+                known.getAsJsonArray("sizes").add(row);
+            }
+        } catch (Throwable e) {
+            warn.accept("screen " + session.name + ": " + e);
+        }
+        session = null;
+        waiting = 0;
     }
 
     void write(Path file) throws IOException {
         Files.writeString(file, ClientExport.JSON.toJson(screens));
         ExporterMod.LOG.info("Captured {} screens", screens.size());
-    }
-
-    private void record(Minecraft game, AbstractContainerScreen<?> screen, JsonObject row) throws IllegalAccessException {
-        row.addProperty("width", screen.getXSize());
-        row.addProperty("height", screen.getYSize());
-        row.addProperty("title", screen.getTitle().getString());
-        JsonArray slots = new JsonArray();
-        for (Slot slot : screen.getMenu().slots) {
-            JsonArray at = new JsonArray();
-            at.add(slot.x);
-            at.add(slot.y);
-            // The player's inventory index, or -1 for one of the menu's own.
-            at.add(slot.container instanceof Inventory ? slot.getSlotIndex() : -1);
-            at.add(slot.isActive());
-            slots.add(at);
-        }
-        row.add("slots", slots);
-        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
-        screen.render(recorder, -4096, -4096, 0);
-        row.add("texts", recorder.texts);
-        BarProbe probe = new BarProbe(screen.getMenu(), () -> {
-            Recorder again = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
-            screen.render(again, -4096, -4096, 0);
-            return again.images;
-        });
-        row.add("images", recorder.images);
-        probe.run();
-        if (probe.still != null) {
-            row.add("images", probe.still);
-            row.add("bars", probe.bars);
-        }
     }
 }

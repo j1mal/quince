@@ -1,0 +1,45 @@
+package rs.pomme.exporter;
+
+import io.netty.buffer.Unpooled;
+import java.util.function.BiConsumer;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.event.EventNetworkChannel;
+
+/** What a recording client asks of the server's {@link MenuTour}: a byte on a channel that either side may lack. */
+enum TourLink {
+    /** Done with this menu. */
+    NEXT,
+    /** Open it anew, with its block as it was. */
+    AGAIN,
+    /** Put something in each of its slots. */
+    FILL;
+
+    private static final ResourceLocation NAME = new ResourceLocation("pommeexport", "tour");
+
+    static void register(BiConsumer<ServerPlayer, TourLink> hear) {
+        EventNetworkChannel channel = NetworkRegistry.newEventChannel(NAME, () -> "1", v -> true, v -> true);
+        channel.addListener((NetworkEvent.ClientCustomPayloadEvent event) -> {
+            NetworkEvent.Context context = event.getSource().get();
+            FriendlyByteBuf data = event.getPayload();
+            int asked = data != null && data.isReadable() ? data.readUnsignedByte() : -1;
+            if (asked >= 0 && asked < values().length && context.getSender() != null) {
+                context.enqueueWork(() -> hear.accept(context.getSender(), values()[asked]));
+            }
+            context.setPacketHandled(true);
+        });
+    }
+
+    /** The message to send to the server. */
+    ServerboundCustomPayloadPacket packet() {
+        return new ServerboundCustomPayloadPacket(NAME, new FriendlyByteBuf(Unpooled.buffer().writeByte(ordinal())));
+    }
+
+    static boolean is(ResourceLocation channel) {
+        return NAME.equals(channel);
+    }
+}

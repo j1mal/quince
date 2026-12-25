@@ -2,11 +2,18 @@ package rs.pomme.exporter;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
@@ -14,6 +21,10 @@ import org.joml.Matrix4f;
 class Recorder extends GuiGraphics {
     final JsonArray images = new JsonArray();
     final JsonArray texts = new JsonArray();
+    /** The lines of what tooltips there were. */
+    final JsonArray tips = new JsonArray();
+    /** The items drawn, slots' included. */
+    final List<Drawn> items = new ArrayList<>();
     private final int left;
     private final int top;
 
@@ -26,12 +37,22 @@ class Recorder extends GuiGraphics {
         this.top = top;
     }
 
+    record Drawn(ItemStack stack, float x, float y) {}
+
+    /** JEI draws its own list around every screen, which isn't the screen's. */
+    private static boolean foreign() {
+        return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.")));
+    }
+
     private float[] place(float x, float y) {
         Matrix4f pose = pose().last().pose();
         return new float[] {pose.m00() * x + pose.m30() - left, pose.m11() * y + pose.m31() - top};
     }
 
     private void image(ResourceLocation texture, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th) {
+        if (foreign()) {
+            return;
+        }
         float[] at = place(x, y);
         JsonObject image = new JsonObject();
         image.addProperty("texture", vanilla.name(texture));
@@ -86,7 +107,7 @@ class Recorder extends GuiGraphics {
     }
 
     private void text(String text, int x, int y, int color, boolean shadow) {
-        if (text == null || text.isBlank()) {
+        if (text == null || text.isBlank() || foreign()) {
             return;
         }
         float[] at = place(x, y);
@@ -99,13 +120,82 @@ class Recorder extends GuiGraphics {
         texts.add(row);
     }
 
-    /** Items are told apart by a screen's slots, not by what was drawn. */
-    @Override
-    public void renderItem(ItemStack stack, int x, int y) {}
+    private void item(ItemStack stack, int x, int y) {
+        if (!stack.isEmpty() && !foreign()) {
+            float[] at = place(x, y);
+            items.add(new Drawn(stack, at[0], at[1]));
+        }
+    }
 
     @Override
-    public void renderItem(ItemStack stack, int x, int y, int seed) {}
+    public void renderItem(ItemStack stack, int x, int y) {
+        item(stack, x, y);
+    }
+
+    @Override
+    public void renderItem(ItemStack stack, int x, int y, int seed) {
+        item(stack, x, y);
+    }
+
+    @Override
+    public void renderItem(ItemStack stack, int x, int y, int seed, int depth) {
+        item(stack, x, y);
+    }
+
+    @Override
+    public void renderItem(LivingEntity entity, ItemStack stack, int x, int y, int seed) {
+        item(stack, x, y);
+    }
+
+    @Override
+    public void renderFakeItem(ItemStack stack, int x, int y) {
+        item(stack, x, y);
+    }
 
     @Override
     public void renderItemDecorations(Font font, ItemStack stack, int x, int y, String text) {}
+
+    private void tip(String line) {
+        if (!line.isBlank() && !foreign()) {
+            tips.add(line);
+        }
+    }
+
+    private void tip(FormattedCharSequence line) {
+        StringBuilder plain = new StringBuilder();
+        line.accept((index, style, point) -> {
+            plain.appendCodePoint(point);
+            return true;
+        });
+        tip(plain.toString());
+    }
+
+    /** An item's is known without the screen. */
+    @Override
+    public void renderTooltip(Font font, ItemStack stack, int x, int y) {}
+
+    @Override
+    public void renderTooltip(Font font, List<Component> lines, Optional<TooltipComponent> picture, int x, int y) {
+        lines.forEach(line -> tip(line.getString()));
+    }
+
+    @Override
+    public void renderTooltip(Font font, Component line, int x, int y) {
+        tip(line.getString());
+    }
+
+    @Override
+    public void renderComponentTooltip(Font font, List<Component> lines, int x, int y) {
+        lines.forEach(line -> tip(line.getString()));
+    }
+
+    @Override
+    public void renderTooltip(Font font, List<? extends FormattedCharSequence> lines, int x, int y) {
+        lines.forEach(this::tip);
+    }
+
+    @Override
+    public void renderTooltip(Font font, List<FormattedCharSequence> lines, ClientTooltipPositioner place, int x, int y) {
+        lines.forEach(this::tip);
+    }
 }

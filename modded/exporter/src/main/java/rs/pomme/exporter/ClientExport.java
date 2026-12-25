@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -98,6 +100,10 @@ final class ClientExport {
             }
             return;
         }
+        screens.tick(game);
+        if (screens.busy()) {
+            ticks = SETTLE;
+        }
         // Without a tour the server says nothing.
         if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
             return;
@@ -118,7 +124,7 @@ final class ClientExport {
     /** A tick would be too late: a busy client handles many menus in one. */
     private void laidOut(ScreenEvent.Init.Post event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
-            screens.capture(Minecraft.getInstance(), screen);
+            screens.laidOut(Minecraft.getInstance(), screen);
         }
     }
 
@@ -137,6 +143,20 @@ final class ClientExport {
         long start = System.nanoTime();
         try {
             Files.createDirectories(out);
+            if ("screens".equals(System.getProperty("pomme.export.only"))) {
+                screens.write(out.resolve("screens.json"));
+                for (ResourceLocation texture : vanilla.used) {
+                    Path file = out.resolve("assets").resolve(VanillaTextures.NAMESPACE).resolve(texture.getPath());
+                    Files.createDirectories(file.getParent());
+                    try (InputStream in = game.getResourceManager().open(texture)) {
+                        Files.write(file, in.readAllBytes());
+                    }
+                }
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, screens only", out);
+                game.stop();
+                return;
+            }
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
             try {
                 new IdleCapture(warnings::add).write(game, out.resolve("idle.json"), out.resolve("particles.json"));

@@ -208,7 +208,24 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   `bars` are the images that follow one of the menu's numbers: `value` is which,
   `empty` and `full` the edges (left, top, right, bottom, then the same in the
   texture) with none and all of it shown, `max` the number that fills it or `of` a
-  fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0.
+  fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0, or
+  with `bit` while that bit of it is set. All that follows may be missing, as in older exports:
+  - `buttons`: `rect`, `tips` (its tooltip), `hover` (images drawn while pointed at), `send` (the messages a press sends),
+    `put` (those sent with an item on the cursor; with `ghost` that item then shows there), `slot` (it is this slot, while
+    empty), `closes`, and `to`, the look it leads to: 0 is the recording itself, 1 its first `looks`.
+  - A message is `{"button": n}`, vanilla's, or `{"channel", "data": [parts]}`. A part is bytes in hexadecimal or
+    `{"is", "as"}`: a `block`, `entity`, `menu` (its number), `player`, the stack on the `cursor`, `choice` (the stack chosen),
+    as a `long`, three `ints`, `int`, `varint`, `byte`, `uuid`, `name`, `tag` or `item`.
+  - `looks`: how else the screen can look, each a whole recording (without `slots` if they are the same). `when` in all of
+    them tells them apart, by `number.N` (the menu's numbers), `block.<property>`, `tag.<path>` (what the server sent of the
+    block entity), `held.<path>` (the tag of the item in hand) and `filled` (something is in one of the `filled` slots).
+  - `sizes`: whole recordings of the same menu with other numbers of slots.
+  - `scroll`: the wheel's messages `down` and `up`, how far a step moves the slots (`shift`), how many `steps` there are or
+    how much of a `number` makes one (`per`), and the scroll bar's `handle` with its lowest place (`end`).
+  - `choices`: a list to choose from. `lists` has what each item can become, `slot` where that item goes (-1 for one clicked
+    in the inventory), `layouts` how a list from so many entries (`from`) is drawn: its `cells`, `images`, `texts`, and what
+    differs with the second cell pointed at (`hover`) or `chosen`. Choosing sends `send`; `number` is the menu's number
+    that says which is chosen; `take` are buttons that take the choice.
 - `idle.json`: `{"recordings": [{"chance", "ticks"}], "blocks": {name: [states]}}`. The exporter lets every block tick in
   an empty level. A recording has the share of ticks on which something came of it and some of those ticks, each a list of
   particles `[options as in a command, x, y, z, vx, vy, vz]` and sounds `[id, source, x, y, z, volume, pitch]`, from the
