@@ -1,7 +1,7 @@
 //! Modded container screens as a client export recorded them: their images,
 //! text and slots (`screens.json` of the pack, docs/modded/pack-format.md).
-//! What a screen draws from its menu's data, like a progress arrow, stays as
-//! it was in an idle menu, and its own buttons do nothing.
+//! What a screen draws from its menu's numbers, like a progress arrow, is a
+//! [`Bar`]; its own buttons do nothing.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -36,7 +36,23 @@ struct Row {
     title: String,
     slots: Vec<(f32, f32, i32, bool)>,
     images: Vec<RowImage>,
+    #[serde(default)]
+    bars: Vec<RowBar>,
     texts: Vec<Text>,
+}
+
+/// Edges are left, top, right and bottom, on the screen and then in the
+/// texture.
+#[derive(serde::Deserialize)]
+struct RowBar {
+    texture: String,
+    value: usize,
+    empty: Option<[f32; 8]>,
+    full: [f32; 8],
+    max: Option<usize>,
+    of: Option<f32>,
+    #[serde(default)]
+    idle: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -61,6 +77,69 @@ struct Image {
     uv: [f32; 4],
 }
 
+/// An image that follows one of the menu's numbers.
+struct Bar {
+    texture: u16,
+    /// The number it follows; most show nothing while that is 0.
+    value: usize,
+    /// Its edges with nothing and with all of it shown. The same for a light
+    /// that is only on or off.
+    empty: [f32; 8],
+    full: [f32; 8],
+    max: Max,
+    /// Shows at 0 too.
+    idle: bool,
+}
+
+/// What fills a bar.
+enum Max {
+    Number(usize),
+    Constant(f32),
+}
+
+impl Bar {
+    fn new(row: &RowBar, texture: u16) -> Option<Self> {
+        let empty = row.empty.unwrap_or(row.full);
+        let max = match (row.max, row.of) {
+            (Some(number), _) => Max::Number(number),
+            (None, Some(of)) if of >= 1.0 => Max::Constant(of),
+            (None, None) => Max::Constant(1.0),
+            _ => return None,
+        };
+        let sound = |edges: [f32; 8]| edges.iter().all(|edge| edge.abs() <= 4096.0);
+        (sound(empty) && sound(row.full)).then_some(Self {
+            texture,
+            value: row.value,
+            empty,
+            full: row.full,
+            max,
+            idle: row.idle,
+        })
+    }
+
+    /// Its edges now, a whole number of pixels from empty as the mods count.
+    fn edges(&self, numbers: &[i16]) -> Option<[f32; 8]> {
+        let number = |at: usize| numbers.get(at).map(|&number| f32::from(number));
+        let value = number(self.value).filter(|&value| self.idle || value != 0.0)?;
+        let part = match self.max {
+            _ if value == 0.0 => 0.0,
+            Max::Number(at) => (value / number(at).filter(|&max| max != 0.0)?).min(1.0),
+            Max::Constant(of) => value / of,
+        };
+        let mut edges = self.empty;
+        for side in 0..4 {
+            let way = self.full[side] - self.empty[side];
+            if way != 0.0 {
+                let moved = (way * part).trunc();
+                edges[side] += moved;
+                let along = self.full[side + 4] - self.empty[side + 4];
+                edges[side + 4] += along * moved / way;
+            }
+        }
+        (edges[2] > edges[0] && edges[3] > edges[1]).then_some(edges)
+    }
+}
+
 struct Slot {
     x: f32,
     y: f32,
@@ -75,6 +154,7 @@ pub struct RecordedScreen {
     title: String,
     slots: Vec<Slot>,
     images: Vec<Image>,
+    bars: Vec<Bar>,
     texts: Vec<Text>,
     /// Made up by [`plain`], not recorded.
     plain: bool,
@@ -113,31 +193,40 @@ impl RecordedScreen {
 
     fn new(row: Row, textures: &mut Vec<ResourceId>) -> Option<Self> {
         let finite = |values: &[f32]| values.iter().all(|value| value.is_finite());
-        if [row.slots.len(), row.images.len(), row.texts.len()]
-            .iter()
-            .any(|&count| count > MAX_PARTS)
+        if [
+            row.slots.len(),
+            row.images.len(),
+            row.bars.len(),
+            row.texts.len(),
+        ]
+        .iter()
+        .any(|&count| count > MAX_PARTS)
             || !(1.0..=4096.0).contains(&row.width)
             || !(1.0..=4096.0).contains(&row.height)
         {
             return None;
         }
-        let mut images = Vec::new();
-        for image in row.images {
-            let Some(id) = image
-                .texture
-                .split_once(':')
-                .and_then(|(namespace, path)| ResourceId::from_parts(namespace, path).ok())
-            else {
-                continue;
-            };
+        let mut place = |name: &str| {
+            let (namespace, path) = name.split_once(':')?;
+            let id = ResourceId::from_parts(namespace, path).ok()?;
             let place = textures.iter().position(|known| *known == id);
             let place = place.unwrap_or_else(|| {
                 textures.push(id);
                 textures.len() - 1
             });
+            u16::try_from(place).ok()
+        };
+        let bars = row.bars.iter();
+        let bars = bars.filter_map(|bar| Bar::new(bar, place(&bar.texture)?));
+        let bars = bars.collect();
+        let mut images = Vec::new();
+        for image in row.images {
+            let Some(texture) = place(&image.texture) else {
+                continue;
+            };
             if finite(&image.rect) && finite(&image.uv) {
                 images.push(Image {
-                    texture: u16::try_from(place).ok()?,
+                    texture,
                     rect: image.rect,
                     uv: image.uv,
                 });
@@ -158,6 +247,7 @@ impl RecordedScreen {
                 })
                 .collect(),
             images,
+            bars,
             texts: row.texts,
             plain: false,
         })
@@ -220,6 +310,7 @@ impl RecordedScreen {
             title: "Title".to_owned(),
             slots: all,
             images,
+            bars: Vec::new(),
             texts: vec![text("Title", 6.0), text("Inventory", below + 3.0)],
             plain: true,
         }
@@ -301,6 +392,7 @@ pub fn build(
     input: &ContainerInput,
     screen: &'static RecordedScreen,
     slots: &[ItemStack],
+    numbers: &[i16],
     title: &str,
     cursor_item: &ItemStack,
     drag: &mut Option<DragState>,
@@ -325,6 +417,21 @@ pub fn build(
             h,
             sprite: SpriteId::Recorded(image.texture),
             src_rect: image.uv,
+            tint: [1.0; 4],
+        });
+    }
+    for bar in &screen.bars {
+        let Some([x0, y0, x1, y1, u0, v0, u1, v1]) = bar.edges(numbers) else {
+            continue;
+        };
+        let [x, y, w, h] = panel.rect([x0, y0, x1 - x0, y1 - y0]);
+        elements.push(MenuElement::SubImage {
+            x,
+            y,
+            w,
+            h,
+            sprite: SpriteId::Recorded(bar.texture),
+            src_rect: [u0, v0, u1, v1],
             tint: [1.0; 4],
         });
     }
@@ -387,6 +494,35 @@ mod tests {
         let ship = RecordedScreen::plain(27 + 36, 0);
         assert_eq!(ship.height, 168.0);
         assert_eq!(RecordedScreen::plain(5, 0).slot_of_inventory(0), None);
+    }
+
+    #[test]
+    fn a_bar_follows_its_number() {
+        let row = |json| Bar::new(&serde_json::from_str(json).unwrap(), 0).unwrap();
+        // A flame that burns down from the top, out of number 1.
+        let flame = row(r#"{"texture":"a:b","value":0,"max":1,
+            "empty":[56,50,70,50,0.5,0.5,0.6,0.5],"full":[56,36,70,50,0.5,0.4,0.6,0.5]}"#);
+        assert_eq!(flame.edges(&[0, 200]), None);
+        assert_eq!(flame.edges(&[100, 0]), None);
+        let half = flame.edges(&[100, 200]).unwrap();
+        assert_eq!(half[..4], [56.0, 43.0, 70.0, 50.0]);
+        assert!((half[5] - 0.45).abs() < 1e-6);
+        assert_eq!(flame.edges(&[300, 200]).unwrap()[1], 36.0);
+        // An arrow of 24 pixels that is full at 200, recorded at 100.
+        let arrow = row(r#"{"texture":"a:b","value":2,"of":100,
+            "empty":[79,34,79,51,0.7,0,0.7,0.1],"full":[79,34,91,51,0.7,0,0.75,0.1]}"#);
+        assert_eq!(arrow.edges(&[0, 0, 200]).unwrap()[2], 103.0);
+        assert_eq!(arrow.edges(&[1]), None);
+        // One that is used up as the number grows, and whole at 0.
+        let left = row(r#"{"texture":"a:b","value":0,"of":20,"idle":true,
+            "empty":[0,0,40,9,0,0,0.4,0.1],"full":[0,0,0,9,0,0,0,0.1]}"#);
+        assert_eq!(left.edges(&[0]).unwrap()[2], 40.0);
+        assert_eq!(left.edges(&[5]).unwrap()[2], 30.0);
+        assert_eq!(left.edges(&[20]), None);
+        // A light.
+        let light = row(r#"{"texture":"a:b","value":0,"full":[1,2,3,4,0,0,1,1]}"#);
+        assert_eq!(light.edges(&[1]).unwrap()[..4], [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(light.edges(&[0]), None);
     }
 
     #[test]

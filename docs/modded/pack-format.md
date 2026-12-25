@@ -171,3 +171,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `screens.json`, by menu type: `width`, `height`, `title`, `slots` (`[x, y, the
   player inventory index or -1, active]`), `images` (`{"texture", "rect": [x, y,
   w, h], "uv": [u0, v0, u1, v1]}`) and `texts`, all from the panel's corner.
+  `bars` are the images that follow one of the menu's numbers: `value` is which,
+  `empty` and `full` the edges (left, top, right, bottom, then the same in the
+  texture) with none and all of it shown, `max` the number that fills it or `of` a
+  fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0.

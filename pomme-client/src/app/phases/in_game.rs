@@ -5213,6 +5213,7 @@ pub fn update_game(
                     &input,
                     screen,
                     &container.slots,
+                    &container.data,
                     &container.title,
                     &game.cursor_item,
                     &mut game.inv_drag,

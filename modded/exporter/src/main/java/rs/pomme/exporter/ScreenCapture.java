@@ -54,7 +54,7 @@ final class ScreenCapture {
         ExporterMod.LOG.info("Captured {} screens", screens.size());
     }
 
-    private void record(Minecraft game, AbstractContainerScreen<?> screen, JsonObject row) {
+    private void record(Minecraft game, AbstractContainerScreen<?> screen, JsonObject row) throws IllegalAccessException {
         row.addProperty("width", screen.getXSize());
         row.addProperty("height", screen.getYSize());
         row.addProperty("title", screen.getTitle().getString());
@@ -71,7 +71,17 @@ final class ScreenCapture {
         row.add("slots", slots);
         Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
         screen.render(recorder, -4096, -4096, 0);
-        row.add("images", recorder.images);
         row.add("texts", recorder.texts);
+        BarProbe probe = new BarProbe(screen.getMenu(), () -> {
+            Recorder again = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
+            screen.render(again, -4096, -4096, 0);
+            return again.images;
+        });
+        row.add("images", recorder.images);
+        probe.run();
+        if (probe.still != null) {
+            row.add("images", probe.still);
+            row.add("bars", probe.bars);
+        }
     }
 }

@@ -28,7 +28,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
 | Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
-| Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
+| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists show as they were recorded and do nothing |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End, getting everything back from the grave after a death |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 

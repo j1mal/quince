@@ -4,6 +4,10 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 
 - **2026-12-25: What Carry On carries is read and drawn in the client's code.** It is drawn from the mod's own tag in the
   player's entity data, in a place its code fixes, which no export shows. Its key is data, like vein mining's.
+- **2026-12-25: progress bars are found by trying numbers.** The exporter sets a menu's numbers to a few values and keeps an
+  image that grows evenly with one of them, so no mod is named. Animations (bubbles) and bars read from a block instead of the
+  menu's numbers are missed. Buttons aren't recorded: a scan of the pack's jars found only two of the recorded menus (Quark's
+  crafter, the sawmill) clicking them the vanilla way; what the others send wasn't looked into.
 - **2026-12-25: Waystones is named in the client's code.** Its screens are lists of places, which a recording shows empty,
   and villages are full of waystones. The level cost of a trip isn't shown: this pack's is always 0, and the server decides.
 
