@@ -106,6 +106,11 @@ impl Translation {
         if let Some(lowered) = ids.v776.as_ref().and_then(|v| v.lower(id, &frame[pos..])) {
             return lowered;
         }
+        if let Some((native, old)) = ids.pick_item
+            && id == native
+        {
+            return translate_pick_item(old, &frame[pos..]);
+        }
         if let Some(v774) = &ids.v774 {
             if id == v774.attack_id {
                 return translate_attack(v774.interact_old_id, &frame[pos..]);

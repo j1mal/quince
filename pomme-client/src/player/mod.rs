@@ -6,6 +6,7 @@ pub mod interaction;
 pub mod inventory;
 pub mod item_cooldowns;
 pub mod menu_click;
+pub mod pick;
 pub mod recipe_fill;
 pub mod skin;
 pub mod tab_list;

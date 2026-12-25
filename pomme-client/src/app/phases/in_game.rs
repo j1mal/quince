@@ -619,6 +619,7 @@ impl GameState {
     ) -> Self {
         // Read now so they're there when the inventory first opens.
         crate::recipe_table::get();
+        crate::ui::creative_tabs::warm();
         let block_registry = BlockRegistry::new(
             block_definitions,
             mesh_source.shared_render_assets(),
@@ -5735,6 +5736,8 @@ pub fn update_game(
                 &game.placeable_paintings,
             )
         }));
+        game.creative_state
+            .refresh_search(game.recipe_book.item_tags());
         let action = crate::ui::creative_inventory::build_creative_inventory(
             &mut elements,
             &mut game.creative_state,

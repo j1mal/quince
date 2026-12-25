@@ -25,6 +25,8 @@ worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
 tooltips.json      client: what mods write under an item's name
 item_pictures.json client: pictures some stacks of an item have
+creative_tabs.json client: the creative inventory's tabs
+picks.json         client: the item the pick key gives for a block or entity
 idle.json          client: what blocks give off by themselves
 particles.json     client: how each kind of particle looks and moves
 resources/         a resource pack: pack.mcmeta and assets/<namespace>/...
@@ -106,6 +108,22 @@ nothing). One that doesn't parse is logged and treated as missing.
 - `resources.zip` also holds `gui/sprites` cut from the sheets this game draws its HUD from (`icons.png`, `widgets.png`,
   `bars.png`, VanillaBackport's locator bar and some screens'), in place of a resource pack's own newer files, which this game never reads. The
   tooltips-only export writes them too.
+- `creative_tabs.json`: `{"lines", "stacks", "tabs"}`, the tabs in the order of the screen's pages, ten to a page. `lines` are
+  text components. A stack has its `item`, its `tag` if it has one (NBT as a file, in hexadecimal) and its creative
+  tooltip in `lines`, which the search looks in. A tab has `id`, `type` (`category`, `search`, `inventory` or
+  `hotbar`), `title`, its `place` in the registry, `icon` and `items` (places in `stacks`), `search` if the search and tooltips count
+  other stacks as in it, and `operator_items` and `operator_search` if an operator with the Operator Items Tab
+  option sees others. Only where they aren't the usual: `every_page`, `aligned_right`, `no_title`, `no_scroll`, `search_bar`
+  (its width), `background`, `image`, `label_color`, `slot_color`. With `jei` the creative inventory searches as JEI does
+  (ModernFix): `stacks` are JEI's in its order, `strings` for each of them the places in `words` of the texts it looks in, by
+  the kinds of `prefixes` (`needed` if only a word with the prefix looks there), `tabs` the tabs it knows, `tag_prefix` what
+  replaces a leading `#`. `-Dpomme.export.only=creative` writes only this file, `picks.json`, the pictures cut from sheets and
+  the texts below (under `assets/`), and, as every client export does, `tooltips.json`.
+- `assets/pommeexport/lang/en_us.json` in the resources: the texts that are in no language file, as some mods (Every Compat) name
+  their things while the game runs.
+- `picks.json`: `{"blocks", "entities"}`, by name. A stack is an item's name, `[name, tag]` or `""` for nothing. A block that
+  gives the item of its own name is left out; one whose states differ has `[{"when": {property: value}, "item"}]`. Each block
+  entity is a new one.
 - `item_pictures.json`: `[{"items", "enchantments", "levels", "texture"}]`, only with CIT Resewn or OptiFine. The first
   row with the stack's item, one of its enchantments and a level within `levels` (`[from, to]`, optional) gives the
   picture. From resource packs' `cit` files that depend on enchantments; others are left out, with a warning.

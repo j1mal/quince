@@ -10,6 +10,7 @@ pub mod crafter;
 pub mod crafting_table;
 pub mod creative_inventory;
 pub mod creative_tab_data;
+pub mod creative_tabs;
 pub mod credits_roll;
 pub mod death;
 pub mod debug_entries;

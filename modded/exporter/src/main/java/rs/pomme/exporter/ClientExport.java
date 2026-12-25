@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -135,11 +136,36 @@ final class ClientExport {
         toured |= event.getMessage().getString().equals(ExporterMod.MENUS_DONE);
     }
 
+    /** For a partial export: what a whole one puts into its resources. */
+    private void writeAssets(Map<String, byte[]> files) throws IOException {
+        for (Map.Entry<String, byte[]> asset : files.entrySet()) {
+            Path file = out.resolve("assets").resolve(asset.getKey());
+            Files.createDirectories(file.getParent());
+            Files.write(file, asset.getValue());
+        }
+    }
+
     private void run(Minecraft game) {
         long start = System.nanoTime();
         try {
             Files.createDirectories(out);
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
+            try {
+                new CreativeCapture(warnings::add).write(game, out.resolve("creative_tabs.json"));
+                new PickCapture(warnings::add).write(game, out.resolve("picks.json"));
+            } catch (Throwable e) {
+                warnings.add("creative inventory: " + e);
+            }
+            if ("creative".equals(System.getProperty("pomme.export.only"))) {
+                Map<String, byte[]> files = new TreeMap<>();
+                SheetCapture.run(game.getResourceManager(), warnings::add, files);
+                LangCapture.run(game, warnings::add, files);
+                writeAssets(files);
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, creative inventory only", out);
+                game.stop();
+                return;
+            }
             try {
                 new IdleCapture(warnings::add).write(game, out.resolve("idle.json"), out.resolve("particles.json"));
             } catch (Throwable e) {
@@ -149,7 +175,7 @@ final class ClientExport {
                 BlockCapture blocks = new BlockCapture(warnings::add, new EntityCapture(out.resolve("entities"), warnings::add, vanilla), vanilla);
                 blocks.run(game);
                 new ModelCapture(warnings::add, blocks, vanilla).run(game);
-                writeLoose(blocks.files);
+                writeAssets(blocks.files);
                 ExporterMod.LOG.info("Client export written to {}, block models only", out);
                 game.stop();
                 return;
@@ -162,7 +188,7 @@ final class ClientExport {
                         textures.put(VanillaTextures.NAMESPACE + "/" + texture.getPath(), in.readAllBytes());
                     }
                 }
-                writeLoose(textures);
+                writeAssets(textures);
                 ExporterMod.LOG.info("Client export written to {}, vanilla's mobs only", out);
                 game.stop();
                 return;
@@ -172,7 +198,8 @@ final class ClientExport {
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
                 SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
-                writeLoose(pictures);
+                writeAssets(pictures);
+                Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, tooltips and pictures only", out);
                 game.stop();
                 return;
@@ -193,6 +220,7 @@ final class ClientExport {
             }
             entities.run(game, false);
             SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
+            LangCapture.run(game, warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));
             if (ModList.get().isLoaded("jei")) {
                 try {
@@ -223,15 +251,6 @@ final class ClientExport {
     }
 
     /** Part of an export, to be put into an earlier one by hand. */
-    private void writeLoose(Map<String, byte[]> assets) throws java.io.IOException {
-        for (Map.Entry<String, byte[]> asset : assets.entrySet()) {
-            Path file = out.resolve("assets").resolve(asset.getKey());
-            Files.createDirectories(file.getParent());
-            Files.write(file, asset.getValue());
-        }
-        Files.write(out.resolve("client-warnings.txt"), warnings);
-    }
-
     /** Answers a biome's colours with fixed values, to tell which of them a block uses. */
     private record Tinter(int grass, int foliage, int water, BlockState state) implements BlockAndTintGetter {
         @Override

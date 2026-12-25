@@ -5258,6 +5258,30 @@ impl AppCore {
         if input_live {
             self.input.clear_just_pressed_actions();
         }
+        if let Some(action) = game.interaction.item_key.take() {
+            self.input.run_action(action);
+        }
+        if std::mem::take(&mut game.interaction.picked) {
+            self.pick_for_old_server(connection, game);
+        }
+    }
+
+    /// The pick key on a server too old to pick for its players.
+    fn pick_for_old_server(&mut self, connection: &ConnectionHandle, game: &mut GameState) {
+        use crate::player::pick::{self, Pick};
+        match pick::pick(game, self.input.selected_slot()) {
+            Some(Pick::Select(slot)) => self.input.set_selected_slot(slot),
+            Some(Pick::Set(slot, stack)) => {
+                self.input.set_selected_slot(slot);
+                let slot = crate::player::inventory::HOTBAR_START as u16 + u16::from(slot);
+                super::phases::in_game::set_creative_slot(game, connection, slot, stack.into());
+            }
+            Some(Pick::Fetch(index)) => {
+                let frame = pomme_protocol::wire::encode_pick_item(index);
+                connection.packet_tx.send_raw(frame);
+            }
+            None => {}
+        }
     }
 
     // Vanilla onUpdateAbilities: report a locally toggled `flying` to the

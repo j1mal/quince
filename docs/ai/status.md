@@ -38,7 +38,8 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Vanilla's mobs as in 1.20.1 | Seen beside the real client: about 90 mobs in line-ups, babies among them. Babies are shrunk parents, cows and pigs have the old model, camels, frogs, shulkers and rabbits come from a recording, Quark's colours are the same on the same animal, blazes smoke, endermen shed dust. Needs an export with the old mob textures and those recordings |
 | Owner's list of 2026-12-25 | Seen working, not compared with the real client: diagonal fences and walls in their own wood or stone, coloured terrapins, name tags on mods' mobs, dye cauldrons, the runes of an activated waystone, both swings of the Axe of a Thousand Metals in first and third person. Its left-handed swings are only written. Sneaking wasn't told to any server older than 1.21.6; now it is. A command sent after a chat message no longer gets the player kicked (servers before 1.20.5), and mods' texts with `%d` or `%f` show their numbers |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
-| Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
+| Quests | The quest book (Waybound), opened with J or by using the item, shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
+| Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search is JEI's, as in the real client of this pack (`@mod`, `-not`, `a \| b`), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. Their attacks are animated: Ignis, Frostmaw and Maledictus seen in game, not compared side by side with the real client |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
@@ -78,9 +79,9 @@ Known problems:
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
 - Jade's box names invisible helpers of a mod's attack ("Axe Attack", "Camera Shake") for a moment.
-- **Right-clicking the Quest Book item does nothing** (owner, 2026-12-25). In Waybound the item's use opens the journal, as its
-  key does (read in the mod's code). Ours only has the key, J: `open_quests` in `app/phases/in_game.rs`.
-- **Modded items are missing from the creative menu** (owner, 2026-12-25; not looked into yet). `/give` works.
+- An export without `creative_tabs.json` still has only vanilla's items in the creative menu, and one without `picks.json` picks
+  the item of the block's own name.
+- The creative menu lacks the saved hotbars and their tab (Pomme has none), and Ctrl with the pick key doesn't copy a chest's contents.
 - Worn armour shimmers when enchanted, but not the armour drawn from recordings (mods'), nor with a shader pack.
 - Armour trims show on icons and worn, but not on armour drawn from recordings, nor with materials a mod adds.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits and its "bad meal" words. Quark's numbers don't turn green or red, with an arrow, beside the item in hand or worn. The creative menu lacks the shulker box picture and "Right-Click to Equip". The needle of a compass doesn't turn (Pomme).

@@ -558,11 +558,38 @@ pub(super) fn write_item_patch(out: &mut Vec<u8>, stack: &[u8], named_nbt: bool)
 
 fn item_components(item: u32, nbt: &[u8]) -> Option<Vec<(u32, Box<[u8]>)>> {
     let item = pomme_modpack::active()?.registries.name_of("item", item)?;
-    let item = pomme_registry::Identifier::new(item).to_string();
+    named_item_components(&pomme_registry::Identifier::new(item).to_string(), nbt)
+}
+
+fn named_item_components(item: &str, nbt: &[u8]) -> Option<Vec<(u32, Box<[u8]>)>> {
     match simdnbt::owned::read_tag(&mut Cursor::new(nbt)).ok()? {
-        simdnbt::owned::NbtTag::Compound(tag) => Some(item_nbt::components(&item, &tag)),
+        simdnbt::owned::NbtTag::Compound(tag) => Some(item_nbt::components(item, &tag)),
         _ => None,
     }
+}
+
+/// One `item`, `name` to the pack, with the tag that `nbt` is as a file, as it
+/// would come from the server.
+pub fn tagged_stack(
+    item: pomme_registry::builtin::ItemKind,
+    name: &str,
+    nbt: &[u8],
+) -> Option<pomme_item::ItemStackData> {
+    use pomme_registry::builtin::DataComponentKind;
+    let mut tag = Vec::new();
+    copy_unnamed_nbt(&mut Cursor::new(nbt), &mut tag, true)?;
+    if tag.first() != Some(&TAG_COMPOUND) {
+        return None;
+    }
+    let mut stack = pomme_item::ItemStackData::new(item, 1);
+    for (id, value) in named_item_components(name, &tag)? {
+        let kind = DataComponentKind::from_u32(id)?;
+        stack.component_patch.set(kind, value);
+    }
+    stack
+        .component_patch
+        .set(DataComponentKind::CustomData, tag);
+    Some(stack)
 }
 
 /// Takes the `custom_data` [`write_item_patch`] added back out of `patch`,
