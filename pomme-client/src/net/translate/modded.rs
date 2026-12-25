@@ -40,6 +40,7 @@ pub(super) struct Modded {
     custom_payload_old_id: u32,
     add_entity_old_id: u32,
     open_screen_old_id: u32,
+    merchant_offers_old_id: u32,
     update_mob_effect_id: u32,
     remove_mob_effect_id: u32,
 }
@@ -69,6 +70,7 @@ impl Modded {
             custom_payload_old_id: id(table, "custom_payload"),
             add_entity_old_id: id(table, "add_entity"),
             open_screen_old_id: id(table, "open_screen"),
+            merchant_offers_old_id: id(table, "merchant_offers"),
             update_mob_effect_id: id(native, "update_mob_effect"),
             remove_mob_effect_id: id(native, "remove_mob_effect"),
         })
@@ -101,6 +103,25 @@ impl Modded {
             }
             _ => None,
         }
+    }
+
+    /// The vanilla wire frame with the offers a trading post now has complete;
+    /// `None` for any other packet.
+    pub(super) fn trading_post(
+        &self,
+        wire_id: u32,
+        payload: &[u8],
+        state: &mut SessionState,
+    ) -> Option<Vec<u8>> {
+        if wire_id != self.custom_payload_old_id {
+            return None;
+        }
+        let (message, offers) = state.trading_post.read(payload)?;
+        state.traders = Some(message);
+        let mut out = Vec::new();
+        wire::write_varint(&mut out, self.merchant_offers_old_id);
+        out.extend_from_slice(&offers?);
+        Some(out)
     }
 
     fn spawn_entity(&self, cur: &mut Cursor<&[u8]>) -> Option<Vec<u8>> {
@@ -158,13 +179,13 @@ impl Modded {
     }
 }
 
-fn read_bytes<'a>(cur: &mut Cursor<&'a [u8]>, len: usize) -> Option<&'a [u8]> {
+pub(super) fn read_bytes<'a>(cur: &mut Cursor<&'a [u8]>, len: usize) -> Option<&'a [u8]> {
     let at = cur.position() as usize;
     advance(cur, len)?;
     Some(&cur.get_ref()[at..at + len])
 }
 
-fn read_utf<'a>(cur: &mut Cursor<&'a [u8]>) -> Option<&'a str> {
+pub(super) fn read_utf<'a>(cur: &mut Cursor<&'a [u8]>) -> Option<&'a str> {
     let len = var_u32(cur)? as usize;
     std::str::from_utf8(read_bytes(cur, len)?).ok()
 }

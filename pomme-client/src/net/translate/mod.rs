@@ -919,6 +919,8 @@ use v763::*;
 
 mod modded;
 use modded::Modded;
+
+pub mod trading_post;
 pub use modded::{modded_entity, recorded_entity};
 
 mod tables;

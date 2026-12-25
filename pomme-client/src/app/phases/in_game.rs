@@ -1601,6 +1601,7 @@ impl GameState {
             &self.open_container,
             Some(c) if c.screen == ContainerScreen::Anvil
                 && c.slots.first().is_some_and(|s| s.is_present())
+                || c.merchant.as_ref().is_some_and(|merchant| merchant.typing())
         )
     }
 
@@ -4970,6 +4971,15 @@ pub fn update_game(
                 })
         {
             connection.packet_tx.send(GamePacket::RenameItem { name });
+        }
+        if let Some(c) = &mut game.open_container
+            && let Some(merchant) = &mut c.merchant
+            && merchant.search(&text_events, &game.registries, &|s| {
+                gfx.renderer.menu_text_width(s, common::FONT_SIZE)
+            })
+        {
+            let clear = crate::net::translate::trading_post::clear_slots();
+            connection.packet_tx.send(clear);
         }
         let main_x_offset = recipe_frame.map_or(0.0, |frame| frame.main_x_offset);
         let (mut effects, effect_tooltip) = game.screen_effects(sw, sh, gs, cursor, &|spans, s| {

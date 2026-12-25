@@ -257,6 +257,7 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    Traders(translate::trading_post::Message),
     Carried {
         entity_id: i32,
         carried: Option<carried::Carried>,

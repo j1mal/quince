@@ -2916,6 +2916,13 @@ impl AppCore {
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
                 NetworkEvent::MenuData(data) => game.menu_data = data,
+                NetworkEvent::Traders(message) => {
+                    if let Some(open) = &mut game.open_container
+                        && let Some(merchant) = &mut open.merchant
+                    {
+                        merchant.hear(open.id, message);
+                    }
+                }
                 NetworkEvent::Carried { entity_id, carried } => {
                     game.carried.apply(entity_id, carried);
                 }

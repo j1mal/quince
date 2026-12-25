@@ -1006,6 +1006,9 @@ async fn game_loop(
         if let Some(data) = translation.and_then(|t| t.take_menu_data()) {
             send_ordered(event_tx, NetworkEvent::MenuData(data));
         }
+        if let Some(message) = translation.and_then(|t| t.take_traders()) {
+            send_ordered(event_tx, NetworkEvent::Traders(message));
+        }
         for (entity_id, tag) in translation.map(|t| t.take_mod_tags()).unwrap_or_default() {
             if let Some(carried) = super::carried::Carried::read(&tag) {
                 send_ordered(event_tx, NetworkEvent::Carried { entity_id, carried });

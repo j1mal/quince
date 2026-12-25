@@ -16,6 +16,10 @@ use super::container::{
     push_cursor_stack,
 };
 use super::menu::helpers::{focus_cursor, step_ring};
+use super::text_edit::TextInputEvent;
+use super::trading_post::{GONE_OVER, GONE_UNDER, Post};
+use crate::net::registry_holder::RegistryHolder;
+use crate::net::translate::trading_post::Message;
 use crate::player::inventory::item_resource_name;
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
@@ -77,6 +81,8 @@ pub struct MerchantState {
     /// The trade button last clicked: a widget keeps the focus, and with it
     /// its hover look, until another one is clicked.
     focused_button: Option<usize>,
+    /// The Trading Post whose traders' offers these are.
+    post: Option<Post>,
 }
 
 /// `MerchantContainer.activeOffer`: an offer of the list, or one a newer
@@ -96,6 +102,11 @@ impl MerchantState {
         show_progress: bool,
         can_restock: bool,
     ) {
+        if let Some(post) = &mut self.post
+            && !post.take_offers(&offers)
+        {
+            return;
+        }
         if let Some(ActiveOffer::Listed(index)) = self.active_offer {
             self.active_offer = Some(ActiveOffer::Detached(self.offers[index].clone()));
         }
@@ -104,6 +115,81 @@ impl MerchantState {
         self.xp = xp;
         self.show_progress = show_progress;
         self.can_restock = can_restock;
+    }
+
+    /// What the server says about the traders of the post open as `container`.
+    pub fn hear(&mut self, container: i32, message: Message) {
+        match message {
+            Message::Traders(id, traders) if id == container => {
+                self.post = Some(Post::new(traders));
+            }
+            Message::Gone(id, gone) if id == container => {
+                if let Some(post) = &mut self.post {
+                    post.lose(gone);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether a post's search box takes the typing.
+    pub fn typing(&self) -> bool {
+        self.post.as_ref().is_some_and(|post| post.focused)
+    }
+
+    /// `TradingPostScreen.refreshSearchResults` when this frame's typing
+    /// changed the search: whether to have the payment handed back.
+    pub fn search(
+        &mut self,
+        events: &[TextInputEvent],
+        registries: &RegistryHolder,
+        width_fn: &dyn Fn(&str) -> f32,
+    ) -> bool {
+        let found = self
+            .post
+            .as_mut()
+            .and_then(|post| post.typed(events, &self.offers, registries, width_fn));
+        let Some(found) = found else {
+            return false;
+        };
+        self.offers = found;
+        self.active_offer = None;
+        self.scroll_off = 0;
+        self.shop_item = 0;
+        self.selection_hint = -1;
+        if let Some(post) = &mut self.post {
+            post.picked = None;
+        }
+        true
+    }
+
+    /// Shows the progress of whoever sells the trade in hand, or picked last.
+    fn follow_seller(&mut self) {
+        let active = self.active().map(|offer| offer.index);
+        let Some(post) = &self.post else {
+            return;
+        };
+        let seller = active.or(post.picked).and_then(|index| post.trader(index));
+        self.level = seller.map_or(0, |trader| trader.level);
+        self.xp = seller.map_or(0, |trader| trader.xp);
+        self.show_progress = seller.is_some_and(|trader| trader.show_progress);
+        self.can_restock = seller.is_some_and(|trader| trader.can_restock);
+    }
+
+    /// `MerchantOffers.getRecipeFor`; a post's has no trade but the one
+    /// picked, and none whose seller has gone.
+    fn recipe_for(&self, a: &ItemStack, b: &ItemStack) -> Option<usize> {
+        let hint = self.selection_hint;
+        let Some(post) = &self.post else {
+            return trade::recipe_for(&self.offers, a, b, hint);
+        };
+        self.offers.iter().position(|offer| {
+            offer.index == hint && offer.satisfied_by(a, b) && !post.has_gone(offer)
+        })
+    }
+
+    fn has_gone(&self, offer: &Offer) -> bool {
+        self.post.as_ref().is_some_and(|post| post.has_gone(offer))
     }
 
     /// `MerchantContainer.updateSellItem`, run as a payment slot is set: the
@@ -123,12 +209,11 @@ impl MerchantState {
         if self.offers.is_empty() {
             return;
         }
-        let hint = self.selection_hint;
-        let mut offer = trade::recipe_for(&self.offers, &a, &b, hint);
+        let mut offer = self.recipe_for(&a, &b);
         if offer.is_none_or(|offer| self.offers[offer].is_out_of_stock()) {
             // An out-of-stock offer stays active when the swap finds none.
             self.active_offer = offer.map(ActiveOffer::Listed);
-            offer = trade::recipe_for(&self.offers, &b, &a, hint);
+            offer = self.recipe_for(&b, &a);
         }
         match offer {
             Some(index) if !self.offers[index].is_out_of_stock() => {
@@ -172,7 +257,7 @@ impl MerchantState {
         let Some(offer) = self.active_mut() else {
             return;
         };
-        let xp = offer.xp;
+        let (xp, index) = (offer.xp, offer.index);
         let (mut a, mut b) = (slots[0].clone(), slots[1].clone());
         if offer.take(&mut a, &mut b) || offer.take(&mut b, &mut a) {
             offer.uses += 1;
@@ -181,6 +266,9 @@ impl MerchantState {
             self.update_sell_item(slots);
         }
         self.xp += xp;
+        if let Some(post) = &mut self.post {
+            post.sold(index, xp);
+        }
     }
 
     /// `MerchantScreen.postButtonClick`'s local half: the hint, then the
@@ -189,6 +277,9 @@ impl MerchantState {
     pub fn select_trade(&mut self, menu: &mut Vec<ItemStack>, index: i32) {
         self.shop_item = index;
         self.selection_hint = self.offers[index as usize].index;
+        if let Some(post) = &mut self.post {
+            post.picked = Some(self.selection_hint);
+        }
         self.update_sell_item(menu);
         crate::player::menu_click::merchant_try_move_items(menu, &self.offers, index);
         self.update_sell_item(menu);
@@ -282,7 +373,7 @@ pub fn build_merchant(
     slots: &[ItemStack],
     title: &str,
     state: &mut MerchantState,
-    registries: &crate::net::registry_holder::RegistryHolder,
+    registries: &RegistryHolder,
     advanced_tooltips: bool,
     cursor_item: &ItemStack,
     drag: &mut Option<DragState>,
@@ -299,6 +390,12 @@ pub fn build_merchant(
         PANEL.0,
         PANEL.1,
     );
+    state.follow_seller();
+    let keys = if state.typing() {
+        Keys::default()
+    } else {
+        keys
+    };
     let size = state.offers.len();
     let scale = panel.scale;
     // The cursor in GUI units, as the mouse events give it.
@@ -348,6 +445,12 @@ pub fn build_merchant(
         state.dragging = false;
     }
 
+    if let Some(post) = &mut state.post {
+        if pressed {
+            post.press(&panel, cursor);
+        }
+        post.draw_search(elements, &panel, text_width);
+    }
     labels(elements, &panel, title, state, text_width);
 
     // The trade buttons, drawn plain; a press picks the trade.
@@ -363,6 +466,10 @@ pub fn build_merchant(
         ]);
         let hovered = hit_test(cursor, [x, y, w, h]);
         let focused = state.focused_button == Some(index);
+        let gone = state
+            .offers
+            .get(index + state.scroll_off as usize)
+            .is_none_or(|offer| state.has_gone(offer));
         push_button(
             elements,
             focus_cursor(focused, hovered, x, y, w, h, cursor),
@@ -373,16 +480,19 @@ pub fn build_merchant(
             scale,
             FONT_SIZE * scale,
             "",
-            true,
+            !gone,
         );
+        if gone {
+            gone_tint(elements, [x, y, w, h], GONE_UNDER);
+        }
         if hovered {
             hovered_button = Some(index);
-            if input.left_pressed {
+            if input.left_pressed && !gone {
                 select_trade = Some(index as i32 + state.scroll_off);
                 state.focused_button = Some(index);
             }
         }
-        if keys.select && state.focused_button == Some(index) {
+        if keys.select && !gone && state.focused_button == Some(index) {
             select_trade = Some(index as i32 + state.scroll_off);
         }
     }
@@ -424,16 +534,22 @@ pub fn build_merchant(
         if let Some(button) = hovered_button
             && let Some(offer) = state.offers.get(button + state.scroll_off as usize)
         {
-            button_tooltip(
-                elements,
-                offer,
-                gx.floor() - BUTTON_X,
-                registries,
-                advanced_tooltips,
-                cursor,
-                (screen_w, screen_h),
-                gs,
-            );
+            if state.has_gone(offer) {
+                let gone = crate::lang::translate("trading_post.trader_gone")
+                    .unwrap_or("The trader is no longer available.");
+                push_tooltip(elements, cursor, screen_w, screen_h, gs, gone);
+            } else {
+                button_tooltip(
+                    elements,
+                    offer,
+                    gx.floor() - BUTTON_X,
+                    registries,
+                    advanced_tooltips,
+                    cursor,
+                    (screen_w, screen_h),
+                    gs,
+                );
+            }
         }
     }
 
@@ -474,6 +590,12 @@ fn labels(
     state: &MerchantState,
     text_width: &dyn Fn(&str, f32) -> f32,
 ) {
+    let post = state.post.as_ref();
+    let seller = post
+        .zip(state.active().map(|offer| offer.index))
+        .or(post.and_then(|post| Some((post, post.picked?))))
+        .and_then(|(post, index)| post.trader(index));
+    let title = seller.map_or(title, |trader| &trader.name);
     let shown = if (1..=5).contains(&state.level) && state.show_progress {
         let level =
             crate::lang::translate(&format!("merchant.level.{}", state.level)).unwrap_or_default();
@@ -492,6 +614,9 @@ fn labels(
         &shown,
     );
     panel.inventory_label_at(elements, INVENTORY_LABEL_X, 72.0);
+    if post.is_some() {
+        return; // the search box is there
+    }
     let trades = crate::lang::translate("merchant.trades").unwrap_or("Trades");
     let width = text_width(trades, FONT_SIZE).floor();
     panel.label(
@@ -533,8 +658,25 @@ fn draw_offers(
         };
         panel.image(elements, arrow, 5.0 + 35.0 + 20.0, y + 3.0, 10.0, 9.0);
         fake_item(elements, panel, &offer.result, 5.0 + 68.0, y);
+        if state.has_gone(offer) {
+            let [w, h] = [BUTTON_SIZE.0, BUTTON_SIZE.1];
+            let rect = panel.rect([BUTTON_X, y - 1.0, w, h]);
+            gone_tint(elements, rect, GONE_OVER);
+        }
     }
     pointer
+}
+
+/// Marks a trade whose seller has gone.
+fn gone_tint(elements: &mut Vec<MenuElement>, [x, y, w, h]: [f32; 4], color: [f32; 4]) {
+    elements.push(MenuElement::Rect {
+        x,
+        y,
+        w,
+        h,
+        corner_radius: 0.0,
+        color,
+    });
 }
 
 /// `GuiGraphicsExtractor.fakeItem` and `itemDecorations` at GUI units.
@@ -704,7 +846,7 @@ fn button_tooltip(
     elements: &mut Vec<MenuElement>,
     offer: &Offer,
     x: f32,
-    registries: &crate::net::registry_holder::RegistryHolder,
+    registries: &RegistryHolder,
     advanced: bool,
     cursor: (f32, f32),
     screen: (f32, f32),

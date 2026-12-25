@@ -501,11 +501,10 @@ impl Translation {
             let frame = translate_add_experience_orb(v, &raw[id_end..])?;
             return self.translate_game_frame_with_state(frame.into_boxed_slice(), state);
         }
-        if let Some(frame) = self
-            .modded
-            .as_ref()
-            .and_then(|m| m.forge_message(wire_id, &raw[id_end..], &mut state.menu_data))
-        {
+        if let Some(frame) = self.modded.as_ref().and_then(|m| {
+            m.forge_message(wire_id, &raw[id_end..], &mut state.menu_data)
+                .or_else(|| m.trading_post(wire_id, &raw[id_end..], state))
+        }) {
             return self.translate_game_frame_with_state(frame.into_boxed_slice(), state);
         }
         let id = match &self.game_ids {

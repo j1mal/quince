@@ -26,6 +26,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
 | Server settings | The configs a server sends are kept and read by our screens: the anvil's level limit and Easy Magic's reroll button, both seen working |
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
+| Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End, getting everything back from the grave after a death |
@@ -42,7 +43,7 @@ Known problems:
 - A brand-new player's first reward claim can end as "pending review": the pack's Fast Async World Save writes their file late.
   The server decides this, not the client. The two claims it hit stayed stuck.
 - Right-clicking with a name tag doesn't open Easy Anvils' editor for it; an anvil names it.
-- A trading post opened nothing with no villagers near; its own offers message isn't read. Mowzie's trade buttons do nothing.
+- Mowzie's trade buttons do nothing. The trading post's search box lacks its magnifying glass picture.
 - Every dragon egg looks like the fire one, held or placed; the mod picks the picture in code. Their names are right.
 - `alexsmobs:tendon_segment` and `cataclysm:tidal_tentacle` lost their recordings in the last client export, cause unknown.
 - Friends&Foes' spawn eggs log `color integer is outside i32`.

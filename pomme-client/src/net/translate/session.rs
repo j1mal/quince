@@ -27,6 +27,9 @@ pub(super) struct SessionState {
     pub(super) menu_data: Option<Vec<u8>>,
     /// Tags mods added to the last entity data, with the entity's id.
     pub(super) mod_tags: Vec<(i32, simdnbt::owned::NbtCompound)>,
+    /// The open trading post as far as it was sent, and its last news.
+    pub(super) trading_post: trading_post::Gathering,
+    pub(super) traders: Option<trading_post::Message>,
 }
 
 /// How an entity's data indices differ from its native kind's.
@@ -138,6 +141,11 @@ impl TranslationSession {
     /// The tags mods added to entity data in the last frame.
     pub fn take_mod_tags(&self) -> Vec<(i32, simdnbt::owned::NbtCompound)> {
         std::mem::take(&mut self.state.lock().unwrap().mod_tags)
+    }
+
+    /// What the last frame said about a trading post's traders.
+    pub fn take_traders(&self) -> Option<trading_post::Message> {
+        self.state.lock().unwrap().traders.take()
     }
 
     /// Translates an outbound game frame into the wire version's frames.
