@@ -12,6 +12,8 @@ pub enum Outbound {
     Raw(Vec<u8>),
     /// Typed chat, or a command with its leading `/`.
     ChatInput(String),
+    /// A command without its `/`, sent unsigned.
+    Command(String),
     /// Vanilla `handleLogin`'s chat reset.
     ChatLogin {
         online_mode: bool,
@@ -58,6 +60,10 @@ impl PacketSender {
 
     pub fn send_chat(&self, input: String) {
         self.queue(Outbound::ChatInput(input));
+    }
+
+    pub fn send_command(&self, command: String) {
+        self.queue(Outbound::Command(command));
     }
 
     pub fn chat_login(&self, online_mode: bool) {

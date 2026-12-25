@@ -495,7 +495,7 @@ impl ChatSender {
             .map(|tree| tree.signable_arguments(command))
             .unwrap_or_default();
         if arguments.is_empty() {
-            return Ok(super::chat::encode_outbound_command(command));
+            return Ok(self.encode_command(command, crate::version::session_protocol()));
         }
         if arguments
             .iter()
@@ -517,6 +517,17 @@ impl ChatSender {
             &signatures,
             &update,
         ))
+    }
+
+    /// Vanilla `sendUnattendedCommand`: a command with nothing to sign.
+    /// Before 1.20.5 it still says when it was sent and which messages were
+    /// seen, and a server kicks for a time before the last one's.
+    pub fn encode_command(&mut self, command: &str, protocol: i32) -> Vec<u8> {
+        if protocol > 765 {
+            return super::chat::encode_outbound_command(command);
+        }
+        let update = self.last_seen.generate_update();
+        super::chat::encode_outbound_signed_command(command, now_ms(), rand::random(), &[], &update)
     }
 
     /// Vanilla `SignedMessageChain.Encoder`: nothing without a session.
@@ -866,6 +877,24 @@ L59jqlQpPBBT3EAbN66KEao=
         assert_eq!(sender.session.as_ref().unwrap().message_index, 0);
         sender.encode_input("hello", None).unwrap();
         assert_eq!(sender.session.as_ref().unwrap().message_index, 1);
+    }
+
+    #[test]
+    fn a_command_before_1_20_5_has_the_time_it_was_sent() {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let account = Uuid::from_u128(1);
+        let mut sender = ChatSender::new(account, account, None, tx);
+        let before = now_ms();
+        let native = sender.encode_command("time set day", 763);
+        let session = super::super::translate::TranslationSession::for_protocol(763).unwrap();
+        let frames = session.translate_outbound_game_frame(native);
+        // The packet id, then the command with its length.
+        let sent = frames[0][14..22].try_into().unwrap();
+        assert!((before..=now_ms()).contains(&u64::from_be_bytes(sent)));
+        assert_eq!(
+            sender.encode_command("time set day", 766),
+            super::super::chat::encode_outbound_command("time set day")
+        );
     }
 
     #[test]

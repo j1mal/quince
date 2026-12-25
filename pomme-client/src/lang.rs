@@ -78,12 +78,48 @@ fn read(resources: &dyn ResourceManager) -> Option<HashMap<String, String>> {
                         .map_err(|e| e.to_string())
                 });
             match parsed {
-                Ok(entries) => translations.extend(entries),
+                Ok(entries) => translations.extend(
+                    entries
+                        .into_iter()
+                        .map(|(key, value)| (key, plain_placeholders(value))),
+                ),
                 Err(error) => tracing::warn!(%id, %error, "Failed to load translations"),
             }
         }
     }
     found.then_some(translations)
+}
+
+/// Vanilla `Language.loadFromJson`'s `%(\d+\$)?[\d.]*[df]` to `%$1s`: a text
+/// only fills in `%s`, so a mod's `%d` or `%.1f` becomes one.
+fn plain_placeholders(text: String) -> String {
+    if !text.contains('%') {
+        return text;
+    }
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find('%') {
+        let (before, tail) = rest.split_at(at + 1);
+        out.push_str(before);
+        let index = digits(tail);
+        let position = if index > 0 && tail[index..].starts_with('$') {
+            index + 1
+        } else {
+            0
+        };
+        let kind = tail[position..].trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+        rest = match kind.strip_prefix(['d', 'f']) {
+            Some(after) => {
+                out.push_str(&tail[..position]);
+                out.push('s');
+                after
+            }
+            None => tail,
+        };
+    }
+    out.push_str(rest);
+    out
 }
 
 pub fn translate(key: &str) -> Option<&'static str> {
@@ -124,7 +160,7 @@ pub(crate) fn title_case_snake(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{plain_placeholders, read};
     use crate::resources::test_dir::TempDir;
     use crate::test_util::test_resources;
 
@@ -139,6 +175,23 @@ mod tests {
         let dir = TempDir::new().unwrap();
         std::fs::create_dir_all(dir.0.join("assets/minecraft")).unwrap();
         assert_eq!(read(&test_resources(std::slice::from_ref(&dir.0))), None);
+    }
+
+    #[test]
+    fn number_placeholders_become_plain_ones() {
+        for (text, expected) in [
+            ("X: %d / Y: %d / %s", "X: %s / Y: %s / %s"),
+            ("%2$d of %1$.1f", "%2$s of %1$s"),
+            ("%.2f%% done, %05d", "%s%% done, %s"),
+            ("50% faster, 5%", "50% faster, 5%"),
+            ("%1$s %é", "%1$s %é"),
+        ] {
+            assert_eq!(plain_placeholders(text.to_owned()), expected);
+        }
+        let dir = TempDir::new().unwrap();
+        write(&dir.0, "yigd", r#"{"grave": "X: %d"}"#);
+        let read = read(&test_resources(std::slice::from_ref(&dir.0))).unwrap();
+        assert_eq!(read["grave"], "X: %s");
     }
 
     /// A mod that renames one of the game's blocks wins, whatever its name.

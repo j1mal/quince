@@ -1181,6 +1181,9 @@ fn outbound_frame(
                 None
             }
         },
+        Outbound::Command(command) => {
+            Some(chat.encode_command(&command, crate::version::session_protocol()))
+        }
         Outbound::ChatLogin { online_mode } => {
             chat.login(online_mode);
             None

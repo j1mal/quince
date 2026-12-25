@@ -2407,9 +2407,7 @@ fn handle_chat_ui_action(
             handle_unattended_command(&command, connection, game);
         }
         ChatUiAction::RunCommandUnsigned(command) => {
-            connection
-                .packet_tx
-                .send_raw(crate::net::chat::encode_outbound_command(&command));
+            connection.packet_tx.send_command(command);
         }
         ChatUiAction::Custom { id, payload } => connection.packet_tx.send_custom_click(id, payload),
         // The chat screen stays as the dialog's `previousScreen`.
@@ -2435,9 +2433,7 @@ fn handle_unattended_command(command: &str, connection: &ConnectionHandle, game:
             .chat
             .request_command_confirmation(command.to_owned(), kind),
         None => {
-            connection
-                .packet_tx
-                .send_raw(crate::net::chat::encode_outbound_command(command));
+            connection.packet_tx.send_command(command.to_owned());
             // `setScreen(screenAfterCommand)` re-adds ChatScreen, whose
             // `removed` resets the scroll.
             game.chat.reset_chat_scroll();

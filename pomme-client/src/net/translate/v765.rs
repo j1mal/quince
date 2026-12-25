@@ -107,7 +107,10 @@ pub(super) fn translate_creative_slot_765(old_id: u32, payload: &[u8]) -> Vec<Ve
 
 /// The 1.20.4 `chat_command`, which is always the signed form: empty
 /// timestamp, salt, signatures and last-seen update are appended (offline
-/// servers accept unsigned commands).
+/// servers accept unsigned commands). [`ChatSender::encode_command`] fills
+/// them in, so this only catches a command that didn't go through it.
+///
+/// [`ChatSender::encode_command`]: crate::net::chat_security::ChatSender::encode_command
 pub(super) fn translate_chat_command_765(old_id: u32, payload: &[u8]) -> Vec<Vec<u8>> {
     let mut out = Vec::with_capacity(payload.len() + 24);
     wire::write_varint(&mut out, old_id);
