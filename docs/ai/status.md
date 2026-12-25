@@ -9,6 +9,15 @@ official server files by test players using commands to skip travel and grinding
 Nobody has played it for an evening yet.
 **Priority (owner):** the pack must be completable, even if rough. Then comfort and looks.
 
+**Joining without flags (branch `feat/server-modpacks`):** packs live in `modpacks/`, each server has a Modpack setting
+(`Auto`, `None` or a pack), and joining with another pack asks, restarts and joins. Seen working: detection on the
+official BMC4 server and the BoP one, Direct Connection, adding, editing, cancelling, a missing pack, a restart without a
+pack, and one followed by a renumbering. Only tested in code: a singleplayer world with a pack loaded, two equal packs, a
+server that hides its mods. `tools/make_portable.py` made `../Quince`; its exe starts, but nobody has signed in with it yet.
+**`Add Modpack` is unfinished:** the one-start export works on the test mod in Forge's developer setup and matches a server
+export. The helper itself has not finished a run: PrismLauncher wouldn't start a game until its Microsoft sign-in is
+renewed. Next: run it on `Quince-BoP-reference`, then `Quince-BMC4-reference`, and compare with `export-bmc4-official`.
+
 ## BMC4
 
 Uses a server export plus the [client export](../modded/pack-format.md#the-client-export).
