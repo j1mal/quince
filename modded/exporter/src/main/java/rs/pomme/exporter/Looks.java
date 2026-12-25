@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -23,6 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
 
 /**
  * The entity data a mob's look may depend on, such as its variant or whether it is a baby:
@@ -94,6 +96,18 @@ final class Looks {
             }
         }
         return fields;
+    }
+
+    /** The poses vanilla has, which mods' mobs have animations for too. */
+    @SuppressWarnings("unchecked")
+    static List<Value> poses(Entity entity) throws ReflectiveOperationException {
+        for (SynchedEntityData.DataItem<?> item : items(entity.getEntityData())) {
+            if (item.getAccessor().getId() < ENTITY_FIELDS && item.getValue() instanceof Pose now) {
+                EntityDataAccessor<Object> field = (EntityDataAccessor<Object>) item.getAccessor();
+                return Stream.of(Pose.values()).filter(pose -> pose != now).map(pose -> new Value(field, pose)).toList();
+            }
+        }
+        return List.of();
     }
 
     /** Text fields holding no registry's name, which can't be guessed at. */

@@ -141,8 +141,8 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   every walking frame has each vertex's position as three `i16`, 512 to a block.
   Four vertices make a quad. The entity faces yaw 0. The idle frames spread over
   `idle_ticks`; the walking ones over `walk_length` of vanilla's walk animation
-  position, at full speed. An animation whose frames draw different quads is cut
-  to its first frame or left out. A part with `positions` has them there instead,
+  position, at full speed. A quad a frame doesn't draw is
+  shrunk to a point there. A part with `positions` has them there instead,
   as looks share what is equal.
 - `body`, for an entity made of separate pieces (Forge's `PartEntity`) that the mod draws on
   their own: a row per piece, in the mod's order, with the same keys. A piece's idle frames are
@@ -156,6 +156,14 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   and every entry of the registry a value is from. A text that is unset gets the
   names in the mod's own registries. Then it tries the field with the most images
   together with each other one. At most 160 looks are kept.
+- An entity's `actions` are what it does once when the server says so. Each has the keys of a
+  look, with its frames in `idle_frames` spread over `idle_ticks`, the last at the end, and
+  `kind` and `number`: `swing`, `death`, `animation` (its place in an `IAnimatedEntity`'s list),
+  `event` (an entity event) or `data` (the index of synced data, which has to become `value`).
+  `loop` ones repeat. The exporter tries each on a new entity and keeps those that move it:
+  data and events if they start an `AnimationState`, events also if they change one of the
+  entity's numbers, which is then ticked beside one left alone. An action draws the most quads
+  any of its frames does; one missing in a frame shrinks to a point there.
 - `entity_data.json`: `{type: [indices]}` of the synced values mods add to vanilla's
   classes. One added to `LivingEntity` moves up every later value of every mob, so
   the client takes these out first.

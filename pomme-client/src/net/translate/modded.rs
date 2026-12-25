@@ -27,9 +27,13 @@ use pomme_registry::builtin::{EntityKind, MobEffect};
 use super::*;
 use crate::entity;
 use crate::entity::modded::{Look, ModdedEntity};
+use crate::entity::recorded::Cue;
 
 /// Where `Entity`'s own data ends and a subclass's begins, on 1.20.1.
 const ENTITY_DATA_END: u8 = 8;
+
+/// `Entity.DATA_POSE`, which some mods' animations follow.
+pub(super) const POSE_INDEX: u8 = 6;
 
 const TAG_COMPOUND: u8 = 10;
 
@@ -37,6 +41,7 @@ const TAG_COMPOUND: u8 = 10;
 /// ids of the ones holding a registry id only the pack can name.
 pub(super) struct Modded {
     pack: &'static Pack,
+    pub(super) actions: super::actions::Packets,
     custom_payload_old_id: u32,
     add_entity_old_id: u32,
     open_screen_old_id: u32,
@@ -67,6 +72,11 @@ impl Modded {
         let id = |table, name| required_id(table, Phase::Game, Direction::Clientbound, name);
         Some(Modded {
             pack,
+            actions: super::actions::Packets {
+                animate: id(table, "animate"),
+                entity_event: id(table, "entity_event"),
+                custom_payload: id(table, "custom_payload"),
+            },
             custom_payload_old_id: id(table, "custom_payload"),
             add_entity_old_id: id(table, "add_entity"),
             open_screen_old_id: id(table, "open_screen"),
@@ -223,6 +233,8 @@ pub(super) struct Placeholder {
     recording: Option<&'static entity::recorded::Recording>,
     data: HashMap<u8, Vec<u8>>,
     look: usize,
+    /// The action the last entity data began, or `None` for having ended it.
+    action: Option<Option<usize>>,
 }
 
 impl Placeholder {
@@ -236,13 +248,33 @@ impl Placeholder {
             recording: name.and_then(entity::recorded::of_type),
             data: HashMap::new(),
             look: 0,
+            action: None,
         }
     }
 
     pub(super) fn set(&mut self, index: u8, value: &[u8]) {
-        if self.recording.is_some() && value.len() <= Self::MAX_VALUE {
-            self.data.insert(index, value.to_vec());
+        if self.recording.is_none() || value.len() > Self::MAX_VALUE {
+            return;
         }
+        let old = self.data.insert(index, value.to_vec());
+        if old.as_deref() == Some(value) {
+            return;
+        }
+        let action = |value: &[u8]| self.action(&Cue::Data(index, value.to_vec()));
+        if let Some(begun) = action(value) {
+            self.action = Some(Some(begun));
+        } else if old.is_some_and(|old| action(&old).is_some()) {
+            self.action.get_or_insert(None);
+        }
+    }
+
+    /// The recorded action that `cue` starts.
+    pub(super) fn action(&self, cue: &Cue) -> Option<usize> {
+        self.recording?.action(cue)
+    }
+
+    pub(super) fn take_action(&mut self) -> Option<Option<usize>> {
+        self.action.take()
     }
 
     /// See [`entity::recorded::Recording::known_value`].

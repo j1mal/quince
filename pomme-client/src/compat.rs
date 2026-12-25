@@ -24,6 +24,7 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
+    ("citadel", include_str!("../../modded/compat/citadel.json")),
     (
         "dragonmounts",
         include_str!("../../modded/compat/dragonmounts.json"),
@@ -35,6 +36,14 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "easymagic",
         include_str!("../../modded/compat/easymagic.json"),
+    ),
+    (
+        "lionfishapi",
+        include_str!("../../modded/compat/lionfishapi.json"),
+    ),
+    (
+        "mowziesmobs",
+        include_str!("../../modded/compat/mowziesmobs.json"),
     ),
     (
         "shieldexp",
@@ -103,6 +112,34 @@ pub fn setting(setting: &str) -> Option<i32> {
         "false" => Some(0),
         number => number.parse().ok(),
     }
+}
+
+/// The channels animation libraries announce an entity's animation on, and
+/// their message there: the entity and the animation's place in its list.
+static ANIMATIONS: LazyLock<HashMap<String, AnimationMessage>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        animations: HashMap<String, AnimationMessage>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.animations)
+        .collect()
+});
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnimationMessage {
+    pub number: u8,
+    /// Whether its two numbers are varints, not `int`s.
+    pub varints: bool,
+}
+
+/// The message on `channel` that starts an animation.
+pub fn animation_message(channel: &str) -> Option<AnimationMessage> {
+    ANIMATIONS.get(channel).copied()
 }
 
 /// Models a mod's code picks from many, and the one shown for them all.

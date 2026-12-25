@@ -4,6 +4,7 @@
 //! code, whichever animation library it uses.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, OnceLock};
 
@@ -38,6 +39,37 @@ struct Row {
     /// Its separate pieces, each with a frame per pitch.
     #[serde(default)]
     body: Vec<Motion>,
+    #[serde(default)]
+    actions: Vec<RowAction>,
+}
+
+/// What it does once, its frames spread over `idle_ticks` with the last at the
+/// end.
+#[derive(serde::Deserialize)]
+struct RowAction {
+    kind: String,
+    number: u32,
+    value: Option<String>,
+    #[serde(default, rename = "loop")]
+    repeats: bool,
+    #[serde(flatten)]
+    motion: Motion,
+}
+
+impl RowAction {
+    fn cue(&self) -> Option<Cue> {
+        Some(match self.kind.as_str() {
+            "swing" => Cue::Swing,
+            "death" => Cue::Death,
+            "animation" => Cue::Animation(self.number),
+            "event" => Cue::Event(self.number),
+            "data" => Cue::Data(
+                u8::try_from(self.number).ok()?,
+                bytes(self.value.as_ref()?)?,
+            ),
+            _ => return None,
+        })
+    }
 }
 
 fn pickable() -> bool {
@@ -108,6 +140,48 @@ pub struct Recording {
     /// Whether the entity itself can be aimed at, not only its pieces.
     pub pickable: bool,
     body: Vec<Look>,
+    actions: Vec<Action>,
+}
+
+/// What a server says for an entity to do something.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cue {
+    Swing,
+    Death,
+    /// The place in the entity's list of animations.
+    Animation(u32),
+    /// An entity event.
+    Event(u32),
+    /// Entity data at an index, as a server writes it.
+    Data(u8, Vec<u8>),
+}
+
+struct Action {
+    cue: Cue,
+    repeats: bool,
+    look: Look,
+}
+
+impl Action {
+    /// The two frames to show `at` ticks in and how far between them that is;
+    /// `None` once it is over.
+    fn frames(&self, at: f32) -> Option<(usize, usize, f32)> {
+        let motion = &self.look.motion;
+        let last = motion.idle_frames.checked_sub(1)?;
+        let done = at >= motion.idle_ticks;
+        let part = if last == 0 || motion.idle_ticks <= 0.0 {
+            0.0
+        } else if self.repeats {
+            (at / motion.idle_ticks).rem_euclid(1.0)
+        } else if done && !matches!(self.cue, Cue::Death | Cue::Data(..)) {
+            return None;
+        } else {
+            (at / motion.idle_ticks).clamp(0.0, 1.0)
+        };
+        let place = part * last as f32;
+        let first = (place as usize).min(last);
+        Some((first, (first + 1).min(last), place.fract()))
+    }
 }
 
 struct Look {
@@ -188,6 +262,31 @@ pub struct PosedQuad {
     pub corners: [(Vec3, Vec2, [u8; 4]); 4],
 }
 
+impl Part {
+    fn place(&self, frame: usize, vertex: usize) -> Vec3 {
+        let [x, y, z] = self.positions[frame * self.looks.len() + vertex];
+        Vec3::new(f32::from(x), f32::from(y), f32::from(z))
+    }
+
+    /// The corners of a quad between two frames. One that is shrunk to nothing
+    /// in either isn't drawn there, so it doesn't move.
+    fn quad(&self, (first, second, between): (usize, usize, f32), quad: usize) -> [Vec3; 4] {
+        let at = |frame| [0, 1, 2, 3].map(|corner| self.place(frame, quad * 4 + corner));
+        blend(at(first), at(second), between)
+    }
+}
+
+fn is_hidden(quad: &[Vec3; 4]) -> bool {
+    quad.iter().all(|corner| *corner == quad[0])
+}
+
+fn blend(from: [Vec3; 4], to: [Vec3; 4], between: f32) -> [Vec3; 4] {
+    if is_hidden(&from) || is_hidden(&to) {
+        return if between < 0.5 { from } else { to };
+    }
+    std::array::from_fn(|corner| from[corner].lerp(to[corner], between))
+}
+
 /// Two frames and how far between them `at` of `length` is, in a loop of
 /// `count`.
 fn frames(at: f32, length: f32, count: usize) -> (usize, usize, f32) {
@@ -232,7 +331,32 @@ impl Recording {
             .max()
     }
 
-    /// The quads of the entity `age` ticks old, facing `y_rot`.
+    /// The action `cue` starts.
+    pub fn action(&self, cue: &Cue) -> Option<usize> {
+        self.actions.iter().position(|action| action.cue == *cue)
+    }
+
+    /// Whether an action may take the place of the one going on for some
+    /// ticks: nothing does of a death, and a swing of nothing but a swing.
+    pub fn may_follow(&self, now: Option<(usize, f32)>, next: Option<usize>) -> bool {
+        let now = now.and_then(|(now, at)| {
+            let now = self.actions.get(now)?;
+            now.frames(at).map(|_| &now.cue)
+        });
+        match (now, next.and_then(|next| self.actions.get(next))) {
+            (Some(Cue::Death), _) => false,
+            (Some(now), Some(next)) if next.cue == Cue::Swing => *now == Cue::Swing,
+            _ => true,
+        }
+    }
+
+    pub fn is_dying(&self, action: Option<(usize, f32)>) -> bool {
+        let action = action.and_then(|(action, _)| self.actions.get(action));
+        action.is_some_and(|action| action.cue == Cue::Death)
+    }
+
+    /// The quads of the entity `age` ticks old, facing `y_rot`, some ticks
+    /// into an action if it is doing one.
     pub fn pose(
         &self,
         look: usize,
@@ -240,16 +364,21 @@ impl Recording {
         walk: &Walk,
         partial: f32,
         y_rot: f32,
+        action: Option<(usize, f32)>,
     ) -> Vec<PosedQuad> {
         let look = self.looks.get(look).unwrap_or(&self.looks[0]);
-        self.pose_look(look, age, walk, partial, y_rot)
+        let action = action.and_then(|(action, at)| {
+            let action = self.actions.get(action)?;
+            Some((&action.look, action.frames(at)?))
+        });
+        self.pose_look(look, age, walk, partial, y_rot, action)
     }
 
     /// The quads of its `index`th piece, around that piece's feet.
     pub fn pose_piece(&self, index: usize, y_rot: f32, x_rot: f32) -> Vec<PosedQuad> {
         self.body.get(index).map_or_else(Vec::new, |piece| {
             let pitch = x_rot.clamp(-90.0, 90.0) + 90.0;
-            self.pose_look(piece, pitch, &Walk::default(), 0.0, y_rot)
+            self.pose_look(piece, pitch, &Walk::default(), 0.0, y_rot, None)
         })
     }
 
@@ -260,6 +389,7 @@ impl Recording {
         walk: &Walk,
         partial: f32,
         y_rot: f32,
+        action: Option<(&Look, (usize, usize, f32))>,
     ) -> Vec<PosedQuad> {
         let motion = &look.motion;
         let turn = Mat3::from_rotation_y(-y_rot.to_radians());
@@ -267,34 +397,59 @@ impl Recording {
         let (position, speed) = walk.at(partial);
         let walking = frames(position, motion.walk_length, motion.walk_frames);
         let blend_walk = if motion.walk_frames == 0 { 0.0 } else { speed };
+        let walk_base = motion.idle_frames.max(1);
+        let walking = (walk_base + walking.0, walk_base + walking.1, walking.2);
+        let parts = self.parts(look);
+        let acting = action.map(|(action, at)| (self.parts(action), at));
+        // An action was recorded in the plain look; another that draws the
+        // same quads keeps its own pictures.
+        let alike = acting.is_some_and(|(acting, _)| {
+            let sizes = |parts: &[Part]| parts.iter().map(|p| p.looks.len()).collect::<Vec<_>>();
+            sizes(acting) == sizes(parts)
+        });
+        let shown = match acting {
+            Some((acting, _)) if !alike => acting,
+            _ => parts,
+        };
         let mut quads = Vec::new();
-        for part in self.parts(look) {
-            let count = part.looks.len();
-            let sample = |(first, second, between): (usize, usize, f32), vertex: usize| {
-                let at = |frame: usize| {
-                    let [x, y, z] = part.positions[frame * count + vertex];
-                    Vec3::new(f32::from(x), f32::from(y), f32::from(z))
-                };
-                at(first).lerp(at(second), between)
-            };
-            let walk_base = motion.idle_frames.max(1);
-            for quad in 0..count / 4 {
-                let corners = [0, 1, 2, 3].map(|corner| {
-                    let vertex = quad * 4 + corner;
-                    let mut at = sample(idle, vertex);
+        for (index, part) in shown.iter().enumerate() {
+            for quad in 0..part.looks.len() / 4 {
+                let mut at = if acting.is_some() && !alike {
+                    [Vec3::ZERO; 4]
+                } else {
+                    let standing = part.quad(idle, quad);
+                    let mut at = standing;
                     if blend_walk > 0.0 {
-                        let (first, second, between) = walking;
-                        let walked =
-                            sample((walk_base + first, walk_base + second, between), vertex);
-                        at = at.lerp(walked, blend_walk);
+                        at = blend(at, part.quad(walking, quad), blend_walk);
                     }
-                    let (uv, color) = part.looks[vertex];
-                    (turn * (at / STEPS), uv, color)
-                });
+                    if acting.is_some() {
+                        // What walking adds, on top of the action below.
+                        at = if is_hidden(&at) || is_hidden(&standing) {
+                            [Vec3::ZERO; 4]
+                        } else {
+                            std::array::from_fn(|corner| at[corner] - standing[corner])
+                        };
+                    }
+                    at
+                };
+                if let Some((acting, frames)) = acting {
+                    let acted = acting[index].quad(frames, quad);
+                    at = if is_hidden(&acted) {
+                        acted
+                    } else {
+                        std::array::from_fn(|corner| at[corner] + acted[corner])
+                    };
+                }
+                if is_hidden(&at) {
+                    continue;
+                }
                 quads.push(PosedQuad {
                     texture: part.texture,
                     blend: part.blend,
-                    corners,
+                    corners: std::array::from_fn(|corner| {
+                        let (uv, color) = part.looks[quad * 4 + corner];
+                        (turn * (at[corner] / STEPS), uv, color)
+                    }),
                 });
             }
         }
@@ -306,9 +461,23 @@ impl Recording {
             let (Some(root), Some(file)) = (root(), &self.file) else {
                 return Vec::new();
             };
-            let parts = std::fs::read(root.join(file))
+            let parts = std::fs::File::open(root.join(file))
+                .and_then(|file| Ok((file.metadata()?.len(), file)))
                 .map_err(|error| error.to_string())
-                .and_then(|data| look.read_parts(&data).ok_or_else(|| "cut short".to_owned()));
+                .and_then(|(size, mut file)| {
+                    let mut read = |at: usize, length: usize| {
+                        let end = at.checked_add(length)?;
+                        if end as u64 > size {
+                            return None;
+                        }
+                        let mut data = vec![0; length];
+                        file.seek(SeekFrom::Start(at as u64)).ok()?;
+                        file.read_exact(&mut data).ok()?;
+                        Some(data)
+                    };
+                    look.read_parts(&mut read)
+                        .ok_or_else(|| "cut short".to_owned())
+                });
             parts.unwrap_or_else(|error| {
                 tracing::warn!("Recording of {}: {error}", self.name);
                 Vec::new()
@@ -318,7 +487,12 @@ impl Recording {
 }
 
 impl Look {
-    fn read_parts(&self, data: &[u8]) -> Option<Vec<Part>> {
+    /// Reads the parts with `data`, which gives so many bytes from a place in
+    /// the file.
+    fn read_parts(
+        &self,
+        data: &mut dyn FnMut(usize, usize) -> Option<Vec<u8>>,
+    ) -> Option<Vec<Part>> {
         let motion = &self.motion;
         let frames = motion.idle_frames.max(1).checked_add(motion.walk_frames)?;
         if frames > MAX_FRAMES {
@@ -329,10 +503,9 @@ impl Look {
                 return None;
             }
             let looks_end = part.offset.checked_add(part.vertices * LOOK_SIZE)?;
-            let looks = data.get(part.offset..looks_end)?;
+            let looks = data(part.offset, part.vertices * LOOK_SIZE)?;
             let at = part.positions.unwrap_or(looks_end);
-            let positions =
-                data.get(at..at.checked_add(part.vertices * frames * POSITION_SIZE)?)?;
+            let positions = data(at, part.vertices * frames * POSITION_SIZE)?;
             let float = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             let short = |b: &[u8]| i16::from_le_bytes([b[0], b[1]]);
             Some(Part {
@@ -444,6 +617,14 @@ impl Recordings {
                 .into_iter()
                 .map_while(|piece| Look::new(Vec::new(), (0.0, 0.0), piece, &mut all.textures));
             let body: Vec<_> = body.collect();
+            let actions = row.actions.into_iter().filter_map(|action| {
+                Some(Action {
+                    cue: action.cue()?,
+                    repeats: action.repeats,
+                    look: Look::new(Vec::new(), (0.0, 0.0), action.motion, &mut all.textures)?,
+                })
+            });
+            let actions: Vec<_> = actions.collect();
             all.types.insert(
                 name.clone(),
                 Recording {
@@ -454,6 +635,7 @@ impl Recordings {
                     // For any other it only means it was hidden or asleep.
                     pickable: row.pickable || body.is_empty(),
                     body,
+                    actions,
                 },
             );
         }
@@ -499,21 +681,27 @@ mod tests {
             "walk_frames":1,"walk_length":9,"parts":[{"texture":"mod:textures/a.png",
             "blend":"cutout","vertices":4,"offset":0}],"looks":[{"when":{"16":["01"]},"width":0.5,
             "height":1,"idle_frames":1,"parts":[{"texture":"mod:textures/a.png","blend":"cutout",
-            "vertices":4,"offset":0,"positions":96}]}]}"#,
+            "vertices":4,"offset":0,"positions":96}]}],"actions":[{"kind":"death","number":0,
+            "idle_frames":2,"idle_ticks":20,"parts":[{"texture":"mod:textures/a.png",
+            "blend":"cutout","vertices":4,"offset":0,"positions":72}]},{"kind":"swing","number":0,
+            "idle_frames":2,"idle_ticks":6,"parts":[]},{"kind":"data","number":16,"value":"05",
+            "idle_frames":2,"idle_ticks":6,"loop":true,"parts":[]},{"kind":"new","number":0}]}"#,
         )
         .unwrap();
         let mut all = Recordings::new([("mod:a".to_owned(), row)].into());
         let mut data = vec![0u8; 4 * LOOK_SIZE];
         for frame in [0i16, 512, 1024] {
-            for _ in 0..4 {
-                data.extend([frame, 0, 0].iter().flat_map(|v| v.to_le_bytes()));
+            for corner in 0..4 {
+                data.extend([frame, corner, 0].iter().flat_map(|v| v.to_le_bytes()));
             }
         }
         data.truncate(data.len() - cut);
         assert_eq!(all.textures.ids.len(), 1);
         let recording = all.types.remove("mod:a")?;
-        for look in &recording.looks {
-            look.parts.set(look.read_parts(&data)?).ok()?;
+        let actions = recording.actions.iter().map(|action| &action.look);
+        for look in recording.looks.iter().chain(actions) {
+            let mut read = |at: usize, length: usize| Some(data.get(at..at + length)?.to_vec());
+            look.parts.set(look.read_parts(&mut read)?).ok()?;
         }
         Some(recording)
     }
@@ -521,8 +709,11 @@ mod tests {
     #[test]
     fn frames_blend_and_loop() {
         let recording = recording(0).unwrap();
-        let x =
-            |look, age, walk: &Walk| recording.pose(look, age, walk, 1.0, 0.0)[0].corners[0].0.x;
+        let x = |look, age, walk: &Walk| {
+            recording.pose(look, age, walk, 1.0, 0.0, None)[0].corners[0]
+                .0
+                .x
+        };
         assert_eq!(x(0, 0.0, &Walk::default()), 0.0);
         assert_eq!(x(0, 5.0, &Walk::default()), 0.5);
         assert_eq!(x(0, 10.0, &Walk::default()), 1.0);
@@ -553,6 +744,32 @@ mod tests {
             (bytes("0aff"), bytes("0"), bytes("zz")),
             (Some(vec![10, 255]), None, None)
         );
+    }
+
+    #[test]
+    fn an_action_takes_the_place_of_standing() {
+        let recording = recording(0).unwrap();
+        let [death, swing, data] = [Cue::Death, Cue::Swing, Cue::Data(16, vec![5])]
+            .map(|cue| recording.action(&cue).unwrap());
+        assert_eq!(recording.action(&Cue::Event(4)), None);
+        let x = |at| {
+            let action = Some((death, at));
+            recording.pose(0, 0.0, &Walk::default(), 1.0, 0.0, action)[0].corners[0]
+                .0
+                .x
+        };
+        // From the second idle frame to the walking one, where it stays.
+        assert_eq!((x(0.0), x(10.0), x(99.0)), (1.0, 1.5, 2.0));
+        let at = |action: usize, at| recording.actions[action].frames(at);
+        assert_eq!(at(swing, 3.0), Some((0, 1, 0.5)));
+        assert_eq!(at(swing, 6.0), None);
+        assert_eq!(at(data, 9.0), Some((0, 1, 0.5)));
+
+        assert!(!recording.may_follow(Some((death, 50.0)), None));
+        assert!(!recording.may_follow(Some((data, 50.0)), Some(swing)));
+        assert!(recording.may_follow(Some((swing, 3.0)), Some(data)));
+        assert!(recording.may_follow(Some((data, 3.0)), None));
+        assert!(recording.is_dying(Some((death, 3.0))) && !recording.is_dying(Some((data, 3.0))));
     }
 
     #[test]

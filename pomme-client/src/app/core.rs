@@ -595,6 +595,7 @@ fn local_push_box(game: &GameState) -> Option<crate::physics::aabb::Aabb> {
 fn hurt_entity(game: &mut GameState, id: i32, dir: Option<f32>) {
     if id != game.player.entity_id {
         game.entity_store.mark_hurt(id);
+        game.non_living_store.mark_hurt(id);
         if dir.is_some() {
             game.non_living_store.animate_hurt(id);
         }
@@ -2922,6 +2923,9 @@ impl AppCore {
                     {
                         merchant.hear(open.id, message);
                     }
+                }
+                NetworkEvent::EntityAction { id, action } => {
+                    game.non_living_store.act(id, action);
                 }
                 NetworkEvent::Carried { entity_id, carried } => {
                     game.carried.apply(entity_id, carried);

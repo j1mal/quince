@@ -40,6 +40,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Modded entities, signs, boats | `entity/modded.rs` ([entities](../modded/entities.md)) | `entity`, `renderer/pipelines`, `world/block_entity.rs` |
 | Restarting for a new numbering | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
 | Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
+| Recorded mobs' actions | `net/translate/actions.rs`, `entity/recorded.rs` | `net/translate/inbound.rs`, `net/connection.rs`, `entity/non_living.rs`, `custom_geometry.vert` and `.frag` |
 | Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |
 | Recorded container screens | `ui/recorded_screen.rs` | `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |

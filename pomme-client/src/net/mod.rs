@@ -258,6 +258,11 @@ pub enum NetworkEvent {
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
     Traders(translate::trading_post::Message),
+    /// A mod's entity began one of its recorded actions, or ended it.
+    EntityAction {
+        id: i32,
+        action: Option<usize>,
+    },
     Carried {
         entity_id: i32,
         carried: Option<carried::Carried>,

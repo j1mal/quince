@@ -2,6 +2,10 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: attacks are recorded like walking is.** The exporter tries what can start one (swings, deaths, numbered
+  animations, synced data, entity events) on every mod's mob. Only the animation libraries' message is in `modded/compat`,
+  as no export shows it. An action replaces the pose, with walking added on top; GeckoLib's own triggers and head turning
+  aren't covered.
 - **2026-12-25: What Carry On carries is read and drawn in the client's code.** It is drawn from the mod's own tag in the
   player's entity data, in a place its code fixes, which no export shows. Its key is data, like vein mining's.
 - **2026-12-25: progress bars are found by trying numbers.** The exporter sets a menu's numbers to a few values and keeps an

@@ -11,6 +11,7 @@ layout(location = 2) in float v_fog;
 layout(location = 3) in vec3 v_fog_color;
 layout(location = 4) in vec4 v_light;
 layout(location = 5) in vec2 v_diffuse;
+layout(location = 6) flat in float v_hurt;
 
 layout(location = 0) out vec4 out_color;
 
@@ -19,6 +20,8 @@ void main() {
     // `entity.fsh`'s ALPHA_CUTOUT 0.1.
     if (color.a < 0.1) discard;
     color.rgb *= gl_FrontFacing ? v_diffuse.x : v_diffuse.y;
+    // `OverlayTexture`'s hurt row, red at 0xB2.
+    if (v_hurt > 0.0) color.rgb = mix(vec3(1.0, 0.0, 0.0), color.rgb, 178.0 / 255.0);
     color *= v_light;
     out_color = vec4(apply_fog(color.rgb, v_fog, v_fog_color), color.a);
 }

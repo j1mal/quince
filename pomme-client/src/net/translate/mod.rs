@@ -886,6 +886,7 @@ const SMITHING_TRIM_DISPLAY: u32 = 8;
 mod shared;
 use shared::*;
 
+mod actions;
 mod advancements;
 use advancements::*;
 

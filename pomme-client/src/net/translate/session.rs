@@ -30,6 +30,9 @@ pub(super) struct SessionState {
     /// The open trading post as far as it was sent, and its last news.
     pub(super) trading_post: trading_post::Gathering,
     pub(super) traders: Option<trading_post::Message>,
+    /// The recorded actions mods' entities began in the last frame, `None`
+    /// where one ended.
+    pub(super) actions: Vec<(i32, Option<usize>)>,
 }
 
 /// How an entity's data indices differ from its native kind's.
@@ -146,6 +149,11 @@ impl TranslationSession {
     /// What the last frame said about a trading post's traders.
     pub fn take_traders(&self) -> Option<trading_post::Message> {
         self.state.lock().unwrap().traders.take()
+    }
+
+    /// The recorded actions entities began or ended in the last frame.
+    pub fn take_actions(&self) -> Vec<(i32, Option<usize>)> {
+        std::mem::take(&mut self.state.lock().unwrap().actions)
     }
 
     /// Translates an outbound game frame into the wire version's frames.

@@ -20,6 +20,7 @@ layout(location = 2) out float v_fog;
 layout(location = 3) out vec3 v_fog_color;
 layout(location = 4) out vec4 v_light;
 layout(location = 5) out vec2 v_diffuse;
+layout(location = 6) flat out float v_hurt;
 
 // `entity.vsh` for geometry already in world space: the positions are
 // anchor-relative and the normals world-space. The fragment stage picks the
@@ -35,6 +36,7 @@ void main() {
         ? face_diffuse(normalize(normal.xyz), camera_block.w)
         : vec2(1.0);
     if (normal.w > 0.0) v_diffuse.y = v_diffuse.x;
+    v_hurt = normal.w < 0.0 ? 1.0 : 0.0;
     v_fog = total_fog_value(rel, fog_env, camera_pos.w, fog_color.w);
     v_fog_color = fog_color.rgb;
 }

@@ -111,7 +111,8 @@ pub struct CustomVertex {
     pub position: [f32; 3],
     pub uv: [f32; 2],
     pub color: [u8; 4],
-    /// A set w lights both faces as the front, without PER_FACE_LIGHTING.
+    /// A set w lights both faces as the front, without PER_FACE_LIGHTING; one
+    /// below 0 mixes in the red of a hurt mob.
     pub normal: [i8; 4],
     /// The light lane (`LightLevels::lane`).
     pub light: f32,

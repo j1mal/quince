@@ -17,12 +17,12 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 |---|---|
 | Joining | Works on a local server, offline mode. About 25 s from start to in game, terrain a second after joining. The first join of a new world restarts the game by itself for that world's numbering, about 20 s more |
 | Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
-| Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. No attack or special animations |
+| Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
-| Bosses | Every boss a quest asks for was killed, most with their health lowered by command. They have no attack animations |
+| Bosses | Every boss a quest asks for was killed, most with their health lowered by command. Their attacks are animated: Ignis, Frostmaw and Maledictus seen in game, not compared side by side with the real client |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
 | Server settings | The configs a server sends are kept and read by our screens: the anvil's level limit and Easy Magic's reroll button, both seen working |
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
@@ -89,10 +89,9 @@ Sophisticated Storage (barrels only).
 ## Next
 
 1. A real evening of play by the owner, without commands, and whatever that turns up.
-2. Live parts of recorded screens: progress bars and buttons. Then the menu types not recorded.
-3. Attack animations of bosses, so their hits can be seen coming.
-4. A minimap and world map. Quest boards and parties.
-5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
+2. A minimap and world map. Quest boards and parties.
+3. Buttons of recorded screens. Then the menu types not recorded.
+4. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried
 

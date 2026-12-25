@@ -510,14 +510,18 @@ fn recorded(
     }
     let age = e.tick_count as f32 + partial;
     let y_rot = e.lerped_y_rot(partial);
-    for quad in recording.pose(e.look, age, &e.walk, partial, y_rot) {
-        push_recorded(quads, &quad, relative, light);
+    let action = e
+        .action
+        .map(|(action, since)| (action, e.tick_count.wrapping_sub(since) as f32 + partial));
+    let red = e.hurt_time > 0 || recording.is_dying(action);
+    for quad in recording.pose(e.look, age, &e.walk, partial, y_rot, action) {
+        push_recorded(quads, &quad, relative, light, red);
     }
     for (index, piece) in e.body.shown() {
         let (position, y_rot, x_rot) = piece.at(partial);
         let relative = relative + (position - *e.lerped_position(partial)).as_vec3();
         for quad in recording.pose_piece(index, y_rot, x_rot) {
-            push_recorded(quads, &quad, relative, light);
+            push_recorded(quads, &quad, relative, light, red);
         }
     }
 }
@@ -527,9 +531,13 @@ fn push_recorded(
     quad: &PosedQuad,
     relative: Vec3,
     light: LightLevels,
+    hurt: bool,
 ) {
     let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
-    let normal = pack_normal((c - a).cross(d - b));
+    let mut normal = pack_normal((c - a).cross(d - b));
+    if hurt {
+        normal[3] = -127;
+    }
     let light = match quad.blend {
         Blend::Emissive => LightLevels::FULL_BRIGHT,
         Blend::Cutout | Blend::Translucent => light,

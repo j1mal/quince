@@ -14,8 +14,10 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -128,6 +130,15 @@ final class EntityCapture {
         if (plain.vertices() == 0 && looks.isEmpty() && body.isEmpty()) {
             return;
         }
+        JsonArray actions = new JsonArray();
+        try {
+            actions = new ActionCapture(this, game, type, data, warn).run();
+        } catch (Throwable e) {
+            warn.accept("actions of " + name + ": " + e);
+        }
+        if (!actions.isEmpty()) {
+            row.add("actions", actions);
+        }
         if (!body.isEmpty()) {
             row.add("body", body);
             row.addProperty("pickable", entity.isPickable());
@@ -187,7 +198,7 @@ final class EntityCapture {
     }
 
     /** A new entity as a client makes one, with {@code values} arrived from the server. */
-    private static Entity create(Minecraft game, EntityType<?> type, List<Looks.Value> values) {
+    static Entity create(Minecraft game, EntityType<?> type, List<Looks.Value> values) {
         Entity entity = type.create(game.level);
         if (entity == null) {
             return null;
@@ -202,7 +213,7 @@ final class EntityCapture {
     }
 
     /** How an entity moves. */
-    private record Frames(List<Map<Key, Part>> idle, List<Map<Key, Part>> walk, Map<Key, Part> first) {
+    record Frames(List<Map<Key, Part>> idle, List<Map<Key, Part>> walk, Map<Key, Part> first) {
         int vertices() {
             return first.values().stream().mapToInt(Part::count).sum();
         }
@@ -226,7 +237,7 @@ final class EntityCapture {
     }
 
     /** The file, where what was written before is pointed at instead of written again. */
-    private static final class Blobs {
+    static final class Blobs {
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         private final Map<UUID, Integer> known = new HashMap<>();
 
@@ -239,7 +250,7 @@ final class EntityCapture {
         }
     }
 
-    private void write(JsonObject row, Frames frames, Blobs data) {
+    void write(JsonObject row, Frames frames, Blobs data) {
         JsonArray parts = new JsonArray();
         for (Map.Entry<Key, Part> entry : frames.first.entrySet()) {
             Key key = entry.getKey();
@@ -394,12 +405,29 @@ final class EntityCapture {
             return frames;
         }
         warn.accept("entity " + what + ": " + (frames.size() - kept.size()) + " frames draw other quads");
-        // Missing frames would change the timing.
-        return kept.isEmpty() || frames.get(0) != first ? List.of() : List.of(first);
+        return frames.stream().map(frame -> fit(first, frame)).toList();
+    }
+
+    /** {@code frame} with exactly the quads of {@code first}: one it doesn't draw shrinks to nothing. */
+    static Map<Key, Part> fit(Map<Key, Part> first, Map<Key, Part> frame) {
+        Map<Key, Part> fitted = new LinkedHashMap<>();
+        List<Key> free = new ArrayList<>(frame.keySet());
+        free.removeAll(first.keySet());
+        first.forEach((key, part) -> {
+            Part own = frame.get(key);
+            if (own == null) {
+                // An animated texture's next image.
+                Key next = free.stream().filter(other -> frame.get(other).count() == part.count()).findFirst().orElse(null);
+                free.remove(next);
+                own = next == null ? new Part() : frame.get(next);
+            }
+            fitted.put(key, own.count() == part.count() ? own : part.matching(own));
+        });
+        return fitted;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private Map<Key, Part> frame(Minecraft game, Entity entity, double age, double walk, float speed) {
+    Map<Key, Part> frame(Minecraft game, Entity entity, double age, double walk, float speed) {
         entity.tickCount = (int) age;
         float partial = (float) (age - (int) age);
         if (entity instanceof LivingEntity living) {
@@ -512,6 +540,31 @@ final class EntityCapture {
 
         int count() {
             return vertices.size() / 4 * 4;
+        }
+
+        /** This part's quads where {@code other} has them, found by their place on the texture. */
+        Part matching(Part other) {
+            Map<String, Deque<Integer>> places = new HashMap<>();
+            for (int i = 0; i < other.count(); i += 4) {
+                places.computeIfAbsent(other.place(i), place -> new ArrayDeque<>()).add(i);
+            }
+            Part matched = new Part();
+            for (int i = 0; i < count(); i += 4) {
+                Deque<Integer> found = places.get(place(i));
+                Integer at = found == null ? null : found.poll();
+                for (int corner = 0; corner < 4; corner++) {
+                    matched.vertices.add(at == null ? new float[9] : other.vertices.get(at + corner));
+                }
+            }
+            return matched;
+        }
+
+        private String place(int quad) {
+            StringBuilder place = new StringBuilder();
+            for (float[] vertex : vertices.subList(quad, quad + 4)) {
+                place.append(vertex[3]).append(' ').append(vertex[4]).append(' ');
+            }
+            return place.toString();
         }
 
         void writeLook(ByteBuffer data) {

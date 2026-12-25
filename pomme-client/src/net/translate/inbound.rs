@@ -78,7 +78,7 @@ impl Translation {
         let placeholder = state.placeholders.get_mut(&entity);
         let minecart = state.legacy_minecarts.get_mut(&entity);
 
-        translate_entity_data(
+        let out = translate_entity_data(
             id,
             payload,
             ids,
@@ -88,7 +88,13 @@ impl Translation {
             minecart,
             placeholder,
             &mut state.mod_tags,
-        )
+        );
+        let placeholder = state.placeholders.get_mut(&entity);
+        let action = placeholder.and_then(modded::Placeholder::take_action);
+        state
+            .actions
+            .extend(action.map(|action| (entity as i32, action)));
+        out
     }
 
     /// Notes a wire `add_entity` whose kind the session rewrites later
@@ -500,6 +506,9 @@ impl Translation {
         {
             let frame = translate_add_experience_orb(v, &raw[id_end..])?;
             return self.translate_game_frame_with_state(frame.into_boxed_slice(), state);
+        }
+        if let Some(modded) = &self.modded {
+            modded.actions.note(wire_id, &raw[id_end..], state);
         }
         if let Some(frame) = self.modded.as_ref().and_then(|m| {
             m.forge_message(wire_id, &raw[id_end..], &mut state.menu_data)

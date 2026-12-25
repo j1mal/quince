@@ -149,6 +149,11 @@ pub(super) fn translate_entity_data(
             return Some(out);
         }
         out.extend_from_slice(&payload[value_at..cur.position() as usize]);
+        if index == modded::POSE_INDEX
+            && let Some(placeholder) = placeholder.as_deref_mut()
+        {
+            placeholder.set(index, &payload[value_at..cur.position() as usize]);
+        }
     }
     out.extend_from_slice(&payload[cur.position() as usize..]);
     Some(out)

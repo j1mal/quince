@@ -277,7 +277,14 @@ pub struct NonLivingEntity {
     /// Which of the recording's looks its data gives.
     pub look: usize,
     pub walk: super::recorded::Walk,
+    /// What of its recorded actions it is doing, and its age when it began.
+    pub action: Option<(usize, u32)>,
+    /// `LivingEntity.hurtTime`, for a recorded one.
+    pub hurt_time: u8,
 }
+
+/// `LivingEntity.hurtDuration`.
+const HURT_TICKS: u8 = 10;
 
 /// What `LightningBolt` keeps on the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,6 +359,8 @@ impl NonLivingEntity {
             body: super::body_parts::Body::default(),
             look: 0,
             walk: super::recorded::Walk::default(),
+            action: None,
+            hurt_time: 0,
             minecart: MinecartState::new(kind),
             block_pos: BlockPos::new(0, 0, 0),
             direction: Direction::South,
@@ -1002,6 +1011,29 @@ impl NonLivingStore {
         }
     }
 
+    /// Begins one of a recorded entity's actions, or ends what it is doing.
+    pub fn act(&mut self, id: i32, action: Option<usize>) {
+        if let Some(e) = self.entities.get_mut(&id)
+            && let Some(recording) = e.recording
+        {
+            let now = e
+                .action
+                .map(|(now, since)| (now, e.tick_count.wrapping_sub(since) as f32));
+            if recording.may_follow(now, action) {
+                e.action = action.map(|action| (action, e.tick_count));
+            }
+        }
+    }
+
+    /// Turns a recorded entity red, as `LivingEntity.handleDamageEvent` does.
+    pub fn mark_hurt(&mut self, id: i32) {
+        if let Some(e) = self.entities.get_mut(&id)
+            && e.recording.is_some_and(|recording| recording.living)
+        {
+            e.hurt_time = HURT_TICKS;
+        }
+    }
+
     /// Where the server has the pieces of entity `id`.
     pub fn place_parts(&mut self, id: i32, parts: &[Option<super::body_parts::Placed>]) {
         if let Some(e) = self.entities.get_mut(&id) {
@@ -1311,6 +1343,7 @@ impl NonLivingStore {
                 let moved = *e.position - *e.prev_position;
                 e.walk.tick(moved.x.hypot(moved.z) as f32);
                 e.body.tick();
+                e.hurt_time = e.hurt_time.saturating_sub(1);
             }
             let alive = match e.kind {
                 kind if is_arrow(kind) => tick_arrow(e, id, world),
