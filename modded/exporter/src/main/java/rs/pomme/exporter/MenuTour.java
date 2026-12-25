@@ -30,7 +30,8 @@ import net.minecraftforge.network.NetworkHooks;
 /**
  * Opens a menu of every modded type for a player, a few ticks each, so that a client export
  * can record its screen. A server does this for the player named in
- * {@code -Dpomme.export.menus=<name>}, using a spot next to them.
+ * {@code -Dpomme.export.menus=<name>}, using a spot next to them, and an {@link OwnWorld} for
+ * its only one.
  */
 final class MenuTour {
     private static final int TICKS_OPEN = 6;
@@ -48,7 +49,7 @@ final class MenuTour {
 
     static void register() {
         String player = System.getProperty("pomme.export.menus");
-        if (player != null) {
+        if (player != null || ExporterMod.ownWorld()) {
             MinecraftForge.EVENT_BUS.addListener(new MenuTour(player)::tick);
         }
     }
@@ -57,7 +58,9 @@ final class MenuTour {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
-        ServerPlayer visitor = event.getServer().getPlayerList().getPlayerByName(player);
+        List<ServerPlayer> players = event.getServer().getPlayerList().getPlayers();
+        ServerPlayer visitor = player != null ? event.getServer().getPlayerList().getPlayerByName(player)
+                : players.isEmpty() ? null : players.get(0);
         if (visitor == null) {
             left = null;
             seen.clear();

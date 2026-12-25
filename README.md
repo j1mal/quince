@@ -84,6 +84,11 @@ over the server's block and item numbering.
 
 Without `--mod-pack`, Quince behaves like Pomme and joins vanilla servers.
 
+**Or without flags:** put the export in a `modpacks` folder beside the program (`modpacks/My pack/pack.json`) and start
+Quince. In the server list it finds the pack a server runs by itself, or you pick one in Edit Server; joining then
+restarts the game with it. On Windows, `tools/make_portable.py` builds a folder to play from, with an `Add Modpack`
+helper that makes the export from a PrismLauncher pack in one go.
+
 ## Contributing
 
 Questions, bugs and ideas are welcome on [our Discord](https://discord.gg/W6PMmFGkCW). For code, start with

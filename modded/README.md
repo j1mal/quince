@@ -17,7 +17,13 @@ node check-assets.mjs <export folder> <folder>   # what the client can draw; <fo
 The server folder is a Forge 1.20.1 server (`java -jar forge-1.20.1-47.4.0-installer.jar
 --installServer`) with your own accepted `eula.txt`. Keep it out of this repository.
 
-## Exporting a pack
+## Adding a pack the easy way
+
+`add-pack/Add Modpack.cmd` (it needs `tools/`, as `tools/make_portable.py` lays it out; from here run
+`add-pack/add-pack.ps1`) lists PrismLauncher's Forge 1.20.1 packs, exports the chosen one from a temporary copy and puts
+it in Quince's `modpacks` folder. You have to be signed in to PrismLauncher.
+
+## Exporting a pack from a server
 
 Put the exporter jar in the server's `mods` folder and start it. It exports on every start,
 once the server is up; remove the jar afterwards.

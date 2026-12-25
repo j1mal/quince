@@ -7,3 +7,18 @@ dependencies {
     // Only to compile against; RecipeCapture runs where the pack has JEI.
     compileOnly fg.deobf("mezz.jei:jei-1.20.1-common-api:${jei_version}")
 }
+
+// `gradlew :exporter:runClient` tries a whole export on the test mod, with no launcher or server.
+// It is written to build/run/export.
+evaluationDependsOn(':testmod')
+minecraft.runs {
+    client {
+        workingDirectory file('build/run')
+        property 'pomme.export.world', 'true'
+        property 'pomme.export.client', file('build/run/export').path
+        mods {
+            pommeexport { source sourceSets.main }
+            pommetest { source project(':testmod').sourceSets.main }
+        }
+    }
+}

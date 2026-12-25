@@ -11,6 +11,10 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 
 ## A join, step by step
 
+0. From the menu: `mod_packs.rs` finds the exports in `modpacks/` (beside the program, then in the data folder) and picks
+   the one a server needs: the entry's own choice (`quince` in `servers.json`), or the closest to the mod list in its
+   ping (`pomme-forge/src/status.rs`). `ui/menu/modpack.rs` holds every join back that this run's pack doesn't fit, asks,
+   and `restart.rs` starts the client again with `--mod-pack`. Joins from the command line skip this.
 1. `--mod-pack <dir>`: `pomme-client/src/lib.rs` loads the export with `pomme_modpack::Pack::load` and
    `activate`s it, once per run and **before any block or registry table is built**.
 2. The export's `resources/` becomes a resource pack (`app/core.rs`, `register_mod_pack_assets`). The
@@ -38,7 +42,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Items held in use | `pomme-item/src/modded.rs`, `player/interaction/modded.rs` ([items](../modded/sounds-items-particles.md)) | `interaction/mod.rs`, `entity_model/player.rs`, `core.rs` |
 | Tints, emissive blocks, mod fluids | `world/block/compat.rs` ([blocks](../modded/blocks.md)) | `model.rs`, `render_assets.rs`, `mesher.rs`, `fog.rs` |
 | Modded entities, signs, boats | `entity/modded.rs` ([entities](../modded/entities.md)) | `entity`, `renderer/pipelines`, `world/block_entity.rs` |
-| Restarting for a new numbering | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
+| Choosing a server's pack | `mod_packs.rs`, `ui/menu/modpack.rs`, `pomme-forge/src/status.rs` | `build` and the screens in `ui/menu/mod.rs`, `ui/menu/servers.rs`, `ui/server_list.rs`, `pomme-protocol/src/status.rs` |
+| Restarting for a new numbering or pack | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
 | Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
 | Recorded mobs' actions | `net/translate/actions.rs`, `entity/recorded.rs` | `net/translate/inbound.rs`, `net/connection.rs`, `entity/non_living.rs`, `custom_geometry.vert` and `.frag` |
 | Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |

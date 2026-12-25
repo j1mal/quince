@@ -81,4 +81,7 @@ The owner allows PrismLauncher for this when a question can't be settled otherwi
 2. `refclient.ps1` beside this checkout sends clicks and keys to that window and captures it, without taking the mouse.
 3. Move both players to the same place in spectator mode with `tp <player> <x> <y> <z> <yaw> <pitch>`.
 
+`gradlew :exporter:runClient` (in `modded/`) runs a whole one-launch export on the test mod without a launcher.
+`tools/make_portable.py` builds the folder for people who only want to play.
+
 Our test runs hide clouds, so their absence isn't a bug.

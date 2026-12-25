@@ -2,6 +2,14 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: a pack belongs to a server's entry, and another pack takes a restart the player agrees to.** The owner's
+  choice. The tables are built once per process, so there is no switching in place. The game starts without a pack; the
+  first modded join of a run asks.
+- **2026-12-25: `Auto` compares the ping's mod list with the packs'.** Forge names every mod there. A pack needs 90% of the
+  server's mods: Better MC's two builds share 96%, and the closest wins. Equal packs count as no match rather than a guess.
+  A proxy that hides the list looks like a vanilla server, so there the pack has to be chosen by hand.
+- **2026-12-25: a new pack is exported from a singleplayer world.** Its built-in server knows what a dedicated one does,
+  so nobody has to set one up. The price: the export also lists client-only mods, which the match has to allow for.
 - **2026-12-25: particles are recorded, not described.** The pack has hundreds of kinds with code of their own. The exporter
   lets a few of each live in an empty level and notes every tick, so one player handles them all. The price: a particle
   can't react to the world beyond being stopped by it, and only a few lives of each kind repeat.

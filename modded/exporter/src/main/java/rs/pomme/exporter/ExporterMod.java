@@ -32,9 +32,17 @@ public final class ExporterMod {
         MinecraftForge.EVENT_BUS.addListener(ExporterMod::onStarted);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             ClientExport.register();
+            if (ownWorld()) {
+                MenuTour.register();
+            }
         } else {
             MenuTour.register();
         }
+    }
+
+    /** Whether to export from an {@link OwnWorld}, a class that only loads in a client. */
+    static boolean ownWorld() {
+        return Boolean.getBoolean("pomme.export.world");
     }
 
     /** The JVM properties may stand in this file in the game's folder instead, which wins over them. */
@@ -54,6 +62,13 @@ public final class ExporterMod {
     }
 
     private static void onStarted(ServerStartedEvent event) {
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            // Any other world is just the player's.
+            if (ownWorld()) {
+                OwnWorld.started(event.getServer());
+            }
+            return;
+        }
         String folder = System.getProperty("pomme.export.dir", "pomme-export");
         if (folder.equals("none")) {
             return;

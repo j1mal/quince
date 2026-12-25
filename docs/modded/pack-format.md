@@ -117,6 +117,13 @@ nothing). One that doesn't parse is logged and treated as missing.
   ends a main-hand click on one there, as it would after the mod's own code; it
   doesn't know when that code would have passed the click on to the held item.
 
+## Everything in one start
+
+With `-Dpomme.export.world=true` and `-Dpomme.export.client=<folder>` a real client opens a new flat world by itself and
+writes the whole export: the tables come from the world's built-in server. There is no `resources` folder then, only
+`resources.zip`, and `pack.json` also lists client-only mods. `modded/add-pack` does this with a copy of a PrismLauncher
+instance; the two steps below are for a pack that can't, or to export from a certain server.
+
 ## The client export
 
 Mods do much in client code alone: they generate models and textures while the

@@ -79,9 +79,14 @@ final class Export {
         // An older run's archive would hide what is written now.
         Files.deleteIfExists(ResourceZip.of(out));
         new ResourceCollector(out.resolve("resources"), this::warn).collect();
+        manifest();
+        ExporterMod.LOG.info("Exported the assets, {} warnings in all", warnings.size());
+    }
+
+    /** Ends the export: a folder with a {@code pack.json} is a finished one. */
+    void manifest() throws IOException {
         Files.write(out.resolve("warnings.txt"), warnings);
         writeManifest();
-        ExporterMod.LOG.info("Exported the assets, {} warnings in all", warnings.size());
     }
 
     record BlockEntry(String name, Block block, int firstId, List<BlockState> states) {}

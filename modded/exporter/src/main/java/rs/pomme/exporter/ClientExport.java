@@ -43,7 +43,8 @@ import net.minecraftforge.fml.ModList;
  * The part of an export only a running game client knows: assets mods generate while it
  * loads, colours, and what entities look like. It completes a server's export in the same
  * folder. With {@code -Dpomme.export.client=<folder>} the client joins
- * {@code -Dpomme.export.connect=<host:port>} by itself, writes, and quits.
+ * {@code -Dpomme.export.connect=<host:port>} by itself, writes, and quits. An
+ * {@link OwnWorld} needs no server.
  */
 final class ClientExport {
     static final Gson JSON = new GsonBuilder().disableHtmlEscaping().create();
@@ -87,6 +88,10 @@ final class ClientExport {
             if (!connecting && game.getOverlay() == null && game.screen != null && ++ticks > SETTLE) {
                 connecting = true;
                 ticks = 0;
+                if (ExporterMod.ownWorld()) {
+                    OwnWorld.open(game);
+                    return;
+                }
                 String address = System.getProperty("pomme.export.connect", "127.0.0.1:25565");
                 ConnectScreen.startConnecting(new TitleScreen(), game, ServerAddress.parseString(address),
                         new ServerData("export", address, false), false);
@@ -98,6 +103,15 @@ final class ClientExport {
             return;
         }
         started = true;
+        try {
+            if (ExporterMod.ownWorld() && !OwnWorld.ready()) {
+                throw new IllegalStateException("the world has no tables");
+            }
+        } catch (Exception e) {
+            ExporterMod.LOG.error("Client export failed", e);
+            game.stop();
+            return;
+        }
         run(game);
     }
 
@@ -173,6 +187,9 @@ final class ClientExport {
                     ResourceZip.write(out, root -> new ResourceCollector(root, warnings::add)
                             .collect(game.getResourceManager(), items, vanilla.used, blocks.files));
                     Files.write(out.resolve("client-warnings.txt"), warnings);
+                    if (ExporterMod.ownWorld()) {
+                        OwnWorld.finish();
+                    }
                     ExporterMod.LOG.info("Client export written to {} in {} ms", out, (System.nanoTime() - start) / 1_000_000);
                 } catch (Throwable e) {
                     ExporterMod.LOG.error("Client export failed", e);
