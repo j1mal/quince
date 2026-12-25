@@ -1,0 +1,41 @@
+{
+  "mimics": {
+    "supplementaries:flower_box": {
+      "shows": [
+        { "slot": 0, "at": [-5, 0, 5], "size": 0.39 },
+        { "slot": 1, "at": [0, 0, 5], "size": 0.39 },
+        { "slot": 2, "at": [5, 0, 5], "size": 0.39 }
+      ],
+      "at_wall": true,
+      "model_at": [0, 1.875, 5],
+      "models": {
+        "minecraft:glow_berries": "supplementaries:block/plants/simple/glow_berries",
+        "minecraft:large_fern": "supplementaries:block/plants/simple/large_fern",
+        "minecraft:lilac": "supplementaries:block/plants/simple/lilac",
+        "minecraft:peony": "supplementaries:block/plants/simple/peony",
+        "minecraft:pitcher_plant": "supplementaries:block/plants/simple/pitcher_plant",
+        "minecraft:rose_bush": "supplementaries:block/plants/simple/rose_bush",
+        "minecraft:sugar_cane": "supplementaries:block/plants/simple/sugar_cane",
+        "minecraft:sunflower": "supplementaries:block/plants/simple/sunflower",
+        "minecraft:sweet_berries": "supplementaries:block/plants/simple/sweet_berries",
+        "minecraft:tall_grass": "supplementaries:block/plants/simple/tall_grass",
+        "minecraft:twisting_vines": "supplementaries:block/plants/simple/twisting_vines",
+        "minecraft:vine": "supplementaries:block/plants/simple/vine",
+        "minecraft:weeping_vines": "supplementaries:block/plants/simple/weeping_vines"
+      }
+    },
+    "supplementaries:sign_post": {
+      "shows": [{ "key": "Mimic" }],
+      "boards": [
+        { "key": "SignUp", "up": 8, "folder": "supplementaries:block/sign_posts", "prefix": "sign_post_" },
+        { "key": "SignDown", "up": 0, "folder": "supplementaries:block/sign_posts", "prefix": "sign_post_" }
+      ]
+    },
+    "supplementaries:sign_post_wall": { "shows": [] },
+    "supplementaries:rope_knot": {
+      "shows": [{ "key": "Mimic" }, { "block": "supplementaries:rope", "with": { "knot": "false" } }]
+    },
+    "supplementaries:bubble_block": { "shows": [] },
+    "supplementaries:moving_slidy_block": { "shows": [] }
+  }
+}

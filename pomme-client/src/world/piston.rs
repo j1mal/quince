@@ -717,7 +717,7 @@ pub fn head_of(blocks: BlockStateTable, base: BlockState, short: bool) -> Option
 }
 
 /// Vanilla `BlockState.CODEC`: `{Name, Properties}`.
-fn state_from_nbt(blocks: BlockStateTable, nbt: &NbtCompound) -> Option<BlockState> {
+pub(super) fn state_from_nbt(blocks: BlockStateTable, nbt: &NbtCompound) -> Option<BlockState> {
     let name = nbt.string("Name")?.to_str();
     let name = name.strip_prefix("minecraft:").unwrap_or(&name);
     let mut state = blocks.first_state_of(name)?;

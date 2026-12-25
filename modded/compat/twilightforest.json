@@ -1,4 +1,8 @@
 {
+  "patches": {
+    "twilightforest:clover_patch": { "texture": "twilightforest:block/cloverpatch" },
+    "twilightforest:moss_patch": { "texture": "twilightforest:block/mosspatch", "shaggy": true }
+  },
   "skies": {
     "twilightforest:twilight_forest": {
       "hides": ["glow", "sun", "moon", "stars"],

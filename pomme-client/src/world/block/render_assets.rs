@@ -588,6 +588,12 @@ impl<'a> BlockRenderView<'a> {
         Some(models.pick_with(|| seed.random()))
     }
 
+    /// A model that no block has, one of
+    /// [`crate::world::mimics::loose_models`].
+    pub(crate) fn loose_model(self, id: &str) -> Option<&'a BakedModel> {
+        self.assets.item_models.get(&model::loose_model_key(id))
+    }
+
     /// The state's model quads, its variant model's or its multipart cases'.
     pub(crate) fn model_quads(
         self,
@@ -711,7 +717,7 @@ pub(crate) enum ModelSeed {
 
 impl ModelSeed {
     #[inline]
-    fn random(self) -> Option<crate::util::JavaRandom> {
+    pub(crate) fn random(self) -> Option<crate::util::JavaRandom> {
         match self {
             Self::First => None,
             Self::At([x, y, z]) => {

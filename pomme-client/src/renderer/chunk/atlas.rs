@@ -5,6 +5,7 @@ use crate::assets::AssetId;
 use crate::particle;
 use crate::renderer::chunk::athena::AthenaModels;
 use crate::renderer::chunk::connected::ConnectedTextures;
+use crate::renderer::chunk::patches;
 use crate::renderer::{glint, packing, rhi, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId};
@@ -1036,7 +1037,11 @@ impl TextureAtlas {
         // After the models, whose textures its rules look for.
         let connected = Arc::new(ConnectedTextures::parse(&inputs.connected));
         let athena = Arc::new(AthenaModels::parse(&inputs.athena));
-        let tiles: HashSet<&str> = connected.tiles().chain(athena.textures()).collect();
+        let tiles: HashSet<&str> = connected
+            .tiles()
+            .chain(athena.textures())
+            .chain(patches::textures())
+            .collect();
         let names: Vec<&str> = texture_names.union(&tiles).copied().collect();
         LoadProgress::begin_stage(progress, LoadStage::Textures, names.len());
         let mut sources: Vec<Source> = crate::util::parallel_map(&names, |&name| {

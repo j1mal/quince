@@ -49,6 +49,8 @@ pub(crate) struct RenderProps {
     shades: bool,
     /// One bit per `Direction` ordinal.
     culls_same: u8,
+    /// Its look isn't its model's alone: a mod's `mimics` or `patches`.
+    shaped_by_mod: bool,
     /// By `Direction` ordinal.
     face_cover: [FaceCover; 6],
 }
@@ -60,6 +62,7 @@ impl RenderProps {
         emissive_rendering: false,
         shades: false,
         culls_same: 0,
+        shaped_by_mod: false,
         face_cover: [FaceCover::Empty; 6],
     };
 
@@ -72,6 +75,8 @@ impl RenderProps {
                 .iter()
                 .filter(|&&direction| culls_same(data, direction))
                 .fold(0, |bits, &direction| bits | 1 << direction as u8),
+            shaped_by_mod: crate::world::mimics::is_mimic(data.id())
+                || crate::renderer::chunk::patches::is_patch(data.id()),
             face_cover: Direction::VALUES.map(|direction| face_cover(data, direction)),
         }
     }
@@ -84,6 +89,10 @@ impl RenderProps {
     /// `direction`.
     pub(crate) fn culls_same(self, direction: Direction) -> bool {
         self.culls_same & 1 << direction as u8 != 0
+    }
+
+    pub(crate) fn shaped_by_mod(self) -> bool {
+        self.shaped_by_mod
     }
 
     pub(crate) fn face_cover(self, direction: Direction) -> FaceCover {
@@ -132,7 +141,8 @@ fn shades(data: &BlockStateData) -> bool {
         _ if id.ends_with("stained_glass") || id.ends_with("copper_grate") => false,
         "mud" | "soul_sand" => true,
         "snow" => data.properties().get("layers") == Some("8"),
-        _ => is_collision_shape_full_block(data),
+        // Its shape is that of the block it shows, which only it knows.
+        _ => !crate::world::mimics::is_mimic(id) && is_collision_shape_full_block(data),
     }
 }
 
@@ -157,7 +167,8 @@ fn culls_same(data: &BlockStateData, direction: Direction) -> bool {
 }
 
 fn face_cover(data: &BlockStateData, direction: Direction) -> FaceCover {
-    if data.is_air() || !data.light_props().can_occlude {
+    let covers = data.light_props().can_occlude && !crate::world::mimics::is_mimic(data.id());
+    if data.is_air() || !covers {
         return FaceCover::Empty;
     }
     match data.light_props().face_occlusion {

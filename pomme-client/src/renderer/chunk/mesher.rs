@@ -9,6 +9,7 @@ use super::connected::{Blocks, Quadrilateral, Spot};
 use super::occlusion_graph::{VisibilitySet, compute_visibility};
 use crate::position::ChunkPos;
 use crate::renderer::chunk::atlas::{AtlasRegion, AtlasUVMap};
+use crate::renderer::chunk::patches;
 use crate::resources::{ResourceId, resource_id};
 use crate::shaderpack::block_ids::{BlockIds, PackBlockIds};
 use crate::world::block::model::{
@@ -19,8 +20,8 @@ use crate::world::block::{
     BlockStateData, BlockStateTable, BlockTags, FaceCover, FaceMask, FluidKind, FluidModel,
     MeshKind, fluid_flow,
 };
-use crate::world::chunk;
 use crate::world::chunk::{ChunkRing, ChunkStore, SectionBlocks};
+use crate::world::{chunk, mimics};
 
 #[derive(Copy, Clone)]
 struct TerrainVertex {
@@ -1219,7 +1220,31 @@ impl MeshDispatcher {
             climates: None,
             light_levels: None,
             tint_biome: None,
+            mimics: self.mimics_in(chunk_store, pos),
         }
+    }
+
+    /// What the column's blocks that show others show.
+    fn mimics_in(
+        &self,
+        chunk_store: &ChunkStore,
+        column: ChunkPos,
+    ) -> HashMap<[i32; 3], mimics::Shown> {
+        if !mimics::any() {
+            return HashMap::new();
+        }
+        let centre = glam::DVec3::new(
+            f64::from(column.x) * 16.0 + 8.0,
+            0.0,
+            f64::from(column.z) * 16.0 + 8.0,
+        );
+        let entities = chunk_store.block_entities.near(centre, 0.0);
+        let shown = entities.filter_map(|(pos, entity)| {
+            let state = chunk_store.get_block_state(pos.x, pos.y, pos.z);
+            let shown = mimics::shown(self.render_view.block_state_table(), state, &entity.nbt)?;
+            Some(([pos.x, pos.y, pos.z], shown))
+        });
+        shown.collect()
     }
 
     /// Every finished edit, then the finished bulk loads, less the `held`
@@ -1504,6 +1529,8 @@ struct ChunkStoreSnapshot {
     /// tints a moving block from the biome of the cell it left. `None` for
     /// terrain, which blends the biomes around each block.
     tint_biome: Option<u32>,
+    /// The blocks that others show, in the meshed column.
+    mimics: HashMap<[i32; 3], mimics::Shown>,
 }
 
 /// An axis-aligned box of grid cells, laid out X-major then Z, Y innermost
@@ -2138,7 +2165,27 @@ fn emit_block_model(
         state,
         block: snapshot.block_state_table.block_state_data(state),
     };
-    if let Some(quads) = uv_map.athena.quads(snapshot, spot) {
+    let by_mod = spot.block.render().shaped_by_mod();
+    if let Some(quads) = by_mod
+        .then(|| patches::quads(spot.block, || seed.random()))
+        .flatten()
+    {
+        emit_quads(
+            sink,
+            model_pos,
+            state,
+            quads.iter(),
+            snapshot,
+            uv_map,
+            bx,
+            by,
+            bz,
+        );
+    } else if by_mod {
+        emit_mimic(
+            sink, model_pos, state, seed, snapshot, registry, uv_map, bx, by, bz,
+        );
+    } else if let Some(quads) = uv_map.athena.quads(snapshot, spot) {
         emit_quads(
             sink,
             model_pos,
@@ -2191,6 +2238,79 @@ fn emit_block_model(
         return false;
     }
     true
+}
+
+/// A block that shows others: those, and its own model if it has one.
+#[allow(clippy::too_many_arguments)]
+fn emit_mimic(
+    sink: &mut MeshSink,
+    model_pos: [f32; 3],
+    state: pomme_block::BlockState,
+    seed: ModelSeed,
+    snapshot: &ChunkStoreSnapshot,
+    registry: BlockRenderView<'_>,
+    uv_map: &AtlasUVMap,
+    bx: i32,
+    by: i32,
+    bz: i32,
+) {
+    let shown = snapshot.mimics.get(&[bx, by, bz]);
+    let model = |state| registry.model_quads(state, seed).unwrap_or_default();
+    let mut own: Vec<_> = model(state).into_iter().cloned().collect();
+    if let Some((texture, painted)) = shown.and_then(|shown| shown.paint)
+        && let Some(paint) = model(painted).first()
+    {
+        for quad in own.iter_mut().filter(|quad| quad.texture == texture) {
+            quad.texture = paint.texture;
+        }
+    }
+    let mut emit = |state, quads: &[crate::world::block::model::BakedQuad]| {
+        emit_quads(
+            sink,
+            model_pos,
+            state,
+            quads.iter(),
+            snapshot,
+            uv_map,
+            bx,
+            by,
+            bz,
+        );
+    };
+    let moved = |quad: &crate::world::block::model::BakedQuad, pose: glam::Mat4| {
+        let mut quad = quad.clone();
+        quad.cullface = None;
+        for corner in &mut quad.positions {
+            *corner = pose.transform_point3((*corner).into()).into();
+        }
+        if quad.shade_face.is_some() {
+            quad.shade_face = direction_from_positions(&quad.positions);
+        }
+        quad
+    };
+    emit(state, &own);
+    let Some(shown) = shown else {
+        return;
+    };
+    for &(block, pose) in &shown.blocks {
+        let quads = model(block).into_iter();
+        let quads: Vec<_> = match pose {
+            Some(pose) => quads.map(|quad| moved(quad, pose)).collect(),
+            None => quads.cloned().collect(),
+        };
+        emit(block, &quads);
+    }
+    for loose in &shown.models {
+        if let Some(model) = registry.loose_model(&loose.id) {
+            let quads = model.quads.iter().map(|quad| {
+                let mut quad = moved(quad, loose.pose);
+                quad.shade_face = quad.shade_face.filter(|_| loose.shaded);
+                quad.ambient_occlusion = true;
+                quad
+            });
+            emit(state, &quads.collect::<Vec<_>>());
+        }
+    }
 }
 
 /// Vanilla `ModelBlockRenderer.tesselateBlock`'s choice: smooth lighting

@@ -1334,6 +1334,18 @@ pub fn bake_item_models(
         }
     }
 
+    let files = inputs.models.keys().filter_map(|file| {
+        let path = file.path().strip_prefix("models/")?;
+        let path = path.strip_suffix(".json")?;
+        Some(format!("{}:{path}", file.namespace()))
+    });
+    for id in crate::world::mimics::loose_models(files) {
+        let resolved = resolve_model(&id, inputs, &mut model_cache);
+        if let Some(baked) = bake_resolved_model(&resolved, 0, 0, false, Tint::None) {
+            item_models.insert(loose_model_key(&id), baked);
+        }
+    }
+
     for (item, picture) in super::pictures::all() {
         let item = item.to_str();
         let item = item.strip_prefix("minecraft:").unwrap_or(item);
@@ -1828,6 +1840,11 @@ pub(super) fn node_property(node: &serde_json::Value) -> Option<&str> {
         .map(strip_mc_prefix)
 }
 
+/// The key a model that is no item's bakes under.
+pub(crate) fn loose_model_key(id: &str) -> String {
+    format!("#loose {id}")
+}
+
 /// The key the missing item model bakes under, drawn for an `item_model`
 /// no pack defines (`ModelManager.getItemModel`); no item definition's id
 /// starts with a `#`.
@@ -2171,7 +2188,11 @@ fn bake_resolved_model(
     let mut quads = Vec::new();
     custom::bake_mesh(resolved, rotation, &mut quads);
     for part in &resolved.custom.models {
-        if let Some(part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
+        if let Some(mut part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
+            // The game asks the whole model, not its parts.
+            for quad in &mut part.quads {
+                quad.ambient_occlusion = resolved.ambient_occlusion;
+            }
             quads.extend(part.quads);
         }
     }

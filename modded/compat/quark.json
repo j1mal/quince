@@ -1,4 +1,5 @@
 {
+  "mimics": { "quark:cloud": { "shows": [] } },
   "attribute_icons": {
     "other": "[+]",
     "icons": {

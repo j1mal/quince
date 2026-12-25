@@ -31,6 +31,13 @@ pub(super) struct CustomGeometry {
     flip_v: bool,
     #[serde(alias = "parts")]
     children: Option<Value>,
+    #[serde(
+        alias = "support",
+        alias = "box",
+        alias = "frame",
+        alias = "knot",
+        alias = "carpet"
+    )]
     base: Option<Value>,
     overlay: Option<Value>,
     /// Amendments' two, the fluid without a texture if only the block entity

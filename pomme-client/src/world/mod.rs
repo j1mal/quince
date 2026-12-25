@@ -9,6 +9,7 @@ pub mod conduit;
 pub mod environment;
 pub mod level;
 pub mod light;
+pub mod mimics;
 pub mod modded_signs;
 pub mod old_light;
 pub mod open_book;

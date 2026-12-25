@@ -252,6 +252,26 @@ fn write_block(
     );
 }
 
+/// A block that shows others is drawn again when it hears which.
+fn redraw_mimic(
+    game: &GameState,
+    priority_remesh: &mut Vec<(crate::position::ChunkPos, i32)>,
+    pos: crate::position::BlockPos,
+) {
+    let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+    let block = game.block_registry.block_state_data(state);
+    if crate::world::mimics::is_mimic(block.id()) {
+        dirty_sections_for_block(
+            priority_remesh,
+            pos.x,
+            pos.y,
+            pos.z,
+            game.chunk_store.min_y(),
+            game.chunk_store.section_count(),
+        );
+    }
+}
+
 /// The client world as the piston code sees it. Destroyed blocks' effects
 /// wait for the caller, which owns the audio and the particle registry.
 struct ClientPistonLevel<'a> {
@@ -3531,6 +3551,7 @@ impl AppCore {
                         )
                         .load_over(game.chunk_store.block_entities.get(&pos));
                         game.chunk_store.block_entities.insert(pos, entity);
+                        redraw_mimic(game, &mut priority_remesh, pos);
                     }
                 }
                 NetworkEvent::BlockEvent {

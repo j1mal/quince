@@ -460,6 +460,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         || modded_signs::is_modded_sign(name)
         || crate::world::cauldrons::is_cauldron(name)
         || crate::world::paintings::is_painting(name)
+        || crate::world::mimics::is_mimic(name)
         || matches!(
         name,
         // Signs

@@ -67,6 +67,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | The old game's looks | `resources/pack_resources/old_game.rs`: a layer under the mod pack's assets with 1.20.1's own block models and block and item textures | `PhysicalPack::ModPack` in `registered.rs` |
 | Blocks whose models a mod replaces | `blockstates` in `modded/compat/<mod>.json`: a layer above the packs, in the same file | none |
 | Connected textures | `renderer/chunk/connected.rs`: the packs' OptiFine rules (Continuity), from `connected_textures.json`. `renderer/chunk/athena.rs`: the blocks Athena shapes (Chipped), from `connected_models.json` | `emit_quads` and `emit_block_model` in `mesher.rs`, `build_cpu` in `atlas.rs` |
+| Blocks that show other blocks | `world/mimics.rs`, from `mimics` in `modded/compat/<mod>.json`: which key of the block entity names the block, and where it goes | `emit_block_model`, `redraw_mimic` in `core.rs`, `loose_models` in `model.rs`, `shaped_by_mod` in `render_props.rs` |
+| Moss and clover patches | `renderer/chunk/patches.rs`, from `patches` in the same files | `emit_block_model` |
 | Paintings hung as blocks | `world/paintings.rs`, from `paintings` in `modded/compat/<mod>.json`; drawn by `app/phases/mod_blocks.rs` | `mesh_kind` in `render_props.rs`, `in_game.rs` |
 | Light | `world/old_light.rs` and `lightmap_1201.glsl`, for any pack | `lightmap_info` and `eye_lightmap_brightness` in `in_game.rs`, one branch in `lightmap.frag`; `Environment::fixed_time` |
 | Textures far away | `renderer/chunk/old_mips.rs`: 1.20.1's and Embeddium's smaller sizes, and the alpha under which a texel is left out | `build_mip_chain`, `effective_mip_level` and `sprite_padding` in `atlas.rs`, `fog_env.w` in `camera.rs` |

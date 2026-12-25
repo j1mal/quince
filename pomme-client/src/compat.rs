@@ -39,6 +39,15 @@ pub const FILES: &[(&str, &str)] = &[
         "blue_skies",
         include_str!("../../modded/compat/blue_skies.json"),
     ),
+    (
+        "supplementaries",
+        include_str!("../../modded/compat/supplementaries.json"),
+    ),
+    (
+        "azurelib",
+        include_str!("../../modded/compat/azurelib.json"),
+    ),
+    ("glow_up", include_str!("../../modded/compat/glow_up.json")),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
     ("citadel", include_str!("../../modded/compat/citadel.json")),
     (

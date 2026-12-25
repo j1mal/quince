@@ -9,4 +9,5 @@ pub mod mesher;
 pub mod moving_blocks;
 pub mod occlusion_graph;
 pub mod old_mips;
+pub(crate) mod patches;
 pub(crate) mod tlsf;
