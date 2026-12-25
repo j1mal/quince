@@ -24,7 +24,7 @@ pub const OFFSET_WORDS: usize = 2;
 const SPEED: f64 = 0.5 * 8.0;
 
 /// `ItemStack.hasFoil`.
-fn shines(stack: &ItemStackData) -> bool {
+pub fn shines(stack: &ItemStackData) -> bool {
     match stack.component::<EnchantmentGlintOverride>() {
         Some(shown) => shown.glint,
         None => {
@@ -32,6 +32,7 @@ fn shines(stack: &ItemStackData) -> bool {
                 .component::<Enchantments>()
                 .is_some_and(|enchantments| !enchantments.is_empty())
                 || pack_tooltips::shines(stack.kind)
+                || crate::ui::tag_tooltips::shines(stack)
         }
     }
 }
@@ -65,9 +66,25 @@ pub fn offset() -> [u32; OFFSET_WORDS] {
     [(-part(110_000.0)).to_bits(), part(30_000.0).to_bits()]
 }
 
+/// [`offset`] as the tint armor_glint.glsl reads it from.
+pub fn offset_tint() -> [f32; 4] {
+    let [x, y] = offset().map(f32::from_bits);
+    [x, y, 0.0, 1.0]
+}
+
 /// The glint texture's pixels, or a black one that adds nothing.
 pub fn load(resources: &dyn ResourceManager) -> (Vec<u8>, u32, u32) {
-    ResourceId::from_parts("minecraft", "textures/misc/enchanted_glint_item.png")
+    load_named(resources, "item")
+}
+
+/// The same for the glint over worn armour.
+pub fn load_armor(resources: &dyn ResourceManager) -> (Vec<u8>, u32, u32) {
+    load_named(resources, "armor")
+}
+
+fn load_named(resources: &dyn ResourceManager, kind: &str) -> (Vec<u8>, u32, u32) {
+    let path = format!("textures/misc/enchanted_glint_{kind}.png");
+    ResourceId::from_parts("minecraft", &path)
         .ok()
         .and_then(|id| super::util::load_asset_png(resources, &id))
         .unwrap_or_else(|| (vec![0; 4], 1, 1))

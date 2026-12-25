@@ -37,5 +37,8 @@
     },
     "supplementaries:bubble_block": { "shows": [] },
     "supplementaries:moving_slidy_block": { "shows": [] }
+  },
+  "banner_patterns": {
+    "supplementaries:dragon": "supplementaries:dragon"
   }
 }

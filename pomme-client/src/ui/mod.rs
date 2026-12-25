@@ -44,6 +44,7 @@ pub mod smithing;
 pub mod spectator_menu;
 pub mod stonecutter;
 pub mod subtitles;
+pub mod tag_tooltips;
 pub mod text;
 pub mod text_edit;
 pub mod title;
@@ -55,4 +56,6 @@ pub mod win_screen;
 pub mod world_list;
 
 pub mod bundle;
+pub mod shulker_tooltip;
 pub mod sign_edit;
+pub mod slot_hints;

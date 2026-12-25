@@ -6,7 +6,7 @@ use crate::particle;
 use crate::renderer::chunk::athena::AthenaModels;
 use crate::renderer::chunk::connected::ConnectedTextures;
 use crate::renderer::chunk::patches;
-use crate::renderer::{glint, packing, rhi, util};
+use crate::renderer::{glint, packing, rhi, trims, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId};
 use crate::world::block::FluidModel;
@@ -711,6 +711,7 @@ fn sprite_alpha_mask_from_rgba(
 /// the atlas workers, including metadata from the same winning resource floor.
 pub(crate) struct AtlasInputs {
     glint: (Vec<u8>, u32, u32),
+    trims: trims::Palettes,
     sprites: HashMap<ResourceId, SpriteInput>,
     connected: Vec<u8>,
     athena: Vec<u8>,
@@ -736,6 +737,7 @@ impl AtlasInputs {
             .collect();
         Ok(Self {
             glint: glint::load(resources),
+            trims: trims::Palettes::read(resources),
             sprites,
             connected: ConnectedTextures::read(resources),
             athena: AthenaModels::read(resources),
@@ -745,13 +747,21 @@ impl AtlasInputs {
 
 fn load_source(name: &str, inputs: &AtlasInputs, retain_alpha_mask: bool) -> Source {
     let resource = atlas_resource_id(name).and_then(|id| inputs.sprites.get(&id));
-    let Some(resource) = resource else {
-        tracing::warn!("Missing texture: {name}");
-        return Source::empty(name);
+    let trimmed = |picture: &str| {
+        let resource = inputs.sprites.get(&atlas_resource_id(picture)?)?;
+        util::load_resource_png(&resource.content)
     };
-    match util::load_resource_png(&resource.content) {
+    let image = match resource {
+        Some(resource) => util::load_resource_png(&resource.content),
+        None => inputs.trims.sprite(name, trimmed),
+    };
+    match image {
         Some((data, width, height)) => {
-            let Some(metadata) = read_texture_metadata(resource) else {
+            let metadata = resource.map_or_else(
+                || Some(TextureMetadataFile::default()),
+                read_texture_metadata,
+            );
+            let Some(metadata) = metadata else {
                 tracing::warn!("Invalid texture metadata: {name}");
                 return Source::empty(name);
             };

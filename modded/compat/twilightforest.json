@@ -13,5 +13,10 @@
         {"shape": {"scatter": {"seed": 10842, "count": 3000, "size": [0.15, 0.25], "floats": true}}, "with_sun": true}
       ]
     }
+  },
+  "banner_patterns": {
+    "tfn": "twilightforest:naga", "tfl": "twilightforest:lich", "tfm": "twilightforest:minoshroom", "tfh": "twilightforest:hydra",
+    "tfp": "twilightforest:knight_phantom", "tfg": "twilightforest:ur_ghast", "tfy": "twilightforest:alpha_yeti", "tfq": "twilightforest:snow_queen",
+    "tfr": "twilightforest:quest_ram"
   }
 }

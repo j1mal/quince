@@ -1,3 +1,4 @@
+mod armor_glint;
 pub mod block_entity;
 pub mod block_outline;
 pub mod block_overlay;

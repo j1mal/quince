@@ -43,6 +43,7 @@ fn item_hover_component(data: &ItemStackData) -> Option<Component> {
         None => crate::compat::item_name(data)
             .map(Component::text)
             .or_else(|| Some(Component::text(potion_name(data)?)))
+            .or_else(|| Some(Component::text(super::tag_tooltips::stack_name(data)?)))
             .or_else(|| data.component::<ItemName>()?.name.component()),
     }
 }

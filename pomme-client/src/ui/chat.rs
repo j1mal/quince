@@ -9,7 +9,7 @@ use pomme_registry::builtin::ItemKind;
 use simdnbt::owned::{NbtCompound, NbtTag};
 
 use super::confirm_screen::{CONFIRM_BUTTON_WIDTH, ConfirmScreen};
-use super::{common, pack_tooltips};
+use super::{common, pack_tooltips, tag_tooltips};
 use crate::app::input::KeyBindings;
 use crate::chat_component::{
     Argument, ClickEvent, Component, HoverEvent, ResolvedStyle, list_elements, normalize_identifier,
@@ -2532,6 +2532,7 @@ fn item_tooltip_lines_with_bindings(
 
     let default_name =
         pack_tooltips::potion_name(id, component_value(components, "potion_contents"))
+            .or_else(|| tag_tooltips::name(id, component_value(components, "custom_data")))
             .unwrap_or(default_name);
 
     let custom_name = item_component(components, raw_components, "custom_name");
@@ -2555,8 +2556,10 @@ fn item_tooltip_lines_with_bindings(
         vec![TooltipLine::new(default_name, common::rgb(rarity_rgb))]
     };
 
-    let icons = pack_tooltips::icon_row(id, components);
-    lines.extend(icons.iter().flatten().cloned());
+    let icons = pack_tooltips::icon_row(id, components, |part| {
+        tooltip_component_visible(tooltip_display, part)
+    });
+    lines.extend(icons);
     lines.extend(pack_tooltips::own_lines(id, components));
     for component_name in ["enchantments", "stored_enchantments"] {
         if !tooltip_component_visible(tooltip_display, component_name) {
@@ -2638,7 +2641,9 @@ fn item_tooltip_lines_with_bindings(
         }
     }
 
-    if icons.is_none() && tooltip_component_visible(tooltip_display, "attribute_modifiers") {
+    if !pack_tooltips::shows_icons()
+        && tooltip_component_visible(tooltip_display, "attribute_modifiers")
+    {
         let defaults;
         let modifiers = match component_value(components, "attribute_modifiers") {
             Some(modifiers) => modifiers,
@@ -2673,7 +2678,7 @@ fn item_tooltip_lines_with_bindings(
         ));
     }
 
-    lines.extend(pack_tooltips::after(id));
+    lines.extend(pack_tooltips::after(id, components));
     if advanced {
         let damage = component_value(components, "damage")
             .and_then(serde_json::Value::as_i64)

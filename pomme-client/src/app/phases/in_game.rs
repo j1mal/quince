@@ -5661,16 +5661,34 @@ pub fn update_game(
                 .get(usize::from(slot))
                 .and_then(pomme_item::ItemStack::as_present)
         {
-            crate::ui::common::push_stack_tooltip(
-                &mut elements,
+            let mut lines = crate::ui::chat::stack_tooltip_lines(
                 stack,
                 &game.registries,
                 core.menu.advanced_item_tooltips,
-                core.input.cursor_pos(),
-                sw,
-                sh,
-                gs,
             );
+            let in_inventory = game.open_container.is_none();
+            lines.extend(crate::ui::slot_hints::hint(
+                stack,
+                usize::from(slot),
+                in_inventory,
+                &game.player.inventory,
+            ));
+            let screen = (sw, sh);
+            let width =
+                |spans: &[crate::ui::text::TextSpan]| gfx.renderer.menu_spans_width(spans, 8.0);
+            let cursor = core.input.cursor_pos();
+            if !crate::ui::shulker_tooltip::push(
+                &mut elements,
+                stack,
+                &lines,
+                cursor,
+                screen,
+                gs,
+                &width,
+            ) && !lines.is_empty()
+            {
+                crate::ui::common::push_tooltip_lines(&mut elements, cursor, sw, sh, gs, lines);
+            }
         }
         if let Some(lines) = effect_tooltip {
             crate::ui::common::push_tooltip_lines(&mut elements, cursor, sw, sh, gs, lines);
@@ -6801,6 +6819,19 @@ pub fn update_game(
                         block_lighter::light_coords(&world_light, [at.x, at.y, at.z]),
                     );
                 }
+            }
+            let block = block_at(*pos).id();
+            if crate::world::block::tag_models::is_drawn(block)
+                && block_entity_shown(pos, 256.0) == Some(true)
+            {
+                crate::world::block::tag_models::push(
+                    &mut custom_quads,
+                    gfx.renderer.render_assets(),
+                    gfx.renderer.uv_map(),
+                    (block, &be.nbt),
+                    (pos.corner() - anchor).as_vec3(),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
             }
             if let Some(surface) = crate::world::cauldrons::surface(block_at(*pos), &be.nbt)
                 && block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true)
@@ -8507,7 +8538,7 @@ fn llama_extras(e: &crate::entity::LivingEntity) -> EntityExtras {
             } else {
                 "minecraft:trader_llama".into()
             },
-            dyed_color: None,
+            ..Default::default()
         }),
         _ => None,
     };

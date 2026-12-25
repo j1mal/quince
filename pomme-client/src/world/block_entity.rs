@@ -467,6 +467,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         || crate::world::cauldrons::is_cauldron(name)
         || crate::world::paintings::is_painting(name)
         || crate::world::mimics::is_mimic(name)
+        || crate::world::block::tag_models::is_drawn(name)
         || matches!(
         name,
         // Signs
@@ -758,12 +759,14 @@ pub struct BannerLayer {
 /// `BannerBlockEntity.loadAdditional`'s `patterns`: each layer's pattern a
 /// synced `banner_pattern` entry by name or one sent inline, at most the 16
 /// `BannerRenderer` draws. A layer that doesn't resolve is skipped.
-// TODO: servers before 1.20.5 send `Patterns` with short codes and dye ids,
-// which `net::translate` doesn't rewrite yet, so those banners show plain.
+/// Servers before 1.20.5 send `Patterns`, with codes.
 pub fn banner_layers(
     nbt: &NbtCompound,
     registries: &crate::net::registry_holder::RegistryHolder,
 ) -> Vec<BannerLayer> {
+    if nbt.contains("Patterns") {
+        return super::block::banner_items::layers(nbt);
+    }
     let Some(layers) = nbt.list("patterns").and_then(|list| list.compounds()) else {
         return Vec::new();
     };

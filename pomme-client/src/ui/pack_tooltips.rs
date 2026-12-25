@@ -152,6 +152,15 @@ impl Item {
     }
 }
 
+fn shift_held() -> bool {
+    KEYS.load(Ordering::Relaxed) & 1 != 0
+}
+
+/// Whether modifiers are icons now, not lines.
+pub fn shows_icons() -> bool {
+    ICONS.is_some() && !shift_held()
+}
+
 /// The export's names of the keys a mod may ask for, by their bit in
 /// [`KEYS`].
 const HELD_KEYS: [&str; 3] = ["shift", "control", "alt"];
@@ -200,7 +209,17 @@ static TOOLTIPS: LazyLock<Tooltips> = LazyLock::new(|| {
         .unwrap_or_default()
 });
 
-/// A mod that draws the modifiers as a row of icons.
+/// A mod that tells how fast a tool mines: in the row of icons if there is
+/// one, else in a line of its own, which the export has for a plain stack.
+#[derive(Deserialize)]
+struct MiningSpeed {
+    /// The line's translation key.
+    key: String,
+    /// What stands before the number in the row.
+    icon: String,
+}
+
+/// A mod that draws the modifiers as a row of icons, unless Shift is held.
 #[derive(Deserialize)]
 struct Icons {
     /// Stands for the attributes without an icon.
@@ -233,11 +252,11 @@ struct Descriptions {
     color: String,
 }
 
-fn section<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
+pub fn section<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
     let pack = pomme_modpack::active()?;
     let files = crate::compat::FILES.iter();
     files
-        .filter(|(id, _)| pack.has_mod(id))
+        .filter(|(id, _)| pack.has_mod(id) || client_has_mod(id))
         .find_map(|(_, json)| {
             let mut file: Map<String, Value> = serde_json::from_str(json).ok()?;
             serde_json::from_value(file.remove(name)?).ok()
@@ -245,6 +264,7 @@ fn section<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
 }
 
 static ICONS: LazyLock<Option<Icons>> = LazyLock::new(|| section("attribute_icons"));
+static MINING_SPEED: LazyLock<Option<MiningSpeed>> = LazyLock::new(|| section("mining_speed"));
 static DESCRIPTIONS: LazyLock<Option<Descriptions>> =
     LazyLock::new(|| section("enchantment_descriptions"));
 
@@ -329,14 +349,155 @@ pub fn in_order<'a>(
 }
 
 /// The potion in a stack's tag, as the item shows it: its lines.
-fn potion_lines(item: &str, components: Components<'_>) -> Option<&'static [Value]> {
+fn potion_lines(item: &str, components: Components<'_>) -> Option<Vec<Value>> {
+    let (part, factor): (fn(&Potion) -> &Vec<Value>, _) = match item {
+        "potion" | "splash_potion" => (|potion| &potion.drink, 1.0),
+        "lingering_potion" => (|potion| &potion.lingering, 0.25),
+        "tipped_arrow" => (|potion| &potion.arrow, 0.125),
+        _ => return None,
+    };
     let tag = component(components, "custom_data")?;
-    let potion = potion(tag.get("Potion")?.as_str()?)?;
-    match item {
-        "potion" | "splash_potion" => Some(&potion.drink),
-        "lingering_potion" => Some(&potion.lingering),
-        "tipped_arrow" => Some(&potion.arrow),
-        _ => None,
+    let potion = tag.get("Potion").and_then(Value::as_str).and_then(potion);
+    let own = potion.map(|potion| part(potion).clone());
+    let effects = tag.get("CustomPotionEffects").and_then(Value::as_array);
+    let effects: Vec<_> = effects
+        .into_iter()
+        .flatten()
+        .take(MAX_EFFECTS)
+        .filter_map(CustomEffect::read)
+        .collect();
+    if effects.is_empty() {
+        return own;
+    }
+    let lines = effects.iter().map(|effect| effect.line(factor));
+    let modifiers = effects
+        .iter()
+        .flat_map(|effect| effect.modifiers(TOOLTIPS.potions.values()));
+    Some(with_effects(
+        own.unwrap_or_default(),
+        lines.collect(),
+        modifiers.collect(),
+    ))
+}
+
+/// The custom effects of a potion read at most.
+const MAX_EFFECTS: usize = 64;
+const WHEN_DRUNK: &str = "potion.whenDrank";
+
+/// The lines of a potion with more effects, whose modifiers come last.
+fn with_effects(mut own: Vec<Value>, effects: Vec<Value>, modifiers: Vec<Value>) -> Vec<Value> {
+    let heading = |line: &Value| key_of(line) == Some(WHEN_DRUNK);
+    let end = match own.iter().position(heading) {
+        Some(at) => at.saturating_sub(1),
+        None => own.len(),
+    };
+    let mut rest = own.split_off(end);
+    if rest.is_empty() && !modifiers.is_empty() {
+        rest.push(serde_json::json!({"text": ""}));
+        rest.push(serde_json::json!({"color": "dark_purple", "translate": WHEN_DRUNK}));
+    }
+    // An uncraftable potion has no effects, and says so.
+    own.retain(|line| key_of(line) != Some("effect.none"));
+    own.extend(effects);
+    own.extend(rest);
+    own.extend(modifiers);
+    own
+}
+
+/// One of a stack's `CustomPotionEffects`.
+struct CustomEffect {
+    /// The effect's translation key.
+    key: String,
+    harmful: bool,
+    amplifier: i64,
+    duration: i64,
+}
+
+impl CustomEffect {
+    fn read(tag: &Value) -> Option<Self> {
+        let number = |key: &str| tag.get(key).and_then(Value::as_i64);
+        let name = tag.get("forge:id").and_then(Value::as_str);
+        let name = match name.filter(|name| !name.is_empty()) {
+            Some(name) => name,
+            None => {
+                let id = u32::try_from(number("Id")? & 0xFF).ok()?;
+                let pack = pomme_modpack::active()?;
+                pack.registries.name_of("mob_effect", id)?
+            }
+        };
+        let name = short(name);
+        let harmful = crate::mob_effect::all()
+            .find(|info| info.name == name)
+            .is_some_and(|info| !info.beneficial && !NEUTRAL.contains(&name));
+        let (namespace, path) = name.split_once(':').unwrap_or(("minecraft", name));
+        Some(Self {
+            key: format!("effect.{namespace}.{path}"),
+            harmful,
+            amplifier: number("Amplifier").unwrap_or(0) & 0xFF,
+            duration: number("Duration").unwrap_or(0),
+        })
+    }
+
+    /// `PotionUtils.addPotionTooltip`'s line.
+    fn line(&self, factor: f64) -> Value {
+        let mut line = serde_json::json!({"translate": self.key});
+        if self.amplifier > 0 {
+            let potency = format!("potion.potency.{}", self.amplifier);
+            line = serde_json::json!({
+                "translate": "potion.withAmplifier",
+                "with": [line, {"translate": potency}],
+            });
+        }
+        if self.duration == -1 || self.duration > 20 {
+            let time = if self.duration == -1 {
+                serde_json::json!({"translate": "effect.duration.infinite"})
+            } else {
+                let ticks = (self.duration as f64 * factor).floor() as i64;
+                Value::from(clock(ticks / 20))
+            };
+            line = serde_json::json!({"translate": "potion.withDuration", "with": [line, time]});
+        }
+        line["color"] = if self.harmful { "red" } else { "blue" }.into();
+        line
+    }
+
+    /// Its modifiers, from a potion of the export with this effect alone.
+    // TODO: those of the effects no potion has.
+    fn modifiers<'a>(&self, mut potions: impl Iterator<Item = &'a Potion>) -> Vec<Value> {
+        let plain = |potion: &&Potion| {
+            let heading = |line: &Value| key_of(line) == Some(WHEN_DRUNK);
+            let effect = potion
+                .drink
+                .first()
+                .and_then(|line| line.get("with")?.get(0));
+            potion.drink.iter().position(heading) == Some(2)
+                && effect.and_then(key_of) == Some(&self.key)
+        };
+        let Some(potion) = potions.find(plain) else {
+            return Vec::new();
+        };
+        let times = (self.amplifier + 1) as f64;
+        let stronger = |line: &Value| {
+            let mut line = line.clone();
+            let amount = line.get("with")?.get(0)?.as_str()?.parse::<f64>().ok()?;
+            line["with"][0] = decimal(amount * times).into();
+            Some(line)
+        };
+        potion.drink[3..].iter().filter_map(stronger).collect()
+    }
+}
+
+/// Neither good nor bad, which 1.20.1 writes as good.
+const NEUTRAL: [&str; 2] = ["glowing", "bad_omen"];
+
+/// `StringUtil.formatTickDuration`.
+fn clock(seconds: i64) -> String {
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    let seconds = seconds % 60;
+    if hours > 0 {
+        format!("{hours:02}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
     }
 }
 
@@ -350,12 +511,23 @@ pub fn own_lines(id: &str, components: Components<'_>) -> Vec<TooltipLine> {
         return Vec::new();
     }
     let item = short(id);
+    let tag = component(components, "custom_data");
+    // `ItemStack.TooltipPart.ADDITIONAL`.
+    let hidden = component(components, "tooltip_display")
+        .and_then(|display| display.get("hidden_components")?.as_array())
+        .is_some_and(|hidden| {
+            hidden
+                .iter()
+                .any(|part| part == "minecraft:potion_contents")
+        });
+    let own = super::tag_tooltips::lines(id, tag).filter(|_| !hidden);
     let mut lines = match potion_lines(item, components) {
+        _ if own.is_some() => own.unwrap_or_default(),
         Some(lines) => {
             // The modifiers and the blank line above them are icons instead.
-            let heading = |line| key_of(line) == Some("potion.whenDrank");
+            let heading = |line| key_of(line) == Some(WHEN_DRUNK);
             let end = match lines.iter().position(heading) {
-                Some(at) if ICONS.is_some() => at.saturating_sub(1),
+                Some(at) if shows_icons() => at.saturating_sub(1),
                 _ => lines.len(),
             };
             read(&lines[..end])
@@ -411,11 +583,71 @@ pub fn dyed_line(components: Components<'_>) -> Option<TooltipLine> {
 }
 
 /// What other mods add at the end.
-pub fn after(id: &str) -> Vec<TooltipLine> {
-    let item = TOOLTIPS.items.get(short(id));
-    item.map_or_else(Vec::new, |item| {
-        read(item.lines(KEYS.load(Ordering::Relaxed)).1)
-    })
+pub fn after(id: &str, components: Components<'_>) -> Vec<TooltipLine> {
+    let Some(item) = TOOLTIPS.items.get(short(id)) else {
+        return Vec::new();
+    };
+    let lines = item.lines(KEYS.load(Ordering::Relaxed)).1;
+    let bonus = efficiency(components);
+    match &*MINING_SPEED {
+        Some(mining) if bonus > 0.0 => {
+            let lines: Vec<_> = lines
+                .iter()
+                .map(|line| faster(line, &mining.key, bonus))
+                .collect();
+            read(&lines)
+        }
+        _ => read(lines),
+    }
+}
+
+/// `MiningSpeed.of`'s part from the Efficiency enchantment.
+fn efficiency(components: Components<'_>) -> f64 {
+    let level = component(components, "enchantments")
+        .and_then(|levels| levels.get("minecraft:efficiency")?.as_f64())
+        .unwrap_or(0.0);
+    if level > 0.0 {
+        level * level + 1.0
+    } else {
+        0.0
+    }
+}
+
+/// The number in a line that says a mining speed by `key`.
+fn speed_in<'a>(line: &'a Value, key: &str) -> Option<&'a str> {
+    let parts = line.get("extra")?.as_array()?;
+    let part = parts.iter().find(|part| key_of(part) == Some(key))?;
+    part.get("with")?.get(0)?.as_str()
+}
+
+/// `line` with `bonus` more, if it says a mining speed.
+fn faster(line: &Value, key: &str, bonus: f64) -> Value {
+    let mut line = line.clone();
+    let speed = speed_in(&line, key).and_then(|speed| speed.parse::<f64>().ok());
+    let parts = line.get_mut("extra").and_then(Value::as_array_mut);
+    if let (Some(speed), Some(parts)) = (speed, parts) {
+        for part in parts.iter_mut().filter(|part| key_of(part) == Some(key)) {
+            part["with"] = serde_json::json!([decimal(speed + bonus)]);
+        }
+    }
+    line
+}
+
+/// How fast the tool mines, as it ends the row of icons.
+// TODO: green or red beside the held tool's, as the icons should be too.
+fn mining_speed(item: &Item, components: Components<'_>) -> Option<[TextSpan; 2]> {
+    let mining = MINING_SPEED.as_ref()?;
+    let held = item.held.get(HELD_KEYS[0])?;
+    let speed = held
+        .after
+        .iter()
+        .find_map(|line| speed_in(line, &mining.key));
+    let speed = speed?.parse::<f64>().ok()? + efficiency(components);
+    let white = common::rgb(0xFF_FFFF);
+    Some([
+        TextSpan::new(mining.icon.clone(), white),
+        TextSpan::new(decimal(speed), white),
+    ])
 }
 
 /// An enchantment's lines: its name, as `Enchantment.getFullname` gives it,
@@ -482,6 +714,16 @@ fn modifier_form(modifier: &Modifier) -> Value {
         }});
     }
     form
+}
+
+/// Whether a plain stack of `id` protects its wearer (`ArmorItem`).
+pub fn has_armor(id: &str) -> bool {
+    let item = TOOLTIPS.items.get(short(id));
+    item.is_some_and(|item| {
+        let worn = |slot: &str| matches!(slot, "head" | "chest" | "legs" | "feet");
+        let armor = |modifier: &Modifier| modifier.attribute == "generic.armor";
+        item.modifiers.iter().any(|m| worn(&m.slot) && armor(m))
+    })
 }
 
 /// A potion's modifier, from the line that says it.
@@ -555,12 +797,32 @@ fn food_rows(id: &str) -> Vec<TooltipLine> {
 }
 
 /// The modifiers as a row of icons under the name, where a mod draws them so.
-/// `None` leaves them to their own lines.
-pub fn icon_row(id: &str, components: Components<'_>) -> Option<Vec<TooltipLine>> {
-    let icons = ICONS.as_ref()?;
+/// [`shows_icons`] tells if it does now. `visible` tells which components the
+/// stack doesn't hide; a potion's modifiers go by its effects.
+pub fn icon_row(
+    id: &str,
+    components: Components<'_>,
+    visible: impl Fn(&str) -> bool,
+) -> Vec<TooltipLine> {
+    let Some(icons) = ICONS.as_ref().filter(|_| !shift_held()) else {
+        // The mod that has icons draws food so whatever is held.
+        return if ICONS.is_some() {
+            food_rows(id)
+        } else {
+            Vec::new()
+        };
+    };
+    let potion = potion_lines(short(id), components);
+    let part = potion
+        .as_ref()
+        .map_or("attribute_modifiers", |_| "potion_contents");
+    if !visible(part) {
+        return food_rows(id);
+    }
+    let item = TOOLTIPS.items.get(short(id));
     let stack = component(components, "attribute_modifiers").and_then(Value::as_array);
     let own: Vec<_>;
-    let modifiers = match (stack, potion_lines(short(id), components)) {
+    let modifiers = match (stack, potion) {
         (Some(modifiers), _) => {
             own = modifiers.iter().filter_map(modifier_of).collect();
             &own
@@ -569,14 +831,26 @@ pub fn icon_row(id: &str, components: Components<'_>) -> Option<Vec<TooltipLine>
             own = lines.iter().filter_map(modifier_in).collect();
             &own
         }
-        (None, None) => match TOOLTIPS.items.get(short(id)) {
+        (None, None) => match item {
             Some(item) => &item.modifiers,
-            None => return Some(food_rows(id)),
+            None => return food_rows(id),
         },
     };
     let mut lines = rows(icons, modifiers, sharpness(components));
+    if let Some(speed) = item.and_then(|item| mining_speed(item, components))
+        && let Some(row) = lines.first_mut()
+    {
+        let plus = row
+            .spans
+            .last()
+            .is_some_and(|last| last.text == icons.other);
+        if plus {
+            row.spans.push(TextSpan::new(" ".to_owned(), common::WHITE));
+        }
+        row.spans.extend(speed);
+    }
     lines.extend(food_rows(id));
-    Some(lines)
+    lines
 }
 
 /// A stack's own modifier, back in 1.20.1's names.
@@ -827,6 +1101,71 @@ mod tests {
         // One the item doesn't listen to changes nothing.
         assert_eq!(item.lines(2).0.len(), 1);
         assert_eq!(item.lines(3).0.len(), 2);
+    }
+
+    #[test]
+    fn efficiency_adds_to_the_mining_speed() {
+        let line = serde_json::json!({"text": " ", "extra": [
+            {"translate": "speed", "fallback": "%s Mining Speed", "with": ["8"]}]});
+        assert_eq!(speed_in(&line, "speed"), Some("8"));
+        assert_eq!(speed_in(&line, "other"), None);
+        let levels = serde_json::json!({"minecraft:enchantments": {"minecraft:efficiency": 5}});
+        let bonus = efficiency(levels.as_object());
+        assert_eq!(bonus, 26.0);
+        let faster = faster(&line, "speed", bonus);
+        assert_eq!(speed_in(&faster, "speed"), Some("34"));
+        assert_eq!(efficiency(None), 0.0);
+        let odd = serde_json::json!("Mod");
+        assert_eq!(super::faster(&odd, "speed", bonus), odd);
+    }
+
+    #[test]
+    fn custom_effects_join_the_potions_own() {
+        let line = |key: &str| serde_json::json!({"translate": key});
+        let slow = CustomEffect::read(&serde_json::json!({
+            "Id": 99, "forge:id": "minecraft:slowness", "Amplifier": 1, "Duration": 400,
+        }));
+        let slow = slow.unwrap();
+        let drawn = slow.line(1.0);
+        assert_eq!(drawn["with"][1], "00:20");
+        assert_eq!(drawn["with"][0]["with"][1]["translate"], "potion.potency.1");
+        assert_eq!(slow.line(1.0)["color"], "red");
+        assert_eq!(slow.line(0.25)["with"][1], "00:05");
+        assert_eq!(clock(3661), "01:01:01");
+
+        let modifier = serde_json::json!({
+            "translate": "attribute.modifier.take.2",
+            "with": ["15", line("attribute.name.generic.movement_speed")],
+        });
+        let slowness = Potion {
+            name: "slowness".to_owned(),
+            color: 0,
+            drink: vec![
+                serde_json::json!({
+                    "translate": "potion.withDuration",
+                    "with": [line("effect.minecraft.slowness"), "01:30"],
+                }),
+                serde_json::json!({"text": ""}),
+                line(WHEN_DRUNK),
+                modifier,
+            ],
+            lingering: Vec::new(),
+            arrow: Vec::new(),
+        };
+        let modifiers = slow.modifiers([&slowness].into_iter());
+        assert_eq!(modifiers[0]["with"][0], "30");
+
+        let effects = || vec![line("new")];
+        let own = with_effects(slowness.drink.clone(), effects(), modifiers.clone());
+        let keys: Vec<_> = own.iter().map(|line| key_of(line).unwrap_or("")).collect();
+        let take = "attribute.modifier.take.2";
+        assert_eq!(
+            keys,
+            ["potion.withDuration", "new", "", WHEN_DRUNK, take, take]
+        );
+        let alone = with_effects(vec![line("effect.none")], effects(), modifiers);
+        assert_eq!(alone.len(), 4);
+        assert_eq!(with_effects(Vec::new(), effects(), Vec::new()).len(), 1);
     }
 
     #[test]

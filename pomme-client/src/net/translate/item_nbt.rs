@@ -3,10 +3,12 @@
 //! also stays whole as `custom_data`, which is what goes back to the server.
 //!
 //! Left out: a block's stored contents, banner patterns, written books,
-//! lodestones and instruments, which nothing here shows yet.
+//! lodestones and instruments. Their items read them from `custom_data`
+//! (`ui/tag_tooltips.rs`, `world/block/banner_items.rs`).
 
-use pomme_item::components::{NbtComponent, nbt_component};
+use pomme_item::components::{BundleContents, Component as _, NbtComponent, nbt_component};
 use pomme_item::hash::Names;
+use pomme_item::{ItemStack, ItemStackData};
 use pomme_modpack::Pack;
 use pomme_registry::builtin::DataComponentKind as Kind;
 use pomme_registry::{Identifier, Registry as _};
@@ -16,6 +18,8 @@ use super::components::json_to_nbt;
 
 /// Stacks within stacks, such as a bundle in a bundle.
 const MAX_DEPTH: usize = 4;
+/// A container's slots are numbered by a byte.
+const MAX_STORED: usize = 256;
 /// `ItemLore.MAX_LINES`.
 const MAX_LORE: usize = 256;
 
@@ -39,7 +43,8 @@ pub(super) fn components(item: &str, tag: &NbtCompound) -> Vec<(u32, Box<[u8]>)>
     let Some(pack) = pomme_modpack::active() else {
         return Vec::new();
     };
-    let mut out = Converted::new(PackNames(pack), 0);
+    let names = PackNames(pack);
+    let mut out = Converted::new(&names, 0);
     out.read(item, tag);
     let mut values = out.values;
     // `MapItem.getMapId`, which has no NBT form here: a var-int.
@@ -54,15 +59,38 @@ pub(super) fn components(item: &str, tag: &NbtCompound) -> Vec<(u32, Box<[u8]>)>
         .collect()
 }
 
-struct Converted {
-    names: PackNames,
+/// The stacks a container's `Items` holds, each with its slot.
+pub(crate) fn stored_stacks(container: &NbtCompound) -> Vec<(usize, ItemStackData)> {
+    let Some(pack) = pomme_modpack::active() else {
+        return Vec::new();
+    };
+    stored_stacks_with(container, &PackNames(pack))
+}
+
+fn stored_stacks_with(container: &NbtCompound, names: &dyn Names) -> Vec<(usize, ItemStackData)> {
+    let stacks = compounds(container, "Items").unwrap_or_default().iter();
+    let stacks = stacks.take(MAX_STORED).filter_map(|entry| {
+        let slot = number(entry, "Slot").unwrap_or(0) & 0xFF;
+        let stack = Converted::new(names, 1).stack(entry)?;
+        let alone = NbtTag::List(NbtList::Compound(vec![stack]));
+        let read = BundleContents::from_nbt(&alone, names)?;
+        match read.items.into_iter().next()? {
+            ItemStack::Present(stack) => Some((slot as usize, stack)),
+            ItemStack::Empty => None,
+        }
+    });
+    stacks.collect()
+}
+
+struct Converted<'a> {
+    names: &'a dyn Names,
     depth: usize,
     values: Vec<(Kind, Box<[u8]>)>,
     tags: NbtCompound,
 }
 
-impl Converted {
-    fn new(names: PackNames, depth: usize) -> Self {
+impl<'a> Converted<'a> {
+    fn new(names: &'a dyn Names, depth: usize) -> Self {
         Self {
             names,
             depth,
@@ -73,7 +101,7 @@ impl Converted {
 
     /// Adds a component in its present saved form, unless that is no good.
     fn put(&mut self, kind: Kind, tag: NbtTag) {
-        if let NbtComponent::Value(value) = nbt_component(kind, &tag, &self.names) {
+        if let NbtComponent::Value(value) = nbt_component(kind, &tag, self.names) {
             self.values.push((kind, value));
             self.tags.insert(kind.to_str(), tag);
         }
@@ -100,7 +128,7 @@ impl Converted {
         if let Some(modifiers) = compounds(tag, "AttributeModifiers") {
             self.attributes(modifiers);
         }
-        self.potion(tag);
+        self.potion(item, tag);
         if let Some(trim) = tag.compound("Trim").and_then(trim) {
             self.put(Kind::Trim, trim);
         }
@@ -184,7 +212,7 @@ impl Converted {
                 }
                 // One this client lacks would take the others with it.
                 let alone = NbtTag::List(NbtList::Compound(vec![entry.clone()]));
-                let read = nbt_component(Kind::AttributeModifiers, &alone, &self.names);
+                let read = nbt_component(Kind::AttributeModifiers, &alone, self.names);
                 matches!(read, NbtComponent::Value(_)).then_some(entry)
             };
             kept.extend(entry());
@@ -194,12 +222,12 @@ impl Converted {
     }
 
     /// `PotionUtils`.
-    fn potion(&mut self, tag: &NbtCompound) {
+    fn potion(&mut self, item: &str, tag: &NbtCompound) {
         let mut contents = NbtCompound::new();
         if let Some(name) = tag.string("Potion") {
             let name = Identifier::new(name.to_str()).to_string();
             let known = NbtTag::String(name.as_str().into());
-            if let NbtComponent::Value(_) = nbt_component(Kind::PotionContents, &known, &self.names)
+            if let NbtComponent::Value(_) = nbt_component(Kind::PotionContents, &known, self.names)
             {
                 contents.insert("potion", known);
             } else if let Some(potion) = crate::ui::pack_tooltips::potion(&name) {
@@ -209,14 +237,16 @@ impl Converted {
         }
         if let Some(color) = number(tag, "CustomPotionColor") {
             contents.insert("custom_color", NbtTag::Int(color));
+        } else if contents.is_empty() && POTIONS.contains(&item) {
+            contents.insert("custom_color", NbtTag::Int(NO_POTION));
         }
         let mut effects = Vec::new();
         for effect in compounds(tag, "CustomPotionEffects").unwrap_or_default() {
-            let Some(id) = effect.string("forge:id") else {
+            let Some(id) = self.effect(effect) else {
                 continue;
             };
             let mut entry = NbtCompound::new();
-            entry.insert("id", NbtTag::String(id.to_owned()));
+            entry.insert("id", string(id));
             let amplifier = number(effect, "Amplifier").unwrap_or(0) & 0xFF;
             entry.insert("amplifier", NbtTag::Byte(amplifier as i8));
             let duration = number(effect, "Duration").unwrap_or(0);
@@ -232,7 +262,7 @@ impl Converted {
             entry.insert("show_icon", byte(icon));
             let alone = NbtTag::List(NbtList::Compound(vec![entry.clone()]));
             let alone = map([("custom_effects", alone)]);
-            let read = nbt_component(Kind::PotionContents, &alone, &self.names);
+            let read = nbt_component(Kind::PotionContents, &alone, self.names);
             if matches!(read, NbtComponent::Value(_)) {
                 effects.push(entry);
             }
@@ -246,6 +276,15 @@ impl Converted {
         }
     }
 
+    /// `ForgeHooks.loadMobEffect`: the name Forge adds, or vanilla's number.
+    fn effect(&self, effect: &NbtCompound) -> Option<String> {
+        if let Some(id) = effect.string("forge:id").filter(|id| !id.is_empty()) {
+            return Some(id.to_string());
+        }
+        let id = u32::try_from(number(effect, "Id")?).ok()?;
+        Some(self.names.name("mob_effect", id)?.to_string())
+    }
+
     fn stacks(&mut self, kind: Kind, tag: &NbtCompound, key: &str) {
         if self.depth >= MAX_DEPTH {
             return;
@@ -254,27 +293,32 @@ impl Converted {
             .unwrap_or_default()
             .iter()
             .filter_map(|stack| {
-                let item = Identifier::new(stack.string("id")?.to_str()).to_string();
-                let count = number(stack, "Count").filter(|count| (1..=99).contains(count))?;
-                let mut inner = Self::new(PackNames(self.names.0), self.depth + 1);
-                if let Some(tag) = stack.compound("tag") {
-                    inner.read(&item, tag);
-                    inner.put(Kind::CustomData, NbtTag::Compound(tag.clone()));
-                }
-                let stack = NbtCompound::from_values(vec![
-                    ("id".into(), string(&item)),
-                    ("count".into(), NbtTag::Int(count)),
-                    ("components".into(), NbtTag::Compound(inner.tags)),
-                ]);
+                let stack = self.stack(stack)?;
                 // As above: an unknown item would take the others with it.
                 let alone = NbtTag::List(NbtList::Compound(vec![stack.clone()]));
-                let read = nbt_component(kind, &alone, &self.names);
+                let read = nbt_component(kind, &alone, self.names);
                 matches!(read, NbtComponent::Value(_)).then_some(stack)
             })
             .collect();
         if !stacks.is_empty() {
             self.put(kind, NbtTag::List(NbtList::Compound(stacks)));
         }
+    }
+
+    /// A saved stack in its present form.
+    fn stack(&self, stack: &NbtCompound) -> Option<NbtCompound> {
+        let item = Identifier::new(stack.string("id")?.to_str()).to_string();
+        let count = number(stack, "Count").filter(|count| (1..=99).contains(count))?;
+        let mut inner = Self::new(self.names, self.depth + 1);
+        if let Some(tag) = stack.compound("tag") {
+            inner.read(&item, tag);
+            inner.put(Kind::CustomData, NbtTag::Compound(tag.clone()));
+        }
+        Some(NbtCompound::from_values(vec![
+            ("id".into(), string(&item)),
+            ("count".into(), NbtTag::Int(count)),
+            ("components".into(), NbtTag::Compound(inner.tags)),
+        ]))
     }
 
     /// `ItemStack.TooltipPart`'s bits.
@@ -456,6 +500,15 @@ fn byte(on: bool) -> NbtTag {
     NbtTag::Byte(i8::from(on))
 }
 
+const POTIONS: [&str; 4] = [
+    "minecraft:potion",
+    "minecraft:splash_potion",
+    "minecraft:lingering_potion",
+    "minecraft:tipped_arrow",
+];
+/// `PotionUtils.getColor` without a potion, whatever effects are added.
+const NO_POTION: i32 = 0xF8_00F8;
+
 /// `CompoundTag.getInt`: any number does.
 fn number(tag: &NbtCompound, key: &str) -> Option<i32> {
     pomme_item::components::nbt_int(tag.get(key)?)
@@ -499,4 +552,84 @@ pub(super) fn enchantment_registry() -> Option<Vec<u8>> {
         NbtTag::Compound(NbtCompound::new()).write(&mut out);
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use pomme_item::components::PotionContents;
+    use pomme_registry::builtin::ItemKind;
+
+    use super::*;
+
+    /// 1.20.1's own numbers for two effects.
+    struct Vanilla;
+
+    impl Names for Vanilla {
+        fn name(&self, registry: &str, id: u32) -> Option<Identifier> {
+            let name = match (registry, id) {
+                ("mob_effect", 1) => "speed",
+                ("mob_effect", 2) => "slowness",
+                _ => return None,
+            };
+            Some(Identifier::new(name))
+        }
+
+        fn id(&self, _: &str, _: &Identifier) -> Option<u32> {
+            None
+        }
+    }
+
+    #[test]
+    fn an_effect_may_have_only_its_number() {
+        let effect = |id: NbtTag, name: Option<&str>| {
+            let mut effect = NbtCompound::new();
+            effect.insert("Id", id);
+            effect.insert("Duration", NbtTag::Int(40));
+            if let Some(name) = name {
+                effect.insert("forge:id", string(name));
+            }
+            effect
+        };
+        let effects = vec![
+            effect(NbtTag::Byte(2), None),
+            effect(NbtTag::Int(1), Some("minecraft:haste")),
+            effect(NbtTag::Int(-7), None),
+            effect(NbtTag::Int(1), Some("")),
+        ];
+        let effects = NbtTag::List(NbtList::Compound(effects));
+        let tag = NbtCompound::from_values(vec![("CustomPotionEffects".into(), effects)]);
+        let mut converted = Converted::new(&Vanilla, 0);
+        converted.potion("minecraft:potion", &tag);
+        let contents = converted.tags.get("minecraft:potion_contents").unwrap();
+        let contents = PotionContents::from_nbt(contents, &Vanilla).unwrap();
+        let text = format!("{contents:?}").to_lowercase();
+        let place = |name: &str| text.find(name).unwrap_or_else(|| panic!("{name}: {text}"));
+        assert!(place("slowness") < place("haste") && place("haste") < place("speed"));
+        assert_eq!(text.matches("duration").count(), 3);
+    }
+
+    #[test]
+    fn stored_stacks_keep_their_slots() {
+        let stack = |id: &str, slot: i8, count: i8| {
+            NbtCompound::from_values(vec![
+                ("id".into(), string(id)),
+                ("Slot".into(), NbtTag::Byte(slot)),
+                ("Count".into(), NbtTag::Byte(count)),
+            ])
+        };
+        let stacks = vec![
+            stack("minecraft:stone", 3, 5),
+            stack("nobody:knows", 4, 1),
+            stack("minecraft:dirt", 26, 0),
+            stack("minecraft:dirt", -1, 1),
+        ];
+        let items = NbtTag::List(NbtList::Compound(stacks));
+        let stored = NbtCompound::from_values(vec![("Items".into(), items)]);
+        let stacks = stored_stacks_with(&stored, &Vanilla);
+        let found: Vec<_> = stacks
+            .iter()
+            .map(|(slot, s)| (*slot, s.kind, s.count))
+            .collect();
+        assert_eq!(found, [(3, ItemKind::Stone, 5), (255, ItemKind::Dirt, 1)]);
+    }
 }

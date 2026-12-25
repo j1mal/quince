@@ -79,6 +79,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/lionfishapi.json"),
     ),
     (
+        "miningspeedtooltips",
+        include_str!("../../modded/compat/miningspeedtooltips.json"),
+    ),
+    (
         "mowziesmobs",
         include_str!("../../modded/compat/mowziesmobs.json"),
     ),

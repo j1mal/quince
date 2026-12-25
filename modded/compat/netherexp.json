@@ -9,5 +9,6 @@
         [20, "textures/entity/blaze/lit.png"]
       ]
     }
-  }
+  },
+  "nether_fog": [0.0, 1.0]
 }

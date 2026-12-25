@@ -12,6 +12,7 @@ pub(crate) mod rhi;
 mod screenshot;
 pub(crate) mod shader;
 pub mod texture_pool;
+pub mod trims;
 pub(crate) mod util;
 
 pub(crate) const MAX_FRAMES_IN_FLIGHT: usize = 3;
@@ -2972,6 +2973,7 @@ impl Renderer {
                 self.menu_pipeline.mc_font_sampler(),
             );
         }
+        self.entity_renderer.upload_trims(&self.ctx.device);
         let pack_drawn = self.render_pack_world(&encoder, frame, &mode);
 
         // Depth kept past the pass: distant terrain draws against it in

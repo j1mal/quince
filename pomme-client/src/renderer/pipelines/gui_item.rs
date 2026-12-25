@@ -92,6 +92,11 @@ impl GuiItemPipeline {
 
     pub fn rebind_atlas(&mut self, device: &rhi::backend::Device, atlas: &TextureAtlas) {
         self.shared.rebind_atlas(device, atlas);
+        // The heads' groups hold the old atlas's glint.
+        for skin in self.head_skins.values_mut() {
+            skin.group.destroy(device);
+            skin.group = self.shared.texture_group(device, skin.texture.handle());
+        }
     }
 
     /// Binds for `items` bakes with `colors` tints between them.
