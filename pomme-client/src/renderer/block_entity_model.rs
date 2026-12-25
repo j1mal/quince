@@ -58,7 +58,7 @@ fn bake_literal(
             name: (*name).into(),
             offset: *offset,
             default_rotation: Vec3::new(0.0, *y_rot, 0.0),
-            cubes: Vec::new(),
+            cubes: vec![*cube],
             parent: None,
         });
     }
@@ -135,6 +135,29 @@ pub fn bake_banner_models() -> [BakedEntityModel; 2] {
         bake_literal(parts, (64, 64), FACE_ALL)
     };
     [model(true), model(false)]
+}
+
+/// `BookModel.createBodyLayer`, on the 64x32 `enchanting_table_book`: the
+/// lids, the seam, the pages' two halves and two loose ones. How they stand is
+/// `BookPose::parts`.
+pub fn bake_book_model() -> BakedEntityModel {
+    let part = |name, z: f32, origin, size, tex_offset| {
+        let cube = cube(origin, size, tex_offset);
+        (name, Vec3::new(0.0, 0.0, z), 0.0, cube)
+    };
+    let page = |name| part(name, 0.0, [0.0, -4.0, 0.0], [5.0, 8.0, 0.005], (24, 10));
+    let lid = [6.0, 10.0, 0.005];
+    let pages = [5.0, 8.0, 1.0];
+    let parts = [
+        part("left_lid", -1.0, [-6.0, -5.0, -0.005], lid, (0, 0)),
+        part("right_lid", 1.0, [0.0, -5.0, -0.005], lid, (16, 0)),
+        part("seam", 0.0, [-1.0, -5.0, 0.0], [2.0, 10.0, 0.005], (12, 0)),
+        part("left_pages", 0.0, [0.0, -4.0, -0.99], pages, (0, 10)),
+        part("right_pages", 0.0, [0.0, -4.0, -0.01], pages, (12, 10)),
+        page("flip_page1"),
+        page("flip_page2"),
+    ];
+    bake_literal(&parts, (64, 32), FACE_ALL)
 }
 
 /// `ConduitRenderer`'s shell, cage, wind and eye layers.

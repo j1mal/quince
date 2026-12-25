@@ -17,14 +17,18 @@ use super::json_bundle::JsonBundle;
 use super::render_assets::{FaceTextures, LoadProgress, Tint};
 use crate::assets::AssetId;
 use crate::renderer::block_entity_model::{
-    POT_BASE_PARTS, SkullKind, bake_conduit_models, bake_decorated_pot_model, bake_shield_model,
-    bake_skull_model,
+    BANNER_FLAG, POT_BASE_PARTS, SkullKind, bake_banner_models, bake_conduit_models,
+    bake_decorated_pot_model, bake_shield_model, bake_shulker_box_model, bake_skull_model,
 };
 use crate::renderer::chunk::mesher::Colormap;
-use crate::renderer::entity_model::{PartAnim, cube_face_positions, cube_face_uvs};
+use crate::renderer::entity_model::{
+    ModelConvention, PartAnim, cube_face_positions, cube_face_uvs,
+};
+use crate::renderer::pipelines::block_entity::is_christmas;
+use crate::renderer::pipelines::entity_renderer::dye_color_tint;
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId};
-use crate::world::block_entity::pottery_pattern;
+use crate::world::block_entity::{DYE_COLOR_NAMES, pottery_pattern};
 
 /// Source-pinned selections prepared before the model worker starts. Only
 /// content suppliers cross the thread boundary; parsing and baking stay there.
@@ -310,6 +314,9 @@ struct ElementDef {
     faces: HashMap<String, FaceDef>,
     #[serde(default = "default_true", deserialize_with = "gson_bool")]
     shade: bool,
+    /// The face it is shaded as, which took the place of `shade: false`.
+    #[serde(default)]
+    shade_direction_override: Option<String>,
     #[serde(default)]
     light_emission: u8,
 }
@@ -1185,11 +1192,10 @@ pub fn bake_item_models(
     };
 
     let chest = resolve_model("item/template_chest", inputs, &mut model_cache);
-    register_special(
-        "chest",
-        &chest,
-        bake_chest_item_model(chest.gui_transform, chest.gui_light),
-    );
+    for (item, texture) in chest_items() {
+        let model = bake_chest_item_model(texture, chest.gui_transform, chest.gui_light);
+        register_special(item, &chest, model);
+    }
 
     for kind in SkullKind::ALL {
         let name = kind.item_name();
@@ -1234,6 +1240,65 @@ pub fn bake_item_models(
         shield.gui_light,
     );
     register_special("shield", &shield, model);
+
+    // `ShulkerBoxSpecialRenderer`, closed.
+    let base = resolve_model("item/shulker_box", inputs, &mut model_cache);
+    let shulker = bake_shulker_box_model().with_convention(ModelConvention::BlockYUp);
+    let item = Mat4::from_translation(Vec3::new(0.5, 1.4995, 0.5))
+        * Mat4::from_rotation_x(PI)
+        * Mat4::from_scale(Vec3::splat(0.9995));
+    for color in std::iter::once("").chain(DYE_COLOR_NAMES) {
+        let (name, texture) = match color {
+            "" => ("shulker_box".to_owned(), "shulker".to_owned()),
+            color => (format!("{color}_shulker_box"), format!("shulker_{color}")),
+        };
+        let model = bake_entity_item_model(
+            &shulker,
+            item,
+            &format!("entity/shulker/{texture}"),
+            (64, 64),
+            base.gui_transform,
+            base.gui_light,
+        );
+        register_special(&name, &base, model);
+    }
+
+    // `BannerSpecialRenderer`: the pole and bar, then the flag in its dye.
+    // TODO: the patterns of the stack.
+    let base = resolve_model("item/template_banner", inputs, &mut model_cache);
+    let [banner, _] = bake_banner_models();
+    let item = Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
+        * Mat4::from_scale(Vec3::new(1.0, -1.0, -1.0) * (2.0 / 3.0));
+    for (index, color) in DYE_COLOR_NAMES.iter().enumerate() {
+        let part = |flag: bool, texture| {
+            let mut part = banner.clone();
+            for each in &mut part.parts {
+                if (each.name == BANNER_FLAG) != flag {
+                    each.cubes.clear();
+                }
+            }
+            let size = (64, 64);
+            bake_entity_item_model(
+                &part,
+                item,
+                texture,
+                size,
+                base.gui_transform,
+                base.gui_light,
+            )
+        };
+        let mut model = part(false, "entity/banner/banner_base");
+        let mut flag = part(true, "entity/banner/base");
+        let [r, g, b, _] = dye_color_tint(index as u8).map(|c| (c * 255.0).round() as u32);
+        for quad in &mut flag.quads {
+            quad.tint_index = Some(0);
+        }
+        model.quads.append(&mut flag.quads);
+        let name = format!("{color}_banner");
+        register_special(&name, &base, model);
+        let dye = ItemTintSource::Constant(opaque(r << 16 | g << 8 | b));
+        tint_sources.insert(name, vec![dye]);
+    }
 
     // `ConduitSpecialRenderer`, under the item's own translation.
     let conduit = resolve_model("item/conduit", inputs, &mut model_cache);
@@ -1479,8 +1544,32 @@ fn bake_decorated_pot_item_model(gui: DisplayTransform, gui_light: GuiLight) -> 
     }
 }
 
-fn bake_chest_item_model(gui: DisplayTransform, gui_light: GuiLight) -> BakedModel {
-    let tex = "entity/chest/normal";
+/// The chest items and their textures, as `items/<name>.json` has them.
+fn chest_items() -> [(&'static str, &'static str); 11] {
+    let christmas = "entity/chest/christmas";
+    let normal = |texture| if is_christmas() { christmas } else { texture };
+    [
+        ("chest", normal("entity/chest/normal")),
+        ("trapped_chest", normal("entity/chest/trapped")),
+        ("ender_chest", "entity/chest/ender"),
+        ("copper_chest", "entity/chest/copper"),
+        ("exposed_copper_chest", "entity/chest/copper_exposed"),
+        ("weathered_copper_chest", "entity/chest/copper_weathered"),
+        ("oxidized_copper_chest", "entity/chest/copper_oxidized"),
+        ("waxed_copper_chest", "entity/chest/copper"),
+        ("waxed_exposed_copper_chest", "entity/chest/copper_exposed"),
+        (
+            "waxed_weathered_copper_chest",
+            "entity/chest/copper_weathered",
+        ),
+        (
+            "waxed_oxidized_copper_chest",
+            "entity/chest/copper_oxidized",
+        ),
+    ]
+}
+
+fn bake_chest_item_model(tex: &str, gui: DisplayTransform, gui_light: GuiLight) -> BakedModel {
     let mut quads = Vec::new();
     let shades = vanilla_gui_face_shades(gui, gui_light);
     add_chest_cube(
@@ -2137,9 +2226,12 @@ fn bake_resolved_model(
 
             // Vanilla `FaceBakery.bakeQuad`: the shade direction is the
             // rotated quad's nearest cardinal, `UP` for a degenerate quad.
-            let shade_face = element
-                .shade
-                .then(|| direction_from_positions(&positions).unwrap_or(Direction::Up));
+            let shade_face = element.shade.then(|| {
+                let name = element.shade_direction_override.as_deref();
+                name.and_then(Direction::from_str)
+                    .or_else(|| direction_from_positions(&positions))
+                    .unwrap_or(Direction::Up)
+            });
 
             quads.push(BakedQuad {
                 positions,
@@ -2731,7 +2823,8 @@ mod tests {
 
     #[test]
     fn chest_body_faces_match_vanilla_modelpart_cube() {
-        let model = bake_chest_item_model(gui_transform(45.0), GuiLight::Side);
+        let model =
+            bake_chest_item_model("entity/chest/normal", gui_transform(45.0), GuiLight::Side);
         assert_eq!(model.quads.len(), 18);
 
         let x0 = 1.0 / 16.0;
@@ -2799,6 +2892,7 @@ mod tests {
                 rotation: None,
                 faces: HashMap::from([("west".to_string(), face)]),
                 shade: true,
+                shade_direction_override: None,
                 light_emission: 0,
             }],
             ambient_occlusion: true,
@@ -2833,6 +2927,7 @@ mod tests {
                     .map(|d| (d.name().to_string(), face()))
                     .collect(),
                 shade: true,
+                shade_direction_override: None,
                 light_emission: 0,
             }],
             ambient_occlusion: true,
@@ -2905,6 +3000,7 @@ mod tests {
                 rotation: None,
                 faces: HashMap::from([("south".to_string(), face)]),
                 shade: true,
+                shade_direction_override: None,
                 light_emission: 0,
             }],
             ambient_occlusion: true,

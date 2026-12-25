@@ -97,9 +97,9 @@ pub fn is_modded_sign(name: &str) -> bool {
     name.contains(':') && block_kind(name).is_some()
 }
 
-/// Vanilla's kind for a mod's own sign block entity type, such as
-/// `mod:hanging_sign`; any other kind stays. What draws and edits a sign also
-/// asks [`block_kind`], so a type only named like one stays unseen.
+/// Vanilla's kind for a mod's own sign or enchanting table block entity type,
+/// such as `mod:hanging_sign`; any other kind stays. What draws and edits a
+/// sign also asks [`block_kind`], so a type only named like one stays unseen.
 pub fn vanilla_kind(kind: BlockEntityKind) -> BlockEntityKind {
     let Some((_, path)) = kind
         .to_str()
@@ -112,6 +112,9 @@ pub fn vanilla_kind(kind: BlockEntityKind) -> BlockEntityKind {
         BlockEntityKind::HangingSign
     } else if path == "sign" || path.ends_with("_sign") {
         BlockEntityKind::Sign
+    } else if path == "enchanting_table" {
+        // Easy Magic puts its own type on vanilla's table.
+        BlockEntityKind::EnchantingTable
     } else {
         kind
     }

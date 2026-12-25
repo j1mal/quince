@@ -17,6 +17,7 @@ use crate::renderer::{block_entity_model, rhi, texture_pool, util};
 use crate::resources::{ResourceId, ResourceManager, resource_id};
 use crate::world::block_entity::DYE_COLOR_NAMES;
 use crate::world::modded_signs;
+use crate::world::open_book::BookPose;
 
 pub struct BlockEntityRenderInfo {
     pub pos: BlockPos,
@@ -42,6 +43,8 @@ pub struct BlockEntityRenderInfo {
     pub head_skin: Option<String>,
     pub conduit: Option<ConduitRender>,
     pub pot: Option<PotRender>,
+    /// The book over an enchanting table or on a lectern.
+    pub book: Option<BookPose>,
 }
 
 /// `ConduitRenderState`, with the camera the eye faces.
@@ -358,6 +361,11 @@ const TRAPPED_CHEST_TEXTURES: &[&[ResourceId]] = chest_textures!("trapped");
 const ENDER_CHEST_TEXTURES: &[&[ResourceId]] =
     &[&[resource_id!("minecraft:textures/entity/chest/ender.png")]];
 
+/// `EnchantTableRenderer.BOOK_TEXTURE`.
+const BOOK_TEXTURES: &[&[ResourceId]] = &[&[resource_id!(
+    "minecraft:textures/entity/enchantment/enchanting_table_book.png"
+)]];
+
 const SHULKER_TEXTURES: &[&[ResourceId]] = &[
     &[resource_id!(
         "minecraft:textures/entity/shulker/shulker_white.png"
@@ -429,6 +437,9 @@ fn model_matrix(
     anchor: glam::DVec3,
 ) -> glam::Mat4 {
     let block_center = (info.pos.corner() - anchor + glam::DVec3::new(0.5, 0.0, 0.5)).as_vec3();
+    if let Some(book) = &info.book {
+        return block_matrix(info, anchor) * book.place;
+    }
     match (info.placement, model.convention) {
         (Some((_, placement)), _) => block_matrix(info, anchor) * placement,
         // With the 180 yaw offset and the convention's baked-in flip
@@ -476,8 +487,19 @@ fn base_part_count(info: &BlockEntityRenderInfo, model: &BakedEntityModel) -> us
 }
 
 /// The parts' pose: a chest's or shulker box's lid, a banner's flag, or a
-/// skull's jaw or ears.
+/// skull's jaw or ears, or a book's pages.
 fn part_anim(info: &BlockEntityRenderInfo, model: &BakedEntityModel) -> PartAnim {
+    if let Some(book) = &info.book {
+        let parts = book.parts();
+        let each = |part: fn((f32, f32)) -> glam::Vec3| {
+            parts.into_iter().map(part).enumerate().collect::<Vec<_>>()
+        };
+        return PartAnim {
+            rotation: each(|(turn, _)| glam::Vec3::new(0.0, turn, 0.0)),
+            translation: each(|(_, x)| glam::Vec3::new(x, 0.0, 0.0)),
+            ..Default::default()
+        };
+    }
     match (&info.banner, info.skull_animation) {
         (Some(banner), _) => flag_anim(model, banner.phase),
         (None, Some(animation)) => block_entity_model::skull_pose(model, animation),
@@ -607,7 +629,7 @@ pub fn yaw_for_block(kind: BlockEntityKind, props: &crate::world::block::PropMap
 /// date), decided once at renderer construction. The check runs before the
 /// trapped-chest one there, so trapped chests turn christmas too; ender and
 /// copper chests never do.
-fn is_christmas() -> bool {
+pub(crate) fn is_christmas() -> bool {
     let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
     now.month() == time::Month::December && (24..=26).contains(&now.day())
 }
@@ -697,6 +719,18 @@ fn base_kind_definitions() -> Vec<KindDef> {
             models: vec![block_entity_model::bake_decorated_pot_model()],
             tex_variants: DECORATED_POT_TEXTURES,
             tex_size: 32,
+        },
+        KindDef {
+            kind: BlockEntityKind::EnchantingTable,
+            models: vec![block_entity_model::bake_book_model()],
+            tex_variants: BOOK_TEXTURES,
+            tex_size: 64,
+        },
+        KindDef {
+            kind: BlockEntityKind::Lectern,
+            models: vec![block_entity_model::bake_book_model()],
+            tex_variants: BOOK_TEXTURES,
+            tex_size: 64,
         },
     ]
 }
@@ -1185,6 +1219,23 @@ fn build_entry(
     }
 }
 
+/// A texture, or the first frame of an animated one.
+// TODO: play it; vanilla has these in atlases of their own that do.
+fn load_still(resources: &dyn ResourceManager, key: &ResourceId) -> Option<(Vec<u8>, u32, u32)> {
+    let (pixels, width, height) = util::load_asset_png(resources, key)?;
+    let frame = MippedSprite::load(resources, key)
+        .filter(|sprite| sprite.size != (width, height))
+        .and_then(|sprite| {
+            let (width, height) = sprite.size;
+            Some((
+                sprite.frames.into_iter().next()?.into_iter().next()?,
+                width,
+                height,
+            ))
+        });
+    Some(frame.unwrap_or((pixels, width, height)))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_texture_slot(
     device: &rhi::backend::Device,
@@ -1198,7 +1249,7 @@ fn build_texture_slot(
 ) -> TextureSlot {
     let (pixels, width, height) = keys
         .iter()
-        .find_map(|key| util::load_asset_png(resources, key))
+        .find_map(|key| load_still(resources, key))
         .unwrap_or_else(|| {
             tracing::warn!("Failed to load BE texture {:?}, using fallback", keys);
             fallback_texture(fallback_tex_size)

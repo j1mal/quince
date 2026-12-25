@@ -75,6 +75,7 @@ use crate::world::block_entity_anim::BlockEntityAnimStore;
 use crate::world::chunk::ChunkStore;
 use crate::world::environment::Skybox;
 use crate::world::old_light;
+use crate::world::open_book::BookPose;
 use crate::world::tick_rate::TickRateManager;
 
 /// The F3 "Mesh gate" line: among in-frustum columns, the sections drawn and
@@ -6581,6 +6582,14 @@ pub fn update_game(
                     return None;
                 }
                 let props = block_state_data.properties();
+                let book = match be.kind {
+                    BlockEntityKind::EnchantingTable => be.book.map(|book| book.pose(partial_tick)),
+                    BlockEntityKind::Lectern => BookPose::on_lectern(props),
+                    _ => None,
+                };
+                if be.kind == BlockEntityKind::Lectern && book.is_none() {
+                    return None;
+                }
                 let banner = crate::world::block_entity::BannerBlock::of(id, props);
                 let skull = crate::world::block_entity::SkullBlock::of(id, props);
                 let head_skin = skull
@@ -6689,6 +6698,7 @@ pub fn update_game(
                                 camera_orientation: gfx.renderer.camera_orientation(),
                             }
                         }),
+                        book,
                         pot: (be.kind == BlockEntityKind::DecoratedPot).then(|| {
                             let [back, left, right, front] =
                                 decorated_pot_patterns(&be.nbt, &game.registries);
@@ -7859,6 +7869,7 @@ fn held_items(entity: &LivingEntity) -> [Option<ItemStackData>; 2] {
 
 fn tick_spawners(game: &mut GameState, camera_pos: DVec3) {
     let players = spawner_players(game);
+    crate::world::open_book::tick_books(&mut game.chunk_store, &players);
     for pos in game.chunk_store.block_entities.tick_spawners(&players) {
         let at = pos.corner() + dvec3(fastrand::f64(), fastrand::f64(), fastrand::f64());
         game.particle_store.add_spawner_particles(at, camera_pos);

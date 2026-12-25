@@ -18,6 +18,7 @@ use crate::ui::common::HeadProfile;
 use crate::world::block::{BlockStateData, PropMap};
 use crate::world::conduit::ConduitState;
 use crate::world::modded_signs;
+use crate::world::open_book::EnchantingBook;
 use crate::world::spawner::Spawner;
 
 #[derive(Clone)]
@@ -35,6 +36,8 @@ pub struct StoredBlockEntity {
     /// A skull's owner, whose skin a player head draws.
     pub owner: Option<HeadProfile>,
     pub conduit: Option<ConduitState>,
+    /// The book over an enchanting table.
+    pub book: Option<EnchantingBook>,
     /// A mob spawner's spin and delay.
     pub spawner: Option<Spawner>,
     /// A decorated pot's last wobble.
@@ -70,6 +73,7 @@ impl StoredBlockEntity {
             skull,
             owner,
             conduit,
+            book: (kind == BlockEntityKind::EnchantingTable).then(EnchantingBook::default),
             spawner,
             pot_wobble: None,
             vault,
@@ -97,6 +101,9 @@ impl StoredBlockEntity {
         {
             spawner.keep_spin(old);
         }
+        self.book = self
+            .book
+            .map(|new| old.and_then(|old| old.book).unwrap_or(new));
         self.pot_wobble = old.and_then(|old| old.pot_wobble);
         if let (Some(vault), Some(old)) = (&mut self.vault, old.and_then(|old| old.vault.as_ref()))
         {
@@ -297,7 +304,18 @@ pub fn drawn_by_pipeline(kind: BlockEntityKind, has_block_model: bool) -> bool {
 /// any data from the server: [`rendered_kind`]'s, and signs, whose editor
 /// opens on the empty sign the placement made.
 fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
-    rendered_kind(name).or_else(|| modded_signs::block_kind(name))
+    rendered_kind(name)
+        .or_else(|| modded_signs::block_kind(name))
+        .or_else(|| book_kind(name))
+}
+
+/// The blocks with a book drawn over their model.
+fn book_kind(name: &str) -> Option<BlockEntityKind> {
+    match name {
+        "enchanting_table" => Some(BlockEntityKind::EnchantingTable),
+        "lectern" => Some(BlockEntityKind::Lectern),
+        _ => None,
+    }
 }
 
 /// Kinds [`synthesized_kind`] makes entries for; used to detect entries
@@ -315,6 +333,8 @@ fn is_synthesized(kind: BlockEntityKind) -> bool {
             | BlockEntityKind::DecoratedPot
             | BlockEntityKind::Sign
             | BlockEntityKind::HangingSign
+            | BlockEntityKind::EnchantingTable
+            | BlockEntityKind::Lectern
     )
 }
 
@@ -476,7 +496,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         // Misc block entities
         | "conduit" | "decorated_pot" | "end_portal" | "end_gateway"
         | "beacon" | "spawner" | "trial_spawner" | "vault"
-        | "brewing_stand" | "lectern" | "campfire" | "soul_campfire"
+        | "brewing_stand" | "lectern" | "enchanting_table" | "campfire" | "soul_campfire"
         | "beehive" | "bee_nest" | "bell" | "suspicious_sand" | "suspicious_gravel"
         | "crafter"
     )
