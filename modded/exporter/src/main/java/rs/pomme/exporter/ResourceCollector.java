@@ -54,8 +54,8 @@ final class ResourceCollector {
     private record Source(String mod, Reader file) {}
 
     /** The asset folders the client reads. */
-    private static final List<String> FOLDERS = List.of("atlases", "blockstates", "font", "lang", "models",
-            "particles", "sounds", "textures");
+    private static final List<String> FOLDERS = List.of("animations", "atlases", "blockstates", "font", "geo", "lang",
+            "models", "particles", "sounds", "textures");
 
     private final Path out;
     /** Every mod's version of each file, in load order. */

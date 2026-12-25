@@ -76,9 +76,17 @@ final class TooltipCapture {
             String name = Export.name(BuiltInRegistries.ITEM.getKey(item));
             try {
                 ItemStack stack = new ItemStack(item);
-                List<Component> own = new ArrayList<>();
-                item.appendHoverText(stack, game.level, own, TooltipFlag.NORMAL);
-                JsonObject row = row(json(stack.getTooltipLines(game.player, TooltipFlag.NORMAL)), json(own));
+                JsonObject row = lines(game, stack);
+                JsonObject held = new JsonObject();
+                for (HeldKeys key : HeldKeys.values()) {
+                    JsonObject other = key.during(() -> lines(game, stack));
+                    if (!other.equals(row)) {
+                        held.add(key.id, other);
+                    }
+                }
+                if (held.size() > 0) {
+                    row.add("held", held);
+                }
                 put(row, "modifiers", modifiers(stack));
                 if (stack.hasFoil()) {
                     row.addProperty("foil", true);
@@ -91,6 +99,13 @@ final class TooltipCapture {
             }
         }
         return object(rows);
+    }
+
+    /** The lines as they are now, with whatever key is held. */
+    private static JsonObject lines(Minecraft game, ItemStack stack) {
+        List<Component> own = new ArrayList<>();
+        stack.getItem().appendHoverText(stack, game.level, own, TooltipFlag.NORMAL);
+        return row(json(stack.getTooltipLines(game.player, TooltipFlag.NORMAL)), json(own));
     }
 
     private static List<JsonElement> json(List<Component> lines) {

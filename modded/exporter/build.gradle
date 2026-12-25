@@ -22,3 +22,6 @@ minecraft.runs {
         }
     }
 }
+
+// How a real game finds them; the developer setup does without.
+jar.manifest.attributes('MixinConfigs': 'pommeexport.mixins.json')

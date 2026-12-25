@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use pomme_item::components::{Food, Rarity};
 use pomme_registry::builtin::ItemKind;
@@ -126,6 +127,41 @@ struct Item {
     modifiers: Vec<Modifier>,
     /// `Item.isFoil` of a plain stack.
     foil: bool,
+    /// The lines that differ while a key is held, by the key.
+    held: HashMap<String, Lines>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Lines {
+    text: Vec<Value>,
+    after: Vec<Value>,
+}
+
+impl Item {
+    /// Its `text` and `after` with the keys held now.
+    fn lines(&self, keys: u8) -> (&[Value], &[Value]) {
+        let mut held = HELD_KEYS.iter().enumerate();
+        let held = held.find_map(|(bit, key)| {
+            let down = keys & (1 << bit) != 0;
+            down.then(|| self.held.get(*key)).flatten()
+        });
+        held.map_or((&self.text, &self.after), |lines| {
+            (&lines.text, &lines.after)
+        })
+    }
+}
+
+/// The export's names of the keys a mod may ask for, by their bit in
+/// [`KEYS`].
+const HELD_KEYS: [&str; 3] = ["shift", "control", "alt"];
+static KEYS: AtomicU8 = AtomicU8::new(0);
+
+/// Tells what follows which keys are held, in the order of [`HELD_KEYS`].
+pub fn hold_keys(held: [bool; 3]) {
+    let bits = held.iter().enumerate();
+    let bits = bits.fold(0, |bits, (bit, held)| bits | u8::from(*held) << bit);
+    KEYS.store(bits, Ordering::Relaxed);
 }
 
 #[derive(Clone, Deserialize)]
@@ -324,10 +360,9 @@ pub fn own_lines(id: &str, components: Components<'_>) -> Vec<TooltipLine> {
             };
             read(&lines[..end])
         }
-        None => TOOLTIPS
-            .items
-            .get(item)
-            .map_or_else(Vec::new, |item| read(&item.text)),
+        None => TOOLTIPS.items.get(item).map_or_else(Vec::new, |item| {
+            read(item.lines(KEYS.load(Ordering::Relaxed)).0)
+        }),
     };
     if let Some(trim) = component(components, "trim") {
         lines.extend(trim_lines(trim));
@@ -378,7 +413,9 @@ pub fn dyed_line(components: Components<'_>) -> Option<TooltipLine> {
 /// What other mods add at the end.
 pub fn after(id: &str) -> Vec<TooltipLine> {
     let item = TOOLTIPS.items.get(short(id));
-    item.map_or_else(Vec::new, |item| read(&item.after))
+    item.map_or_else(Vec::new, |item| {
+        read(item.lines(KEYS.load(Ordering::Relaxed)).1)
+    })
 }
 
 /// An enchantment's lines: its name, as `Enchantment.getFullname` gives it,
@@ -774,6 +811,22 @@ mod tests {
         ];
         let rows = super::rows(&icons(), &boots, 0.0);
         assert_eq!(text(&rows[0]), "\u{FFFC} 1  [+]");
+    }
+
+    #[test]
+    fn a_held_key_shows_its_own_lines() {
+        let item: Item = serde_json::from_str(
+            r#"{"text":["Hold Shift"],"after":["Mod"],"held":{"shift":{"text":["a","b"],"after":["Mod"]}}}"#,
+        )
+        .unwrap();
+        assert_eq!(item.lines(0).0.len(), 1);
+        assert_eq!(
+            item.lines(1),
+            (&item.held["shift"].text[..], &item.after[..])
+        );
+        // One the item doesn't listen to changes nothing.
+        assert_eq!(item.lines(2).0.len(), 1);
+        assert_eq!(item.lines(3).0.len(), 2);
     }
 
     #[test]
