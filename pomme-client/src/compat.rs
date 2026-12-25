@@ -62,8 +62,16 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/lionfishapi.json"),
     ),
     (
+        "miningspeedtooltips",
+        include_str!("../../modded/compat/miningspeedtooltips.json"),
+    ),
+    (
         "mowziesmobs",
         include_str!("../../modded/compat/mowziesmobs.json"),
+    ),
+    (
+        "netherexp",
+        include_str!("../../modded/compat/netherexp.json"),
     ),
     ("quark", include_str!("../../modded/compat/quark.json")),
     (
@@ -73,6 +81,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "shieldexp",
         include_str!("../../modded/compat/shieldexp.json"),
+    ),
+    (
+        "supplementaries",
+        include_str!("../../modded/compat/supplementaries.json"),
     ),
     (
         "tradingpost",

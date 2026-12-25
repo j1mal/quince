@@ -925,6 +925,7 @@ use v763::*;
 mod modded;
 
 mod item_nbt;
+pub(crate) use item_nbt::stored_stacks;
 use modded::Modded;
 
 pub mod trading_post;

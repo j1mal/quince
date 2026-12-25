@@ -17,5 +17,9 @@
       "forge:entity_reach": {"texture": "quark:attribute/attack_range", "shows": "difference"},
       "forge:step_height_addition": {"texture": "quark:attribute/step_height", "shows": "difference"}
     }
+  },
+  "slot_hints": {
+    "equip": "quark.misc.equip_armor",
+    "open_box": "quark.misc.open_shulker"
   }
 }
