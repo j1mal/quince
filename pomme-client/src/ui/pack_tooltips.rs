@@ -45,6 +45,9 @@ struct Tooltips {
     entities: HashMap<String, Mob>,
     #[serde(default)]
     blocks: HashMap<String, Block>,
+    /// The picture of each piece of armour in the row of worn ones.
+    #[serde(default)]
+    armor_hud: HashMap<String, String>,
     /// Each mod's name, by its id.
     #[serde(default)]
     mods: HashMap<String, String>,
@@ -60,6 +63,11 @@ pub struct Effect {
 
 pub fn effect(name: &str) -> Effect {
     TOOLTIPS.effects.get(name).copied().unwrap_or_default()
+}
+
+/// The pictures of worn armour, by item; empty without the mod.
+pub fn armor_pictures() -> &'static HashMap<String, String> {
+    &TOOLTIPS.armor_hud
 }
 
 /// A kind of mob's own attributes, which 1.20.1 only sends once they change.

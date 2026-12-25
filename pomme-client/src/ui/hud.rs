@@ -928,7 +928,12 @@ pub fn build_hud(
         // Mount hearts replace the food bar (vanilla extractPlayerHealth).
         // TODO: food shake consumes from hud_rng between hearts and bubbles in
         // vanilla.
-        if vehicle_hearts == 0 {
+        if vehicle_hearts == 0
+            && let Some(bars) = pack_bars
+        {
+            let at = [hotbar_x + hotbar_w, status_bar_y];
+            bars.food(elements, at, food, tick, &mut hud_rng, gs);
+        } else if vehicle_hearts == 0 {
             build_status_bar(
                 elements,
                 hotbar_x + hotbar_w,

@@ -4,26 +4,61 @@
 //! effects with their time. Laid out as with Better MC's settings; the
 //! pictures are the mods' own, from the pack.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use pomme_item::ItemStackData;
+
 use super::common::{FONT_SIZE, SpansWidthFn, WHITE};
-use super::pack_tooltips::client_has_mod;
+use super::pack_tooltips::{armor_pictures, client_has_mod};
 use super::recorded_screen;
 use super::text::TextSpan;
-use crate::attribute::{AttributeKind, AttributeMap};
+use crate::attribute::AttributeKind;
 use crate::mob_effect::{self, ActiveMobEffects, MobEffectInstance};
+use crate::player::LocalPlayer;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
+use crate::resources::ResourceId;
 use crate::util::JavaRandom;
 
-/// Images of this module, which are added to the recorded screens'. In the
-/// order of [`Sheet`].
-pub const TEXTURES: [&str; 5] = [
+/// In the order of [`Sheet`].
+const TEXTURES: [&str; 6] = [
     "minecraft:textures/gui/icons.png",
     "overflowingbars:textures/gui/icons.png",
     "overflowingbars:textures/font/tiny_numbers.png",
     "stylisheffects:textures/gui/mob_effect_background.png",
     "stylisheffects:textures/font/tiny_numbers.png",
+    "farmersdelight:textures/gui/fd_icons.png",
 ];
+
+/// Images of this module, which are added to the recorded screens'.
+pub fn textures() -> Vec<ResourceId> {
+    let mut worn: Vec<&str> = armor_pictures().values().map(String::as_str).collect();
+    worn.sort_unstable();
+    worn.dedup();
+    let parse = |name: &str| {
+        let (namespace, path) = name.split_once(':')?;
+        ResourceId::from_parts(namespace, path).ok()
+    };
+    let sheets = TEXTURES.into_iter().chain(worn);
+    sheets.filter_map(parse).collect()
+}
+
+/// The picture of a worn item.
+fn worn_picture(stack: &ItemStackData) -> Option<SpriteId> {
+    static ALL: LazyLock<HashMap<&str, SpriteId>> = LazyLock::new(|| {
+        let pictures = armor_pictures().iter();
+        let sprite = |(item, name): (&'static String, &'static String)| {
+            Some((item.as_str(), recorded_screen::texture(name)?))
+        };
+        pictures.filter_map(sprite).collect()
+    });
+    if ALL.is_empty() {
+        return None;
+    }
+    let name = stack.kind.to_str();
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    ALL.get(name).copied()
+}
 
 #[derive(Clone, Copy)]
 enum Sheet {
@@ -33,12 +68,14 @@ enum Sheet {
     BarDigits,
     EffectBackground,
     EffectDigits,
+    /// Farmer's Delight's gilded food.
+    GildedFood,
 }
 
 impl Sheet {
     /// `None` without a pack's client export.
     fn sprite(self) -> Option<SpriteId> {
-        static ALL: LazyLock<[Option<SpriteId>; 5]> =
+        static ALL: LazyLock<[Option<SpriteId>; 6]> =
             LazyLock::new(|| TEXTURES.map(recorded_screen::texture));
         ALL[self as usize]
     }
@@ -48,6 +85,8 @@ impl Sheet {
 const SHEET: f32 = 256.0;
 
 const GRAY: [f32; 4] = [0.667, 0.667, 0.667, 1.0];
+const ORANGE: [f32; 4] = [1.0, 0.647, 0.0, 1.0];
+const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const ICON: f32 = 9.0;
 const STRIDE: f32 = 8.0;
@@ -82,22 +121,39 @@ enum Hearts {
 pub struct Bars {
     toughness: i32,
     hearts: Hearts,
+    hungry: bool,
+    nourished: bool,
+    /// Whether food heals now.
+    healing: bool,
+    saturation: f32,
+    /// The worn armour's pictures, and how whole each is.
+    worn: [Option<(SpriteId, f32)>; 4],
 }
 
 impl Bars {
     /// `None` without the mod.
-    pub fn of_pack(attributes: &AttributeMap, effects: &ActiveMobEffects) -> Option<Self> {
+    pub fn of_pack(player: &LocalPlayer) -> Option<Self> {
         if !client_has_mod("overflowingbars") {
             return None;
         }
         Sheet::BarIcons.sprite()?;
         Sheet::Icons.sprite()?;
         let has = |name: &str| {
-            let effects = effects.sorted();
+            let effects = player.effects.sorted();
             let mut names = effects.iter().filter_map(|e| mob_effect::info(e.effect_id));
             names.any(|info| info.name == name)
         };
-        let toughness = attributes.value(AttributeKind::ArmorToughness);
+        let mut worn = [None; 4];
+        for (place, stack) in worn.iter_mut().zip(player.inventory.armor_slots()) {
+            *place = stack.as_present().and_then(|stack| {
+                let whole = match stack.durability() {
+                    Some((damage, max)) if max > 0 => 1.0 - damage as f32 / max as f32,
+                    _ => 1.0,
+                };
+                Some((worn_picture(stack)?, whole))
+            });
+        }
+        let toughness = player.attributes.value(AttributeKind::ArmorToughness);
         Some(Self {
             toughness: toughness.unwrap_or(0.0) as i32,
             hearts: if has("poison") {
@@ -107,6 +163,13 @@ impl Bars {
             } else {
                 Hearts::Normal
             },
+            hungry: has("hunger"),
+            nourished: has("farmersdelight:nourishment"),
+            healing: player.health > 0.0
+                && player.health < player.max_health
+                && player.saturation > 0.0,
+            saturation: player.saturation,
+            worn,
         })
     }
 
@@ -169,9 +232,64 @@ impl Bars {
 
         pen.points(armor, 18.0, |i| [left + i * STRIDE, top]);
         pen.rows(armor, left, top);
+        if armor > 0 {
+            top -= ROW;
+        }
+        pen.worn(&self.worn, left, top);
         let above_food = y / gs - ICON - if bubbles { 2.0 * ROW } else { ROW };
         let right = right / gs - ICON;
         pen.points(self.toughness, 0.0, |i| [right - i * STRIDE, above_food]);
+    }
+
+    /// Draws the food, up to the hotbar's edge `right`.
+    pub fn food(
+        self,
+        elements: &mut Vec<MenuElement>,
+        [right, y]: [f32; 2],
+        food: u32,
+        tick: u64,
+        rng: &mut JavaRandom,
+        gs: f32,
+    ) {
+        let mut pen = Pen { elements, gs };
+        let food = food.min(20) as i32;
+        let at = |i: i32, jump: i32| {
+            let x = right / gs - ICON - i as f32 * STRIDE;
+            [x, y / gs - ICON + jump as f32]
+        };
+        let shakes = self.saturation <= 0.0 && tick.is_multiple_of(food as u64 * 3 + 1);
+        let jump = |rng: &mut JavaRandom| if shakes { rng.next_int(3) - 1 } else { 0 };
+        let (empty, full) = if self.hungry {
+            (133.0, 88.0)
+        } else {
+            (16.0, 52.0)
+        };
+        let half = |i: i32| (food - i * 2).clamp(0, 2);
+        for i in 0..IN_ROW {
+            let at = at(i, jump(rng));
+            pen.icon(Sheet::Icons, [empty, 27.0], at);
+            match half(i) {
+                2 => pen.icon(Sheet::Icons, [full, 27.0], at),
+                1 => pen.icon(Sheet::Icons, [full + ICON, 27.0], at),
+                _ => {}
+            }
+        }
+        if !self.nourished {
+            return;
+        }
+        // The mod shakes its own by itself. Regenerating by food, which it
+        // marks, is on in this pack; a client isn't told that rule.
+        let mut rng = JavaRandom::new((tick as i32).wrapping_mul(312871).into());
+        let glow = if self.healing { 18.0 } else { 0.0 };
+        for i in 0..IN_ROW {
+            let at = at(i, jump(&mut rng));
+            pen.icon(Sheet::GildedFood, [0.0, 0.0], at);
+            match half(i) {
+                2 => pen.icon(Sheet::GildedFood, [18.0 + glow, 0.0], at),
+                1 => pen.icon(Sheet::GildedFood, [9.0 + glow, 0.0], at),
+                _ => {}
+            }
+        }
     }
 
     fn heart(self, pen: &mut Pen<'_>, half: i32, v: f32, at: [f32; 2]) {
@@ -245,6 +363,42 @@ impl Pen<'_> {
                 _ => break,
             };
             self.icon(Sheet::BarIcons, [u, v], at(i as f32));
+        }
+    }
+
+    /// The row of worn armour, with a bar under what is half broken.
+    fn worn(&mut self, worn: &[Option<(SpriteId, f32)>], left: f32, y: f32) {
+        const SIZE: [f32; 2] = [33.0, 9.0];
+        let gs = self.gs;
+        let pieces = worn.iter().enumerate();
+        let pieces = pieces.filter_map(|(slot, piece)| Some((slot, (*piece)?)));
+        for (place, (slot, (sprite, whole))) in pieces.enumerate() {
+            let x = left + place as f32 * STRIDE;
+            let u = slot as f32 * 8.0;
+            self.elements.push(MenuElement::SubImage {
+                x: (x * gs).round(),
+                y: (y * gs).round(),
+                w: 8.0 * gs,
+                h: 8.0 * gs,
+                sprite,
+                src_rect: [u / SIZE[0], 0.0, (u + 8.0) / SIZE[0], 8.0 / SIZE[1]],
+                tint: WHITE,
+            });
+            if whole >= 0.5 {
+                continue;
+            }
+            let color = if whole > 0.25 { ORANGE } else { RED };
+            let left = (6.0 * whole.max(0.0)).floor() + 1.0;
+            for (w, color) in [(7.0, BLACK), (left, color)] {
+                self.elements.push(MenuElement::Rect {
+                    x: ((x + 1.0) * gs).round(),
+                    y: ((y + 7.0) * gs).round(),
+                    w: w * gs,
+                    h: gs,
+                    corner_radius: 0.0,
+                    color,
+                });
+            }
         }
     }
 

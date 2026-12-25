@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -62,6 +64,7 @@ final class TooltipCapture {
         root.add("mods", mods());
         root.add("entities", entities());
         root.add("effects", effects());
+        root.add("armor_hud", armorHud());
         try (BufferedWriter w = Files.newBufferedWriter(file)) {
             ClientExport.JSON.toJson(root, w);
         }
@@ -203,6 +206,28 @@ final class TooltipCapture {
             }
         }
         return object(rows);
+    }
+
+    /** The picture Immersive Armor HUD gives each wearable item, asked of the mod itself. */
+    private static JsonObject armorHud() {
+        JsonObject pictures = new JsonObject();
+        if (!ModList.get().isLoaded("immersivearmorhud")) {
+            return pictures;
+        }
+        try {
+            Method textureFor = Class.forName("toni.immersivearmorhud.foundation.ArmorHUDResourceListener")
+                    .getMethod("textureFor", Item.class);
+            for (Item item : BuiltInRegistries.ITEM) {
+                Equipable worn = Equipable.get(new ItemStack(item));
+                if (worn != null && worn.getEquipmentSlot().isArmor()) {
+                    pictures.addProperty(Export.name(BuiltInRegistries.ITEM.getKey(item)),
+                            textureFor.invoke(null, item).toString());
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            ExporterMod.LOG.warn("No pictures of worn armour", e);
+        }
+        return pictures;
     }
 
     private static JsonObject mods() {

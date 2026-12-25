@@ -93,11 +93,12 @@ nothing). One that doesn't parse is logged and treated as missing.
 
   A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
   as a bow or a shield; crossbows are left out.
-- `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "effects", "mods"}`, each by name. An item has any of `text` (its own lines),
+- `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "effects", "armor_hud", "mods"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
   "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
   as `drink`, `lingering` and `arrow`. A block has `item` where its item has another name and `crop`, the age it is grown
-  at. An entity type has its default `max_health` and `armor`. A mod's effect has `color` and `beneficial`. `mods` gives each mod id its display name. `-Dpomme.export.only=tooltips` writes only this
+  at. An entity type has its default `max_health` and `armor`. A mod's effect has `color` and `beneficial`. `armor_hud` gives each wearable item
+  the picture Immersive Armor HUD has for it. `mods` gives each mod id its display name. `-Dpomme.export.only=tooltips` writes only this
   file and the next, with the next one's pictures in `assets/`, to be added to `resources.zip` by hand.
 - `resources.zip` also holds `gui/sprites` cut from the sheets this game draws its HUD from (`icons.png`, `widgets.png`,
   `bars.png` and some screens'), in place of a resource pack's own newer files, which this game never reads. The

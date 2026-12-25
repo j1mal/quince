@@ -4589,7 +4589,7 @@ pub fn update_game(
             game.hardcore,
             game.player.food,
             game.player.armor,
-            crate::ui::pack_hud::Bars::of_pack(&game.player.attributes, &game.player.effects),
+            crate::ui::pack_hud::Bars::of_pack(&game.player),
             air_bubbles,
             game.player.eyes_in_water,
             game.vehicle_health(),

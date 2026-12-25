@@ -349,8 +349,7 @@ fn screens() -> &'static Screens {
             .map(Screens::new)
             .map(|mut all| {
                 all.textures.push(CHEST);
-                let others = super::pack_hud::TEXTURES.into_iter();
-                all.textures.extend(others.map(ResourceId::literal));
+                all.textures.extend(super::pack_hud::textures());
                 all
             })
             .unwrap_or_default()
