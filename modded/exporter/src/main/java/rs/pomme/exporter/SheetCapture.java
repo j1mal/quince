@@ -47,7 +47,13 @@ final class SheetCapture {
             new Sheet("container/brewing_stand", 256, 256, List.of(
                     new Part("container/brewing_stand/fuel_length", 176, 29, 18, 4),
                     new Part("container/brewing_stand/brew_progress", 176, 0, 9, 28),
-                    new Part("container/brewing_stand/bubbles", 185, 0, 12, 29))));
+                    new Part("container/brewing_stand/bubbles", 185, 0, 12, 29))),
+            // VanillaBackport's, of a later version's feature.
+            new Sheet("hud/locator_bar_background", 256, 256, List.of(
+                    new Part("hud/locator_bar_background", 0, 0, 12, 5))),
+            locator("arrow_up", 7, 10), locator("arrow_down", 7, 10),
+            locator("dot/default_0", 9, 9), locator("dot/default_1", 9, 9), locator("dot/default_2", 9, 9),
+            locator("dot/default_3", 9, 9), locator("dot/bowtie", 9, 9));
 
     private SheetCapture() {}
 
@@ -55,6 +61,11 @@ final class SheetCapture {
         return new Sheet("container/" + name, 256, 256, List.of(
                 new Part("container/" + name + "/lit_progress", 176, 0, 14, 14),
                 new Part("container/" + name + "/burn_progress", 176, 14, 24, 16)));
+    }
+
+    private static Sheet locator(String name, int width, int height) {
+        String path = "hud/locator_bar_" + name;
+        return new Sheet(path, width, height, List.of(new Part(path, 0, 0, width, height)));
     }
 
     private static List<Part> icons() {

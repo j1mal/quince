@@ -101,7 +101,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   the picture Immersive Armor HUD has for it. `mods` gives each mod id its display name. `-Dpomme.export.only=tooltips` writes only this
   file and the next, with the next one's pictures in `assets/`, to be added to `resources.zip` by hand.
 - `resources.zip` also holds `gui/sprites` cut from the sheets this game draws its HUD from (`icons.png`, `widgets.png`,
-  `bars.png` and some screens'), in place of a resource pack's own newer files, which this game never reads. The
+  `bars.png`, VanillaBackport's locator bar and some screens'), in place of a resource pack's own newer files, which this game never reads. The
   tooltips-only export writes them too.
 - `item_pictures.json`: `[{"items", "enchantments", "levels", "texture"}]`, only with CIT Resewn or OptiFine. The first
   row with the stack's item, one of its enchantments and a level within `levels` (`[from, to]`, optional) gives the

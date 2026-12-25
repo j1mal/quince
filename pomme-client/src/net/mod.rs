@@ -30,6 +30,7 @@ pub mod jade;
 pub mod known_packs;
 mod legacy_environment;
 mod lifecycle_wire;
+mod locator;
 mod player_info_wire;
 mod player_wire;
 mod recipe_wire;
