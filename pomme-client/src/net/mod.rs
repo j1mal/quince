@@ -257,6 +257,7 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    Seasons(crate::world::seasons::Message),
     Traders(translate::trading_post::Message),
     /// A mod's entity began one of its recorded actions, or ended it.
     EntityAction {

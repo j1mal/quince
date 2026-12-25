@@ -10,6 +10,7 @@ pub mod level;
 pub mod light;
 pub mod modded_signs;
 pub mod piston;
+pub mod seasons;
 pub mod spawner;
 pub mod tick_rate;
 pub mod waypoints;

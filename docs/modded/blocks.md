@@ -16,6 +16,12 @@ A mod with no file gets a guess: a face with a tint index and a gray texture is
 foliage if the block's name says leaves or vine, else grass. Forge shows
 whatever the mod registered, so the guess can be wrong.
 
+## Seasons
+
+`seasons` holds a season mod's year: the message that says how far it is, the biome tags it treats apart, and a list of
+`looks`, each with the colours laid over grass and leaves, how much of their saturation stays, the birches' colour and
+how much colder it gets. The numbers are the mod's config as the pack ships it.
+
 ## Fluids
 
 A listed fluid is `FluidKind::Modded`: water's movement and flow shape, its own

@@ -1,0 +1,33 @@
+{
+  "seasons": {
+    "channel": "sereneseasons:main",
+    "number": 1,
+    "dimensions": ["minecraft:overworld"],
+    "unchanged": "sereneseasons:blacklisted_biomes",
+    "lesser": "sereneseasons:lesser_color_change_biomes",
+    "tropical": "sereneseasons:tropical_biomes",
+    "ticks": 192000,
+    "looks": [
+      {"name": "early_spring", "grass": "778087", "grass_saturation": 0.85, "foliage": "6f818f", "foliage_saturation": 0.85, "birch": "869a68", "temperature": -0.25},
+      {"name": "mid_spring", "grass": "678297", "foliage": "4f86af", "birch": "6eb283"},
+      {"name": "late_spring", "grass": "6f818f", "foliage": "5f849f", "birch": "74ae73"},
+      {"name": "early_summer", "grass": "778087", "foliage": "6f818f", "birch": "7aaa64"},
+      {"name": "mid_summer", "birch": "80a755"},
+      {"name": "late_summer", "grass": "877777", "foliage": "9f5f5f", "birch": "98a54b"},
+      {"name": "early_autumn", "grass": "8f6f6f", "foliage": "c44040", "birch": "b1a442"},
+      {"name": "mid_autumn", "grass": "9f5f5f", "foliage": "ef2121", "birch": "e2a231"},
+      {"name": "late_autumn", "grass": "af4f4f", "grass_saturation": 0.85, "foliage": "db3030", "foliage_saturation": 0.85, "birch": "c98a35", "temperature": -0.25},
+      {"name": "early_winter", "grass": "af4f4f", "grass_saturation": 0.6, "foliage": "db3030", "foliage_saturation": 0.6, "birch": "b1723b", "temperature": -0.8},
+      {"name": "mid_winter", "grass": "af4f4f", "grass_saturation": 0.45, "foliage": "db3030", "foliage_saturation": 0.45, "birch": "a0824d", "temperature": -0.8},
+      {"name": "late_winter", "grass": "8e8181", "grass_saturation": 0.6, "foliage": "a57070", "foliage_saturation": 0.6, "birch": "8f925f", "temperature": -0.8}
+    ],
+    "tropical_looks": [
+      {"name": "early_dry", "birch": "80a755"},
+      {"name": "mid_dry", "grass": "a58668", "grass_saturation": 0.8, "foliage": "b7867c", "foliage_saturation": 0.95, "birch": "98a54b"},
+      {"name": "late_dry", "grass": "8e7b6d", "grass_saturation": 0.9, "foliage": "a08b86", "foliage_saturation": 0.975, "birch": "80a755"},
+      {"name": "early_wet", "grass": "758c8a", "foliage": "728c91", "birch": "80a755"},
+      {"name": "mid_wet", "grass": "548384", "foliage": "2498ae", "birch": "76ac6c"},
+      {"name": "late_wet", "grass": "658989", "foliage": "4e8893", "birch": "80a755"}
+    ]
+  }
+}

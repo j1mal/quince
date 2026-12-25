@@ -686,6 +686,15 @@ impl GameState {
         self.sync_distant_colors();
     }
 
+    /// Shows the time of year, when it changed.
+    pub fn update_season(&mut self) {
+        let (grass, foliage, _) = self.mesh_dispatcher.colormaps();
+        if let Some(climates) = self.seasons.update(&self.dimension, &grass, &foliage) {
+            self.set_biome_climate(climates);
+            self.remesh_all_columns();
+        }
+    }
+
     /// Drops every entity, as a level going away takes its own with it.
     fn clear_entities(&mut self) {
         self.entity_store = crate::entity::EntityStore::new();
@@ -2712,7 +2721,11 @@ impl AppCore {
                     }
                 }
                 NetworkEvent::WinGame => self.open_win_screen(connection, window, game),
-                NetworkEvent::BiomeColors { colors } => game.set_biome_climate(colors),
+                NetworkEvent::BiomeColors { colors } => {
+                    game.seasons.set_climates(&colors);
+                    game.set_biome_climate(colors);
+                }
+                NetworkEvent::Seasons(message) => game.seasons.apply(message),
                 NetworkEvent::DimensionInfo(dim) => {
                     game.enter_dimension(
                         dim,

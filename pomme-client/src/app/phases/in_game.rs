@@ -462,6 +462,7 @@ pub struct GameState {
     pub carried: crate::net::carried::Carriers,
     pub quests: crate::net::waybound::Journal,
     pub waystones: crate::net::waystones::Known,
+    pub seasons: crate::world::seasons::Seasons,
     /// What the mod's menu that opens next starts from.
     pub menu_data: Vec<u8>,
     pub mod_screens: crate::ui::mod_screens::ModScreens,
@@ -666,6 +667,7 @@ impl GameState {
             carried: Default::default(),
             quests: Default::default(),
             waystones: Default::default(),
+            seasons: Default::default(),
             menu_data: Vec::new(),
             mod_screens: Default::default(),
             particle_store: {
@@ -3742,6 +3744,7 @@ fn run_ticks(
     }
     for _ in 0..ticks {
         game.tick_count = game.tick_count.wrapping_add(1);
+        game.update_season();
         if let Some(slot) = game.carried.slot(game.player.entity_id) {
             core.input.set_selected_slot(slot);
         }

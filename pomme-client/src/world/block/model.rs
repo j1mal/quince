@@ -2504,7 +2504,7 @@ fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> T
         ("pink_petals" | "wildflowers", 1) => Tint::Grass,
 
         ("spruce_leaves", 0) => Tint::Constant(0x619961),
-        ("birch_leaves", 0) => Tint::Constant(0x80A755),
+        ("birch_leaves", 0) => crate::world::seasons::birch_tint(),
         (
             "oak_leaves" | "jungle_leaves" | "acacia_leaves" | "dark_oak_leaves" | "vine"
             | "mangrove_leaves",
