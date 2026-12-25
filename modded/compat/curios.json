@@ -1,1 +1,7 @@
-{ "menu_keys": { "worn_items": { "channel": "curios:main", "data": [0, 0] } } }
+{
+  "menu_keys": { "worn_items": { "channel": "curios:main", "data": [0, 0] } },
+  "player_in_menu": {
+    "curios:curios_container_v2": [26, 8, 49, 70],
+    "curios:curios_container": [26, 8, 49, 70]
+  }
+}

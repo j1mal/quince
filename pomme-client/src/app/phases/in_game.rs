@@ -5476,6 +5476,16 @@ pub fn update_game(
                         &mut game.inv_last_click,
                         gs,
                     );
+                    let preview = container.recorded.preview;
+                    player_preview = preview.map(|(rect, scale)| {
+                        let inventory = &game.player.inventory;
+                        crate::ui::inventory::preview(
+                            rect,
+                            scale,
+                            core.input.cursor_pos(),
+                            inventory,
+                        )
+                    });
                     let sender = &connection.packet_tx;
                     closing = super::recorded::send(&mut container.recorded, sender, &core.audio);
                     result

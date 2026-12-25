@@ -116,6 +116,25 @@ pub fn menu(menu: MenuKind) -> MenuKind {
         .unwrap_or(menu)
 }
 
+/// Where some mods' menus show the player: x, y, width and height.
+static PLAYERS: LazyLock<HashMap<String, [f32; 4]>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        player_in_menu: HashMap<String, [f32; 4]>,
+    }
+    let files = FILES.iter();
+    files
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.player_in_menu)
+        .collect()
+});
+
+/// Where the menu type `menu` shows the player.
+pub fn player_in_menu(menu: &str) -> Option<[f32; 4]> {
+    PLAYERS.get(menu).copied()
+}
+
 /// Where the server's configs have what our own screens want to know.
 static SETTINGS: LazyLock<HashMap<String, Setting>> = LazyLock::new(|| {
     #[derive(serde::Deserialize)]

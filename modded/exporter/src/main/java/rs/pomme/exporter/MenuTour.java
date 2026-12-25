@@ -237,7 +237,13 @@ final class MenuTour {
         Class<?>[] arguments = {net.minecraft.world.level.Level.class, net.minecraft.world.entity.player.Player.class,
                 InteractionHand.class};
         for (Class<?> at = type; at != null && at != Item.class; at = at.getSuperclass()) {
-            for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+            java.lang.reflect.Method[] methods;
+            try {
+                methods = at.getDeclaredMethods();
+            } catch (Throwable e) {
+                return true; // one names a class only a client has, so nothing can be told
+            }
+            for (java.lang.reflect.Method method : methods) {
                 if (java.util.Arrays.equals(method.getParameterTypes(), arguments)
                         && method.getReturnType() == net.minecraft.world.InteractionResultHolder.class) {
                     return !at.getName().startsWith("net.minecraft.");

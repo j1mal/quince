@@ -7,7 +7,8 @@ use pomme_item::ItemStack;
 use pomme_protocol::serverbound::GamePacket;
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
-use super::{RecordedScreen, choices, stock};
+use super::{RecordedScreen, choices, corner, stock};
+use crate::net::old_items;
 use crate::position::BlockPos;
 
 /// The most stacks shown in the places of a screen that aren't slots.
@@ -94,9 +95,13 @@ pub struct State {
     pub look: usize,
     /// The facts as they were, once known.
     facts: Option<Vec<String>>,
+    /// What texts say that follow the world.
+    pub said: HashMap<String, String>,
     /// Stacks put in places that only the screen knows, by the button's own
     /// place.
     pub ghosts: HashMap<[i32; 2], ItemStack>,
+    /// The block's list they were last read from.
+    kept: Option<Option<NbtList>>,
     /// How many rows its slots are scrolled.
     pub scroll: usize,
     pub choices: choices::State,
@@ -105,6 +110,10 @@ pub struct State {
     pub stock: stock::State,
     pub block: Option<BlockPos>,
     pub entity: Option<i32>,
+    /// Where the player is shown.
+    pub player: Option<[f32; 4]>,
+    /// The same in this frame's pixels, and how large a pixel is.
+    pub preview: Option<([f32; 4], f32)>,
     pub outbox: Vec<GamePacket>,
     pub closing: bool,
     /// A button was pressed, for its sound.
@@ -129,13 +138,23 @@ impl State {
         numbers: &[i16],
         slots: &[ItemStack],
     ) {
-        if screen.looks.is_empty() || screen.telling.is_empty() {
-            return;
+        if let Some(path) = &screen.ghosts {
+            self.read_ghosts(screen, path, place.tag);
         }
         let filled = screen
             .filled
             .iter()
             .any(|&slot| slots.get(slot).is_some_and(|stack| !stack.is_empty()));
+        for (name, fact) in &screen.said {
+            let value = place.value(fact, numbers, filled);
+            match value.is_empty() {
+                true => self.said.remove(name),
+                false => self.said.insert(name.clone(), value),
+            };
+        }
+        if screen.looks.is_empty() || screen.telling.is_empty() {
+            return;
+        }
         let telling = screen.telling.iter();
         let now: Vec<_> = telling
             .map(|fact| place.value(fact, numbers, filled))
@@ -154,6 +173,42 @@ impl State {
             self.look = looks.iter().position(|&fit| fit == best).unwrap_or(0);
         }
         self.facts = Some(now);
+    }
+
+    /// Shows what the block keeps, whenever the server says something new.
+    fn read_ghosts(&mut self, screen: &RecordedScreen, path: &[String], tag: Option<&NbtCompound>) {
+        let Some((last, path)) = path.split_last() else {
+            return;
+        };
+        let mut tag = tag;
+        for part in path {
+            tag = tag.and_then(|tag| tag.compound(part));
+        }
+        let kept = tag.and_then(|tag| tag.list(last));
+        if tag.is_none() || self.kept.as_ref().map(Option::as_ref) == Some(kept) {
+            return;
+        }
+        self.kept = Some(kept.cloned());
+        self.ghosts.clear();
+        let Some(NbtList::Compound(kept)) = kept else {
+            return;
+        };
+        let places = screen
+            .buttons
+            .iter()
+            .filter(|button| button.ghost.is_some());
+        let places: Vec<_> = places.map(|button| corner(button.rect)).collect();
+        for entry in kept.iter().take(MAX_GHOSTS) {
+            let number = entry
+                .int("Slot")
+                .and_then(|slot| usize::try_from(slot).ok());
+            let stack = old_items::of_tag(entry);
+            if let Some(&at) = number.and_then(|number| places.get(number))
+                && !stack.is_empty()
+            {
+                self.ghosts.insert(at, stack);
+            }
+        }
     }
 
     pub fn put_ghost(&mut self, at: [i32; 2], stack: ItemStack) {

@@ -211,7 +211,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0, or
   with `bit` while that bit of it is set. All that follows may be missing, as in older exports:
   - `buttons`: `rect`, `tips` (its tooltip), `hover` (images drawn while pointed at), `send` (the messages a press sends),
-    `put` (those sent with an item on the cursor; with `ghost` that item then shows there), `slot` (it is this slot, while
+    `put` (those sent with an item on the cursor; with `ghost` the item then shows there, `one` or the `whole` stack), `slot` (it is this slot, while
     empty), `closes`, and `to`, the look it leads to: 0 is the recording itself, 1 its first `looks`.
   - A message is `{"button": n}`, vanilla's, or `{"channel", "data": [parts]}`. A part is bytes in hexadecimal or
     `{"is", "as"}`: a `block`, `entity`, `menu` (its number), `player`, the stack on the `cursor`, `choice` (the stack chosen),
@@ -219,6 +219,8 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   - `looks`: how else the screen can look, each a whole recording (without `slots` if they are the same). `when` in all of
     them tells them apart, by `number.N` (the menu's numbers), `block.<property>`, `tag.<path>` (what the server sent of the
     block entity), `held.<path>` (the tag of the item in hand) and `filled` (something is in one of the `filled` slots).
+  - A text with a `fact` is the value of that fact, named as in `when`; `centred` keeps its middle.
+  - `ghosts`: where in the block entity's tag the list of those items is, each with its number as `Slot`.
   - `sizes`: whole recordings of the same menu with other numbers of slots.
   - `scroll`: the wheel's messages `down` and `up`, how far a step moves the slots (`shift`), how many `steps` there are or
     how much of a `number` makes one (`per`), and the scroll bar's `handle` with its lowest place (`end`).

@@ -62,10 +62,20 @@ struct Row {
     when: HashMap<String, String>,
     #[serde(default)]
     filled: Vec<usize>,
+    /// Where the block keeps the items of its ghosts.
+    ghosts: Option<String>,
     scroll: Option<scroll::Row>,
     choices: Option<choices::Row>,
     #[serde(default)]
     sizes: Vec<serde_json::Value>,
+}
+
+/// How much of the cursor's stack is then shown.
+#[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Ghost {
+    One,
+    Whole,
 }
 
 /// Something to press.
@@ -82,8 +92,7 @@ struct Button<I> {
     /// Sent instead with an item on the cursor.
     put: Option<Vec<Message>>,
     /// The cursor's item is shown in it from then on.
-    #[serde(default)]
-    ghost: bool,
+    ghost: Option<Ghost>,
     /// It is this slot, while empty.
     slot: Option<usize>,
     #[serde(default)]
@@ -121,6 +130,10 @@ struct Text {
     x: f32,
     y: f32,
     color: i32,
+    /// The fact whose value it is, and whether its middle stays in place.
+    fact: Option<String>,
+    #[serde(default)]
+    centred: bool,
 }
 
 #[derive(Clone)]
@@ -254,9 +267,13 @@ pub struct RecordedScreen {
     /// What tells the looks apart, and what each has for that.
     telling: Vec<Fact>,
     names: Vec<String>,
+    /// The facts its texts show.
+    said: Vec<(String, Fact)>,
     when: Vec<String>,
     /// The slots that count as filled, for [`Fact::Filled`].
     filled: Vec<usize>,
+    /// The path to the list of its ghosts in the block entity's tag.
+    ghosts: Option<Vec<String>>,
     scroll: Option<scroll::Scroll>,
     choices: Option<choices::Choices>,
     /// The same menu with other numbers of slots.
@@ -327,6 +344,12 @@ impl RecordedScreen {
             screen.telling.clear();
         }
         screen.names = names;
+        let looks = std::iter::once(&screen).chain(&screen.looks);
+        let said = looks.flat_map(|look| look.texts.iter().filter_map(|text| text.fact.as_deref()));
+        let said: std::collections::BTreeSet<&str> = said.collect();
+        let said = said.into_iter();
+        let said = said.filter_map(|name| Some((name.to_owned(), Fact::parse(name)?)));
+        screen.said = said.collect();
         Some(screen)
     }
 
@@ -382,6 +405,8 @@ impl RecordedScreen {
                 });
             }
         }
+        let ghosts = row.ghosts.as_deref();
+        let ghosts = ghosts.and_then(|path| path.strip_prefix("tag."));
         let when = |name: &String| row.when.get(name).cloned().unwrap_or_default();
         let when = names.iter().map(when).collect();
         let scroll = row.scroll.and_then(|row| scroll::Scroll::new(row, &images));
@@ -405,8 +430,10 @@ impl RecordedScreen {
             looks: Vec::new(),
             telling: Vec::new(),
             names: Vec::new(),
+            said: Vec::new(),
             when,
             filled: row.filled,
+            ghosts: ghosts.map(|path| path.split('.').map(str::to_owned).collect()),
             scroll,
             choices,
             sizes: Vec::new(),
@@ -436,7 +463,8 @@ impl RecordedScreen {
     /// the item in hand.
     pub fn follows(&self) -> (bool, bool) {
         let held = |fact: &Fact| matches!(fact, Fact::Held(_));
-        (!self.looks.is_empty(), self.telling.iter().any(held))
+        let changes = !self.looks.is_empty() || self.ghosts.is_some() || !self.said.is_empty();
+        (changes, self.telling.iter().any(held))
     }
 
     /// A chest's window with `slots` slots: the menu's own in rows, then the
@@ -481,6 +509,8 @@ impl RecordedScreen {
             x: 8.0,
             y,
             color: 0x40_4040,
+            fact: None,
+            centred: false,
         };
         Self {
             width: 176.0,
@@ -494,8 +524,10 @@ impl RecordedScreen {
             looks: Vec::new(),
             telling: Vec::new(),
             names: Vec::new(),
+            said: Vec::new(),
             when: Vec::new(),
             filled: Vec::new(),
+            ghosts: None,
             scroll: None,
             choices: None,
             sizes: Vec::new(),
@@ -630,16 +662,24 @@ pub fn build(
     match (&screen.choices, made.len()) {
         (Some(choices), 1..) => {
             let layout = choices.layout(made.len());
-            view.images(&layout.images, None);
-            view.texts(&layout.texts);
+            view.images(&layout.images, None, slots);
+            view.texts(&layout.texts, state);
         }
         _ => {
             let scroll = screen.scroll.as_ref();
-            view.images(&shown.images, scroll.map(|scroll| (scroll, state.scroll)));
-            view.texts(&shown.texts);
+            view.images(
+                &shown.images,
+                scroll.map(|scroll| (scroll, state.scroll)),
+                slots,
+            );
+            view.texts(&shown.texts, state);
         }
     }
     view.bars();
+    state.preview = state.player.map(|rect| {
+        view.elements.push(MenuElement::PictureInPicture);
+        (panel.rect(rect), panel.scale)
+    });
     view.buttons(state, slots);
     for (&[x, y], stack) in &state.ghosts {
         view.item(x as f32, y as f32, stack);
@@ -725,8 +765,20 @@ struct View<'a> {
 }
 
 impl View<'_> {
-    fn images(&mut self, images: &[Image], scroll: Option<(&scroll::Scroll, usize)>) {
+    fn images(
+        &mut self,
+        images: &[Image],
+        scroll: Option<(&scroll::Scroll, usize)>,
+        slots: &[ItemStack],
+    ) {
         for (index, image) in images.iter().enumerate() {
+            // The picture in an empty slot goes when it is filled.
+            let mut taken = self.screen.slots.iter().zip(slots);
+            if taken.any(|(slot, stack)| {
+                image.rect == [slot.x, slot.y, SLOT_SIZE, SLOT_SIZE] && !stack.is_empty()
+            }) {
+                continue;
+            }
             let down = scroll.map_or(0.0, |(scroll, at)| scroll.moved(index, at, self.numbers));
             match down == 0.0 {
                 true => image.push(self.elements, self.panel),
@@ -748,11 +800,17 @@ impl View<'_> {
         }
     }
 
-    fn texts(&mut self, texts: &[Text]) {
+    fn texts(&mut self, texts: &[Text], state: &State) {
         let recorded = &self.screen.title;
         for text in texts {
-            let [x, y, _, _] = self.panel.rect([text.x, text.y, 0.0, 0.0]);
+            let [mut x, y, _, _] = self.panel.rect([text.x, text.y, 0.0, 0.0]);
+            let said = text.fact.as_ref().and_then(|fact| state.said.get(fact));
+            if let Some(said) = said.filter(|_| text.centred) {
+                let width = |text| (self.around.width)(text, FONT_SIZE * self.panel.scale);
+                x += (width(&text.text) - width(said)) / 2.0;
+            }
             let shown = match text.text.as_str() {
+                _ if said.is_some() => said.map_or("", String::as_str),
                 text if !recorded.is_empty() && text == recorded => self.title,
                 "Inventory" => crate::lang::translate("container.inventory").unwrap_or("Inventory"),
                 text => text,
@@ -841,9 +899,9 @@ impl View<'_> {
             if self.input.left_pressed && self.press().is_some() {
                 let packets = self.fill(state, None, false).messages(&button.send);
                 state.outbox.extend(packets);
-                state.pressed |= button.slot.is_none() && !button.ghost;
+                state.pressed |= button.slot.is_none() && button.ghost.is_none();
                 state.closing |= button.closes;
-                if button.ghost {
+                if button.ghost.is_some() {
                     state.ghosts.remove(&corner(button.rect));
                 }
                 if let Some(to) = button.to.filter(|&to| to <= self.screen.looks.len()) {
@@ -857,10 +915,12 @@ impl View<'_> {
         {
             let packets = self.fill(state, None, right).messages(put);
             state.outbox.extend(packets);
-            if button.ghost {
-                let mut one = cursor.clone();
-                one.count = 1;
-                state.put_ghost(corner(button.rect), ItemStack::Present(one));
+            if let Some(ghost) = button.ghost {
+                let mut shown = cursor.clone();
+                if ghost == Ghost::One {
+                    shown.count = 1;
+                }
+                state.put_ghost(corner(button.rect), ItemStack::Present(shown));
             }
         }
     }
@@ -1105,6 +1165,8 @@ fn corner([x, y, _, _]: [f32; 4]) -> [i32; 2] {
 
 #[cfg(test)]
 mod tests {
+    use simdnbt::owned::{NbtCompound, NbtList};
+
     use super::*;
 
     #[test]
@@ -1170,7 +1232,7 @@ mod tests {
         );
         assert_eq!(screen.looks[0].slot_count(), 1);
         let mut state = State::default();
-        let mut follow = |state: &mut State, number| {
+        let follow = |state: &mut State, number| {
             state.follow(&screen, &Place::default(), &[number], &[]);
             state.look
         };
@@ -1183,6 +1245,42 @@ mod tests {
         assert_eq!(follow(&mut state, 7), 1);
         assert_eq!(screen.told(1, "number.0"), Some("1"));
         assert_eq!(screen.told(1, "number.1"), None);
+    }
+
+    #[test]
+    fn a_block_tells_its_numbers_and_what_its_places_keep() {
+        let screen = read(
+            r#"{"width":10,"height":10,"slots":[[0,0,-1,true]],"images":[],
+              "texts":[{"text":"0","x":1,"y":1,"color":0,"shadow":false,"fact":"tag.priority"}],
+              "ghosts":"tag.filter.Items",
+              "buttons":[{"rect":[1,1,16,16],"send":[{"button":1}],"ghost":"whole"},
+                         {"rect":[19,1,16,16],"send":[{"button":2}],"ghost":"whole"}]}"#,
+        );
+        let mut state = State::default();
+        let mut follow = |slot: i32, priority: i32| {
+            let mut stone = NbtCompound::new();
+            stone.insert("Slot", slot);
+            stone.insert("id", "minecraft:stone");
+            stone.insert("Count", 3i8);
+            let mut filter = NbtCompound::new();
+            filter.insert("Items", NbtList::Compound(vec![stone]));
+            let mut tag = NbtCompound::new();
+            tag.insert("filter", filter);
+            tag.insert("priority", priority);
+            let place = Place {
+                tag: Some(&tag),
+                ..Default::default()
+            };
+            state.follow(&screen, &place, &[], &[]);
+            let ghosts = state.ghosts.iter();
+            let ghosts: Vec<_> = ghosts.map(|(at, stack)| (*at, stack.count())).collect();
+            (state.said.get("tag.priority").cloned(), ghosts)
+        };
+        assert_eq!(follow(1, 4), (Some("4".into()), vec![([19, 1], 3)]));
+        assert_eq!(follow(0, -2), (Some("-2".into()), vec![([1, 1], 3)]));
+        // A place the screen doesn't have.
+        assert_eq!(follow(9, 0).1, vec![]);
+        assert_eq!(follow(-1, 0).1, vec![]);
     }
 
     #[test]

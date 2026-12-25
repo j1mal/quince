@@ -45,6 +45,23 @@ pub fn panel(screen_w: f32, screen_h: f32, gs: f32, x_offset: f32) -> Panel {
     super::container::panel_at(screen_w, screen_h, gs, 176.0, PANEL_H, x_offset)
 }
 
+/// The player as the inventory shows them, in `rect`.
+pub fn preview(
+    rect: [f32; 4],
+    gui_scale: f32,
+    cursor: (f32, f32),
+    inventory: &Inventory,
+) -> PlayerPreview {
+    PlayerPreview {
+        rect,
+        gui_scale,
+        model_scale: 30.0,
+        cursor,
+        armor: armor_render_infos(inventory.armor_slots()),
+        curios: Vec::new(),
+    }
+}
+
 /// Vanilla `InventoryScreen.extractBackground`: the panel and the player
 /// model, all a narrow screen shows behind the open recipe book.
 pub fn push_inventory_background(
@@ -65,19 +82,8 @@ pub fn push_inventory_background(
         SpriteId::InventoryBackground,
         x_offset,
     );
-    let preview = PlayerPreview {
-        rect: [
-            panel.ox + 26.0 * panel.scale,
-            panel.oy + 8.0 * panel.scale,
-            49.0 * panel.scale,
-            70.0 * panel.scale,
-        ],
-        gui_scale: panel.scale,
-        model_scale: 30.0,
-        cursor,
-        armor: armor_render_infos(inventory.armor_slots()),
-        curios: Vec::new(),
-    };
+    let rect = panel.rect([26.0, 8.0, 49.0, 70.0]);
+    let preview = preview(rect, panel.scale, cursor, inventory);
     elements.push(MenuElement::PictureInPicture);
     (panel, preview)
 }

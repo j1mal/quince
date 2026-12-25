@@ -64,7 +64,8 @@ final class ScreenSession {
         boolean closes;
         /** The empty slot it is, or -1. */
         int slot = -1;
-        boolean ghost;
+        /** How many of the cursor's three sticks it shows afterwards. */
+        int ghost;
     }
 
     private static final class Look {
@@ -74,6 +75,16 @@ final class ScreenSession {
         final Set<String> loose = new HashSet<>();
         /** The looks its buttons led to. */
         final Map<Integer, Button> ways = new HashMap<>();
+    }
+
+    /** A number written on the screen, and the facts that were always the same. */
+    private static final class Count {
+        float x;
+        float middle;
+        float y;
+        boolean centred;
+        Set<String> facts;
+        final Set<String> values = new HashSet<>();
     }
 
     final String name;
@@ -99,6 +110,9 @@ final class ScreenSession {
     private int stage;
     private final JsonArray filled = new JsonArray();
     private JsonObject scroll;
+    /** Null until looked for. */
+    private String ghosts;
+    private final List<Count> counts = new ArrayList<>();
     private JsonObject choices;
     private String before;
 
@@ -197,8 +211,20 @@ final class ScreenSession {
         }
         current = look;
         if (stage == 2) {
-            slotsAndSpots(looks.get(0));
-            scroll = scroll();
+            if (ghosts == null) {
+                slotsAndSpots(looks.get(0));
+                scroll = scroll();
+                ghosts = "";
+                if (putSecondGhost()) {
+                    wait = ANSWER;
+                    return false;
+                }
+            } else {
+                CompoundTag tag = tap.blocks.get(target());
+                String list = tag == null ? null : findGhost("tag", tag, 0);
+                ghosts = list == null ? "" : list;
+                putSecondGhost();
+            }
             stage = 3;
             if (looks.get(0).buttons.stream().anyMatch(button -> button.send != null)) {
                 // Those presses may have changed something.
@@ -234,6 +260,40 @@ final class ScreenSession {
         }
         choices = new ChoiceCapture(game, screen, tap, vanilla, target(), warn).run();
         return true;
+    }
+
+    /** Puts sticks in the second place that is no slot, or takes them out again. */
+    private boolean putSecondGhost() {
+        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.ghost > 0).toList();
+        if (all.size() < 2) {
+            return false;
+        }
+        Button second = all.get(1);
+        screen.getMenu().setCarried(ghosts.isEmpty() ? new ItemStack(Items.STICK, 3) : ItemStack.EMPTY);
+        spot(screen.getGuiLeft() + second.x + second.w / 2, screen.getGuiTop() + second.y + second.h / 2);
+        screen.getMenu().setCarried(ItemStack.EMPTY);
+        return true;
+    }
+
+    /** The path of the list in which the block keeps them, by their number. */
+    private static String findGhost(String path, CompoundTag tag, int depth) {
+        for (String key : tag.getAllKeys()) {
+            Tag inner = tag.get(key);
+            if (inner instanceof CompoundTag compound && depth < 6) {
+                String found = findGhost(path + "." + key, compound, depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            } else if (inner instanceof net.minecraft.nbt.ListTag list) {
+                for (Tag entry : list) {
+                    if (entry instanceof CompoundTag stack && stack.getString("id").equals("minecraft:stick")
+                            && stack.getInt("Slot") == 1) {
+                        return path + "." + key;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private void press(double x, double y) {
@@ -327,11 +387,18 @@ final class ScreenSession {
         Recorder recorder = draw(AWAY, AWAY);
         JsonArray slotRows = slots(screen);
         List<AbstractWidget> widgets = widgets();
-        StringBuilder sign = new StringBuilder(picture(recorder).toString()).append(slotRows);
+        Map<String, String> facts = facts();
+        JsonArray picture = picture(recorder);
+        for (int i = 0; i < picture.size(); i++) {
+            Count count = picture.get(i).getAsJsonObject().has("text") ? count(picture.get(i).getAsJsonObject(), facts, true) : null;
+            if (count != null && !count.facts.isEmpty()) {
+                picture.set(i, new com.google.gson.JsonPrimitive("count " + counts.indexOf(count)));
+            }
+        }
+        StringBuilder sign = new StringBuilder(picture.toString()).append(slotRows);
         for (AbstractWidget widget : widgets) {
             sign.append('/').append(widget.getX()).append(',').append(widget.getY()).append(',').append(widget.getWidth());
         }
-        Map<String, String> facts = facts();
         Integer old = known.get(sign.toString());
         if (old == null && looks.size() >= MOST_LOOKS) {
             old = 0;
@@ -373,6 +440,39 @@ final class ScreenSession {
             bars.run();
         }
         return looks.size() - 1;
+    }
+
+    /** The number that {@code text} is, or null. */
+    private Count count(JsonObject text, Map<String, String> facts, boolean learn) {
+        String value = text.get("text").getAsString();
+        if (!value.matches("-?\\d{1,6}")) {
+            return null;
+        }
+        float x = text.get("x").getAsFloat();
+        float y = text.get("y").getAsFloat();
+        float middle = x + game.font.width(value) / 2f;
+        for (Count count : counts) {
+            if (count.y == y && (count.x == x || Math.abs(count.middle - middle) <= 1.5f)) {
+                if (learn) {
+                    count.centred |= count.x != x;
+                    count.values.add(value);
+                    count.facts.removeIf(fact -> !value.equals(facts.get(fact)));
+                }
+                return count;
+            }
+        }
+        if (!learn) {
+            return null;
+        }
+        Count count = new Count();
+        count.x = x;
+        count.y = y;
+        count.middle = middle;
+        count.values.add(value);
+        count.facts = new java.util.TreeSet<>(facts.keySet());
+        count.facts.removeIf(fact -> !value.equals(facts.get(fact)));
+        counts.add(count);
+        return count;
     }
 
     private void hover(Button button, Set<String> usual) {
@@ -530,11 +630,12 @@ final class ScreenSession {
         Button with = spot(screen.getGuiLeft() + x, screen.getGuiTop() + y);
         if (with != null && !with.send.equals(button.send)) {
             button.put = with.send;
-            button.ghost = draw(AWAY, AWAY).items.stream().anyMatch(item -> item.stack().is(Items.STICK)
-                    && x >= item.x() && y >= item.y() && x < item.x() + 16 && y < item.y() + 16);
+            button.ghost = draw(AWAY, AWAY).items.stream().filter(item -> item.stack().is(Items.STICK)
+                    && x >= item.x() && y >= item.y() && x < item.x() + 16 && y < item.y() + 16)
+                    .mapToInt(item -> item.stack().getCount()).findFirst().orElse(0);
         }
         screen.getMenu().setCarried(ItemStack.EMPTY);
-        if (button.ghost) {
+        if (button.ghost > 0) {
             spot(screen.getGuiLeft() + x, screen.getGuiTop() + y);
         }
     }
@@ -657,6 +758,15 @@ final class ScreenSession {
         for (Look look : looks) {
             JsonObject row = look.row;
             row.add("images", without(row.getAsJsonArray("images"), idle));
+            for (JsonElement text : row.getAsJsonArray("texts")) {
+                Count count = count(text.getAsJsonObject(), look.facts, false);
+                if (count != null && count.values.size() > 1 && !count.facts.isEmpty()) {
+                    text.getAsJsonObject().addProperty("fact", count.facts.iterator().next());
+                    if (count.centred) {
+                        text.getAsJsonObject().addProperty("centred", true);
+                    }
+                }
+            }
             JsonObject when = new JsonObject();
             for (String fact : telling) {
                 String value = look.facts.get(fact);
@@ -684,6 +794,9 @@ final class ScreenSession {
         }
         if (!filled.isEmpty() && telling.contains("filled")) {
             first.row.add("filled", filled);
+        }
+        if (ghosts != null && !ghosts.isEmpty()) {
+            first.row.addProperty("ghosts", ghosts);
         }
         if (scroll != null) {
             first.row.add("scroll", scroll);
@@ -723,8 +836,8 @@ final class ScreenSession {
         if (button.put != null) {
             row.add("put", button.put);
         }
-        if (button.ghost) {
-            row.addProperty("ghost", true);
+        if (button.ghost > 0) {
+            row.addProperty("ghost", button.ghost > 1 ? "whole" : "one");
         }
         if (button.slot >= 0) {
             row.addProperty("slot", button.slot);
