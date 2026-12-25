@@ -6,14 +6,16 @@ Updated 2026-12-25. Keep this short and true: it is what the next session starts
 **Now:** it joins, looks right beside the real client, and the basics of survival work in scripted tests: crafting,
 sleeping, fighting, modded tools and armour, structures and their loot. All 144 quests were completed on the pack's
 official server files by test players using commands to skip travel and grinding ([quest list](../modded/bmc4-quests.md)).
-Nobody has played it for an evening yet.
+The owner has started playing it (2026-12-25), on a hosted server with a friend: joining, the quest book's key and a fight
+with the Ferrous Wroughtnaut worked. It hasn't been a whole evening without commands yet.
 **Priority (owner):** the pack must be completable, even if rough. Then comfort and looks.
 
-**Joining without flags (branch `feat/server-modpacks`):** packs live in `modpacks/`, each server has a Modpack setting
+**Joining without flags:** packs live in `modpacks/`, each server has a Modpack setting
 (`Auto`, `None` or a pack), and joining with another pack asks, restarts and joins. Seen working: detection on the
 official BMC4 server and the BoP one, Direct Connection, adding, editing, cancelling, a missing pack, a restart without a
 pack, and one followed by a renumbering. Only tested in code: a singleplayer world with a pack loaded, two equal packs, a
-server that hides its mods. `tools/make_portable.py` made `../Quince`; its exe starts, but nobody has signed in with it yet.
+server that hides its mods. `tools/make_portable.py` made `../Quince`; the owner signed in
+with its exe and joined an online-mode server with it.
 **`Add Modpack` is unfinished:** the one-start export works on the test mod in Forge's developer setup and matches a server
 export. The helper itself has not finished a run: PrismLauncher wouldn't start a game until its Microsoft sign-in is
 renewed. Next: run it on `Quince-BoP-reference`, then `Quince-BMC4-reference`, and compare with `export-bmc4-official`.
@@ -24,7 +26,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 
 | Area | State |
 |---|---|
-| Joining | Works on a local server, offline mode. About 25 s from start to in game, terrain a second after joining. The first join of a new world restarts the game by itself for that world's numbering, about 20 s more |
+| Joining | Works on a local server in offline mode, and on a hosted one in online mode with a Microsoft account (the owner, once). About 25 s from start to in game, terrain a second after joining. The first join of a new world restarts the game by itself for that world's numbering, about 20 s more |
 | Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
@@ -59,6 +61,9 @@ particles on purpose (`deterministic`).
 
 Known problems:
 
+- **Right-clicking the Quest Book item does nothing** (owner, 2026-12-25). In Waybound the item's use opens the journal, as its
+  key does (read in the mod's code). Ours only has the key, J: `open_quests` in `app/phases/in_game.rs`.
+- **Modded items are missing from the creative menu** (owner, 2026-12-25; not looked into yet). `/give` works.
 - The enchantment shimmer is on items (slots, hands, dropped), not yet on worn armour.
 - Armour trims don't show, on the icon or worn: that takes textures recoloured by material, which Pomme doesn't have.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits, its "bad meal" words, mining speed on tools and the "Right-Click to Equip" line. Not translated from the tag: a shulker box's contents, banner patterns, written books, lodestones, goat horns.
@@ -115,6 +120,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
+0. The two bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
 3. Buttons of recorded screens. Then the menu types not recorded.
@@ -126,7 +132,6 @@ Sophisticated Storage (barrels only).
 
 ## Never tried
 
-- An online-mode server (Microsoft login through Forge's handshake).
 - Mods whose own login messages need a real answer.
 - Performance against a real modded client. Don't claim it is faster.
 - Chunk sections without a palette on 1.20.2 to 1.21.11: 1.20.1 pads them by a byte more, and only it was checked.
