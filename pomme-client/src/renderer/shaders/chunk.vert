@@ -21,6 +21,7 @@ layout(location = 3) out float v_visibility;
 layout(location = 4) out vec3 v_fog_color;
 layout(location = 5) out float v_fog;
 layout(location = 6) flat out uint v_sprite;
+layout(location = 7) flat out float v_alpha_cutoff;
 
 void main() {
     vec3 local = vec3(in_pos_xy, in_pos_z) * POS_RANGE - POS_BIAS;
@@ -39,4 +40,5 @@ void main() {
     v_fog_color = fog_color.rgb;
     v_fog = total_fog_value(rel, fog_env, camera_pos.w, fog_color.w);
     v_sprite = in_sprite;
+    v_alpha_cutoff = fog_env.w;
 }

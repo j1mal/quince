@@ -9,6 +9,9 @@ layout(set = 1, binding = 2) readonly buffer SpriteRects {
 vec4 sample_atlas_sprite(vec2 sprite_uv, uint sprite) {
     uvec4 atlas_rect = sprite_rects[sprite];
     vec2 atlas_size = vec2(textureSize(sampler2D(atlas_texture, atlas_sampler), 0));
+    // 1.20.1's `uvShrinkRatio`: a hundredth of a texel off the sprite's edges,
+    // for sheets without padding.
+    sprite_uv = mix(sprite_uv, vec2(0.5), 4.0 / atlas_size.x);
     vec2 atlas_uv = (vec2(atlas_rect.xy) + sprite_uv * vec2(atlas_rect.zw)) / atlas_size;
     return texture(sampler2D(atlas_texture, atlas_sampler), atlas_uv);
 }

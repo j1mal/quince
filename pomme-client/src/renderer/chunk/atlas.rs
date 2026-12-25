@@ -878,8 +878,13 @@ impl TextureAtlas {
                 // Vanilla redraws the padded cell (`animate_sprite.vsh`).
                 for levels in &mut animation.pixels {
                     for (level, pixels) in levels.iter_mut().enumerate() {
-                        *pixels =
-                            padded_rgba(pixels, source.w >> level, source.h >> level, pad >> level);
+                        let level = level as u32;
+                        *pixels = padded_rgba(
+                            pixels,
+                            level_size(source.w, level),
+                            level_size(source.h, level),
+                            pad >> level,
+                        );
                     }
                 }
                 Some(AnimatedSprite {
@@ -979,8 +984,8 @@ impl TextureAtlas {
                     mip_level: level,
                     layer: 0,
                     origin: [sprite.x >> level, sprite.y >> level],
-                    width: sprite.width >> level,
-                    height: sprite.height >> level,
+                    width: level_size(sprite.width, level),
+                    height: level_size(sprite.height, level),
                 });
                 offset += pixels.len();
             }
@@ -1090,6 +1095,9 @@ impl TextureAtlas {
                         regions.insert(src.name.clone(), missing_region);
                         continue;
                     };
+                    if src.padding(mip_level) == 0 {
+                        region.shrink(atlas_size);
+                    }
                     region.sprite = sprite;
                     region.opaque = src.opaque;
                     region.translucent = src.translucent;
@@ -1164,12 +1172,21 @@ impl TextureAtlas {
 }
 
 fn effective_mip_level(sources: &[Source]) -> u32 {
+    if super::old_mips::active().is_some() {
+        return MAX_MIP_LEVEL;
+    }
     sources
         .iter()
         .filter(|source| !source.data.is_empty() && source.mip_source.is_some())
         .fold(MAX_MIP_LEVEL, |level, source| {
             level.min(sprite_mip_level(source.w, source.h))
         })
+}
+
+/// `size` at a mip level. 1.20.1's sheets take pictures that don't halve
+/// evenly.
+fn level_size(size: u32, level: u32) -> u32 {
+    (size >> level).max(1)
 }
 
 /// The deepest level a `width` by `height` sprite halves evenly to.
@@ -1213,6 +1230,7 @@ fn build_mip_chain(
         );
     }
 
+    let old_mips = super::old_mips::active();
     for source in sources {
         let Some(Some((x, y))) = placements.get(source.name.as_str()) else {
             continue;
@@ -1221,15 +1239,26 @@ fn build_mip_chain(
             continue;
         };
         let layout = &mip_source.animation;
-        let full_mips = generate_rgba_mips(
-            mip_source.full_data.clone(),
-            mip_source.full_width,
-            mip_source.full_height,
-            mip_level,
-            mip_source.strategy,
-            mip_source.alpha_cutoff_bias,
-        );
-        let frame_levels = |frame| frame_levels(&full_mips, mip_source.full_width, layout, frame);
+        let (strip, strip_width) = (&mip_source.full_data, mip_source.full_width);
+        let full_mips = match old_mips {
+            Some(_) => Vec::new(),
+            None => generate_rgba_mips(
+                strip.clone(),
+                strip_width,
+                mip_source.full_height,
+                mip_level,
+                mip_source.strategy,
+                mip_source.alpha_cutoff_bias,
+            ),
+        };
+        let size = (source.w, source.h);
+        let frame_levels = |frame| match old_mips {
+            Some(old) => {
+                let picture = extract_frame_rgba(strip, strip_width, layout, frame);
+                old.levels(picture, size, mip_level, &source.name)
+            }
+            None => frame_levels(&full_mips, strip_width, layout, frame),
+        };
         if let Some(animation) = &mut source.animation {
             animation.pixels = layout
                 .unique_frames
@@ -1244,8 +1273,8 @@ fn build_mip_chain(
             let level = level as u32;
             copy_rect_rgba(
                 &frame,
-                source.w >> level,
-                source.h >> level,
+                level_size(source.w, level),
+                level_size(source.h, level),
                 &mut levels[level as usize],
                 atlas_size >> level,
                 (x >> level, y >> level),
@@ -1361,6 +1390,10 @@ fn padded_rgba(source: &[u8], width: u32, height: u32, pad: u32) -> Vec<u8> {
 /// doesn't offer yet. Only the block sheet is mipped; the others stitch at
 /// mip level 0.
 fn sprite_padding(mip_level: u32, mipped: bool) -> u32 {
+    // With a big pack's pictures the sheet would outgrow the graphics card.
+    if mipped && super::old_mips::active().is_some() {
+        return 0;
+    }
     if mipped { 1 << mip_level } else { 1 }
 }
 
@@ -1665,6 +1698,22 @@ fn fill_transparent_rgb_with_dark_color(data: &mut [u8], width: u32, height: u32
         if pixel[3] == 0 {
             pixel[..3].copy_from_slice(&dark);
         }
+    }
+}
+
+impl AtlasRegion {
+    /// 1.20.1's `uvShrinkRatio`, which keeps a sprite without padding off its
+    /// neighbours. The terrain's shader does the same.
+    fn shrink(&mut self, atlas_size: u32) {
+        let ratio = 4.0 / atlas_size as f32;
+        let (u, v) = (
+            (self.u_max - self.u_min) * ratio / 2.0,
+            (self.v_max - self.v_min) * ratio / 2.0,
+        );
+        self.u_min += u;
+        self.u_max -= u;
+        self.v_min += v;
+        self.v_max -= v;
     }
 }
 

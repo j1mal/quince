@@ -734,7 +734,7 @@ impl CameraUniform {
                 env_start,
                 env_end,
                 f32::from(crate::world::old_light::applies()),
-                0.0,
+                super::chunk::old_mips::alpha_cutoff(),
             ],
         }
         .with_cardinal_light(sky.cardinal_light)
@@ -761,7 +761,7 @@ impl CameraUniform {
             camera_pos: [0.0, 0.0, 0.0, f32::MAX],
             fog_color: [0.0, 0.0, 0.0, f32::MAX],
             camera_block: [0; 4],
-            fog_env: [f32::MAX, f32::MAX, 0.0, 0.0],
+            fog_env: [f32::MAX, f32::MAX, 0.0, 0.5],
         }
     }
 }

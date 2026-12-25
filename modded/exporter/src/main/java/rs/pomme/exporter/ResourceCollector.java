@@ -263,18 +263,27 @@ final class ResourceCollector {
             }
             return all.toString().getBytes(StandardCharsets.UTF_8);
         }
-        // The game applies every pack's blockstate file, a later one replacing only the
-        // variants it lists.
+        // The game applies every pack's blockstate file state by state, a later one replacing
+        // what it lists: "" stands for every state, so nothing of the earlier files is left.
         if (path.endsWith(".json") && kind.equals("blockstates")) {
             JsonObject all = parse(before);
             JsonObject top = parse(added);
             if (all.get("variants") instanceof JsonObject variants && top.get("variants") instanceof JsonObject later) {
-                later.entrySet().forEach(variant -> variants.add(variant.getKey(), variant.getValue()));
+                for (var variant : later.entrySet()) {
+                    Set<String> states = properties(variant.getKey());
+                    variants.keySet().removeIf(key -> !later.has(key) && properties(key).containsAll(states));
+                    variants.add(variant.getKey(), variant.getValue());
+                }
                 return all.toString().getBytes(StandardCharsets.UTF_8);
             }
         }
         warn.accept("asset " + path + ": " + mod + " replaces an earlier mod's");
         return added;
+    }
+
+    /** What a variant's key asks of a state: `facing=north,lit=true` in parts. */
+    private static Set<String> properties(String key) {
+        return key.isEmpty() ? Set.of() : Set.copyOf(List.of(key.split(",")));
     }
 
     private static JsonObject parse(byte[] json) {
