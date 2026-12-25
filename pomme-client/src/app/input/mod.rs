@@ -367,7 +367,9 @@ impl InputState {
                         win.close();
                     } else if !game.dead && !game.full_screen_open() && !game.options_from_game {
                         use crate::ui::pause::PauseScreen;
-                        if game.inventory_open || game.open_container.is_some() {
+                        if game.creative_inventory_open {
+                            game.close_creative_inventory();
+                        } else if game.inventory_open || game.open_container.is_some() {
                             if !game
                                 .recipe_book_ui
                                 .close_for_escape(&mut game.recipe_book, &connection.packet_tx)
@@ -397,9 +399,11 @@ impl InputState {
                 if self.action_just_pressed(Action::Close) && !game.dialog_open() {
                     if !game.dead
                         && !game.full_screen_open()
-                        && (game.inventory_open || game.open_container.is_some())
+                        && (game.inventory_open
+                            || game.creative_inventory_open
+                            || game.open_container.is_some())
                     {
-                        game.close_menu();
+                        game.close_inventory();
                         should_apply_cursor_grab = true;
                     }
 
