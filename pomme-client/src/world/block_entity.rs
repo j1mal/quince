@@ -42,6 +42,8 @@ pub struct StoredBlockEntity {
     pub spawner: Option<Spawner>,
     /// A decorated pot's last wobble.
     pub pot_wobble: Option<PotWobble>,
+    /// A bell's last ring.
+    pub ring: Option<crate::world::bell::Ring>,
     /// A vault's display item and its spin.
     pub vault: Option<VaultDisplay>,
 }
@@ -76,6 +78,7 @@ impl StoredBlockEntity {
             book: (kind == BlockEntityKind::EnchantingTable).then(EnchantingBook::default),
             spawner,
             pot_wobble: None,
+            ring: None,
             vault,
         }
     }
@@ -105,6 +108,7 @@ impl StoredBlockEntity {
             .book
             .map(|new| old.and_then(|old| old.book).unwrap_or(new));
         self.pot_wobble = old.and_then(|old| old.pot_wobble);
+        self.ring = old.and_then(|old| old.ring);
         if let (Some(vault), Some(old)) = (&mut self.vault, old.and_then(|old| old.vault.as_ref()))
         {
             vault.spin = old.spin;
@@ -306,14 +310,15 @@ pub fn drawn_by_pipeline(kind: BlockEntityKind, has_block_model: bool) -> bool {
 fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
     rendered_kind(name)
         .or_else(|| modded_signs::block_kind(name))
-        .or_else(|| book_kind(name))
+        .or_else(|| addition_kind(name))
 }
 
-/// The blocks with a book drawn over their model.
-fn book_kind(name: &str) -> Option<BlockEntityKind> {
+/// The blocks with a book or a bell drawn over their model.
+fn addition_kind(name: &str) -> Option<BlockEntityKind> {
     match name {
         "enchanting_table" => Some(BlockEntityKind::EnchantingTable),
         "lectern" => Some(BlockEntityKind::Lectern),
+        "bell" => Some(BlockEntityKind::Bell),
         _ => None,
     }
 }
@@ -335,6 +340,7 @@ fn is_synthesized(kind: BlockEntityKind) -> bool {
             | BlockEntityKind::HangingSign
             | BlockEntityKind::EnchantingTable
             | BlockEntityKind::Lectern
+            | BlockEntityKind::Bell
     )
 }
 

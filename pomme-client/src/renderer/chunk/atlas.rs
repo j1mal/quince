@@ -1041,6 +1041,7 @@ impl TextureAtlas {
             .tiles()
             .chain(athena.textures())
             .chain(patches::textures())
+            .chain([crate::world::bell::TEXTURE])
             .collect();
         let names: Vec<&str> = texture_names.union(&tiles).copied().collect();
         LoadProgress::begin_stage(progress, LoadStage::Textures, names.len());

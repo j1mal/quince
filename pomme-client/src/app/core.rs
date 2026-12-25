@@ -3602,6 +3602,18 @@ impl AppCore {
                             game.sky_state.game_time as i64,
                         )
                         .or(entity.pot_wobble);
+                    } else if let Some(entity) = game
+                        .chunk_store
+                        .block_entities
+                        .get_mut(&pos)
+                        .filter(|entity| entity.kind == BlockEntityKind::Bell)
+                    {
+                        entity.ring = crate::world::bell::Ring::from_event(
+                            action_id,
+                            action_parameter,
+                            game.sky_state.game_time as i64,
+                        )
+                        .or(entity.ring);
                     } else if action_id == 1 {
                         // Chest/shulker: the open-viewer count.
                         game.block_entity_anim.set_open_count(pos, action_parameter);

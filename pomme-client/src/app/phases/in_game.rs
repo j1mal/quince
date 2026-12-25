@@ -6762,6 +6762,25 @@ pub fn update_game(
         }
     }
     if !benchmark_running {
+        let bells = game
+            .chunk_store
+            .block_entities
+            .near(eye, crate::world::bell::VIEW_DISTANCE);
+        for (pos, be) in bells.filter(|(_, be)| be.kind == BlockEntityKind::Bell) {
+            if block_entity_shown(pos, crate::world::bell::VIEW_DISTANCE) == Some(true) {
+                super::mod_blocks::push_bell(
+                    &mut custom_quads,
+                    gfx.renderer.uv_map(),
+                    crate::world::bell::faces(
+                        be.ring,
+                        game.sky_state.game_time as i64,
+                        partial_tick,
+                    ),
+                    (pos.corner() - anchor).as_vec3(),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
+        }
         let block_at = |pos: BlockPos| {
             let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
             game.block_registry.block_state_data(state)

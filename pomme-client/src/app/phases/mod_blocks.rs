@@ -10,6 +10,7 @@ use crate::renderer::entity_model::pack_normal;
 use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
 };
+use crate::world::bell;
 use crate::world::block::BlockStateData;
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
@@ -43,6 +44,33 @@ pub fn push_surface(
             light,
         }),
     });
+}
+
+/// A bell's body, for Pomme too.
+pub fn push_bell(
+    quads: &mut Vec<CustomQuad>,
+    atlas: &AtlasUVMap,
+    faces: Vec<bell::Face>,
+    origin: Vec3,
+    light: LightLevels,
+) {
+    let sprite = atlas.get_region(bell::TEXTURE);
+    for face in faces {
+        quads.push(CustomQuad {
+            texture: CustomTexture::BlockAtlas,
+            render: CustomRender::Cutout,
+            corners: face.corners.map(|(at, [u, v])| CustomVertex {
+                position: (origin + at).into(),
+                uv: [
+                    sprite.u_min + (sprite.u_max - sprite.u_min) * u,
+                    sprite.v_min + (sprite.v_max - sprite.v_min) * v,
+                ],
+                color: [255; 4],
+                normal: pack_normal(face.normal),
+                light: light.lane(),
+            }),
+        });
+    }
 }
 
 /// One block of a painting `size` blocks wide and high: a slab a texel thick
