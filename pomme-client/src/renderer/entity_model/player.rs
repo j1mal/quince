@@ -94,6 +94,8 @@ pub struct PlayerArms {
     pub poses: [PlayerArmPose; 2],
     pub left_handed: bool,
     pub ticks_using_item: f32,
+    /// How far both reach forward around something carried, in radians.
+    pub carrying: Option<f32>,
 }
 
 impl PlayerArms {
@@ -116,6 +118,7 @@ impl PlayerArms {
             poses,
             left_handed,
             ticks_using_item: using.map_or(0.0, |(_, ticks)| ticks),
+            carrying: None,
         }
     }
 
@@ -191,6 +194,11 @@ pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAni
         if steady[i] {
             m.rot[arm] = held[i];
         }
+    }
+    if let Some(reach) = s.arms.carrying {
+        let reach = reach + if s.is_crouching { 0.2 } else { 0.0 };
+        m.rot[p.right_arm] = glam::Vec3::new(-reach, 0.0, -0.05);
+        m.rot[p.left_arm] = glam::Vec3::new(-reach, 0.0, 0.05);
     }
     m.emit(model)
 }

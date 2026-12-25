@@ -459,6 +459,7 @@ pub struct GameState {
     pub item_entity_store: ItemEntityStore,
     pub non_living_store: crate::entity::non_living::NonLivingStore,
     pub curios: crate::net::curios::Wearers,
+    pub carried: crate::net::carried::Carriers,
     pub quests: crate::net::waybound::Journal,
     pub waystones: crate::net::waystones::Known,
     /// What the mod's menu that opens next starts from.
@@ -662,6 +663,7 @@ impl GameState {
             item_entity_store: ItemEntityStore::new(),
             non_living_store: crate::entity::non_living::NonLivingStore::new(),
             curios: Default::default(),
+            carried: Default::default(),
             quests: Default::default(),
             waystones: Default::default(),
             menu_data: Vec::new(),
@@ -3616,6 +3618,9 @@ fn run_ticks(
     }
     for _ in 0..ticks {
         game.tick_count = game.tick_count.wrapping_add(1);
+        if let Some(slot) = game.carried.slot(game.player.entity_id) {
+            core.input.set_selected_slot(slot);
+        }
         // `Minecraft.tick`: first, unless a singleplayer game is paused.
         if !(game.singleplayer && game.paused) {
             game.tick_rate.tick();
@@ -5909,7 +5914,11 @@ pub fn update_game(
                     layer_block: layer_block(e, game.block_registry.block_state_table()),
                     age_in_ticks: e.age_in_ticks as f32 + partial_tick,
                     attack_time: e.swing_progress(partial_tick),
-                    player_arms: player_arms(e, partial_tick),
+                    player_arms: super::carried::arms(
+                        game,
+                        entity_id,
+                        player_arms(e, partial_tick),
+                    ),
                     // `EnderDragonRenderer.affectedByCulling`, and a guardian's
                     // beam drawing off screen
                     // (`GuardianRenderer.shouldRender`).
@@ -6029,11 +6038,15 @@ pub fn update_game(
                 [hands[1], hands[0]]
             }
             .map(Option::<&ItemStackData>::cloned),
-            player_arms: PlayerArms::new(
-                hands,
-                game.interaction.using_hand(partial_tick),
-                game.interaction.arm_swinging(),
-                !core.menu.main_hand_right(),
+            player_arms: super::carried::arms(
+                game,
+                game.player.entity_id,
+                PlayerArms::new(
+                    hands,
+                    game.interaction.using_hand(partial_tick),
+                    game.interaction.arm_swinging(),
+                    !core.menu.main_hand_right(),
+                ),
             ),
             attack_time: game
                 .interaction
@@ -6120,6 +6133,16 @@ pub fn update_game(
             &mut gfx.renderer,
             eye,
             anchor,
+            partial_tick,
+        ));
+    }
+
+    if !benchmark_running {
+        item_renders.extend(super::carried::renders(
+            game,
+            &world_light,
+            &mut gfx.renderer,
+            shown,
             partial_tick,
         ));
     }
@@ -6611,6 +6634,8 @@ pub fn update_game(
     } else {
         [held_stack(main_stack), held_stack(inventory.offhand())]
     };
+    let (held_items, shown_hands, use_anim) =
+        super::carried::in_hands(game, held_items, shown_hands, use_anim);
     // Recompute after this frame's state changes (a finished benchmark releases
     // the cursor mid-frame), so the renderer doesn't re-hide it from a stale
     // value.

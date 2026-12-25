@@ -25,6 +25,8 @@ pub(super) struct SessionState {
     pub(super) added_data: std::collections::HashMap<u32, modded::AddedData>,
     /// What the mod's menu that just opened starts from.
     pub(super) menu_data: Option<Vec<u8>>,
+    /// Tags mods added to the last entity data, with the entity's id.
+    pub(super) mod_tags: Vec<(i32, simdnbt::owned::NbtCompound)>,
 }
 
 /// How an entity's data indices differ from its native kind's.
@@ -131,6 +133,11 @@ impl TranslationSession {
     /// The data a mod's menu came with, if the last frame opened one.
     pub fn take_menu_data(&self) -> Option<Vec<u8>> {
         self.state.lock().unwrap().menu_data.take()
+    }
+
+    /// The tags mods added to entity data in the last frame.
+    pub fn take_mod_tags(&self) -> Vec<(i32, simdnbt::owned::NbtCompound)> {
+        std::mem::take(&mut self.state.lock().unwrap().mod_tags)
     }
 
     /// Translates an outbound game frame into the wire version's frames.

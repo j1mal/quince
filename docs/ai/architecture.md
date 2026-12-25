@@ -44,6 +44,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Recorded container screens | `ui/recorded_screen.rs` | `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |
 | Recipe viewer | `recipe_table.rs`, `ui/recipe_viewer.rs`, `player/recipe_fill.rs` | the same |
+| What players carry | `net/carried.rs`, `app/phases/carried.rs`, from a tag in the player's entity data | the same |
 | Keys a mod acts on while held | `player/held_keys.rs`, from `held_keys` in `modded/compat/<mod>.json` | the same |
 | Waystones | `net/waystones.rs`, `ui/waystones.rs`; the data a mod's menu opens with is `NetworkEvent::MenuData` | the same |
 | Talking to a mod's character | `ui/dialogue.rs`, `dialogues` in compat files ([entities](../modded/entities.md)) | the same |

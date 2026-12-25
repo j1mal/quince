@@ -55,6 +55,8 @@ pub enum UseAnim {
     Block,
     /// A bow drawn for `time_held` ticks, partial ones included.
     Bow { time_held: f32 },
+    /// A block carried in both arms, in this place whatever its own display.
+    Carry(Mat4),
 }
 
 /// The inputs to vanilla `applyEatTransform`.
@@ -233,6 +235,7 @@ impl HeldItemPipeline {
                 Some(UseAnim::Bow { time_held }) => {
                     item_arm_matrix(invert) * bow_matrix(time_held, invert)
                 }
+                Some(UseAnim::Carry(place)) => place,
                 None => first_person_item_matrix(hand.swing_progress, invert),
             };
             // Vanilla `submitArmWithItem`'s crossbow branch: a charged one
@@ -241,6 +244,10 @@ impl HeldItemPipeline {
                 arm *= Mat4::from_translation(Vec3::new(invert * -0.641864, 0.0, 0.0))
                     * Mat4::from_rotation_y((invert * 10.0).to_radians());
             }
+            let display = match hand.use_anim {
+                Some(UseAnim::Carry(_)) => DisplayTransform::IDENTITY,
+                _ => display,
+            };
             let model = arm * display.to_matrix();
             let instance = self.shared.push_item(
                 frame,

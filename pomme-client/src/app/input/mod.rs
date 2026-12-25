@@ -322,6 +322,7 @@ impl InputState {
                         && game.player.game_mode != 3
                         && !game.chat.is_open()
                         && game.game_mode_switcher.is_none()
+                        && game.carried.get(game.player.entity_id).is_none()
                     {
                         game.open_inventory(&connection.packet_tx);
                         should_apply_cursor_grab = true;

@@ -1006,6 +1006,11 @@ async fn game_loop(
         if let Some(data) = translation.and_then(|t| t.take_menu_data()) {
             send_ordered(event_tx, NetworkEvent::MenuData(data));
         }
+        for (entity_id, tag) in translation.map(|t| t.take_mod_tags()).unwrap_or_default() {
+            if let Some(carried) = super::carried::Carried::read(&tag) {
+                send_ordered(event_tx, NetworkEvent::Carried { entity_id, carried });
+            }
+        }
         match super::chat::handle_raw_chat_packet(&raw, event_tx, &chat_types, &mut inbound_chat) {
             Some(Err(ChatPacketError::Malformed(error))) => {
                 tracing::warn!("Skipping malformed chat packet: {error}");

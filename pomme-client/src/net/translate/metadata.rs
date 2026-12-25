@@ -35,9 +35,10 @@ pub(super) fn translate_entity_data(
     added: modded::AddedData,
     mut minecart: Option<&mut LegacyMinecartDisplay>,
     mut placeholder: Option<&mut modded::Placeholder>,
+    mod_tags: &mut Vec<(i32, simdnbt::owned::NbtCompound)>,
 ) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
-    varint_span(&mut cur)?; // entity id
+    let entity = var_u32(&mut cur)?;
 
     let mut out = Vec::with_capacity(payload.len() + 1);
     wire::write_varint(&mut out, id);
@@ -75,6 +76,12 @@ pub(super) fn translate_entity_data(
             {
                 // compound_tag values are network NBT; drop the entry.
                 skip_nbt_root(&mut cur, ids.v763.is_some())?;
+                if own.is_none() && ids.v763.is_some() {
+                    let mut tag = Cursor::new(&payload[value_at..cur.position() as usize]);
+                    if let Ok(simdnbt::owned::Nbt::Some(tag)) = simdnbt::owned::read(&mut tag) {
+                        mod_tags.push((entity as i32, tag.as_compound()));
+                    }
+                }
                 continue;
             }
             if ids

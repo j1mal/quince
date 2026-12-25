@@ -15,6 +15,7 @@ use crate::singleplayer::World;
 use crate::ui::common;
 
 pub mod beacon_beam;
+pub mod carried;
 pub mod connecting;
 pub mod display;
 pub mod end_crystal;

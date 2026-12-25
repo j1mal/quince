@@ -2252,6 +2252,7 @@ impl AppCore {
         }
         game.item_entity_store.remove(ids);
         game.curios.remove(ids);
+        game.carried.remove(ids);
         game.non_living_store.remove(ids);
         if game.controlled_vehicle_id.is_some_and(|v| ids.contains(&v)) {
             game.controlled_vehicle_id = None;
@@ -2915,6 +2916,9 @@ impl AppCore {
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
                 NetworkEvent::MenuData(data) => game.menu_data = data,
+                NetworkEvent::Carried { entity_id, carried } => {
+                    game.carried.apply(entity_id, carried);
+                }
                 NetworkEvent::EntityEquipment { entity_id, slots } => {
                     if let Some(e) = game.entity_store.living.get_mut(&entity_id) {
                         for (slot, item) in slots {
@@ -4337,6 +4341,7 @@ impl AppCore {
                     // vanilla does.
                     game.last_sent_input = PlayerInputState::default();
                     game.held_keys = Default::default();
+                    game.carried = Default::default();
                     game.was_sprinting = false;
                     game.last_sent_pos = Position::default();
                     game.last_sent_look_dir = LookDirection::default();

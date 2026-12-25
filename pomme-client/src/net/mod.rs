@@ -4,6 +4,7 @@ mod block_wire;
 mod body_parts;
 mod border_wire;
 pub(crate) mod capture;
+pub mod carried;
 pub(crate) mod chat;
 pub(crate) mod chat_security;
 pub mod chunk_batch;
@@ -256,6 +257,10 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    Carried {
+        entity_id: i32,
+        carried: Option<carried::Carried>,
+    },
     /// What the mod's menu that opens next starts from.
     MenuData(Vec<u8>),
     EntityEquipment {

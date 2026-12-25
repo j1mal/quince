@@ -87,6 +87,7 @@ impl Translation {
             added,
             minecart,
             placeholder,
+            &mut state.mod_tags,
         )
     }
 
