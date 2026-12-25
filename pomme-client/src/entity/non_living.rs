@@ -21,12 +21,14 @@ use super::dimensions::EntityDimensions;
 use super::minecart::{MinecartState, PRIME_FUSE_EVENT, PRIMED_FUSE, is_minecart, is_on_rails};
 use super::minecart_lerp::MinecartLerp;
 use super::recorded::Recording;
+use crate::attribute::{AttributeMap, AttributeSnapshot};
 use crate::particle::ServerParticleKind;
 use crate::physics::aabb::Aabb;
 use crate::physics::block_shape::CollisionContext;
 use crate::physics::collision::{CollisionWorld, resolve_collision};
 use crate::physics::movement::mth_equal;
 use crate::position::BlockPos;
+use crate::ui::text::TextSpan;
 pub use crate::world::block::model::Direction;
 use crate::world::block::{BlockStateTable, BlockTags};
 use crate::world::chunk::ChunkStore;
@@ -281,6 +283,10 @@ pub struct NonLivingEntity {
     pub action: Option<(usize, u32)>,
     /// `LivingEntity.hurtTime`, for a recorded one.
     pub hurt_time: u8,
+    /// Its health, if it is a recorded mob.
+    pub health: Option<f32>,
+    pub attributes: AttributeMap,
+    pub custom_name: Option<Vec<TextSpan>>,
 }
 
 /// `LivingEntity.hurtDuration`.
@@ -361,6 +367,9 @@ impl NonLivingEntity {
             walk: super::recorded::Walk::default(),
             action: None,
             hurt_time: 0,
+            health: None,
+            attributes: AttributeMap::default(),
+            custom_name: None,
             minecart: MinecartState::new(kind),
             block_pos: BlockPos::new(0, 0, 0),
             direction: Direction::South,
@@ -1065,6 +1074,20 @@ impl NonLivingStore {
         }
     }
 
+    pub fn set_custom_name(&mut self, id: i32, name: Option<Vec<TextSpan>>) {
+        if let Some(e) = self.entities.get_mut(&id) {
+            e.custom_name = name;
+        }
+    }
+
+    pub fn update_attributes(&mut self, id: i32, snapshots: &[AttributeSnapshot]) {
+        if let Some(e) = self.entities.get_mut(&id) {
+            for snapshot in snapshots {
+                e.attributes.apply_snapshot_or_insert(snapshot);
+            }
+        }
+    }
+
     pub fn contains(&self, id: i32) -> bool {
         self.entities.contains_key(&id)
     }
@@ -1180,6 +1203,7 @@ impl NonLivingStore {
                     e.interaction_size = recording.size(look);
                 }
             }
+            (super::modded::HEALTH_INDEX, MetaValue::Float(health)) => e.health = Some(health),
             // `HangingEntity.DATA_DIRECTION`.
             (8, MetaValue::Direction(direction)) if e.is_hanging() => {
                 e.set_direction(Direction::from_3d(direction as i32));

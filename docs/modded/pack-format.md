@@ -93,10 +93,11 @@ nothing). One that doesn't parse is logged and treated as missing.
 
   A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
   as a bow or a shield; crossbows are left out.
-- `tooltips.json`: `{"items", "enchantments", "potions"}`, each by name. An item has any of `text` (its own lines),
+- `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "mods"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
   "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
-  as `drink`, `lingering` and `arrow`. `-Dpomme.export.only=tooltips` writes only this
+  as `drink`, `lingering` and `arrow`. A block has `item` where its item has another name and `crop`, the age it is grown
+  at. An entity type has its default `max_health` and `armor`. `mods` gives each mod id its display name. `-Dpomme.export.only=tooltips` writes only this
   file and the next, with the next one's pictures in `assets/`, to be added to `resources.zip` by hand.
 - `item_pictures.json`: `[{"items", "enchantments", "levels", "texture"}]`, only with CIT Resewn or OptiFine. The first
   row with the stack's item, one of its enchantments and a level within `levels` (`[from, to]`, optional) gives the

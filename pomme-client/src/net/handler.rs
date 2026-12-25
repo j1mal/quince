@@ -220,6 +220,14 @@ pub(crate) fn decode_raw_game_packet(
         );
     }
     if is_custom_payload(packet_id)
+        && let Some(event) = super::jade::event(payload)
+    {
+        return claimed(
+            "jade",
+            Some(event.map(|event| send_ordered(event_tx, event))),
+        );
+    }
+    if is_custom_payload(packet_id)
         && let Some(event) = super::waystones::event(payload)
     {
         return claimed(

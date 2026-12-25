@@ -254,6 +254,28 @@ fn a_modded_entity_is_an_interaction() {
     });
 }
 
+/// Only a mob's entry 9 is its health, and it is passed on once.
+#[test]
+fn a_recorded_mob_has_its_health() {
+    let mut placeholder = Placeholder::new(u32::MAX);
+    let health = 20f32.to_be_bytes();
+    let written = |placeholder: &mut Placeholder| {
+        let mut out = Vec::new();
+        placeholder.set(9, &health);
+        placeholder.write_look(&mut out);
+        out
+    };
+    assert!(written(&mut placeholder).is_empty());
+
+    let recording = crate::entity::recorded::tests::recording(0).unwrap();
+    placeholder.recording = Some(Box::leak(Box::new(recording)));
+    let index = crate::entity::modded::HEALTH_INDEX;
+    assert_eq!(written(&mut placeholder), [index, 3, 0x41, 0xA0, 0, 0]);
+    let mut again = Vec::new();
+    placeholder.write_look(&mut again);
+    assert!(again.is_empty());
+}
+
 #[test]
 fn a_forge_menu_opens_as_its_own_kind() {
     with_pack("a_forge_menu_opens_as_its_own_kind", |session| {

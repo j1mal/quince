@@ -26,6 +26,7 @@ pub mod handler;
 pub(crate) mod http;
 mod hud_wire;
 pub mod item_codec;
+pub mod jade;
 pub mod known_packs;
 mod legacy_environment;
 mod lifecycle_wire;
@@ -257,6 +258,7 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    Jade(Box<jade::Data>),
     Seasons(crate::world::seasons::Message),
     Traders(translate::trading_post::Message),
     /// A mod's entity began one of its recorded actions, or ended it.

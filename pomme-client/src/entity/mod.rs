@@ -1409,7 +1409,7 @@ impl LivingEntity {
             EntityKind::IronGolem => 100.0,
             EntityKind::EnderDragon => 200.0,
             EntityKind::Wither => 300.0,
-            _ => 20.0,
+            _ => crate::ui::pack_tooltips::entity(entity_type.to_str()).max_health,
         };
         Self {
             position,

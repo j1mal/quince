@@ -2783,6 +2783,65 @@ fn map_shown(game: &GameState) -> crate::ui::mod_map::screen::Shown {
     }
 }
 
+/// What the player looks at, asking the server for what only it knows.
+fn build_jade(
+    elements: &mut Vec<MenuElement>,
+    gs: f32,
+    gfx: &Gfx,
+    game: &mut GameState,
+    connection: &ConnectionHandle,
+    selected_slot: u8,
+) {
+    use crate::player::interaction::HitResult;
+    use crate::ui::jade;
+    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
+    if covered || game.hide_gui || game.show_debug || !game.position_set || !jade::in_pack() {
+        return;
+    }
+    let target = game.interaction.target;
+    if let Some(target) = &target {
+        let state = match target {
+            HitResult::Block(hit) => {
+                let at = hit.block_pos;
+                game.chunk_store.get_block_state(at.x, at.y, at.z)
+            }
+            HitResult::Entity(_) => pomme_block::BlockState::AIR,
+        };
+        let block = game.block_registry.block_state_data(state).id();
+        if (game.mod_screens.jade).asks(target, Some(block), game.tick_count) {
+            connection
+                .packet_tx
+                .send(crate::net::jade::request(target, state));
+        }
+    }
+    let eye: glam::DVec3 = game.player.eye_pos().into();
+    let [held, _] = game.player.inventory.hand_stacks(selected_slot);
+    let look = jade::Look {
+        chunks: &game.chunk_store,
+        blocks: &game.block_registry,
+        entities: &game.entity_store,
+        others: &game.non_living_store,
+        eye,
+        creative: game.player.game_mode != 0 && game.player.game_mode != 2,
+        held,
+    };
+    let distance = match &target {
+        Some(HitResult::Block(hit)) => hit.hit_point.distance(eye),
+        Some(HitResult::Entity(hit)) => hit.location.distance(eye),
+        None => game.interaction.block_range(),
+    };
+    let dir = game.player.look_dir.as_vec().as_dvec3();
+    let fluid = jade::fluid_ahead(&look, dir, distance);
+    game.mod_screens.jade.build(
+        elements,
+        gs,
+        target.as_ref(),
+        &look,
+        fluid,
+        &|spans, scale| gfx.renderer.menu_spans_width(spans, scale),
+    );
+}
+
 /// The minimap, and the look at the world that both maps are made from.
 fn build_minimap(
     elements: &mut Vec<MenuElement>,
@@ -4567,6 +4626,14 @@ pub fn update_game(
 
     if !benchmark_running {
         build_minimap(&mut elements, (sw, sh, gs), gfx, game);
+        build_jade(
+            &mut elements,
+            gs,
+            gfx,
+            game,
+            connection,
+            core.input.selected_slot(),
+        );
     }
     // Vanilla Hud.extractSleepOverlay sits outside the isHidden gate: above
     // the hotbar/effects/boss bar, below chat and the tab list.

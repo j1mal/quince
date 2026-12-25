@@ -299,6 +299,11 @@ fn frames(at: f32, length: f32, count: usize) -> (usize, usize, f32) {
 }
 
 impl Recording {
+    /// The entity type's, `mod:type`.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The width and height the entity has in `look`.
     pub fn size(&self, look: usize) -> (f32, f32) {
         self.looks.get(look).unwrap_or(&self.looks[0]).size
@@ -670,12 +675,12 @@ pub fn textures() -> &'static [ResourceId] {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// One quad with two idle frames, a block apart, and one walking frame;
     /// and a look with the walking frame alone while entry 16 is true.
-    fn recording(cut: usize) -> Option<Recording> {
+    pub(crate) fn recording(cut: usize) -> Option<Recording> {
         let row: Row = serde_json::from_str(
             r#"{"width":1,"height":2,"living":true,"file":"a.bin","idle_frames":2,"idle_ticks":20,
             "walk_frames":1,"walk_length":9,"parts":[{"texture":"mod:textures/a.png",

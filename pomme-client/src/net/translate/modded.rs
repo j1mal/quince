@@ -234,6 +234,8 @@ pub(super) struct Placeholder {
     recording: Option<&'static entity::recorded::Recording>,
     data: HashMap<u8, Vec<u8>>,
     look: usize,
+    /// The health the last entity data gave, as the server wrote it.
+    health: Option<[u8; 4]>,
     /// The action the last entity data began, or `None` for having ended it.
     action: Option<Option<usize>>,
 }
@@ -249,6 +251,7 @@ impl Placeholder {
             recording: name.and_then(entity::recorded::of_type),
             data: HashMap::new(),
             look: 0,
+            health: None,
             action: None,
         }
     }
@@ -260,6 +263,9 @@ impl Placeholder {
         let old = self.data.insert(index, value.to_vec());
         if old.as_deref() == Some(value) {
             return;
+        }
+        if index == LIVING_HEALTH && self.recording.is_some_and(|recording| recording.living) {
+            self.health = value.try_into().ok();
         }
         let action = |value: &[u8]| self.action(&Cue::Data(index, value.to_vec()));
         if let Some(begun) = action(value) {
@@ -283,7 +289,7 @@ impl Placeholder {
         self.recording?.known_value(index, data)
     }
 
-    /// Adds the look to native entity data if it has changed.
+    /// Adds the look and the health to native entity data if they have changed.
     pub(super) fn write_look(&mut self, out: &mut Vec<u8>) {
         let Some(recording) = self.recording else {
             return;
@@ -293,6 +299,10 @@ impl Placeholder {
             self.look = look;
             out.extend_from_slice(&[entity::modded::VARIANT_INDEX, INT_SERIALIZER]);
             wire::write_varint(out, look as u32);
+        }
+        if let Some(health) = self.health.take() {
+            out.extend_from_slice(&[entity::modded::HEALTH_INDEX, FLOAT_SERIALIZER]);
+            out.extend_from_slice(&health);
         }
     }
 }
@@ -336,6 +346,10 @@ impl AddedData {
 
 /// Native `EntityDataSerializers.INT`.
 const INT_SERIALIZER: u8 = 1;
+/// Native `EntityDataSerializers.FLOAT`.
+const FLOAT_SERIALIZER: u8 = 3;
+/// 1.20.1's `LivingEntity.DATA_HEALTH_ID`.
+const LIVING_HEALTH: u8 = 9;
 
 /// Whether entity data at `index` means nothing on a placeholder.
 pub(super) fn is_mod_entity_data(index: u8) -> bool {

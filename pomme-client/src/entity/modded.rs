@@ -17,6 +17,8 @@ use crate::resources::ResourceId;
 /// Where the translation puts the entity data entry choosing a [`Look`]'s
 /// variant, or an old vanilla boat's wood. No entity's own data gets there.
 pub const VARIANT_INDEX: u8 = 0xFE;
+/// Where it puts the health of a mod's mob that an interaction stands in for.
+pub const HEALTH_INDEX: u8 = 0xFD;
 
 /// `Boat.Type`, by the id its data had until 1.21.2 gave each wood its own
 /// entity type.

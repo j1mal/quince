@@ -51,6 +51,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Keys a mod acts on while held | `player/held_keys.rs`, from `held_keys` in `modded/compat/<mod>.json` | the same |
 | Trading post | `net/translate/trading_post.rs` joins its villagers' offers into one `merchant_offers`; `ui/trading_post.rs` adds the search and the seller to `ui/merchant.rs` | the same |
 | Waystones | `net/waystones.rs`, `ui/waystones.rs`; the data a mod's menu opens with is `NetworkEvent::MenuData` | the same |
+| Jade | `net/jade.rs` (questions and answers), `ui/jade.rs`; health of a mod's mob comes as entity data `HEALTH_INDEX` | `build_jade` in `in_game.rs`; names, attributes and health kept in `non_living.rs` |
 | Maps | `ui/mod_map/` (`ground.rs` a chunk from above, `store.rs` the disk, `points.rs` waypoints, `screen.rs` the world map), `renderer/pipelines/map_patch.rs` | `build_minimap` in `in_game.rs`; a blank square in the sprite atlas, only with a pack that has `xaerominimap` |
 | Seasons | `world/seasons.rs`, from `seasons` in `modded/compat/sereneseasons.json`: turns the time of year into colour overrides of the biomes' climates | `net/handler.rs`, `net/connection.rs`, `app/core.rs`; `model.rs` for birch leaves |
 | Enchantment glint | `renderer/glint.rs`, `item_glint.glsl`: a mark at the end of a stack's tints, so every drawing path carries it | `item_tint_palette`, `ItemPipelineShared` in `item_entity.rs`, `atlas.rs` (the texture) |

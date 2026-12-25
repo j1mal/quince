@@ -437,6 +437,10 @@ impl InteractionState {
         snap_to.map(|(_, pos)| pos)
     }
 
+    pub fn block_range(&self) -> f64 {
+        self.block_range
+    }
+
     pub fn destroy_stage(&self) -> Option<(BlockPos, u32)> {
         if !self.is_destroying || self.destroy_progress <= 0.0 {
             return None;

@@ -39,6 +39,53 @@ struct Tooltips {
     enchantments: HashMap<String, Enchantment>,
     #[serde(default)]
     potions: HashMap<String, Potion>,
+    #[serde(default)]
+    entities: HashMap<String, Mob>,
+    #[serde(default)]
+    blocks: HashMap<String, Block>,
+    /// Each mod's name, by its id.
+    #[serde(default)]
+    mods: HashMap<String, String>,
+}
+
+/// A kind of mob's own attributes, which 1.20.1 only sends once they change.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default)]
+pub struct Mob {
+    pub max_health: f32,
+    pub armor: f32,
+}
+
+impl Default for Mob {
+    fn default() -> Self {
+        Self {
+            max_health: 20.0,
+            armor: 0.0,
+        }
+    }
+}
+
+pub fn entity(name: &str) -> Mob {
+    let mob = TOOLTIPS.entities.get(short(name));
+    mob.copied().unwrap_or_default()
+}
+
+#[derive(Deserialize)]
+pub struct Block {
+    /// `Block.asItem`, where its name isn't the block's.
+    pub item: Option<String>,
+    /// `CropBlock.getMaxAge` and such.
+    pub crop: Option<u32>,
+}
+
+pub fn block(id: &str) -> Option<&'static Block> {
+    TOOLTIPS.blocks.get(short(id))
+}
+
+/// The name of the mod whose things are in `namespace`.
+pub fn mod_name(namespace: &str) -> String {
+    let name = TOOLTIPS.mods.get(namespace);
+    name.map_or_else(|| crate::lang::title_case_snake(namespace), String::clone)
 }
 
 #[derive(Default, Deserialize)]
@@ -592,7 +639,7 @@ fn entry(icon: &Icon, shows: Shows, value: f64) -> [TextSpan; 2] {
     [picture(&icon.texture), text]
 }
 
-fn picture(texture: &str) -> TextSpan {
+pub fn picture(texture: &str) -> TextSpan {
     let mut picture = TextSpan::new("\u{FFFC}".to_owned(), common::WHITE);
     picture.inline_object = Some(InlineObject::AtlasSprite {
         atlas: LOOSE_TEXTURE.to_owned(),

@@ -25,6 +25,7 @@ pub const YELLOW: [f32; 4] = [1.0, 0.85, 0.3, 1.0];
 #[derive(Default)]
 pub struct ModScreens {
     pub map: Map,
+    pub jade: super::jade::Jade,
     pub quests: QuestBook,
     pub quests_open: bool,
     pub recipes: RecipeViewer,

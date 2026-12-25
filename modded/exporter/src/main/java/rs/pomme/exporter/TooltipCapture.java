@@ -15,13 +15,27 @@ import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.StemBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraftforge.fml.ModList;
 
 /**
  * What mods write under an item's name: {@code tooltips.json}. Only a plain stack's lines are
@@ -42,6 +56,9 @@ final class TooltipCapture {
         root.add("items", items(game));
         root.add("enchantments", enchantments());
         root.add("potions", potions());
+        root.add("blocks", blocks());
+        root.add("mods", mods());
+        root.add("entities", entities());
         try (BufferedWriter w = Files.newBufferedWriter(file)) {
             ClientExport.JSON.toJson(root, w);
         }
@@ -124,6 +141,56 @@ final class TooltipCapture {
         if (!lines.isEmpty()) {
             row.add(key, lines);
         }
+    }
+
+    /** What the name of a block doesn't say: which item it is, and when a crop is grown. */
+    private static JsonObject blocks() {
+        Map<String, JsonObject> rows = new TreeMap<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            ResourceLocation name = BuiltInRegistries.BLOCK.getKey(block);
+            ResourceLocation item = BuiltInRegistries.ITEM.getKey(block.asItem());
+            JsonObject row = new JsonObject();
+            if (block.asItem() != Items.AIR && !item.equals(name)) {
+                row.addProperty("item", Export.name(item));
+            }
+            int grown = block instanceof CropBlock crop ? crop.getMaxAge()
+                    : block instanceof StemBlock ? StemBlock.MAX_AGE
+                    : block instanceof CocoaBlock ? CocoaBlock.MAX_AGE
+                    : block instanceof SweetBerryBushBlock ? SweetBerryBushBlock.MAX_AGE
+                    : block instanceof NetherWartBlock ? NetherWartBlock.MAX_AGE : 0;
+            if (grown > 0) {
+                row.addProperty("crop", grown);
+            }
+            if (row.size() > 0) {
+                rows.put(Export.name(name), row);
+            }
+        }
+        return object(rows);
+    }
+
+    /** Mobs' own health and armour, which the server only sends once something changes them. */
+    @SuppressWarnings("unchecked")
+    private static JsonObject entities() {
+        Map<String, JsonObject> rows = new TreeMap<>();
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!DefaultAttributes.hasSupplier(type)) {
+                continue;
+            }
+            AttributeSupplier own = DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) type);
+            JsonObject row = new JsonObject();
+            row.addProperty("max_health", own.getValue(Attributes.MAX_HEALTH));
+            if (own.hasAttribute(Attributes.ARMOR) && own.getValue(Attributes.ARMOR) > 0) {
+                row.addProperty("armor", own.getValue(Attributes.ARMOR));
+            }
+            rows.put(Export.name(BuiltInRegistries.ENTITY_TYPE.getKey(type)), row);
+        }
+        return object(rows);
+    }
+
+    private static JsonObject mods() {
+        JsonObject names = new JsonObject();
+        ModList.get().getMods().forEach(mod -> names.addProperty(mod.getModId(), mod.getDisplayName()));
+        return names;
     }
 
     private JsonObject enchantments() {

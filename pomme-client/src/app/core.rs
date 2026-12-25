@@ -2929,6 +2929,7 @@ impl AppCore {
                 }
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
+                NetworkEvent::Jade(data) => game.mod_screens.jade.hear(*data),
                 NetworkEvent::MenuData(data) => game.menu_data = data,
                 NetworkEvent::Traders(message) => {
                     if let Some(open) = &mut game.open_container
@@ -2987,6 +2988,8 @@ impl AppCore {
                         sync_player_attribute_mirrors(&mut game.player, dirty);
                     }
 
+                    game.non_living_store
+                        .update_attributes(entity_id, &snapshots);
                     if let Some(entity) = game.entity_store.living.get_mut(&entity_id) {
                         for snapshot in &snapshots {
                             entity.attributes.apply_snapshot_or_insert(snapshot);
@@ -4209,6 +4212,7 @@ impl AppCore {
                         .set_villager_data(id, kind, profession, level);
                 }
                 NetworkEvent::EntityCustomName { id, name, spans } => {
+                    game.non_living_store.set_custom_name(id, spans.clone());
                     game.entity_store.set_custom_name(id, name, spans);
                 }
                 NetworkEvent::EntitySwing { id, hand } => {

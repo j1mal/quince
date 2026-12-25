@@ -48,8 +48,11 @@ fn read(resources: &dyn ResourceManager) -> Option<HashMap<String, String>> {
         }
     };
     // Vanilla walks a HashSet; a fixed order keeps cross-namespace overrides
-    // the same from run to run.
-    namespaces.sort_unstable();
+    // the same from run to run. Others may rename the game's own things.
+    namespaces.sort_unstable_by(|a, b| {
+        let own = |name: &str| name != "minecraft";
+        (own(a), a).cmp(&(own(b), b))
+    });
     let mut translations = HashMap::new();
     let mut found = false;
     for namespace in namespaces {
@@ -136,6 +139,16 @@ mod tests {
         let dir = TempDir::new().unwrap();
         std::fs::create_dir_all(dir.0.join("assets/minecraft")).unwrap();
         assert_eq!(read(&test_resources(std::slice::from_ref(&dir.0))), None);
+    }
+
+    /// A mod that renames one of the game's blocks wins, whatever its name.
+    #[test]
+    fn a_mod_may_rename_what_the_game_named() {
+        let dir = TempDir::new().unwrap();
+        write(&dir.0, "minecraft", r#"{"a": "the game's"}"#);
+        write(&dir.0, "friends", r#"{"a": "the mod's"}"#);
+        let read = read(&test_resources(std::slice::from_ref(&dir.0))).unwrap();
+        assert_eq!(read["a"], "the mod's");
     }
 
     /// A pack's partial file overrides only its own keys; the base keeps the
