@@ -1198,7 +1198,7 @@ fn push_page_buttons(
     elements.push(MenuElement::Text {
         x: ox + ((TEX_W / 2.0).floor() - (width / 2.0).floor()) * scale,
         y: oy - PAGE_TEXT_ABOVE * scale,
-        text: text.into(),
+        text,
         scale: fs,
         color: WHITE,
         centered: false,
@@ -1317,9 +1317,17 @@ fn build_item_tooltip_lines(
 ) -> Vec<TooltipLine> {
     let mut lines = super::chat::stack_tooltip_lines(data, registries, advanced);
     if tab_names && !lines.is_empty() {
-        lines.splice(1..1, tab_name_lines(data, operator_tab));
+        super::pack_tooltips::drop_mod_name(&mut lines);
+        let at = under_name(&lines);
+        lines.splice(at..at, tab_name_lines(data, operator_tab));
     }
     lines
+}
+
+/// Where the tabs' names go: under the name, and what a mod draws there.
+fn under_name(lines: &[TooltipLine]) -> usize {
+    let icons = |line: &&TooltipLine| line.spans.iter().any(|span| span.inline_object.is_some());
+    1 + lines.iter().skip(1).take_while(icons).count()
 }
 
 /// The shown tabs holding `data`, a line each. The tabs hold default stacks,
@@ -1355,7 +1363,7 @@ fn push_item_tooltip(
         let mut lines =
             build_item_tooltip_lines(data, tt.registries, tt.advanced, tab_names, tt.operator_tab);
         if let Some(found) = found.filter(|_| tab_names && !lines.is_empty()) {
-            let at = 1 + tab_name_lines(data, tt.operator_tab).len();
+            let at = under_name(&lines) + tab_name_lines(data, tt.operator_tab).len();
             let tags = found.tags_of(data.kind);
             let tags = tags.map(|tag| TooltipLine::new(tag, TOOLTIP_TAG_COLOR));
             lines.splice(at..at, tags);

@@ -100,7 +100,7 @@ impl Search {
         let mut groups = vec![Vec::new()];
         let mut text = String::new();
         let (mut quoted, mut escaped, mut not) = (false, false, false);
-        let mut end = |text: &mut String, not: &mut bool, groups: &mut Vec<Vec<Word>>| {
+        let end = |text: &mut String, not: &mut bool, groups: &mut Vec<Vec<Word>>| {
             let word = self.word(std::mem::take(text).trim(), std::mem::take(not));
             if let (Some(word), Some(group)) = (word, groups.last_mut()) {
                 group.push(word);

@@ -114,8 +114,13 @@ nothing). One that doesn't parse is logged and treated as missing.
   `hotbar`), `title`, its `place` in the registry, `icon` and `items` (places in `stacks`), `search` if the search and tooltips count
   other stacks as in it, and `operator_items` and `operator_search` if an operator with the Operator Items Tab
   option sees others. Only where they aren't the usual: `every_page`, `aligned_right`, `no_title`, `no_scroll`, `search_bar`
-  (its width), `background`, `image`, `label_color`, `slot_color`. `-Dpomme.export.only=creative` writes only this file, `picks.json` and,
-  as every client export does, `tooltips.json`.
+  (its width), `background`, `image`, `label_color`, `slot_color`. With `jei` the creative inventory searches as JEI does
+  (ModernFix): `stacks` are JEI's in its order, `strings` for each of them the places in `words` of the texts it looks in, by
+  the kinds of `prefixes` (`needed` if only a word with the prefix looks there), `tabs` the tabs it knows, `tag_prefix` what
+  replaces a leading `#`. `-Dpomme.export.only=creative` writes only this file, `picks.json`, the pictures cut from sheets and
+  the texts below (under `assets/`), and, as every client export does, `tooltips.json`.
+- `assets/pommeexport/lang/en_us.json` in the resources: the texts that are in no language file, as some mods (Every Compat) name
+  their things while the game runs.
 - `picks.json`: `{"blocks", "entities"}`, by name. A stack is an item's name, `[name, tag]` or `""` for nothing. A block that
   gives the item of its own name is left out; one whose states differ has `[{"when": {property: value}, "item"}]`. Each block
   entity is a new one.

@@ -418,6 +418,20 @@ pub fn after(id: &str) -> Vec<TooltipLine> {
     })
 }
 
+/// Takes out the mod's name that comes last, blue and italic: Jade leaves it
+/// out in the creative inventory, but for the slots of a category's own.
+pub fn drop_mod_name(lines: &mut Vec<TooltipLine>) {
+    if lines.len() > 1 && lines.last().is_some_and(names_a_mod) && client_has_mod("jade") {
+        lines.pop();
+    }
+}
+
+fn names_a_mod(line: &TooltipLine) -> bool {
+    let blue = common::rgb(0x55_55FF);
+    let mut spans = line.spans.iter();
+    !line.spans.is_empty() && spans.all(|span| span.italic && span.color == blue)
+}
+
 /// An enchantment's lines: its name, as `Enchantment.getFullname` gives it,
 /// and a mod's description. `None` when the export doesn't list it.
 pub fn enchantment(id: &str, level: i32) -> Option<Vec<TooltipLine>> {
@@ -786,6 +800,18 @@ mod tests {
 
     fn text(line: &TooltipLine) -> String {
         line.spans.iter().map(|span| span.text.as_str()).collect()
+    }
+
+    #[test]
+    fn a_mods_name_is_told_from_a_tabs() {
+        let line = |italic| {
+            let mut span = TextSpan::new("Twigs".to_owned(), common::rgb(0x55_55FF));
+            span.italic = italic;
+            TooltipLine::from_spans(vec![span])
+        };
+        assert!(names_a_mod(&line(true)));
+        assert!(!names_a_mod(&line(false)));
+        assert!(!names_a_mod(&TooltipLine::from_spans(Vec::new())));
     }
 
     #[test]
