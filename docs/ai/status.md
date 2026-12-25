@@ -30,6 +30,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
+| Owner's list of 2026-12-25 | Seen working, not compared with the real client: diagonal fences and walls in their own wood or stone, coloured terrapins, name tags on mods' mobs, dye cauldrons, the runes of an activated waystone, both swings of the Axe of a Thousand Metals in first and third person. Its left-handed swings are only written. Sneaking wasn't told to any server older than 1.21.6; now it is |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
@@ -61,6 +62,16 @@ particles on purpose (`deterministic`).
 
 Known problems:
 
+- **"Hold Shift" tooltips still need a new client export.** The client and the exporter are done, and a hand-made entry was
+  seen to work; no real one exists, because PrismLauncher's Microsoft sign-in has to be renewed before the game can export.
+  An export from before 2026-12-25 also lacks the axe's animation files (`animations`, `geo`).
+- **The Ferrous Wroughtnaut gets lighter during its attacks** (owner; low priority). Its recorded colours are plain white
+  throughout, so the cause is elsewhere: perhaps its looks, since the plain look's action plays while the active look, with 12
+  more quads and glowing eyes, is showing.
+- Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
+  has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
+- The ground thrown up by the axe's slam always looks like dirt.
+- Jade's box names invisible helpers of a mod's attack ("Axe Attack", "Camera Shake") for a moment.
 - **Right-clicking the Quest Book item does nothing** (owner, 2026-12-25). In Waybound the item's use opens the journal, as its
   key does (read in the mod's code). Ours only has the key, J: `open_quests` in `app/phases/in_game.rs`.
 - **Modded items are missing from the creative menu** (owner, 2026-12-25; not looked into yet). `/give` works.
@@ -120,7 +131,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-0. The two bugs the owner found, at the top of the known problems.
+0. Renew PrismLauncher's sign-in, then `tips.sh` for the Shift tooltips. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
 3. Buttons of recorded screens. Then the menu types not recorded.

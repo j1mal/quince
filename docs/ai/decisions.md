@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: a mod's animation of the player is played from its own files, not recorded.** It has to mix with walking,
+  looking and both arms, and the files are data the export can carry. The rig, the messages and the names are a row in the
+  mod's compat file.
 - **2026-12-25: a pack belongs to a server's entry, and another pack takes a restart the player agrees to.** The owner's
   choice. The tables are built once per process, so there is no switching in place. The game starts without a pack; the
   first modded join of a run asks.

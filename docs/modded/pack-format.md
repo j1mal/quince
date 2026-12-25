@@ -97,7 +97,8 @@ nothing). One that doesn't parse is logged and treated as missing.
   as a bow or a shield; crossbows are left out.
 - `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "effects", "armor_hud", "mods"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
-  "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
+  "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. `held` has the `text` and `after` it shows
+  instead while a key is down, by `shift`, `control` or `alt`, only where they differ. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
   as `drink`, `lingering` and `arrow`. A block has `item` where its item has another name and `crop`, the age it is grown
   at. An entity type has its default `max_health` and `armor`. A mod's effect has `color` and `beneficial`. `armor_hud` gives each wearable item
   the picture Immersive Armor HUD has for it. `mods` gives each mod id its display name. `-Dpomme.export.only=tooltips` writes only this
@@ -141,7 +142,7 @@ A server export deletes `resources.zip`, so the client's part has to be written
 again after each one. `-Dpomme.export.dir=none` starts a server without exporting. What couldn't be recorded is in `client-warnings.txt`.
 
 - `resources.zip` is what the client really uses: the assets mods generate and
-  the resource packs that were on, vanilla's own left out. Recordings that draw
+  the resource packs that were on, vanilla's own left out. It includes GeckoLib's `animations` and `geo` folders. Recordings that draw
   one of vanilla's images name it `vanilla-1.20.1:...`, since newer versions
   moved or redrew some.
 - Blocks without a model that a block entity renderer draws, like chests, get a

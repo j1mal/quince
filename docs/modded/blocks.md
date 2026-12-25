@@ -11,10 +11,17 @@ not in the export, so it lives in `modded/compat/<mod>.json`, read by
 | `emissive` | drawn at full brightness |
 | `step_speed` | horizontal speed kept each tick when walking on the block |
 | `fluids` | `still` and `flowing` sprites, and the `fog` seen from inside |
+| `cauldrons` | `blocks` that hold a fluid of the Moonlight library, with the surface's height in pixels per `level`; `fluids` gives each one's `texture`, `color` and `light`. Read by `world/cauldrons.rs`; an unknown fluid shows no surface |
 
 A mod with no file gets a guess: a face with a tint index and a gray texture is
 foliage if the block's name says leaves or vine, else grass. Forge shows
 whatever the mod registered, so the guess can be wrong.
+
+## Diagonal fences and walls
+
+DiagonalFences and DiagonalWalls copy every fence and wall and build the copies' models while the game loads. Their
+blockstate files only point at stone. `world/block/model/diagonal.rs` takes the original block's model instead and turns its
+arms by 45 degrees for the diagonal ones. Glass panes' diagonal arms aren't covered.
 
 ## Seasons
 

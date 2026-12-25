@@ -51,6 +51,19 @@ With a client export, a modded mob is drawn from its recording instead ([pack-fo
 - Armour and Curios items are recorded on a player and follow its limbs (`entity/worn.rs`,
   `phases/worn.rs`). `net/curios.rs` reads what Curios tells the client of others and ourselves.
 
+- Some mobs are painted in layers whose colour is in their data, so a recording shows them black. `painted` in
+  `modded/compat/<mod>.json` lists a type's layers: the `texture`, the data index of its `color`, and for a texture with
+  `{}` in its name the index of its `pattern` and how many `patterns` there are.
+- Name tags follow vanilla's rule: always when the mob says so, else for the named mob under the crosshair.
+
+## Mods' animations of the player
+
+Mowzie's Mobs plays GeckoLib animations on the player in place of the usual pose. `player_animations` in
+`modded/compat/<mod>.json` gives, by channel, the numbers of the messages that `start` and `stop` one, the two rigs, and for
+each animation its length in `ticks` and its name by main arm and in first person. `entity/player_action.rs` reads the
+rigs and keyframes from the export (`geo/`, `animations/`) and blends in walking, looking and crouching as the mod does.
+Only the Axe of a Thousand Metals' two swings are listed; other abilities need a row each.
+
 Not covered:
 
 - Recorded mobs don't show what they hold or wear, and code-drawn items don't move.
