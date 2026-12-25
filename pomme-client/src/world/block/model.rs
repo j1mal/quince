@@ -10,6 +10,7 @@ use pomme_registry::data::DecoratedPotPatternKey;
 use serde::Deserialize;
 
 mod custom;
+mod diagonal;
 
 use custom::{Chain, CustomGeometry, CustomParts};
 
@@ -815,6 +816,7 @@ pub fn bake_all_models(
         }
         Some(())
     });
+    diagonal::fill_copies(&mut results);
 
     let mut missing_names: Vec<String> = Vec::new();
     for_each_blockstate(bundle, |block_name, _| {
@@ -2624,7 +2626,7 @@ fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> T
         ) => Tint::Foliage,
         ("leaf_litter", 0) => Tint::DryFoliage,
 
-        ("water_cauldron", 0) => Tint::Water,
+        ("water_cauldron", 0 | 1) => Tint::Water,
         ("attached_melon_stem" | "attached_pumpkin_stem", 0) => Tint::Constant(0xE0C71C),
         ("melon_stem" | "pumpkin_stem", 0) => Tint::Stem,
         ("lily_pad", 0) => Tint::Constant(0x208030),

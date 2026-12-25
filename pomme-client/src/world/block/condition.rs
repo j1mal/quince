@@ -35,6 +35,9 @@ pub enum ConditionError {
     InvalidValue(String),
 }
 
+/// What a property's name and value become, `None` for no change.
+pub type ChangeProperty<'a> = dyn FnMut(&str, &str) -> Option<(String, String)> + 'a;
+
 impl Condition {
     /// Vanilla `Condition.CODEC`: a combiner (`AND` or `OR` over a list) is
     /// tried first, reading only those keys, then a property map.
@@ -79,6 +82,33 @@ impl Condition {
             })
             .collect::<Result<_, _>>()?;
         Ok(Self::And(conditions))
+    }
+
+    /// The same with some properties replaced: `change` gets each one that
+    /// asks for a single value and may give another name and value.
+    pub fn with_properties(&self, change: &mut ChangeProperty) -> Self {
+        let mut all = |list: &[Self]| list.iter().map(|c| c.with_properties(change)).collect();
+        match self {
+            Self::Property { name, terms } => {
+                let new = match &**terms {
+                    [term] if !term.negated => change(name, &term.value),
+                    _ => None,
+                };
+                new.map_or_else(
+                    || self.clone(),
+                    |(name, value)| Self::Property {
+                        name,
+                        terms: Box::new([Term {
+                            value,
+                            negated: false,
+                        }]),
+                    },
+                )
+            }
+            Self::And(list) => Self::And(all(list)),
+            Self::Or(list) => Self::Or(all(list)),
+            Self::Always => Self::Always,
+        }
     }
 
     /// Evaluates against a state's immutable properties during table creation.
