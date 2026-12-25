@@ -5291,7 +5291,7 @@ pub fn update_game(
                         &|t, s| gfx.renderer.menu_text_width(t, s),
                         &|t, s| gfx.renderer.menu_text_width_sga(t, s),
                     );
-                    book_preview = Some(result.book);
+                    book_preview = result.book;
                     result.container
                 }
             };

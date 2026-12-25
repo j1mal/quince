@@ -8,10 +8,12 @@
 //! whose ids differ fails instead of drawing the wrong blocks, and keeps the
 //! server's ids so that the next one fits.
 
+mod config;
 pub mod messages;
 
 use std::collections::{HashMap, HashSet};
 
+pub use config::server_setting;
 use messages::{Message, ModVersion};
 use pomme_modpack::Pack;
 use pomme_protocol::codec::DecodeError;
@@ -82,6 +84,7 @@ pub struct Handshake<'a> {
     verified: HashSet<&'static str>,
     /// The server's names by id, of every registry the export has.
     server_ids: HashMap<String, Vec<Option<String>>>,
+    configs: config::Configs,
 }
 
 impl<'a> Handshake<'a> {
@@ -91,6 +94,7 @@ impl<'a> Handshake<'a> {
             queries: 0,
             verified: HashSet::new(),
             server_ids: HashMap::new(),
+            configs: Default::default(),
         }
     }
 
@@ -131,8 +135,8 @@ impl<'a> Handshake<'a> {
                 }
                 Ok(Answer::Payload(messages::acknowledge()))
             }
-            Message::ConfigData { file, size } => {
-                tracing::debug!("Server config {file} ({size} bytes)");
+            Message::ConfigData { file, data } => {
+                self.configs.add(file, data);
                 Ok(Answer::Payload(messages::acknowledge()))
             }
             Message::ChannelMismatch(channels) => Err(Error::ChannelMismatch(shown(
@@ -169,6 +173,7 @@ impl<'a> Handshake<'a> {
                 )),
             });
         }
+        self.configs.publish();
         tracing::info!("Forge handshake complete; ids match the mod pack export");
         Ok(())
     }

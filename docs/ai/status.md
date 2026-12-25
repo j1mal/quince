@@ -24,6 +24,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. They have no attack animations |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
+| Server settings | The configs a server sends are kept and read by our screens: the anvil's level limit and Easy Magic's reroll button, both seen working |
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Progress bars, buttons and lists show as they were recorded and do nothing |
@@ -40,7 +41,7 @@ Known problems:
 
 - A brand-new player's first reward claim can end as "pending review": the pack's Fast Async World Save writes their file late.
   The server decides this, not the client. The two claims it hit stayed stuck.
-- "Too Expensive!" is drawn from 40 levels on, though the pack has no limit. Easy Magic's reroll button isn't shown.
+- Right-clicking with a name tag doesn't open Easy Anvils' editor for it; an anvil names it.
 - A trading post opened nothing with no villagers near; its own offers message isn't read. Mowzie's trade buttons do nothing.
 - Dragon eggs show `block.dragonmounts.dragon_egg` as their name: the mod adds the breed in code.
 - `alexsmobs:tendon_segment` and `cataclysm:tidal_tentacle` lost their recordings in the last client export, cause unknown.

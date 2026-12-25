@@ -211,7 +211,7 @@ fn push_name_text(
 }
 
 /// The right-aligned repair cost line (vanilla `AnvilScreen.extractLabels`):
-/// hidden at cost 0 or with no result, "Too Expensive!" from cost 40 outside
+/// hidden at cost 0 or with no result, "Too Expensive!" from the limit outside
 /// creative, red when the player can't afford the levels.
 fn push_cost_label(
     elements: &mut Vec<MenuElement>,
@@ -226,7 +226,9 @@ fn push_cost_label(
     if cost <= 0 {
         return;
     }
-    let (line, color) = if cost >= 40 && !creative {
+    // Easy Anvils' limit, which -1 lifts.
+    let limit = crate::compat::setting("anvil_limit").unwrap_or(40);
+    let (line, color) = if limit >= 0 && i32::from(cost) >= limit && !creative {
         ("Too Expensive!".to_string(), COST_RED)
     } else if !has_result {
         return;

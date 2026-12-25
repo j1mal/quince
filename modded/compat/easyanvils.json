@@ -1,1 +1,4 @@
-{ "menus": { "easyanvils:repair": "minecraft:anvil" } }
+{
+  "menus": { "easyanvils:repair": "minecraft:anvil" },
+  "settings": { "anvil_limit": { "file": "easyanvils-server.toml", "key": "too_expensive_limit" } }
+}

@@ -37,7 +37,7 @@ pub enum Message<'a> {
     /// A server config file. Its contents are for the mod that owns it.
     ConfigData {
         file: &'a str,
-        size: usize,
+        data: &'a [u8],
     },
     ModData(Vec<ModVersion<'a>>),
     /// The channels, with their versions, whose version the server refused.
@@ -78,7 +78,7 @@ impl<'a> Message<'a> {
             },
             CONFIG_DATA => Self::ConfigData {
                 file: r.identifier()?,
-                size: r.byte_array(usize::MAX)?.len(),
+                data: r.byte_array(usize::MAX)?,
             },
             MOD_DATA => Self::ModData(r.list(MAX_MODS, |r| {
                 Ok(ModVersion {

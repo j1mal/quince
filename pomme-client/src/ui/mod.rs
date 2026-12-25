@@ -33,6 +33,7 @@ pub mod quest_book;
 pub mod recipe_book;
 pub mod recipe_viewer;
 pub mod recorded_screen;
+pub mod reroll;
 pub mod server_dialog;
 pub mod server_list;
 pub mod smithing;

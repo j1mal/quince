@@ -1,1 +1,9 @@
-{ "menus": { "easymagic:enchanting": "minecraft:enchantment" } }
+{
+  "menus": { "easymagic:enchanting": "minecraft:enchantment" },
+  "settings": {
+    "reroll": { "file": "easymagic-server.toml", "key": "reroll_enchantments" },
+    "reroll_lapis": { "file": "easymagic-server.toml", "key": "reroll_catalyst_cost" },
+    "reroll_experience": { "file": "easymagic-server.toml", "key": "reroll_experience_points_cost" },
+    "reroll_own_item": { "file": "easymagic-server.toml", "key": "dedicated_reroll_catalyst" }
+  }
+}

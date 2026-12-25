@@ -61,6 +61,39 @@ pub fn menu(menu: MenuKind) -> MenuKind {
         .unwrap_or(menu)
 }
 
+/// Where the server's configs have what our own screens want to know.
+static SETTINGS: LazyLock<HashMap<String, Setting>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        settings: HashMap<String, Setting>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.settings)
+        .collect()
+});
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Setting {
+    file: String,
+    key: String,
+}
+
+/// What the server's mods have for `setting`: a number, or 1 for yes and 0
+/// for no.
+pub fn setting(setting: &str) -> Option<i32> {
+    pomme_modpack::active()?;
+    let Setting { file, key } = SETTINGS.get(setting)?;
+    match pomme_forge::server_setting(file, key)?.as_str() {
+        "true" => Some(1),
+        "false" => Some(0),
+        number => number.parse().ok(),
+    }
+}
+
 /// Changes to the walking speed that a mod keeps out of the field of view, by
 /// their 1.20.1 UUID.
 static STEADY_VIEW: LazyLock<Vec<String>> = LazyLock::new(|| match pomme_modpack::active() {

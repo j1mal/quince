@@ -14,6 +14,7 @@ use super::container::{
     ContainerInput, ContainerResult, DragState, Panel, SlotCtx, push_cursor_stack, push_panel,
     resolve_gesture,
 };
+use super::reroll::{Purse, Reroll};
 use super::text::TextSpan;
 use crate::net::registry_holder::RegistryHolder;
 use crate::player::menu_click::ContainerKind;
@@ -194,7 +195,8 @@ impl EnchantState {
 
 pub struct EnchantmentResult {
     pub container: ContainerResult,
-    pub book: BookPreview,
+    /// None where a mod's button takes its place.
+    pub book: Option<BookPreview>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -246,6 +248,17 @@ pub fn build_enchantment(
         sga_width_fn,
     );
 
+    let offers = item(SLOT_ITEM).is_present() && data[DATA_COSTS..DATA_SEED].iter().any(|c| *c > 0);
+    let purse = Purse {
+        lapis: gold,
+        level: experience_level,
+        creative,
+    };
+    let reroll = Reroll::of_server();
+    let rerolls = reroll
+        .as_ref()
+        .is_some_and(|reroll| reroll.push(elements, &panel, cursor, offers, &purse, text_width_fn));
+
     let mut ctx = SlotCtx::new(
         elements,
         &panel,
@@ -279,13 +292,19 @@ pub fn build_enchantment(
         registries,
     );
 
+    if let Some(reroll) = reroll.as_ref().filter(|_| offers) {
+        elements.extend(reroll.tooltip(&panel, cursor, &purse, (screen_w, screen_h)));
+    }
+
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
 
     // Vanilla `mouseClicked` runs the `clickMenuButton` predicate before the
     // click reaches slot handling; a passing option click is consumed. Vanilla
     // doesn't filter the mouse button, so any button triggers options.
     let mut button = None;
-    if input.left_pressed || input.right_pressed || input.middle_pressed {
+    if rerolls && input.left_pressed {
+        button = Some(super::reroll::BUTTON);
+    } else if input.left_pressed || input.right_pressed || input.middle_pressed {
         for i in 0..3usize {
             if hit_test(cursor, option_rect(&panel, i))
                 && click_menu_button(i, data, item(SLOT_ITEM), gold, experience_level, creative)
@@ -320,7 +339,7 @@ pub fn build_enchantment(
             hovered,
             pointer: false,
         },
-        book: BookPreview {
+        book: reroll.is_none().then(|| BookPreview {
             rect: [
                 panel.ox + 14.0 * panel.scale,
                 panel.oy + 14.0 * panel.scale,
@@ -330,7 +349,7 @@ pub fn build_enchantment(
             gui_scale: panel.scale,
             open: state.o_open.lerp(state.open, partial_tick),
             flip: state.o_flip.lerp(state.flip, partial_tick),
-        },
+        }),
     }
 }
 
