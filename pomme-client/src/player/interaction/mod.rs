@@ -249,6 +249,8 @@ struct ConsumeEffects {
 
 pub struct InteractionState {
     pub target: Option<HitResult>,
+    /// What the use key was last pressed on, whose menu may open next.
+    pub last_used: Option<HitResult>,
     /// The level's border, which `MultiPlayerGameMode` keeps breaking and
     /// using blocks inside of.
     pub world_border: crate::world::border::WorldBorder,
@@ -288,6 +290,7 @@ impl InteractionState {
     pub fn new() -> Self {
         Self {
             target: None,
+            last_used: None,
             world_border: Default::default(),
             block_range: 0.0,
             seq: 0,
@@ -947,6 +950,7 @@ impl InteractionState {
         }
 
         self.use_delay = USE_DELAY;
+        self.last_used = self.target;
 
         let world = PlaceWorld {
             chunks,

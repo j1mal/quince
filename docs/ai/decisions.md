@@ -30,12 +30,18 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
   animations, synced data, entity events) on every mod's mob. Only the animation libraries' message is in `modded/compat`,
   as no export shows it. An action replaces the pose, with walking added on top; GeckoLib's own triggers and head turning
   aren't covered.
+- **2026-12-25: buttons of mods' screens are pressed and overheard, not described.** Vanilla's button message helps only two of
+  80 menus; the others send messages of their own. The exporter opens every menu on the test server, presses all there is and
+  notes the message, with gaps where it had a block, an entity, a menu number or an item. It also keeps each picture that
+  followed and what the server said by then, so that the client can show the right one. That serves many mods without naming any. It misses
+  text fields, sliders, and lists the server fills.
+- **2026-12-25: a storage network's list is described in the mod's compat file** (`item_list`): the server sends it, so no
+  recording can show it. The drawing and searching is ours. Keys that open menus are described there too (`menu_keys`).
 - **2026-12-25: What Carry On carries is read and drawn in the client's code.** It is drawn from the mod's own tag in the
   player's entity data, in a place its code fixes, which no export shows. Its key is data, like vein mining's.
 - **2026-12-25: progress bars are found by trying numbers.** The exporter sets a menu's numbers to a few values and keeps an
   image that grows evenly with one of them, so no mod is named. Animations (bubbles) and bars read from a block instead of the
-  menu's numbers are missed. Buttons aren't recorded: a scan of the pack's jars found only two of the recorded menus (Quark's
-  crafter, the sawmill) clicking them the vanilla way; what the others send wasn't looked into.
+  menu's numbers are missed.
 - **2026-12-25: Waystones is named in the client's code.** Its screens are lists of places, which a recording shows empty,
   and villages are full of waystones. The level cost of a trip isn't shown: this pack's is always 0, and the server decides.
 

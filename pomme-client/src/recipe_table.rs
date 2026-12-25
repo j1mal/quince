@@ -149,6 +149,16 @@ enum RawIngredient {
     Other { name: String },
 }
 
+/// What 1.20.1 calls the item `name`.
+pub fn old_name(name: &str) -> String {
+    let old = RENAMED.iter().find(|(_, new)| *new == name);
+    let name = old.map_or(name, |(old, _)| *old);
+    match name.contains(':') {
+        true => name.to_owned(),
+        false => format!("minecraft:{name}"),
+    }
+}
+
 /// The item 1.20.1 calls `name`.
 pub fn item_named(name: &str) -> Option<ItemKind> {
     let renamed = RENAMED.iter().find(|(old, _)| *old == name);

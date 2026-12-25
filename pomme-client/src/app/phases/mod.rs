@@ -28,6 +28,7 @@ pub mod leash;
 pub mod lightning;
 pub mod mod_blocks;
 pub mod non_living;
+pub mod recorded;
 pub mod saving;
 pub mod spawner;
 pub mod worn;

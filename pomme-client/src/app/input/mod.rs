@@ -296,6 +296,9 @@ impl InputState {
                 ..
             } = &mut app
             {
+                let gameplay = self.gameplay();
+                let pressed = |action| self.recent_actions.remove(&action).is_some() && gameplay;
+                crate::player::menu_keys::send(&connection.packet_tx, pressed);
                 if game.mod_screen_on_top() {
                     for action in [
                         Action::OpenMenu,
@@ -1016,7 +1019,14 @@ impl InputState {
                 Action::ToggleInventory if !self.text_capture => {
                     self.recent_actions.insert(action, true);
                 }
-                Action::Quests | Action::WorldMap | Action::NewWaypoint | Action::Waypoints
+                Action::Quests
+                | Action::WorldMap
+                | Action::NewWaypoint
+                | Action::Waypoints
+                | Action::WornItems
+                | Action::Backpack
+                | Action::StorageRemote
+                | Action::Accessories
                     if !self.text_capture =>
                 {
                     self.recent_actions.insert(action, true);
@@ -1229,6 +1239,10 @@ impl InputState {
             return true;
         }
         self.modifiers.state().control_key()
+    }
+
+    pub fn alt_held(&self) -> bool {
+        self.modifiers.state().alt_key()
     }
 
     pub fn f5_pressed(&mut self) -> bool {

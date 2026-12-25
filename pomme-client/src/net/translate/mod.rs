@@ -928,6 +928,7 @@ mod item_nbt;
 use modded::Modded;
 
 pub mod trading_post;
+pub(crate) use modded::item_patch;
 pub use modded::{modded_entity, recorded_entity};
 
 mod tables;

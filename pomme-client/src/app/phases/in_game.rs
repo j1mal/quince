@@ -183,6 +183,8 @@ pub struct OpenContainer {
     pub stonecutter: Option<crate::ui::stonecutter::StonecutterState>,
     /// The trades, scroll and selection; Some only for the merchant screen.
     pub merchant: Option<crate::ui::merchant::MerchantState>,
+    /// What was done on a recorded screen.
+    pub recorded: crate::ui::recorded_screen::State,
     /// This menu's latest server state id, echoed in container clicks.
     pub state_id: u32,
 }
@@ -1390,13 +1392,14 @@ impl GameState {
     /// Set a slot of the currently open menu. Container slots backing the
     /// player inventory mirror into it, so the hotbar and a reopened
     /// inventory stay in sync.
-    /// A menu without a recording gets its screen when its slots are known.
+    /// A menu without a recording, or with several, gets its screen when its
+    /// slots are known.
     pub fn lay_out_plain_menu(&mut self, slots: usize) {
         if let Some(open) = &mut self.open_container
             && let ContainerScreen::Recorded(screen) = &mut open.screen
-            && let Some(plain) = screen.plain_for(slots)
+            && let Some(sized) = screen.sized_for(slots)
         {
-            *screen = plain;
+            *screen = sized;
             open.slots.resize(slots, pomme_item::ItemStack::Empty);
         }
     }
@@ -1614,6 +1617,9 @@ impl GameState {
             return self.creative_state.tab.captures_typing();
         }
         if self.mod_screens.recipes.typing() {
+            return true;
+        }
+        if (self.open_container.as_ref()).is_some_and(|open| open.recorded.stock.typing) {
             return true;
         }
         if self.recipe_book_screen_active() && self.recipe_book_ui.captures_typing() {
@@ -5216,6 +5222,7 @@ pub fn update_game(
             let clear = crate::net::translate::trading_post::clear_slots();
             connection.packet_tx.send(clear);
         }
+        super::recorded::follow(game, core.input.selected_slot());
         let main_x_offset = recipe_frame.map_or(0.0, |frame| frame.main_x_offset);
         let (mut effects, effect_tooltip) = game.screen_effects(sw, sh, gs, cursor, &|spans, s| {
             gfx.renderer.menu_spans_width(spans, s)
@@ -5265,6 +5272,7 @@ pub fn update_game(
             }
             (false, Vec::new(), None, false)
         } else if let Some(container) = &mut game.open_container {
+            let mut closing = false;
             let result = match container.screen {
                 ContainerScreen::CraftingTable => crate::ui::crafting_table::build_crafting_table(
                     &mut elements,
@@ -5440,21 +5448,38 @@ pub fn update_game(
                     }
                     result
                 }
-                ContainerScreen::Recorded(screen) => crate::ui::recorded_screen::build(
-                    &mut elements,
-                    sw,
-                    sh,
-                    core.input.cursor_pos(),
-                    &input,
-                    screen,
-                    &container.slots,
-                    &container.data,
-                    &container.title,
-                    &game.cursor_item,
-                    &mut game.inv_drag,
-                    &mut game.inv_last_click,
-                    gs,
-                ),
+                ContainerScreen::Recorded(screen) => {
+                    let result = crate::ui::recorded_screen::build(
+                        &mut elements,
+                        sw,
+                        sh,
+                        core.input.cursor_pos(),
+                        &input,
+                        screen,
+                        &mut container.recorded,
+                        &crate::ui::recorded_screen::Around {
+                            menu: container.id,
+                            player: (core.user.uuid, &core.user.username),
+                            registries: &game.registries,
+                            tags: game.recipe_book.item_tags(),
+                            advanced: core.menu.advanced_item_tooltips,
+                            control: core.input.ctrl_held() || core.input.alt_held(),
+                            wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
+                            typed: &text_events,
+                            width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                        },
+                        &container.slots,
+                        &container.data,
+                        &container.title,
+                        &game.cursor_item,
+                        &mut game.inv_drag,
+                        &mut game.inv_last_click,
+                        gs,
+                    );
+                    let sender = &connection.packet_tx;
+                    closing = super::recorded::send(&mut container.recorded, sender, &core.audio);
+                    result
+                }
                 ContainerScreen::Merchant => {
                     let scroll = if bundle_scrolls { 0.0 } else { menu_scroll.1 };
                     let kind = container.click_kind(&game.recipe_book);
@@ -5548,7 +5573,7 @@ pub fn update_game(
                 });
             }
             (
-                result.clicked_outside,
+                result.clicked_outside || closing,
                 result.ops,
                 result.hovered,
                 result.pointer,

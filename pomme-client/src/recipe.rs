@@ -214,6 +214,16 @@ impl ItemTags {
         self.ordered.get(tag).map(Vec::as_slice)
     }
 
+    /// The names of the tags `kind` is in.
+    pub fn names_of(&self, kind: pomme_registry::builtin::ItemKind) -> impl Iterator<Item = &str> {
+        let id = kind.to_u32();
+        let tags = self
+            .tags
+            .iter()
+            .filter(move |(_, items)| items.contains(&id));
+        tags.map(|(name, _)| name.as_str())
+    }
+
     /// `kind` is in `#minecraft:<tag>` as the server synced it, or as the
     /// game's own data pack has it on a server that doesn't sync the tag.
     pub fn is_tagged(&self, tag: &str, kind: pomme_registry::builtin::ItemKind) -> bool {

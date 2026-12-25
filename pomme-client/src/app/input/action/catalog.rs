@@ -292,6 +292,42 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyZ)],
     },
+    /// The screen of a mod's extra places for worn things.
+    WornItems => {
+        id: "key.quince.worn_items",
+        translation_id: None,
+        fallback: "Worn Items (Curios)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyG)],
+    },
+    /// The backpack worn or carried. A mod's own key, with the waypoint's.
+    Backpack => {
+        id: "key.quince.backpack",
+        translation_id: None,
+        fallback: "Open Backpack",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyB)],
+    },
+    /// The storage network's remote carried.
+    StorageRemote => {
+        id: "key.quince.storage_remote",
+        translation_id: None,
+        fallback: "Open Storage Remote",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyI)],
+    },
+    /// The Aether's worn things.
+    Accessories => {
+        id: "key.quince.accessories",
+        translation_id: None,
+        fallback: "Accessories (Aether)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyI)],
+    },
     ToggleFullscreen => {
         id: "key.fullscreen",
         translation_id: Some(StringId::new("key.fullscreen")),

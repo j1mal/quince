@@ -1,7 +1,14 @@
 //! Modded container screens as a client export recorded them: their images,
 //! text and slots (`screens.json` of the pack, docs/modded/pack-format.md).
 //! What a screen draws from its menu's numbers, like a progress arrow, is a
-//! [`Bar`]; its own buttons do nothing.
+//! [`Bar`]. Its buttons send what the exporter overheard ([`press`]), and what
+//! they change is another of its looks ([`state`]).
+
+mod choices;
+mod press;
+mod scroll;
+mod state;
+pub mod stock;
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -10,13 +17,17 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use pomme_item::ItemStack;
 
-use super::common::{FONT_SIZE, SLOT_STRIDE};
+use self::press::{Fill, Message};
+pub use self::state::{Fact, Place, State};
+use super::common::{self, FONT_SIZE, SLOT_SIZE, SLOT_STRIDE};
 use super::container::{
-    ContainerInput, ContainerResult, DragState, SlotCtx, gesture_result, push_backdrop,
+    ContainerInput, ContainerResult, DragState, Panel, SlotCtx, gesture_result, push_backdrop,
     push_cursor_stack,
 };
+use super::text_edit::{SystemClipboard, TextInputEvent};
+use crate::net::registry_holder::RegistryHolder;
 use crate::player::menu_click::ContainerKind;
-use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
+use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
 use crate::resources::{ResourceId, resource_id};
 
 /// What a plain screen is cut from.
@@ -27,6 +38,8 @@ const MAX_PLAIN_SLOTS: usize = 512;
 
 /// The most slots, images or texts a screen may have.
 const MAX_PARTS: usize = 2048;
+/// And looks, or sizes.
+const MAX_LOOKS: usize = 64;
 
 #[derive(serde::Deserialize)]
 struct Row {
@@ -34,11 +47,49 @@ struct Row {
     height: f32,
     #[serde(default)]
     title: String,
+    /// Left out of a look with the first one's.
+    #[serde(default)]
     slots: Vec<(f32, f32, i32, bool)>,
     images: Vec<RowImage>,
     #[serde(default)]
     bars: Vec<RowBar>,
     texts: Vec<Text>,
+    #[serde(default)]
+    buttons: Vec<Button<RowImage>>,
+    #[serde(default)]
+    looks: Vec<serde_json::Value>,
+    #[serde(default)]
+    when: HashMap<String, String>,
+    #[serde(default)]
+    filled: Vec<usize>,
+    scroll: Option<scroll::Row>,
+    choices: Option<choices::Row>,
+    #[serde(default)]
+    sizes: Vec<serde_json::Value>,
+}
+
+/// Something to press.
+#[derive(serde::Deserialize)]
+struct Button<I> {
+    rect: [f32; 4],
+    #[serde(default)]
+    tips: Vec<String>,
+    /// Drawn while it is pointed at.
+    #[serde(default = "Vec::new")]
+    hover: Vec<I>,
+    #[serde(default)]
+    send: Vec<Message>,
+    /// Sent instead with an item on the cursor.
+    put: Option<Vec<Message>>,
+    /// The cursor's item is shown in it from then on.
+    #[serde(default)]
+    ghost: bool,
+    /// It is this slot, while empty.
+    slot: Option<usize>,
+    #[serde(default)]
+    closes: bool,
+    /// The look it leads to.
+    to: Option<usize>,
 }
 
 /// Edges are left, top, right and bottom, on the screen and then in the
@@ -53,6 +104,8 @@ struct RowBar {
     of: Option<f32>,
     #[serde(default)]
     idle: bool,
+    /// Shows while this bit of the number is set, and nothing else counts.
+    bit: Option<u32>,
 }
 
 #[derive(serde::Deserialize)]
@@ -70,11 +123,43 @@ struct Text {
     color: i32,
 }
 
+#[derive(Clone)]
 struct Image {
     /// Its place in [`textures`].
     texture: u16,
     rect: [f32; 4],
     uv: [f32; 4],
+}
+
+impl Image {
+    fn new(row: RowImage, place: &mut dyn FnMut(&str) -> Option<u16>) -> Option<Self> {
+        let finite = |values: [f32; 4]| values.iter().all(|value| value.is_finite());
+        (finite(row.rect) && finite(row.uv)).then_some(Self {
+            texture: place(&row.texture)?,
+            rect: row.rect,
+            uv: row.uv,
+        })
+    }
+
+    fn moved(&self, x: f32, y: f32) -> Self {
+        let mut moved = self.clone();
+        moved.rect[0] += x;
+        moved.rect[1] += y;
+        moved
+    }
+
+    fn push(&self, elements: &mut Vec<MenuElement>, panel: &Panel) {
+        let [x, y, w, h] = panel.rect(self.rect);
+        elements.push(MenuElement::SubImage {
+            x,
+            y,
+            w,
+            h,
+            sprite: SpriteId::Recorded(self.texture),
+            src_rect: self.uv,
+            tint: [1.0; 4],
+        });
+    }
 }
 
 /// An image that follows one of the menu's numbers.
@@ -89,6 +174,7 @@ struct Bar {
     max: Max,
     /// Shows at 0 too.
     idle: bool,
+    bit: Option<u32>,
 }
 
 /// What fills a bar.
@@ -114,11 +200,16 @@ impl Bar {
             full: row.full,
             max,
             idle: row.idle,
+            bit: row.bit,
         })
     }
 
     /// Its edges now, a whole number of pixels from empty as the mods count.
     fn edges(&self, numbers: &[i16]) -> Option<[f32; 8]> {
+        if let Some(bit) = self.bit {
+            let set = i32::from(*numbers.get(self.value)?) >> bit.min(31) & 1;
+            return (set != 0).then_some(self.full);
+        }
         let number = |at: usize| numbers.get(at).map(|&number| f32::from(number));
         let value = number(self.value).filter(|&value| self.idle || value != 0.0)?;
         let part = match self.max {
@@ -140,6 +231,7 @@ impl Bar {
     }
 }
 
+#[derive(Clone)]
 struct Slot {
     x: f32,
     y: f32,
@@ -156,8 +248,19 @@ pub struct RecordedScreen {
     images: Vec<Image>,
     bars: Vec<Bar>,
     texts: Vec<Text>,
-    /// Made up by [`plain`], not recorded.
-    plain: bool,
+    buttons: Vec<Button<Image>>,
+    /// How else it can look, each a whole screen with the same slots.
+    looks: Vec<RecordedScreen>,
+    /// What tells the looks apart, and what each has for that.
+    telling: Vec<Fact>,
+    names: Vec<String>,
+    when: Vec<String>,
+    /// The slots that count as filled, for [`Fact::Filled`].
+    filled: Vec<usize>,
+    scroll: Option<scroll::Scroll>,
+    choices: Option<choices::Choices>,
+    /// The same menu with other numbers of slots.
+    sizes: Vec<RecordedScreen>,
 }
 
 /// Each menu type has one recording.
@@ -192,12 +295,49 @@ impl RecordedScreen {
     }
 
     fn new(row: Row, textures: &mut Vec<ResourceId>) -> Option<Self> {
-        let finite = |values: &[f32]| values.iter().all(|value| value.is_finite());
+        let Row { looks, sizes, .. } = &row;
+        if looks.len() > MAX_LOOKS || sizes.len() > MAX_LOOKS {
+            return None;
+        }
+        // One that can't be read is a copy of the first, to keep the numbers.
+        let read = |rows: &[serde_json::Value]| -> Vec<Option<Row>> {
+            let rows = rows.iter();
+            rows.map(|row| serde_json::from_value(row.clone()).ok())
+                .collect()
+        };
+        let (looks, sizes) = (read(looks), read(sizes));
+        let mut names: Vec<String> = row.when.keys().cloned().collect();
+        names.sort_unstable();
+        let mut screen = Self::one(row, &names, textures)?;
+        for look in looks {
+            let mut look = Self::one(look?, &names, textures)?;
+            if look.slots.is_empty() {
+                look.slots.clone_from(&screen.slots);
+            }
+            if look.slots.len() != screen.slots.len() {
+                return None;
+            }
+            screen.looks.push(look);
+        }
+        for size in sizes.into_iter().flatten() {
+            screen.sizes.extend(Self::new(size, textures));
+        }
+        screen.telling = names.iter().filter_map(|name| Fact::parse(name)).collect();
+        if screen.telling.len() != names.len() {
+            screen.telling.clear();
+        }
+        screen.names = names;
+        Some(screen)
+    }
+
+    /// One look, or size, by itself.
+    fn one(row: Row, names: &[String], textures: &mut Vec<ResourceId>) -> Option<Self> {
         if [
             row.slots.len(),
             row.images.len(),
             row.bars.len(),
             row.texts.len(),
+            row.buttons.len(),
         ]
         .iter()
         .any(|&count| count > MAX_PARTS)
@@ -219,46 +359,84 @@ impl RecordedScreen {
         let bars = row.bars.iter();
         let bars = bars.filter_map(|bar| Bar::new(bar, place(&bar.texture)?));
         let bars = bars.collect();
-        let mut images = Vec::new();
-        for image in row.images {
-            let Some(texture) = place(&image.texture) else {
-                continue;
-            };
-            if finite(&image.rect) && finite(&image.uv) {
-                images.push(Image {
-                    texture,
-                    rect: image.rect,
-                    uv: image.uv,
+        let mut read = |images: Vec<RowImage>| -> Vec<Image> {
+            let images = images.into_iter();
+            images
+                .filter_map(|image| Image::new(image, &mut place))
+                .collect()
+        };
+        let images = read(row.images);
+        let mut buttons = Vec::new();
+        for button in row.buttons {
+            if button.rect.iter().all(|edge| edge.abs() <= 4096.0) {
+                buttons.push(Button {
+                    rect: button.rect,
+                    tips: button.tips,
+                    hover: read(button.hover),
+                    send: button.send,
+                    put: button.put,
+                    ghost: button.ghost,
+                    slot: button.slot,
+                    closes: button.closes,
+                    to: button.to,
                 });
             }
         }
+        let when = |name: &String| row.when.get(name).cloned().unwrap_or_default();
+        let when = names.iter().map(when).collect();
+        let scroll = row.scroll.and_then(|row| scroll::Scroll::new(row, &images));
+        let choices = row.choices;
+        let choices = choices.and_then(|row| choices::Choices::new(row, &mut place));
+        let slot = |(x, y, inventory, active): (f32, f32, i32, bool)| Slot {
+            x,
+            y,
+            inventory: usize::try_from(inventory).ok(),
+            active,
+        };
         Some(Self {
             width: row.width,
             height: row.height,
             title: row.title,
-            slots: row
-                .slots
-                .into_iter()
-                .map(|(x, y, inventory, active)| Slot {
-                    x,
-                    y,
-                    inventory: usize::try_from(inventory).ok(),
-                    active,
-                })
-                .collect(),
+            slots: row.slots.into_iter().map(slot).collect(),
             images,
             bars,
             texts: row.texts,
-            plain: false,
+            buttons,
+            looks: Vec::new(),
+            telling: Vec::new(),
+            names: Vec::new(),
+            when,
+            filled: row.filled,
+            scroll,
+            choices,
+            sizes: Vec::new(),
         })
     }
 
-    /// The screen this one becomes for a menu of `slots`, if it is a plain
-    /// one of another size.
-    pub fn plain_for(&self, slots: usize) -> Option<&'static Self> {
-        (self.plain && self.slots.len() != slots)
-            .then(|| plain(slots))
-            .flatten()
+    /// The screen for this menu with `slots` slots, if that is another: one
+    /// recorded for that many, or a plain one.
+    pub fn sized_for(&'static self, slots: usize) -> Option<&'static Self> {
+        if self.slots.len() == slots {
+            return None;
+        }
+        let size = self.sizes.iter().find(|size| size.slots.len() == slots);
+        size.or_else(|| plain(slots))
+    }
+
+    /// What the look `at` has for the fact `name`.
+    fn told(&self, at: usize, name: &str) -> Option<&str> {
+        let place = self.names.iter().position(|known| known == name)?;
+        let look = at
+            .checked_sub(1)
+            .map_or(Some(self), |at| self.looks.get(at));
+        look?.when.get(place).map(String::as_str)
+    }
+
+    /// Whether anything about it follows the world, and whether that takes
+    /// the item in hand.
+    pub fn follows(&self) -> (bool, bool) {
+        let held = |fact: &Fact| matches!(fact, Fact::Held(_));
+        (!self.looks.is_empty(), self.telling.iter().any(held))
     }
 
     /// A chest's window with `slots` slots: the menu's own in rows, then the
@@ -312,7 +490,15 @@ impl RecordedScreen {
             images,
             bars: Vec::new(),
             texts: vec![text("Title", 6.0), text("Inventory", below + 3.0)],
-            plain: true,
+            buttons: Vec::new(),
+            looks: Vec::new(),
+            telling: Vec::new(),
+            names: Vec::new(),
+            when: Vec::new(),
+            filled: Vec::new(),
+            scroll: None,
+            choices: None,
+            sizes: Vec::new(),
         }
     }
 }
@@ -391,6 +577,19 @@ pub fn textures() -> &'static [ResourceId] {
     &screens().textures
 }
 
+/// What a screen needs to know of the game around it, besides its slots.
+pub struct Around<'a> {
+    pub menu: i32,
+    pub player: (uuid::Uuid, &'a str),
+    pub registries: &'a RegistryHolder,
+    pub tags: &'a crate::recipe::ItemTags,
+    pub advanced: bool,
+    pub control: bool,
+    pub wheel: f32,
+    pub typed: &'a [TextInputEvent],
+    pub width: &'a dyn Fn(&str, f32) -> f32,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     elements: &mut Vec<MenuElement>,
@@ -399,6 +598,8 @@ pub fn build(
     cursor: (f32, f32),
     input: &ContainerInput,
     screen: &'static RecordedScreen,
+    state: &mut State,
+    around: &Around,
     slots: &[ItemStack],
     numbers: &[i16],
     title: &str,
@@ -408,76 +609,90 @@ pub fn build(
     gs: f32,
 ) -> ContainerResult {
     let kind = ContainerKind::Recorded(screen);
-    let panel = push_backdrop(
+    let shown = state.shown(screen);
+    let panel = push_backdrop(elements, screen_w, screen_h, gs, shown.width, shown.height);
+    let mut view = View {
         elements,
-        screen_w,
-        screen_h,
-        gs,
-        screen.width,
-        screen.height,
-    );
-    for image in &screen.images {
-        let [x, y, w, h] = panel.rect(image.rect);
-        elements.push(MenuElement::SubImage {
-            x,
-            y,
-            w,
-            h,
-            sprite: SpriteId::Recorded(image.texture),
-            src_rect: image.uv,
-            tint: [1.0; 4],
-        });
-    }
-    for bar in &screen.bars {
-        let Some([x0, y0, x1, y1, u0, v0, u1, v1]) = bar.edges(numbers) else {
-            continue;
-        };
-        let [x, y, w, h] = panel.rect([x0, y0, x1 - x0, y1 - y0]);
-        elements.push(MenuElement::SubImage {
-            x,
-            y,
-            w,
-            h,
-            sprite: SpriteId::Recorded(bar.texture),
-            src_rect: [u0, v0, u1, v1],
-            tint: [1.0; 4],
-        });
-    }
-    for text in &screen.texts {
-        let [x, y, _, _] = panel.rect([text.x, text.y, 0.0, 0.0]);
-        let shown = match text.text.as_str() {
-            recorded if !screen.title.is_empty() && recorded == screen.title => title,
-            "Inventory" => crate::lang::translate("container.inventory").unwrap_or("Inventory"),
-            recorded => recorded,
-        };
-        // As vanilla's `Font.adjustColor`, no alpha means opaque.
-        let color = text.color as u32;
-        let color = if color & 0xFC00_0000 == 0 {
-            color | 0xFF00_0000
-        } else {
-            color
-        };
-        elements.push(MenuElement::TextFlat {
-            x,
-            y,
-            text: shown.into(),
-            scale: FONT_SIZE * panel.scale,
-            color: crate::ui::text::argb32(color),
-        });
-    }
+        panel: &panel,
+        cursor,
+        input,
+        around,
+        cursor_item,
+        screen,
+        numbers,
+        title,
+        used: false,
+        pointer: false,
+        tooltip: None,
+    };
 
+    let made = view.list_of_choices(state, slots);
+    match (&screen.choices, made.len()) {
+        (Some(choices), 1..) => {
+            let layout = choices.layout(made.len());
+            view.images(&layout.images, None);
+            view.texts(&layout.texts);
+        }
+        _ => {
+            let scroll = screen.scroll.as_ref();
+            view.images(&shown.images, scroll.map(|scroll| (scroll, state.scroll)));
+            view.texts(&shown.texts);
+        }
+    }
+    view.bars();
+    view.buttons(state, slots);
+    for (&[x, y], stack) in &state.ghosts {
+        view.item(x as f32, y as f32, stack);
+    }
+    view.choices(state, &made);
+    view.stock(state);
+    let shift = view.scrolled(state);
+    let View {
+        used,
+        mut pointer,
+        tooltip,
+        elements,
+        ..
+    } = view;
+
+    let own = shown.slots.iter().filter(|slot| slot.inventory.is_none());
+    let window = own.filter(|slot| slot.active).map(|slot| slot.y);
+    let window = window.fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(y), b.max(y)));
     let mut ctx = SlotCtx::new(elements, &panel, cursor, kind, slots, cursor_item, drag);
-    for (num, slot) in screen.slots.iter().enumerate() {
-        let (true, Ok(num)) = (slot.active, u16::try_from(num)) else {
-            continue;
+    for (num, slot) in shown.slots.iter().enumerate() {
+        let Ok(num) = u16::try_from(num) else {
+            break;
         };
-        let item = slots.get(usize::from(num)).unwrap_or(&ItemStack::Empty);
-        ctx.slot(slot.x, slot.y, item, None, num);
+        // One scrolled into the window shows whatever it did before.
+        let y = match slot.inventory {
+            None => slot.y + shift,
+            Some(_) => slot.y,
+        };
+        let moved = shift != 0.0 && slot.inventory.is_none();
+        let active = match moved {
+            true => (window.0..=window.1).contains(&y),
+            false => slot.active,
+        };
+        if active {
+            let item = slots.get(usize::from(num)).unwrap_or(&ItemStack::Empty);
+            ctx.slot(slot.x, y, item, None, num);
+        }
     }
     let (hovered, shown_cursor) = ctx.finish(cursor_item);
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
-    gesture_result(
-        input,
+    if let Some(lines) = tooltip.filter(|_| cursor_item.is_empty()) {
+        common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
+    }
+    // A press something took is not one on a slot, nor outside.
+    let quiet = ContainerInput {
+        left_pressed: input.left_pressed && !used,
+        right_pressed: input.right_pressed && !used,
+        middle_pressed: input.middle_pressed && !used,
+        mouse_pressed: input.mouse_pressed && !used,
+        ..*input
+    };
+    let mut result = gesture_result(
+        &quiet,
         hovered,
         &panel,
         cursor,
@@ -486,7 +701,406 @@ pub fn build(
         cursor_item,
         drag,
         last_click,
-    )
+    );
+    pointer |= result.pointer;
+    result.pointer = pointer;
+    result
+}
+
+/// One frame's drawing.
+struct View<'a> {
+    elements: &'a mut Vec<MenuElement>,
+    panel: &'a Panel,
+    cursor: (f32, f32),
+    input: &'a ContainerInput,
+    around: &'a Around<'a>,
+    cursor_item: &'a ItemStack,
+    screen: &'static RecordedScreen,
+    numbers: &'a [i16],
+    title: &'a str,
+    /// The frame's click was for something here.
+    used: bool,
+    pointer: bool,
+    tooltip: Option<Vec<TooltipLine>>,
+}
+
+impl View<'_> {
+    fn images(&mut self, images: &[Image], scroll: Option<(&scroll::Scroll, usize)>) {
+        for (index, image) in images.iter().enumerate() {
+            let down = scroll.map_or(0.0, |(scroll, at)| scroll.moved(index, at, self.numbers));
+            match down == 0.0 {
+                true => image.push(self.elements, self.panel),
+                false => image.moved(0.0, down).push(self.elements, self.panel),
+            }
+        }
+    }
+
+    fn bars(&mut self) {
+        for bar in &self.screen.bars {
+            if let Some([x0, y0, x1, y1, u0, v0, u1, v1]) = bar.edges(self.numbers) {
+                let image = Image {
+                    texture: bar.texture,
+                    rect: [x0, y0, x1 - x0, y1 - y0],
+                    uv: [u0, v0, u1, v1],
+                };
+                image.push(self.elements, self.panel);
+            }
+        }
+    }
+
+    fn texts(&mut self, texts: &[Text]) {
+        let recorded = &self.screen.title;
+        for text in texts {
+            let [x, y, _, _] = self.panel.rect([text.x, text.y, 0.0, 0.0]);
+            let shown = match text.text.as_str() {
+                text if !recorded.is_empty() && text == recorded => self.title,
+                "Inventory" => crate::lang::translate("container.inventory").unwrap_or("Inventory"),
+                text => text,
+            };
+            // As vanilla's `Font.adjustColor`, no alpha means opaque.
+            let color = text.color as u32;
+            let color = if color & 0xFC00_0000 == 0 {
+                color | 0xFF00_0000
+            } else {
+                color
+            };
+            self.elements.push(MenuElement::TextFlat {
+                x,
+                y,
+                text: shown.into(),
+                scale: FONT_SIZE * self.panel.scale,
+                color: crate::ui::text::argb32(color),
+            });
+        }
+    }
+
+    /// An item where there is no slot; whether the cursor is over it.
+    fn item(&mut self, x: f32, y: f32, stack: &ItemStack) -> bool {
+        let scale = self.panel.scale;
+        let [x, y, _, _] = self.panel.rect([x, y, 0.0, 0.0]);
+        let size = SLOT_SIZE * scale;
+        let over = common::push_slot(self.elements, x, y, size, scale, self.cursor, stack, None);
+        if over && let ItemStack::Present(data) = stack {
+            let (registries, advanced) = (self.around.registries, self.around.advanced);
+            self.tooltip = Some(super::chat::stack_tooltip_lines(data, registries, advanced));
+        }
+        over
+    }
+
+    /// The press on something under the cursor, which it uses up: whether it
+    /// was with the right button.
+    fn press(&mut self) -> Option<bool> {
+        let right = self.input.right_pressed;
+        let pressed = !self.used && (self.input.left_pressed || right);
+        self.used |= pressed;
+        pressed.then_some(right)
+    }
+
+    fn fill<'a>(
+        &'a self,
+        state: &State,
+        choice: Option<(usize, &'a ItemStack)>,
+        right: bool,
+    ) -> Fill<'a> {
+        Fill {
+            menu: self.around.menu,
+            block: state.block,
+            entity: state.entity,
+            player: self.around.player,
+            cursor: self.cursor_item,
+            choice,
+            right,
+            shift: self.input.shift,
+            control: self.around.control,
+        }
+    }
+
+    fn buttons(&mut self, state: &mut State, slots: &[ItemStack]) {
+        let shown = state.shown(self.screen);
+        let over = shown.buttons.iter().find(|button| {
+            self.panel.holds(self.cursor, button.rect)
+                && button.slot.is_none_or(|slot| {
+                    self.cursor_item.is_empty() && slots.get(slot).is_none_or(ItemStack::is_empty)
+                })
+        });
+        let Some(button) = over else {
+            return;
+        };
+        for image in &button.hover {
+            image.push(self.elements, self.panel);
+        }
+        if !button.tips.is_empty() {
+            let line = |line: &String| {
+                let span = super::text::TextSpan::new(line.clone(), common::WHITE);
+                TooltipLine::from_spans(vec![span])
+            };
+            self.tooltip = Some(button.tips.iter().map(line).collect());
+        }
+        let ItemStack::Present(cursor) = self.cursor_item else {
+            self.pointer |= button.slot.is_none();
+            if self.input.left_pressed && self.press().is_some() {
+                let packets = self.fill(state, None, false).messages(&button.send);
+                state.outbox.extend(packets);
+                state.pressed |= button.slot.is_none() && !button.ghost;
+                state.closing |= button.closes;
+                if button.ghost {
+                    state.ghosts.remove(&corner(button.rect));
+                }
+                if let Some(to) = button.to.filter(|&to| to <= self.screen.looks.len()) {
+                    state.look = to;
+                }
+            }
+            return;
+        };
+        if let Some(put) = &button.put
+            && let Some(right) = self.press()
+        {
+            let packets = self.fill(state, None, right).messages(put);
+            state.outbox.extend(packets);
+            if button.ghost {
+                let mut one = cursor.clone();
+                one.count = 1;
+                state.put_ghost(corner(button.rect), ItemStack::Present(one));
+            }
+        }
+    }
+
+    /// What there is to choose from now.
+    fn list_of_choices(&mut self, state: &mut State, slots: &[ItemStack]) -> Vec<ItemStack> {
+        let Some(choices) = &self.screen.choices else {
+            return Vec::new();
+        };
+        let slot = match choices.slot {
+            Some(slot) => Some(slot),
+            None => {
+                let mut all = self.screen.slots.iter();
+                let over = all.position(|slot| {
+                    slot.active
+                        && self
+                            .panel
+                            .is_hovering(self.cursor, [slot.x, slot.y, 16.0, 16.0])
+                });
+                if over.is_some() && self.cursor_item.is_empty() && self.press().is_some() {
+                    let taken = over.filter(|&at| slots.get(at).is_some_and(|s| !s.is_empty()));
+                    state.choices.pointed = taken.or(state.choices.pointed);
+                }
+                state.choices.pointed
+            }
+        };
+        let stack = slot.and_then(|slot| slots.get(slot));
+        let stack = stack.unwrap_or(&ItemStack::Empty);
+        state.choices.show(stack);
+        choices.of(stack)
+    }
+
+    fn choices(&mut self, state: &mut State, made: &[ItemStack]) {
+        let Some(choices) = self.screen.choices.as_ref().filter(|_| !made.is_empty()) else {
+            return;
+        };
+        if let Some(number) = choices.number {
+            let told = self.numbers.get(number).copied().unwrap_or(-1);
+            state.choices.chosen = usize::try_from(told).ok().filter(|&at| at < made.len());
+        }
+        let layout = choices.layout(made.len());
+        let last = layout.rows_below(made.len());
+        state.choices.row = turned(state.choices.row, self.around.wheel, last);
+        let from = state.choices.row * layout.columns();
+        for (at, (stack, &[x, y])) in made.iter().skip(from).zip(&layout.cells).enumerate() {
+            let at = from + at;
+            let over = self.panel.is_hovering(self.cursor, [x, y, 16.0, 16.0]);
+            let look = match (state.choices.chosen == Some(at), over) {
+                (true, _) => 2,
+                (false, true) => 1,
+                (false, false) => 0,
+            };
+            for image in &layout.cell[look] {
+                image.moved(x, y).push(self.elements, self.panel);
+            }
+            self.item(x, y, stack);
+            if over && self.press().is_some() {
+                state.choices.chosen = Some(at);
+                state.pressed = true;
+                let packets = self.fill(state, Some((at, stack)), false);
+                state.outbox.extend(packets.messages(&choices.send));
+            }
+        }
+        for take in &choices.take {
+            if self.panel.holds(self.cursor, take.rect) {
+                self.pointer = true;
+                if let Some(at) = state.choices.chosen
+                    && let Some(stack) = made.get(at)
+                    && self.press().is_some()
+                {
+                    state.pressed = true;
+                    let packets = self.fill(state, Some((at, stack)), false);
+                    state.outbox.extend(packets.messages(&take.send));
+                }
+            }
+        }
+    }
+
+    /// The list a mod's server sends, over the recording's empty one.
+    fn stock(&mut self, state: &mut State) {
+        let Some((kind, layout)) = state.list else {
+            return;
+        };
+        let look = state.look;
+        let fact = |name: &str| self.screen.told(look, name).map(str::to_owned);
+        if !std::mem::replace(&mut state.stock.asked, true) {
+            state.stock.typing = stock::State::focused(kind, &fact);
+            let ask = self.fill(state, None, false).messages(&kind.ask);
+            state.outbox.extend(ask);
+        }
+        self.search(state, kind, layout);
+        let (registries, advanced) = (self.around.registries, self.around.advanced);
+        let tooltip = |stack: &ItemStack| {
+            let lines = stack.as_present();
+            let lines =
+                lines.map(|data| super::chat::stack_tooltip_lines(data, registries, advanced));
+            let lines = lines.unwrap_or_default();
+            let lines: Vec<_> = lines.iter().map(plain_text).collect();
+            lines.join(" ")
+        };
+        let words = stock::Words {
+            tags: self.around.tags,
+            tooltip: &tooltip,
+        };
+        let wheel = self.around.wheel;
+        if wheel != 0.0 {
+            // `arrange` keeps it within the list.
+            state.stock.row = turned(state.stock.row, wheel, usize::MAX);
+        }
+        state.stock.arrange(kind, layout, &fact, &words);
+        let mut taken = None;
+        let scale = self.panel.scale;
+        for (at, (stack, count)) in state.stock.window(layout).enumerate() {
+            let x = layout.at[0] + (at % layout.columns) as f32 * SLOT_STRIDE;
+            let y = layout.at[1] + (at / layout.columns) as f32 * SLOT_STRIDE;
+            if self.item(x, y, stack) && self.cursor_item.is_empty() {
+                taken = Some((stack.clone(), *count));
+            }
+            if *count > 1 {
+                let text = match self.input.shift {
+                    true => count.to_string(),
+                    false => stock::short_count(*count),
+                };
+                // The mod draws them at 85%, moved in by three.
+                let size = FONT_SIZE * scale * 0.85;
+                let [px, py, _, _] = self.panel.rect([x + 3.0, y + 3.0, 0.0, 0.0]);
+                let right = px + 17.0 * 0.85 * scale;
+                self.elements.push(MenuElement::Text {
+                    x: right - (self.around.width)(&text, size),
+                    y: py + 9.0 * 0.85 * scale,
+                    text,
+                    scale: size,
+                    color: common::WHITE,
+                    centered: false,
+                });
+            }
+        }
+        if let Some((stack, count)) = taken {
+            if let Some(right) = self.press() {
+                let mut asked = stack;
+                if let ItemStack::Present(data) = &mut asked {
+                    data.count = count.min(64);
+                }
+                let take = self
+                    .fill(state, Some((0, &asked)), right)
+                    .messages(&kind.take);
+                state.outbox.extend(take);
+            }
+        } else if !self.cursor_item.is_empty()
+            && self.panel.holds(self.cursor, layout.put)
+            && let Some(right) = self.press()
+        {
+            let put = self.fill(state, None, right).messages(&kind.put);
+            state.outbox.extend(put);
+        }
+    }
+
+    fn search(&mut self, state: &mut State, kind: &stock::Kind, layout: &stock::Layout) {
+        let [x, y, w, _] = layout.search;
+        let around = self.around;
+        let width = |text: &str| (around.width)(text, FONT_SIZE);
+        if self.input.left_pressed || self.input.right_pressed {
+            state.stock.typing = self.panel.holds(self.cursor, layout.search);
+            if state.stock.typing && self.press() == Some(true) {
+                state.stock.search.clear();
+            }
+        }
+        if state.stock.typing {
+            let mut clipboard = SystemClipboard;
+            let mut changed = false;
+            for event in around.typed {
+                changed |= state.stock.search.handle(event, &mut clipboard, w, &width);
+            }
+            if changed {
+                state.stock.row = 0;
+                let ask = self.fill(state, None, false).messages(&kind.ask);
+                state.outbox.extend(ask);
+            }
+        }
+        let info = state
+            .stock
+            .search
+            .render_info(w, state.stock.typing, &width);
+        let value = &state.stock.search.value()[info.display_start..info.display_end];
+        let scale = FONT_SIZE * self.panel.scale;
+        let [px, py, _, _] = self.panel.rect([x, y, 0.0, 0.0]);
+        let mut text = |x: f32, text: &str| {
+            self.elements.push(MenuElement::Text {
+                x,
+                y: py,
+                text: text.to_owned(),
+                scale,
+                color: common::WHITE,
+                centered: false,
+            });
+        };
+        if state.stock.typing && info.caret_visible {
+            let before = (around.width)(&value[..info.caret_byte], scale);
+            text(px + before, "_");
+        }
+        text(px, value);
+    }
+
+    /// Follows the wheel; how far that has moved the slots.
+    fn scrolled(&mut self, state: &mut State) -> f32 {
+        let Some(scroll) = &self.screen.scroll else {
+            return 0.0;
+        };
+        let last = scroll.steps(self.numbers);
+        let was = state.scroll;
+        state.scroll = turned(was, self.around.wheel, last);
+        let way = if state.scroll > was {
+            &scroll.down
+        } else {
+            &scroll.up
+        };
+        for _ in 0..was.abs_diff(state.scroll).min(8) {
+            let turn = self.fill(state, None, false).messages(way);
+            state.outbox.extend(turn);
+        }
+        scroll.shift * state.scroll as f32
+    }
+}
+
+/// Where a list at row `from` is after the wheel, with `last` the furthest.
+fn turned(from: usize, wheel: f32, last: usize) -> usize {
+    let rows = wheel.abs().ceil().min(8.0) as usize;
+    let to = match wheel > 0.0 {
+        true => from.saturating_sub(rows),
+        false => from.saturating_add(rows),
+    };
+    to.min(last)
+}
+
+fn plain_text(line: &TooltipLine) -> String {
+    line.spans.iter().map(|span| span.text.as_str()).collect()
+}
+
+fn corner([x, y, _, _]: [f32; 4]) -> [i32; 2] {
+    [x as i32, y as i32]
 }
 
 #[cfg(test)]
@@ -531,6 +1145,78 @@ mod tests {
         let light = row(r#"{"texture":"a:b","value":0,"full":[1,2,3,4,0,0,1,1]}"#);
         assert_eq!(light.edges(&[1]).unwrap()[..4], [1.0, 2.0, 3.0, 4.0]);
         assert_eq!(light.edges(&[0]), None);
+    }
+
+    fn read(json: &str) -> RecordedScreen {
+        RecordedScreen::new(serde_json::from_str(json).unwrap(), &mut Vec::new()).unwrap()
+    }
+
+    #[test]
+    fn a_bit_lights_its_own_image() {
+        let row = r#"{"texture":"a:b","value":0,"bit":3,"full":[1,2,3,4,0,0,1,1]}"#;
+        let light = Bar::new(&serde_json::from_str(row).unwrap(), 0).unwrap();
+        assert!(light.edges(&[8]).is_some());
+        assert!(light.edges(&[7]).is_none());
+        assert!(light.edges(&[]).is_none());
+    }
+
+    #[test]
+    fn a_look_follows_the_world_once_it_says_something_new() {
+        let screen = read(
+            r#"{"width":10,"height":10,"slots":[[0,0,-1,true]],"images":[],"texts":[],
+              "when":{"number.0":"0"},
+              "buttons":[{"rect":[1,1,5,5],"send":[{"button":1}],"to":1}],
+              "looks":[{"width":10,"height":10,"images":[],"texts":[],"when":{"number.0":"1"}}]}"#,
+        );
+        assert_eq!(screen.looks[0].slot_count(), 1);
+        let mut state = State::default();
+        let mut follow = |state: &mut State, number| {
+            state.follow(&screen, &Place::default(), &[number], &[]);
+            state.look
+        };
+        assert_eq!(follow(&mut state, 1), 1);
+        assert_eq!(follow(&mut state, 0), 0);
+        // A button's look stays until the number says otherwise.
+        state.look = 1;
+        assert_eq!(follow(&mut state, 0), 1);
+        // One no look is for changes nothing.
+        assert_eq!(follow(&mut state, 7), 1);
+        assert_eq!(screen.told(1, "number.0"), Some("1"));
+        assert_eq!(screen.told(1, "number.1"), None);
+    }
+
+    #[test]
+    fn a_choice_is_drawn_where_it_was_recorded() {
+        let screen = read(
+            r#"{"width":99,"height":99,"slots":[[0,0,-1,true]],"images":[],"texts":[],
+              "choices":{"slot":0,"number":0,"send":[{"button":0}],
+                "lists":{"stone":[["cobblestone",1],["stone_slab",2]]},
+                "layouts":[{"from":1,"cells":[[20,10],[36,10],[20,28],[36,28]],"texts":[],
+                  "images":[{"texture":"a:b","rect":[0,0,99,99],"uv":[0,0,1,1]},
+                            {"texture":"a:b","rect":[20,10,16,18],"uv":[0,0,0.1,0.1]},
+                            {"texture":"a:b","rect":[36,10,16,18],"uv":[0,0,0.1,0.1]}],
+                  "hover":[{"texture":"a:b","rect":[36,10,16,18],"uv":[0,0.1,0.1,0.2]}],"chosen":[]}]}}"#,
+        );
+        let choices = screen.choices.unwrap();
+        let layout = choices.layout(2);
+        assert_eq!((layout.images.len(), layout.columns()), (1, 2));
+        assert_eq!(layout.cell[1][0].rect, [0.0, 0.0, 16.0, 18.0]);
+        assert_eq!(layout.cell[1][0].uv[1], 0.1);
+        assert_eq!([2, 5].map(|count| layout.rows_below(count)), [0, 1]);
+        let stone = ItemStack::new(pomme_registry::builtin::ItemKind::Stone, 3);
+        let made = choices.of(&stone);
+        assert_eq!((made.len(), made[1].count()), (2, 2));
+        assert!(choices.of(&ItemStack::Empty).is_empty());
+    }
+
+    #[test]
+    fn a_menu_of_another_size_takes_its_own_recording() {
+        let screen: &'static _ = Box::leak(Box::new(read(
+            r#"{"width":10,"height":10,"slots":[[0,0,-1,true]],"images":[],"texts":[],
+              "sizes":[{"width":20,"height":10,"slots":[[0,0,-1,true],[9,0,-1,true]],"images":[],"texts":[]}]}"#,
+        )));
+        assert!(screen.sized_for(1).is_none());
+        assert_eq!(screen.sized_for(2).map(RecordedScreen::width), Some(20.0));
     }
 
     #[test]

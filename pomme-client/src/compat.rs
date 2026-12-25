@@ -41,6 +41,7 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
     ("citadel", include_str!("../../modded/compat/citadel.json")),
+    ("curios", include_str!("../../modded/compat/curios.json")),
     (
         "dragonmounts",
         include_str!("../../modded/compat/dragonmounts.json"),
@@ -57,6 +58,7 @@ pub const FILES: &[(&str, &str)] = &[
         "enchdesc",
         include_str!("../../modded/compat/enchdesc.json"),
     ),
+    ("inmis", include_str!("../../modded/compat/inmis.json")),
     (
         "lionfishapi",
         include_str!("../../modded/compat/lionfishapi.json"),
@@ -73,6 +75,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "shieldexp",
         include_str!("../../modded/compat/shieldexp.json"),
+    ),
+    (
+        "storagenetwork",
+        include_str!("../../modded/compat/storagenetwork.json"),
     ),
     (
         "tradingpost",

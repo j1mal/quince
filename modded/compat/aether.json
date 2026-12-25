@@ -1,4 +1,5 @@
 {
+  "menu_keys": { "accessories": { "channel": "aether:main", "data": [30, 0] } },
   "dialogues": [
     {
       "channel": "aether:main",

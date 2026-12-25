@@ -238,6 +238,7 @@ pub(crate) fn decode_raw_game_packet(
     if is_custom_payload(packet_id)
         && let Some(event) = super::waystones::event(payload)
             .or_else(|| crate::entity::player_action::event(payload))
+            .or_else(|| crate::ui::recorded_screen::stock::event(payload))
     {
         return claimed(
             "mod's message",
