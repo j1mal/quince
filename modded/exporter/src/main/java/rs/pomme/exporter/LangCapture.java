@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -23,7 +24,7 @@ final class LangCapture {
     static void run(Minecraft game, Consumer<String> warn, Map<String, byte[]> files) {
         ResourceManager resources = game.getResourceManager();
         Set<String> filed = new HashSet<>();
-        for (String language : Set.of("en_us", game.getLanguageManager().getSelected())) {
+        for (String language : new HashSet<>(List.of("en_us", game.getLanguageManager().getSelected()))) {
             for (String namespace : resources.getNamespaces()) {
                 ResourceLocation id = new ResourceLocation(namespace, "lang/" + language + ".json");
                 for (Resource file : resources.getResourceStack(id)) {
