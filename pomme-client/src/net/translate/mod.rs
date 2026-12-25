@@ -919,6 +919,8 @@ mod v763;
 use v763::*;
 
 mod modded;
+
+mod item_nbt;
 use modded::Modded;
 
 pub mod trading_post;

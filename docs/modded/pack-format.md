@@ -23,6 +23,7 @@ entities/          client: recordings of the modded entities
 entity_data.json   client: the synced values mods add to vanilla's entities
 worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
+tooltips.json      client: what mods write under an item's name
 resources/         a resource pack: pack.mcmeta and assets/<namespace>/...
 resources.zip      client: a fuller pack in one file, read instead of resources/ when present
 ```
@@ -91,6 +92,10 @@ nothing). One that doesn't parse is logged and treated as missing.
 
   A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
   as a bow or a shield; crossbows are left out.
+- `tooltips.json`: `{"items", "enchantments", "potions"}`, each by name. An item has any of `text` (its own lines),
+  `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
+  "amount", "operation", "id"}`. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
+  as `drink`, `lingering` and `arrow`. `-Dpomme.export.only=tooltips` writes this file alone.
 - `particles.json`: `{name: {"simple", "always_show"}}`. `simple` is a type with
   no options on the wire. The client can't size any other of a mod's, so it
   drops the packet, or the rest of the entity's data, that has one.

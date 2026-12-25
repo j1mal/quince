@@ -1,0 +1,21 @@
+{
+  "attribute_icons": {
+    "other": "[+]",
+    "icons": {
+      "generic.max_health": {"texture": "quark:attribute/max_health", "shows": "difference"},
+      "generic.knockback_resistance": {"texture": "quark:attribute/knockback_resistance", "shows": "percentage"},
+      "generic.movement_speed": {"texture": "quark:attribute/speed", "shows": "multiplier"},
+      "generic.attack_damage": {"texture": "quark:attribute/attack_damage", "shows": "difference", "mainhand": "flat"},
+      "generic.attack_knockback": {"texture": "quark:attribute/attack_knockback", "shows": "difference", "mainhand": "flat"},
+      "generic.attack_speed": {"texture": "quark:attribute/attack_speed", "shows": "difference", "mainhand": "flat"},
+      "generic.armor": {"texture": "quark:attribute/armor", "shows": "flat"},
+      "generic.armor_toughness": {"texture": "quark:attribute/armor_toughness", "shows": "flat"},
+      "generic.luck": {"texture": "quark:attribute/luck", "shows": "percentage"},
+      "forge:swim_speed": {"texture": "quark:attribute/swim_speed", "shows": "multiplier"},
+      "forge:entity_gravity": {"texture": "quark:attribute/gravity", "shows": "multiplier"},
+      "forge:block_reach": {"texture": "quark:attribute/reach_distance", "shows": "difference"},
+      "forge:entity_reach": {"texture": "quark:attribute/attack_range", "shows": "difference"},
+      "forge:step_height_addition": {"texture": "quark:attribute/step_height", "shows": "difference"}
+    }
+  }
+}

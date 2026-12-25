@@ -38,6 +38,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/easymagic.json"),
     ),
     (
+        "enchdesc",
+        include_str!("../../modded/compat/enchdesc.json"),
+    ),
+    (
         "lionfishapi",
         include_str!("../../modded/compat/lionfishapi.json"),
     ),
@@ -45,6 +49,7 @@ pub const FILES: &[(&str, &str)] = &[
         "mowziesmobs",
         include_str!("../../modded/compat/mowziesmobs.json"),
     ),
+    ("quark", include_str!("../../modded/compat/quark.json")),
     (
         "sereneseasons",
         include_str!("../../modded/compat/sereneseasons.json"),

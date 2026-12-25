@@ -42,8 +42,16 @@ fn item_hover_component(data: &ItemStackData) -> Option<Component> {
         Some(custom) => custom.name.component(),
         None => crate::compat::item_name(data)
             .map(Component::text)
+            .or_else(|| Some(Component::text(potion_name(data)?)))
             .or_else(|| data.component::<ItemName>()?.name.component()),
     }
+}
+
+fn potion_name(data: &ItemStackData) -> Option<String> {
+    use pomme_item::components::{Component as _, PotionContents};
+    let contents = data.component::<PotionContents>()?;
+    let form = contents.value(&pomme_item::hash::Unnamed)?.to_json();
+    super::pack_tooltips::potion_name(data.kind.to_str(), Some(&form))
 }
 
 /// Vanilla `Window.getGuiScaledWidth` and `getGuiScaledHeight`: `px` in GUI

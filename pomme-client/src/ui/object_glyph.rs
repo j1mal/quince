@@ -7,6 +7,7 @@ use crate::assets::{self, AssetId};
 use crate::chat_component::normalize_identifier;
 use crate::renderer::pipelines::menu_overlay::ATLAS_CELL;
 use crate::resources::{Resource, ResourceId, ResourceManager};
+use crate::ui::pack_tooltips::LOOSE_TEXTURE;
 
 #[derive(Clone, Debug)]
 enum Recipe {
@@ -270,7 +271,7 @@ pub fn is_known_atlas(atlas: &str) -> bool {
         "minecraft:shulker_boxes",
         "minecraft:celestials",
     ];
-    KNOWN.contains(&normalize_identifier(atlas).as_str())
+    atlas == LOOSE_TEXTURE || KNOWN.contains(&normalize_identifier(atlas).as_str())
 }
 
 pub fn load_atlas_sprite(
@@ -279,6 +280,9 @@ pub fn load_atlas_sprite(
     sprite: &str,
 ) -> Option<SpriteFrames> {
     let lookup = AssetLookup { resources };
+    if atlas == LOOSE_TEXTURE {
+        return lookup.load_direct_sprite(&texture_id(sprite)?);
+    }
     let sprite = AssetId::parse(sprite);
     let mut candidate: Option<Recipe> = None;
 

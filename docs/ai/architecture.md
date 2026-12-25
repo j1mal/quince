@@ -53,6 +53,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Waystones | `net/waystones.rs`, `ui/waystones.rs`; the data a mod's menu opens with is `NetworkEvent::MenuData` | the same |
 | Maps | `ui/mod_map/` (`ground.rs` a chunk from above, `store.rs` the disk, `points.rs` waypoints, `screen.rs` the world map), `renderer/pipelines/map_patch.rs` | `build_minimap` in `in_game.rs`; a blank square in the sprite atlas, only with a pack that has `xaerominimap` |
 | Seasons | `world/seasons.rs`, from `seasons` in `modded/compat/sereneseasons.json`: turns the time of year into colour overrides of the biomes' climates | `net/handler.rs`, `net/connection.rs`, `app/core.rs`; `model.rs` for birch leaves |
+| Items' tags | `net/translate/item_nbt.rs` turns a 1.20.1 tag into the components it became, beside the whole tag as `custom_data`; it also numbers the pack's enchantments, which 1.20.1 never sends | `write_item_patch` in `translate/modded.rs`, `split_registry_data` in `translate/shared.rs` |
+| Tooltips | `ui/pack_tooltips.rs`, from the export's `tooltips.json` and `modded/compat/{quark,enchdesc}.json` | `item_tooltip_lines` in `ui/chat.rs`, `ui/common.rs` (potion names), `menu_overlay.rs` (Forge's wrapping), `object_glyph.rs` (loose textures) |
 | Talking to a mod's character | `ui/dialogue.rs`, `dialogues` in compat files ([entities](../modded/entities.md)) | the same |
 | Bosses made of pieces | `entity/body_parts.rs`, `net/body_parts.rs` | `app/phases/non_living.rs`, `player/interaction` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |

@@ -140,6 +140,12 @@ pub(super) fn split_registry_data(
         }
         frames.push(out.into_boxed_slice());
     }
+    if let Some(enchantments) = item_nbt::enchantment_registry() {
+        let mut out = Vec::new();
+        wire::write_varint(&mut out, id);
+        out.extend_from_slice(&enchantments);
+        frames.push(out.into_boxed_slice());
+    }
     Some(frames)
 }
 

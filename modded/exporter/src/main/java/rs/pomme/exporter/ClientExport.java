@@ -123,6 +123,13 @@ final class ClientExport {
         long start = System.nanoTime();
         try {
             Files.createDirectories(out);
+            new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
+            if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, tooltips only", out);
+                game.stop();
+                return;
+            }
             Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
             screens.write(out.resolve("screens.json"));
             Map<String, JsonArray> items = itemTints(game);

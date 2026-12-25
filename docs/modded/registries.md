@@ -43,8 +43,6 @@ to be activated before anything reads a table.
 - **NBT in clicks.** The client hashes the stacks of a `container_click`, so
   1.20.1 gets them without NBT and sends those slots again. Fixing it means
   carrying whole stacks to the translation.
-- **NBT meaning.** Names, enchantments and damage are carried, not shown, as on
-  any pre-1.20.5 server.
 - **Item properties.** The export has no stack sizes or durability; a modded
   item predicts as stacking to 64 until the server corrects it.
 - **Arguments with properties.** The network doesn't say how long a mod's are,

@@ -48,6 +48,7 @@ fn with_pack(test: &str, body: impl FnOnce(&TranslationSession)) {
         ),
         ("menu", &["mod:press", "anvil"]),
         ("mob_effect", &["", "speed", "mod:curse"]),
+        ("enchantment", &["sharpness", "mod:reaping"]),
         ("attribute", &["generic.max_health", "forge:swim_speed"]),
         (
             "command_argument_type",
@@ -395,5 +396,63 @@ fn data_a_mod_added_is_taken_out_and_the_rest_moves_down() {
     assert_eq!(
         vanilla,
         [Some(14), None, Some(15), Some(16), None, Some(17)]
+    );
+}
+
+/// A named, damaged and enchanted gear: what 1.20.1 keeps in its tag.
+#[test]
+fn an_items_tag_becomes_the_components_it_stood_for() {
+    use pomme_item::components::{CustomName, Damage, Enchantments, Lore};
+    use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
+    with_pack(
+        "an_items_tag_becomes_the_components_it_stood_for",
+        |session| {
+            let map = |values: Vec<(&str, NbtTag)>| {
+                let values = values.into_iter().map(|(key, value)| (key.into(), value));
+                NbtCompound::from_values(values.collect())
+            };
+            let enchantment = |id: &str, level| {
+                map(vec![
+                    ("id", NbtTag::String(id.into())),
+                    ("lvl", NbtTag::Short(level)),
+                ])
+            };
+            let enchantments = NbtList::Compound(vec![
+                enchantment("mod:reaping", 2),
+                enchantment("mod:unknown", 1),
+            ]);
+            let lore = NbtList::String(vec![r#"{"text":"one"}"#.into(), "not json".into()]);
+            let tag = map(vec![
+                ("Damage", NbtTag::Int(7)),
+                ("Enchantments", NbtTag::List(enchantments)),
+                (
+                    "display",
+                    NbtTag::Compound(map(vec![
+                        ("Name", NbtTag::String(r#"{"text":"Blade"}"#.into())),
+                        ("Lore", NbtTag::List(lore)),
+                    ])),
+                ),
+            ]);
+            // Container, state, one slot: the gear; then nothing carried.
+            let mut payload = vec![0, 5, 1, 1, 1, 1, 10, 0, 0];
+            let mut body = Vec::new();
+            NbtTag::Compound(tag).write(&mut body);
+            payload.extend_from_slice(&body[1..]);
+            payload.push(0);
+            let NetworkEvent::ContainerContent { items, .. } =
+                container_event(session, "container_set_content", &payload)
+            else {
+                panic!("container content");
+            };
+            let ItemStack::Present(gear) = &items[0] else {
+                panic!("the gear is there");
+            };
+            assert_eq!(gear.component::<Damage>(), Some(Damage { amount: 7 }));
+            let levels = gear.component::<Enchantments>().unwrap().levels;
+            assert_eq!(levels.len(), 1);
+            assert_eq!(levels[0].1, 2);
+            assert!(gear.component::<CustomName>().is_some());
+            assert_eq!(gear.component::<Lore>().unwrap().lines.len(), 1);
+        },
     );
 }

@@ -1203,6 +1203,11 @@ impl MenuGeometry {
         }
         let scale = draw.scale;
         let px = scale / gm.cell_h as f32;
+        let wrapped =
+            crate::ui::pack_tooltips::wrapped(lines, (draw.x / px, draw.screen_w / px), &|spans| {
+                self.spans_width(spans, gm.cell_h as f32)
+            });
+        let lines = wrapped.as_deref().unwrap_or(lines);
         let line_widths: Vec<f32> = lines
             .iter()
             .map(|line| self.spans_width(&line.spans, scale))
@@ -2340,6 +2345,7 @@ impl MenuOverlayPipeline {
     }
 }
 
+#[derive(Clone)]
 pub struct TooltipLine {
     pub spans: Vec<TextSpan>,
     /// Aligned against the widest line in the tooltip instead of the left.

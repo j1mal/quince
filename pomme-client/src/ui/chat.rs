@@ -8,8 +8,8 @@ use pomme_item::components::{AttributeModifiers, MaxDamage, Rarity};
 use pomme_registry::builtin::ItemKind;
 use simdnbt::owned::{NbtCompound, NbtTag};
 
-use super::common;
 use super::confirm_screen::{CONFIRM_BUTTON_WIDTH, ConfirmScreen};
+use super::{common, pack_tooltips};
 use crate::app::input::KeyBindings;
 use crate::chat_component::{
     Argument, ClickEvent, Component, HoverEvent, ResolvedStyle, list_elements, normalize_identifier,
@@ -2491,6 +2491,7 @@ fn item_tooltip_lines_with_bindings(
     let rarity = component_value(components, "rarity")
         .and_then(serde_json::Value::as_str)
         .and_then(item_rarity_from_name)
+        .or_else(|| pack_tooltips::rarity(id, components))
         .or_else(|| kind.and_then(pomme_item::defaults::component::<Rarity>))
         .unwrap_or(Rarity::Common);
     let rarity = if enchanted {
@@ -2529,6 +2530,10 @@ fn item_tooltip_lines_with_bindings(
         _ => default_name,
     };
 
+    let default_name =
+        pack_tooltips::potion_name(id, component_value(components, "potion_contents"))
+            .unwrap_or(default_name);
+
     let custom_name = item_component(components, raw_components, "custom_name");
     let item_name = item_component(components, raw_components, "item_name");
     let mut lines = if let Some(name) = custom_name.as_ref().or(item_name.as_ref()) {
@@ -2550,6 +2555,9 @@ fn item_tooltip_lines_with_bindings(
         vec![TooltipLine::new(default_name, common::rgb(rarity_rgb))]
     };
 
+    let icons = pack_tooltips::icon_row(id, components);
+    lines.extend(icons.iter().flatten().cloned());
+    lines.extend(pack_tooltips::own_lines(id, components));
     for component_name in ["enchantments", "stored_enchantments"] {
         if !tooltip_component_visible(tooltip_display, component_name) {
             continue;
@@ -2557,14 +2565,17 @@ fn item_tooltip_lines_with_bindings(
         if let Some(entries) =
             component_value(components, component_name).and_then(serde_json::Value::as_object)
         {
-            for (enchantment, level) in entries {
+            for (enchantment, level) in pack_tooltips::in_order(entries, components) {
                 let Some(level) = level.as_i64() else {
                     continue;
                 };
                 if level <= 0 {
                     continue;
                 }
-                lines.push(enchantment_tooltip_line(enchantment, level as i32));
+                match pack_tooltips::enchantment(enchantment, level as i32) {
+                    Some(modded) => lines.extend(modded),
+                    None => lines.push(enchantment_tooltip_line(enchantment, level as i32)),
+                }
             }
         }
     }
@@ -2590,6 +2601,10 @@ fn item_tooltip_lines_with_bindings(
         }
     }
 
+    if tooltip_component_visible(tooltip_display, "dyed_color") {
+        lines.extend(pack_tooltips::dyed_line(components));
+    }
+
     if tooltip_component_visible(tooltip_display, "lore") {
         let lore: Vec<Component> = match raw_component(raw_components, "lore") {
             Some(NbtTag::List(lore)) => list_elements(lore)
@@ -2606,25 +2621,39 @@ fn item_tooltip_lines_with_bindings(
                 .unwrap_or_default(),
         };
         for line in &lore {
-            lines.extend(component_tooltip_lines_with_bindings(line, bindings));
+            // `ItemLore.LORE_STYLE`.
+            let parent = ResolvedStyle {
+                color: Some(0xAA00AA),
+                italic: true,
+                ..ResolvedStyle::default()
+            };
+            lines.extend(span_tooltip_lines(
+                format_component_spans_with_parent_and_bindings(
+                    line,
+                    &parent,
+                    common::WHITE,
+                    bindings,
+                ),
+            ));
         }
     }
 
-    if tooltip_component_visible(tooltip_display, "attribute_modifiers") {
+    if icons.is_none() && tooltip_component_visible(tooltip_display, "attribute_modifiers") {
         let defaults;
         let modifiers = match component_value(components, "attribute_modifiers") {
             Some(modifiers) => modifiers,
             None => {
-                defaults = kind
-                    .and_then(pomme_item::defaults::component::<AttributeModifiers>)
-                    .and_then(|modifiers| {
-                        pomme_item::components::Component::value(
-                            &modifiers,
-                            &pomme_item::hash::Unnamed,
-                        )
-                    })
-                    .map(|modifiers| modifiers.to_json())
-                    .unwrap_or_default();
+                defaults = pack_tooltips::modifiers(id).unwrap_or_else(|| {
+                    kind.and_then(pomme_item::defaults::component::<AttributeModifiers>)
+                        .and_then(|modifiers| {
+                            pomme_item::components::Component::value(
+                                &modifiers,
+                                &pomme_item::hash::Unnamed,
+                            )
+                        })
+                        .map(|modifiers| modifiers.to_json())
+                        .unwrap_or_default()
+                });
                 &defaults
             }
         };
@@ -2644,6 +2673,7 @@ fn item_tooltip_lines_with_bindings(
         ));
     }
 
+    lines.extend(pack_tooltips::after(id));
     if advanced {
         let damage = component_value(components, "damage")
             .and_then(serde_json::Value::as_i64)

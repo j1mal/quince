@@ -5,7 +5,8 @@
 //!   both are rewritten onto the vanilla packet, whose handling of modded ids
 //!   then applies, leaving out the data only the mod can read
 //! - an item's NBT rides along as `custom_data`, so stacks that differ only by
-//!   it stay apart, and goes back out in `set_creative_mode_slot`
+//!   it stay apart, and goes back out in `set_creative_mode_slot`; what vanilla
+//!   reads of it comes along as the components it became (`item_nbt`)
 //! - an entity type of a mod's is the vanilla kind `entity::modded` declares it
 //!   like, else an interaction, invisible but hittable, which keeps only the
 //!   entity data every entity has
@@ -482,35 +483,54 @@ fn custom_data_id() -> Option<u32> {
 }
 
 /// The component patch of a present 1.20.1 `stack`, the bytes of its item
-/// form: its NBT as `custom_data`, or nothing without a pack.
+/// form: its NBT as `custom_data` and the components that says, or nothing
+/// without a pack.
 pub(super) fn write_item_patch(out: &mut Vec<u8>, stack: &[u8], named_nbt: bool) {
     let nbt = || {
         let mut cur = Cursor::new(stack);
         advance(&mut cur, 1)?; // present
-        varint_span(&mut cur)?; // item
+        let item = var_u32(&mut cur)?;
         advance(&mut cur, 1)?; // count
         let mut nbt = Vec::new();
         copy_unnamed_nbt(&mut cur, &mut nbt, named_nbt)?;
-        (nbt.first() == Some(&TAG_COMPOUND)).then_some((custom_data_id()?, nbt))
+        (nbt.first() == Some(&TAG_COMPOUND)).then_some((custom_data_id()?, item, nbt))
     };
     match has_pack().then(nbt).flatten() {
-        Some((id, nbt)) => {
-            wire::write_varint(out, 1); // added
+        Some((id, item, nbt)) => {
+            let meaning = item_components(item, &nbt).unwrap_or_default();
+            wire::write_varint(out, 1 + meaning.len() as u32); // added
             wire::write_varint(out, 0); // removed
             wire::write_varint(out, id);
             out.extend_from_slice(&nbt);
+            for (id, value) in meaning {
+                wire::write_varint(out, id);
+                out.extend_from_slice(&value);
+            }
         }
         None => out.extend_from_slice(&[0, 0]),
     }
 }
 
-/// Takes the `custom_data` [`write_item_patch`] added back out of `patch`.
+fn item_components(item: u32, nbt: &[u8]) -> Option<Vec<(u32, Box<[u8]>)>> {
+    let item = pomme_modpack::active()?.registries.name_of("item", item)?;
+    let item = pomme_registry::Identifier::new(item).to_string();
+    match simdnbt::owned::read_tag(&mut Cursor::new(nbt)).ok()? {
+        simdnbt::owned::NbtTag::Compound(tag) => Some(item_nbt::components(&item, &tag)),
+        _ => None,
+    }
+}
+
+/// Takes the `custom_data` [`write_item_patch`] added back out of `patch`,
+/// and with it the components it stood for.
 pub(super) fn take_item_nbt(
     patch: &mut pomme_protocol::item::ComponentPatch,
 ) -> Option<(u32, Box<[u8]>)> {
     let id = custom_data_id().filter(|_| has_pack())?;
     let at = patch.added.iter().position(|(added, _)| *added == id)?;
-    Some(patch.added.remove(at))
+    let nbt = patch.added.swap_remove(at);
+    patch.added.clear();
+    patch.removed.clear();
+    Some(nbt)
 }
 
 /// Gives the 1.20.1 stack ending `out` the NBT of the patch at `cur`, if
