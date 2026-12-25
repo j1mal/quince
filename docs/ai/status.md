@@ -27,7 +27,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Server settings | The configs a server sends are kept and read by our screens: the anvil's level limit and Easy Magic's reroll button, both seen working |
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
 | Maps | In place of Xaero's: a minimap top right, a world map (M: drag, scroll, right-click for a waypoint), waypoints (B sets one, U lists them), the place of the last death. Kept on disk per server and dimension. Seen in the overworld at noon and at night, a cave, the Nether and the End; size, zoom and brightness were matched to the real client in one spot |
-| Items | Durability bars, enchantments, custom names, lore, dyes, trims and potions from the 1.20.1 tag. Tooltips add what mods write there: a plain stack's own lines from the export, Quark's icon rows, enchantment descriptions, the mod's name. Nine kinds of item matched the real client but for the order of icons |
+| Items | Durability bars, enchantments, custom names, lore, dyes, trims and potions from the 1.20.1 tag. Tooltips add what mods write there: a plain stack's own lines from the export, Quark's icon rows, enchantment descriptions, the mod's name. Enchanted books have the picture of their enchantment (CIT Resewn). Nine kinds of item matched the real client but for the order of icons |
 | Seasons | Serene Seasons' grass, leaf and birch colours, and snow instead of rain in winter; early spring, mid autumn and mid winter matched the real client side by side. The colours are the pack's own settings, in our compat file; a server that changed them isn't followed |
 | Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
@@ -44,6 +44,7 @@ particles on purpose (`deterministic`).
 Known problems:
 
 - The enchantment shimmer is on items (slots, hands, dropped), not yet on worn armour.
+- Armour trims don't show, on the icon or worn: that takes textures recoloured by material, which Pomme doesn't have.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits, its "bad meal" words, mining speed on tools and the "Right-Click to Equip" line. Not translated from the tag: a shulker box's contents, banner patterns, written books, lodestones, goat horns.
 - Swamps lose their second shade of green in the overworld, and the tropical biomes' dry season still shows rain.
 - The minimap marks mobs with dots, not heads, and shows no player names. It makes no waypoints of Waystones. Its slopes and

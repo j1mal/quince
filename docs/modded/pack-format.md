@@ -24,6 +24,7 @@ entity_data.json   client: the synced values mods add to vanilla's entities
 worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
 tooltips.json      client: what mods write under an item's name
+item_pictures.json client: pictures some stacks of an item have
 resources/         a resource pack: pack.mcmeta and assets/<namespace>/...
 resources.zip      client: a fuller pack in one file, read instead of resources/ when present
 ```
@@ -95,7 +96,11 @@ nothing). One that doesn't parse is logged and treated as missing.
 - `tooltips.json`: `{"items", "enchantments", "potions"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
   "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
-  as `drink`, `lingering` and `arrow`. `-Dpomme.export.only=tooltips` writes this file alone.
+  as `drink`, `lingering` and `arrow`. `-Dpomme.export.only=tooltips` writes only this
+  file and the next, with the next one's pictures in `assets/`, to be added to `resources.zip` by hand.
+- `item_pictures.json`: `[{"items", "enchantments", "levels", "texture"}]`, only with CIT Resewn or OptiFine. The first
+  row with the stack's item, one of its enchantments and a level within `levels` (`[from, to]`, optional) gives the
+  picture. From resource packs' `cit` files that depend on enchantments; others are left out, with a warning.
 - `particles.json`: `{name: {"simple", "always_show"}}`. `simple` is a type with
   no options on the wire. The client can't size any other of a mod's, so it
   drops the packet, or the rest of the entity's data, that has one.

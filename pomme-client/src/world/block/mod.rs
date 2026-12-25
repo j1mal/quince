@@ -20,6 +20,7 @@ pub mod json_bundle;
 pub(crate) mod modded;
 pub mod model;
 pub mod particles;
+pub(crate) mod pictures;
 pub mod render_assets;
 mod render_props;
 pub mod sound;

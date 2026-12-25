@@ -348,6 +348,9 @@ impl BlockRenderAssets {
         {
             resolved.model = key;
         }
+        if let Some(picture) = super::pictures::of(stack) {
+            resolved.model = picture.to_owned();
+        }
         Some(resolved)
     }
 

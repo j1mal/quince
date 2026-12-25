@@ -1260,6 +1260,19 @@ pub fn bake_item_models(
         }
     }
 
+    for (item, picture) in super::pictures::all() {
+        let item = item.to_str();
+        let item = item.strip_prefix("minecraft:").unwrap_or(item);
+        if let Some(transform) = gui_transforms.get(item).copied() {
+            gui_transforms.insert(picture.to_owned(), transform);
+        }
+        if let Some(transform) = ground_transforms.get(item).copied() {
+            ground_transforms.insert(picture.to_owned(), transform);
+        }
+        flat_item_textures.insert(picture.to_owned());
+        flat_keys.insert(picture.to_owned(), vec![Some(picture.to_owned())]);
+    }
+
     tracing::info!(
         "Baked {} item models, {} flat items, and registered {} generated-item textures",
         item_models.len(),

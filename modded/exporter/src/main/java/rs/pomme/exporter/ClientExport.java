@@ -125,8 +125,15 @@ final class ClientExport {
             Files.createDirectories(out);
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
+                Map<String, byte[]> pictures = new TreeMap<>();
+                new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
+                for (Map.Entry<String, byte[]> picture : pictures.entrySet()) {
+                    Path file = out.resolve("assets").resolve(picture.getKey());
+                    Files.createDirectories(file.getParent());
+                    Files.write(file, picture.getValue());
+                }
                 Files.write(out.resolve("client-warnings.txt"), warnings);
-                ExporterMod.LOG.info("Client export written to {}, tooltips only", out);
+                ExporterMod.LOG.info("Client export written to {}, tooltips and pictures only", out);
                 game.stop();
                 return;
             }
@@ -145,6 +152,7 @@ final class ClientExport {
                 warnings.add("worn items: " + e);
             }
             entities.run(game);
+            new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));
             if (ModList.get().isLoaded("jei")) {
                 try {
                     RecipeCapture.write(game, out.resolve("recipes.json"), warnings::add, vanilla);
