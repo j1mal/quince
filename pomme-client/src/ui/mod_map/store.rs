@@ -1,7 +1,7 @@
 //! What was seen of the current dimension, kept on disk between games.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
@@ -27,6 +27,9 @@ type RegionPos = (i32, i32);
 struct Region {
     tiles: Vec<Option<Box<Tile>>>,
     changed: bool,
+    /// Whether what the disk has is in `tiles`; until then a save has to add
+    /// it.
+    merged: bool,
     used: u64,
 }
 
@@ -35,6 +38,7 @@ impl Region {
         Self {
             tiles: vec![None; TILES],
             changed: false,
+            merged: false,
             used,
         }
     }
@@ -42,10 +46,17 @@ impl Region {
 
 enum Job {
     Load(u32, RegionPos, PathBuf),
-    Save(PathBuf, Vec<Option<Box<Tile>>>),
+    Save {
+        path: PathBuf,
+        tiles: Tiles,
+        /// Whether `tiles` holds all the file does.
+        merged: bool,
+    },
 }
 
-type Loaded = (u32, RegionPos, Option<Vec<Option<Box<Tile>>>>);
+type Tiles = Vec<Option<Box<Tile>>>;
+/// `None` when the file couldn't be read, though it may be there.
+type Loaded = (u32, RegionPos, Option<Tiles>);
 
 /// Reads and writes in order, so a region is never read before it's written.
 struct Disk {
@@ -64,17 +75,23 @@ impl Disk {
                 for job in job_rx {
                     match job {
                         Job::Load(level, pos, path) => {
-                            let tiles = std::fs::read(&path).ok().and_then(|bytes| {
-                                let tiles = decode(&bytes);
-                                if tiles.is_none() {
-                                    tracing::warn!("Unreadable map file {}", path.display());
-                                }
-                                tiles
+                            let tiles = load(&path).inspect_err(|error| {
+                                tracing::warn!("Failed to read {}: {error}", path.display());
                             });
-                            let _ = loaded_tx.send((level, pos, tiles));
+                            let _ = loaded_tx.send((level, pos, tiles.ok()));
                         }
-                        Job::Save(path, tiles) => {
-                            if let Err(error) = save(&path, &tiles) {
+                        Job::Save {
+                            path,
+                            mut tiles,
+                            merged,
+                        } => {
+                            // A file that can't be read isn't written over.
+                            let old = if merged { Ok(Vec::new()) } else { load(&path) };
+                            let saved = old.and_then(|old| {
+                                merge(&mut tiles, old);
+                                save(&path, &tiles)
+                            });
+                            if let Err(error) = saved {
                                 tracing::warn!("Failed to save {}: {error}", path.display());
                             }
                         }
@@ -179,13 +196,9 @@ impl Store {
             let (Some(region), Some(tiles)) = (region, tiles) else {
                 continue;
             };
-            // What was seen since is newer.
-            for (slot, tile) in region.tiles.iter_mut().zip(tiles) {
-                if slot.is_none() {
-                    *slot = tile;
-                }
-            }
-            came = true;
+            came |= !tiles.is_empty();
+            merge(&mut region.tiles, tiles);
+            region.merged = true;
         }
         if self.now.is_multiple_of(SAVE_EVERY) {
             self.save();
@@ -204,7 +217,11 @@ impl Store {
         };
         for (&pos, region) in self.regions.iter_mut().filter(|(_, region)| region.changed) {
             region.changed = false;
-            disk.send(Job::Save(path(folder, pos), region.tiles.clone()));
+            disk.send(Job::Save {
+                path: path(folder, pos),
+                tiles: region.tiles.clone(),
+                merged: region.merged,
+            });
         }
     }
 }
@@ -225,6 +242,29 @@ fn index_of(pos: ChunkPos) -> usize {
 
 fn path(folder: &Path, (x, z): RegionPos) -> PathBuf {
     folder.join(format!("{x}_{z}.map"))
+}
+
+/// Adds what is on disk to `tiles`, where what was seen since is newer.
+fn merge(tiles: &mut [Option<Box<Tile>>], old: Tiles) {
+    for (slot, tile) in tiles.iter_mut().zip(old) {
+        if slot.is_none() {
+            *slot = tile;
+        }
+    }
+}
+
+/// What the file holds, nothing if there is none. A broken one is moved aside.
+fn load(path: &Path) -> std::io::Result<Tiles> {
+    let bytes = match std::fs::read(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        bytes => bytes?,
+    };
+    if let Some(tiles) = decode(&bytes) {
+        return Ok(tiles);
+    }
+    tracing::warn!("Unreadable map file {}", path.display());
+    std::fs::rename(path, path.with_extension("broken"))?;
+    Ok(Vec::new())
 }
 
 /// Written beside the old file first, so a crash leaves one of them whole.
@@ -317,6 +357,34 @@ mod tests {
         }
         assert!(store.tile(pos).is_some_and(|seen| *seen == *tile(1)));
         assert!(store.tile(ChunkPos::new(0, 40)).is_none());
+    }
+
+    #[test]
+    fn leaving_before_the_file_was_read_keeps_what_it_held() {
+        let folder = tempfile::tempdir().unwrap();
+        let (old, new) = (ChunkPos::new(1, 1), ChunkPos::new(2, 1));
+        for (pos, n) in [(old, 1), (new, 2)] {
+            // Without an `update`, no answer ever arrives.
+            let mut store = Store::new(Some(folder.path().to_path_buf()));
+            store.enter("minecraft:overworld");
+            store.set(pos, tile(n));
+        }
+        let level = std::fs::read_dir(folder.path()).unwrap().next().unwrap();
+        let file = path(&level.unwrap().path(), (0, 0));
+        let tiles = load(&file).unwrap();
+        assert!(tiles[index_of(old)] == Some(tile(1)));
+        assert!(tiles[index_of(new)] == Some(tile(2)));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_written_over() {
+        let folder = tempfile::tempdir().unwrap();
+        // Reading a folder fails, and not because it is missing.
+        assert!(load(folder.path()).is_err());
+        let broken = folder.path().join("0_0.map");
+        std::fs::write(&broken, b"no map").unwrap();
+        assert!(load(&broken).unwrap().is_empty());
+        assert!(broken.with_extension("broken").exists());
     }
 
     #[test]
