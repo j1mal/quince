@@ -260,6 +260,10 @@ pub struct InteractionState {
     pending_predictions: HashMap<BlockPos, ServerVerifiedState>,
     fuel_clicks: Vec<FuelClick>,
     leads_cut: Vec<i32>,
+    /// The key whose action the last item use runs (`compat::item_key`).
+    pub item_key: Option<input::Action>,
+    /// Whether the pick key was pressed at a target, for `player::pick`.
+    pub picked: bool,
     is_destroying: bool,
     destroy_pos: BlockPos,
     /// Held stack captured when the break started, vanilla `destroyingItem`;
@@ -298,6 +302,8 @@ impl InteractionState {
             last_teleport_seq: 0,
             pending_predictions: HashMap::new(),
             fuel_clicks: Vec::new(),
+            item_key: None,
+            picked: false,
             leads_cut: Vec::new(),
             is_destroying: false,
             destroy_pos: BlockPos {
@@ -662,6 +668,7 @@ impl InteractionState {
             }
             for _ in 0..clicks.pick {
                 self.pick_block_or_entity(sender, input.ctrl_held());
+                self.picked = true;
             }
         }
         // Holding use repeats it every `rightClickDelay`.
@@ -1378,6 +1385,9 @@ impl InteractionState {
             return UseResult::Success { swing: true };
         }
 
+        if let Some(result) = modded::run_key(self, stack) {
+            return result;
+        }
         if let Some(result) = modded::hold(self, hand, stack, creative || held.projectile) {
             return result;
         }

@@ -7,9 +7,10 @@ use std::sync::LazyLock;
 
 use pomme_item::ItemStackData;
 use pomme_item::components::CustomData;
-use pomme_registry::builtin::MenuKind;
+use pomme_registry::builtin::{ItemKind, MenuKind};
 use simdnbt::owned::NbtCompound;
 
+use crate::app::input::Action;
 use crate::attribute::AttributeKind;
 use crate::player::LocalPlayer;
 
@@ -86,6 +87,10 @@ pub const FILES: &[(&str, &str)] = &[
         "veinmining",
         include_str!("../../modded/compat/veinmining.json"),
     ),
+    (
+        "waybound",
+        include_str!("../../modded/compat/waybound.json"),
+    ),
 ];
 
 /// Mods' menus that work as one of the game's own does.
@@ -108,6 +113,28 @@ pub fn menu(menu: MenuKind) -> MenuKind {
         .get(menu.to_str())
         .and_then(|like| like.parse().ok())
         .unwrap_or(menu)
+}
+
+/// Mods' items whose use does on the client what one of our keys does, such as
+/// opening a screen, by the key's id.
+static ITEM_KEYS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        item_keys: HashMap<String, String>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.item_keys)
+        .collect()
+});
+
+/// The key whose action using `item` runs.
+pub fn item_key(item: ItemKind) -> Option<Action> {
+    ITEM_KEYS
+        .get(item.to_str())
+        .and_then(|id| Action::from_id(id))
 }
 
 /// Where the server's configs have what our own screens want to know.
@@ -274,6 +301,14 @@ mod tests {
         assert!(!super::MENUS.is_empty());
         for like in super::MENUS.values() {
             assert!(like.parse::<super::MenuKind>().is_ok(), "{like}");
+        }
+    }
+
+    #[test]
+    fn items_run_keys_that_exist() {
+        assert!(!super::ITEM_KEYS.is_empty());
+        for key in super::ITEM_KEYS.values() {
+            assert!(super::Action::from_id(key).is_some(), "{key}");
         }
     }
 

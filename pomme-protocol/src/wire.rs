@@ -60,6 +60,12 @@ pub fn encode_pick_item_from_entity(entity_id: i32, include_data: bool) -> Vec<u
     buf
 }
 
+/// `ServerboundPickItemPacket(slot)`, which 1.21.4 replaced: until the
+/// translation knows it by an entity id no entity has.
+pub fn encode_pick_item(slot: u32) -> Vec<u8> {
+    encode_pick_item_from_entity(!(slot as i32), false)
+}
+
 /// Vanilla 26.3 `ServerboundPlaceRecipePacket`: container id, recipe display
 /// id, then whether Shift requested the maximum craftable amount.
 pub fn encode_place_recipe(

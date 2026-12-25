@@ -207,8 +207,8 @@
 //!   at 6, 7 and 8 actions alike
 //! - serverbound `move_vehicle` lacks the trailing onGround bool, which is
 //!   stripped, and 1.21.4 split `pick_item` into the from_block/from_entity
-//!   pair; the pair is suppressed quietly below 769 (TODO: port the slot-based
-//!   `pick_item`)
+//!   pair; the pair is suppressed quietly below 769, where `player::pick` picks
+//!   with a mod pack (TODO: without one too)
 //! - clientbound `set_held_slot` reads a byte where 26.2 reads a varint; hotbar
 //!   slots encode identically
 //!
@@ -539,6 +539,9 @@ struct GameIds {
     /// version (`client_tick_end`, `player_loaded`, the pick pair); suppressed
     /// quietly.
     quiet_suppressed: Box<[u32]>,
+    /// Native `pick_item_from_entity`, which `wire::encode_pick_item` writes
+    /// for the slot-based `pick_item` before 1.21.4, and that one's id.
+    pick_item: Option<(u32, u32)>,
 }
 
 /// Native-space dispatch ids for the frame rewrites protocols at or below
@@ -928,7 +931,7 @@ mod item_nbt;
 use modded::Modded;
 
 pub mod trading_post;
-pub use modded::{modded_entity, recorded_entity};
+pub use modded::{modded_entity, recorded_entity, tagged_stack};
 
 mod tables;
 

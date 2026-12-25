@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -15,6 +16,7 @@ use super::creative_tab_data::{
     FUNCTIONAL_BLOCKS_ITEMS, INGREDIENTS_ITEMS, NATURAL_BLOCKS_ITEMS, OP_BLOCKS_ITEMS,
     REDSTONE_BLOCKS_ITEMS, SPAWN_EGGS_ITEMS, TOOLS_AND_UTILITIES_ITEMS,
 };
+use super::creative_tabs;
 use crate::player::click::{ClickOperation, PickupClick};
 use crate::player::inventory::{Inventory, item_resource_name};
 use crate::player::menu_click::{self, BundleClick, ContainerKind};
@@ -50,6 +52,10 @@ const TAB_BOTTOM_HIT_Y: f32 = 136.0;
 const TAB_TOP_RENDER_Y: f32 = -28.0;
 const TAB_BOTTOM_RENDER_Y: f32 = 132.0;
 const TAB_ICON_SIZE: f32 = 16.0;
+/// Forge's buttons for a pack's pages of tabs, and the text between them.
+const PAGE_BUTTON: f32 = 20.0;
+const PAGE_BUTTON_ABOVE: f32 = 50.0;
+const PAGE_TEXT_ABOVE: f32 = 44.0;
 const TITLE_X: f32 = 8.0;
 const TITLE_Y: f32 = 6.0;
 
@@ -84,6 +90,8 @@ pub enum CreativeTab {
     SpawnEggs,
     OpBlocks,
     SurvivalInventory,
+    /// A category of the mod pack's, by its place in the export.
+    Pack(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -96,6 +104,7 @@ enum ItemSource {
     Static(&'static [ItemKind]),
     Search,
     Empty,
+    Pack,
 }
 
 struct TabMeta {
@@ -207,18 +216,36 @@ impl CreativeTab {
                 title: "Survival Inventory",
                 items: ItemSource::Empty,
             },
+            CreativeTab::Pack(_) => {
+                let (top, col) = pack_tab(self)
+                    .and_then(|tab| tab.position())
+                    .unwrap_or((true, 1));
+                TabMeta {
+                    row: if top { Row::Top } else { Row::Bottom },
+                    col,
+                    icon: "",
+                    title: "",
+                    items: ItemSource::Pack,
+                }
+            }
         }
     }
 
     /// The tab whose [`Self::id`] is `id`.
     #[cfg(feature = "test-harness")]
     pub fn from_id(id: &str) -> Option<Self> {
+        if let Some(pack) = creative_tabs::get() {
+            return pack.by_id(id);
+        }
         shown_tabs(true).find(|tab| tab.id() == id)
     }
 
     /// The vanilla `creative_mode_tab` registry id.
     #[cfg(feature = "test-harness")]
     pub fn id(self) -> &'static str {
+        if let Some(id) = creative_tabs::get().and_then(|pack| pack.id(self)) {
+            return id.strip_prefix("minecraft:").unwrap_or(id);
+        }
         match self {
             CreativeTab::BuildingBlocks => "building_blocks",
             CreativeTab::ColoredBlocks => "colored_blocks",
@@ -234,14 +261,22 @@ impl CreativeTab {
             CreativeTab::SpawnEggs => "spawn_eggs",
             CreativeTab::OpBlocks => "op_blocks",
             CreativeTab::SurvivalInventory => "inventory",
+            CreativeTab::Pack(_) => "",
         }
     }
 
     fn scrollable(self) -> bool {
         matches!(
             self.meta().items,
-            ItemSource::Static(_) | ItemSource::Search
+            ItemSource::Static(_) | ItemSource::Search | ItemSource::Pack
         )
+    }
+
+    fn title(self) -> Cow<'static, str> {
+        match pack_tab(self) {
+            Some(tab) => tab.title().into(),
+            None => self.meta().title.into(),
+        }
     }
 
     fn is_inventory_tab(self) -> bool {
@@ -249,20 +284,28 @@ impl CreativeTab {
     }
 
     fn shows_title(self) -> bool {
-        !self.is_inventory_tab()
+        !self.is_inventory_tab() && pack_tab(self).is_none_or(|tab| tab.shows_title)
     }
 
     fn background_sprite(self) -> SpriteId {
         match self {
-            CreativeTab::Search => SpriteId::CreativeSearchBackground,
+            tab if tab.captures_typing() => SpriteId::CreativeSearchBackground,
             CreativeTab::SurvivalInventory => SpriteId::CreativeInventoryBackground,
             _ => SpriteId::CreativeItemsBackground,
         }
     }
 
     pub fn captures_typing(self) -> bool {
-        matches!(self, CreativeTab::Search)
+        match pack_tab(self) {
+            Some(tab) => tab.search_bar.is_some(),
+            None => matches!(self, CreativeTab::Search),
+        }
     }
+}
+
+/// `tab` as the mod pack's client has it.
+fn pack_tab(tab: CreativeTab) -> Option<&'static creative_tabs::Tab> {
+    creative_tabs::get()?.tab(tab)
 }
 
 // `Hotbar` is kept as a variant for when saved hotbars ship.
@@ -289,6 +332,9 @@ fn shown_tabs(operator_tab: bool) -> impl Iterator<Item = CreativeTab> {
 
 pub struct CreativeState {
     pub tab: CreativeTab,
+    /// The page of tabs on show, of a mod pack's.
+    page: usize,
+    found: creative_tabs::Found,
     /// Vanilla `hasPermissions`: the Operator Items Tab option on for a
     /// player who can use game master blocks, which shows that tab.
     operator_tab: bool,
@@ -317,6 +363,8 @@ impl CreativeState {
     pub fn new() -> Self {
         Self {
             tab: CreativeTab::BuildingBlocks,
+            page: 0,
+            found: Default::default(),
             operator_tab: false,
             operator_stacks: Vec::new(),
             scroll: 0.0,
@@ -332,8 +380,7 @@ impl CreativeState {
 
     /// The search box is focused exactly while the search tab is selected.
     fn sync_search_focus(&mut self) {
-        self.search
-            .set_focused(matches!(self.tab, CreativeTab::Search));
+        self.search.set_focused(self.tab.captures_typing());
     }
 
     /// Vanilla `selectTab`: switching tab (to or from search) resets the
@@ -352,17 +399,36 @@ impl CreativeState {
         self.operator_tab = stacks.is_some();
         self.operator_stacks = stacks.unwrap_or_default();
         if !self.operator_tab && self.tab == CreativeTab::OpBlocks {
-            self.select_tab(CreativeTab::BuildingBlocks);
+            self.select_tab(default_tab());
         }
     }
 
     fn tabs(&self) -> impl Iterator<Item = CreativeTab> + use<> {
-        shown_tabs(self.operator_tab)
+        let pack = creative_tabs::get();
+        let own = pack.is_none().then(|| shown_tabs(self.operator_tab));
+        let (page, operator) = (self.page, self.operator_tab);
+        let pack = pack.map(|pack| pack.shown(page, operator));
+        own.into_iter().flatten().chain(pack.into_iter().flatten())
+    }
+
+    /// Looks up what is typed, in a mod pack's tabs.
+    pub fn refresh_search(&mut self, tags: &crate::recipe::ItemTags) {
+        if self.tab.captures_typing() {
+            let query = self.search.value();
+            self.found.refresh(self.tab, self.operator_tab, query, tags);
+        }
     }
 
     /// Vanilla `init` re-selects the remembered tab, so the screen reopens on
     /// it with the search and scroll cleared.
     pub fn reopen(&mut self) {
+        if let Some(pack) = creative_tabs::get() {
+            // The first tab of all is one of our own.
+            if pack.tab(self.tab).is_none() {
+                self.tab = pack.default_tab();
+            }
+            self.page = pack.page_of(self.tab);
+        }
         self.select_tab(self.tab);
     }
 
@@ -388,6 +454,10 @@ impl CreativeState {
         self.last_left_click = None;
         self.hovered_slot = None;
     }
+}
+
+fn default_tab() -> CreativeTab {
+    creative_tabs::get().map_or(CreativeTab::BuildingBlocks, |pack| pack.default_tab())
 }
 
 impl Default for CreativeState {
@@ -530,7 +600,7 @@ pub fn build_creative_inventory(
 ) -> CreativeAction {
     // Vanilla creative keyPressed: T on a non-search tab jumps to the search
     // tab without typing the character (`ignoreTextInput`).
-    let jumped_to_search = chat_key && !matches!(state.tab, CreativeTab::Search);
+    let jumped_to_search = chat_key && !state.tab.captures_typing();
     if jumped_to_search {
         state.select_tab(CreativeTab::Search);
     }
@@ -541,7 +611,7 @@ pub fn build_creative_inventory(
         None
     } else {
         let hotbar = hotbar_swap.map(|i| crate::player::inventory::HOTBAR_START as u16 + i as u16);
-        if matches!(state.tab, CreativeTab::Search) {
+        if state.tab.captures_typing() {
             hotbar
         } else {
             swap_offhand
@@ -570,6 +640,18 @@ pub fn build_creative_inventory(
 
     let mut action = CreativeAction::None;
 
+    // A press on a page button is no click outside.
+    let paged = push_page_buttons(
+        elements,
+        state,
+        ox,
+        oy,
+        scale,
+        cursor,
+        clicked,
+        text_width_fn,
+    );
+    let clicked = clicked && !paged;
     let tab_hit = tab_hit_test(state, ox, oy, scale, cursor, clicked);
     if let Some(new_tab) = tab_hit
         && new_tab != state.tab
@@ -585,9 +667,11 @@ pub fn build_creative_inventory(
         elements.push(MenuElement::TextFlat {
             x: ox + TITLE_X * scale,
             y: oy + TITLE_Y * scale,
-            text: state.tab.meta().title.into(),
+            text: state.tab.title().into(),
             scale: FONT_SIZE * scale,
-            color: SLOT_LABEL_COLOR,
+            color: pack_tab(state.tab)
+                .and_then(|tab| tab.label_color)
+                .map_or(SLOT_LABEL_COLOR, rgb),
         });
     }
 
@@ -644,14 +728,16 @@ pub fn build_creative_inventory(
         let scroll_row_offset = first_row(state.scroll, max_scroll_rows);
         let item_offset = scroll_row_offset * GRID_COLS;
 
-        if matches!(state.tab, CreativeTab::Search) {
+        if state.tab.captures_typing() {
             draw_search_box(elements, &state.search, ox, oy, scale, text_width_fn);
         }
 
         for row in 0..GRID_ROWS {
             for col in 0..GRID_COLS {
                 let global_idx = item_offset + row * GRID_COLS + col;
-                let item = items.get(global_idx).cloned().unwrap_or(ItemStack::Empty);
+                let item = items
+                    .get(global_idx)
+                    .map_or(ItemStack::Empty, |item| item.as_ref().clone());
                 let (slot_x, slot_y) = slot_xy(
                     ox,
                     oy,
@@ -661,8 +747,9 @@ pub fn build_creative_inventory(
                 );
                 let hovered = push_slot(elements, slot_x, slot_y, size, scale, cursor, &item, None);
                 if hovered {
+                    // A pack's category with a search bar names none either.
                     let tab_names = matches!(state.tab, CreativeTab::Search);
-                    push_item_tooltip(elements, &item, &tt, tab_names);
+                    push_item_tooltip(elements, &item, &tt, tab_names, Some(&state.found));
                     if let Some(target) = swap_target
                         && matches!(action, CreativeAction::None)
                         && let ItemStack::Present(data) = &item
@@ -1051,6 +1138,14 @@ fn draw_tabs(
             sprite: tab_sprite(meta.row, meta.col, selected),
             tint: WHITE,
         });
+        if let Some(tab) = pack_tab(tab) {
+            if let Some(icon) = &tab.icon {
+                let x = x + (tab_w - icon_size) / 2.0;
+                let y = render_y + icon_y_off * scale;
+                common::push_item_icon(elements, x, y, icon_size, scale, icon);
+            }
+            continue;
+        }
         elements.push(MenuElement::ItemIcon {
             x: x + (tab_w - icon_size) / 2.0,
             y: render_y + icon_y_off * scale,
@@ -1063,6 +1158,52 @@ fn draw_tabs(
             tint: WHITE,
         });
     }
+}
+
+/// Forge's buttons above a pack's tabs, with the page between them. Returns
+/// whether one was pressed.
+#[allow(clippy::too_many_arguments)]
+fn push_page_buttons(
+    elements: &mut Vec<MenuElement>,
+    state: &mut CreativeState,
+    ox: f32,
+    oy: f32,
+    scale: f32,
+    cursor: (f32, f32),
+    clicked: bool,
+    text_width_fn: &dyn Fn(&str, f32) -> f32,
+) -> bool {
+    let pages = creative_tabs::get().map_or(1, |pack| pack.pages());
+    if pages < 2 {
+        return false;
+    }
+    let fs = FONT_SIZE * scale;
+    let size = PAGE_BUTTON * scale;
+    let y = oy - PAGE_BUTTON_ABOVE * scale;
+    let last = pages - 1;
+    let mut pressed = false;
+    for (x, label, to) in [
+        (ox, "<", state.page.saturating_sub(1)),
+        (ox + TEX_W * scale - size, ">", (state.page + 1).min(last)),
+    ] {
+        let over = common::push_button(elements, cursor, x, y, size, size, scale, fs, label, true);
+        if over && clicked {
+            state.page = to;
+            pressed = true;
+        }
+    }
+    let text = format!("{} / {pages}", state.page + 1);
+    // Whole GUI pixels, as the game's integer halves.
+    let width = (text_width_fn(&text, fs) / scale).round();
+    elements.push(MenuElement::Text {
+        x: ox + ((TEX_W / 2.0).floor() - (width / 2.0).floor()) * scale,
+        y: oy - PAGE_TEXT_ABOVE * scale,
+        text: text.into(),
+        scale: fs,
+        color: WHITE,
+        centered: false,
+    });
+    pressed
 }
 
 fn tab_hit_test(
@@ -1137,6 +1278,7 @@ struct DragPreview {
 }
 
 const TOOLTIP_TAB_COLOR: [f32; 4] = rgb(0x5555FF);
+const TOOLTIP_TAG_COLOR: [f32; 4] = rgb(0xAA00AA);
 
 /// The titles of the shown tabs holding `kind`.
 fn tabs_containing(kind: ItemKind, operator_tab: bool) -> &'static [&'static str] {
@@ -1164,7 +1306,8 @@ fn tabs_containing(kind: ItemKind, operator_tab: bool) -> &'static [&'static str
 /// `CreativeModeInventoryScreen.getTooltipFromContainerItem`: the stack's
 /// tooltip, with the tabs holding it after its name unless `tab_names` is
 /// off (a catalog slot in a category tab).
-// TODO: the search tab's matching item tags, which follow the name there.
+// TODO: the search tab's matching item tags, which follow the name there,
+// without a mod pack.
 fn build_item_tooltip_lines(
     data: &ItemStackData,
     registries: &crate::net::registry_holder::RegistryHolder,
@@ -1182,6 +1325,13 @@ fn build_item_tooltip_lines(
 /// The shown tabs holding `data`, a line each. The tabs hold default stacks,
 /// so one with components set is in none of them.
 fn tab_name_lines(data: &ItemStackData, operator_tab: bool) -> Vec<TooltipLine> {
+    if let Some(pack) = creative_tabs::get() {
+        return pack
+            .titles_holding(data, operator_tab)
+            .into_iter()
+            .map(|title| TooltipLine::new(title, TOOLTIP_TAB_COLOR))
+            .collect();
+    }
     if data.component_patch.iter().next().is_some() {
         return Vec::new();
     }
@@ -1196,21 +1346,24 @@ fn push_item_tooltip(
     item: &ItemStack,
     tt: &TooltipCtx,
     tab_names: bool,
+    found: Option<&creative_tabs::Found>,
 ) {
     if tt.carrying {
         return;
     }
     if let ItemStack::Present(data) = item {
+        let mut lines =
+            build_item_tooltip_lines(data, tt.registries, tt.advanced, tab_names, tt.operator_tab);
+        if let Some(found) = found.filter(|_| tab_names && !lines.is_empty()) {
+            let at = 1 + tab_name_lines(data, tt.operator_tab).len();
+            let tags = found.tags_of(data.kind);
+            let tags = tags.map(|tag| TooltipLine::new(tag, TOOLTIP_TAG_COLOR));
+            lines.splice(at..at, tags);
+        }
         elements.push(MenuElement::TooltipLines {
             x: tt.cursor.0,
             y: tt.cursor.1,
-            lines: build_item_tooltip_lines(
-                data,
-                tt.registries,
-                tt.advanced,
-                tab_names,
-                tt.operator_tab,
-            ),
+            lines,
             scale: FONT_SIZE * tt.gs,
             screen_w: tt.screen_w,
             screen_h: tt.screen_h,
@@ -1247,7 +1400,7 @@ fn push_tab_tooltip(
                 tt.screen_w,
                 tt.screen_h,
                 tt.gs,
-                meta.title,
+                &tab.title(),
             );
             return;
         }
@@ -1274,7 +1427,7 @@ fn slot_with_tooltip(
         let bundle =
             slot_num.is_some() && item.as_present().is_some_and(crate::ui::bundle::is_bundle);
         if !bundle {
-            push_item_tooltip(elements, item, tt, true);
+            push_item_tooltip(elements, item, tt, true, None);
         }
         if let Some(slot) = slot_num {
             let click = if tt.clicked {
@@ -1698,7 +1851,22 @@ fn draw_scrollbar(
     });
 }
 
-fn visible_items(state: &CreativeState) -> Vec<ItemStack> {
+fn visible_items(state: &CreativeState) -> Vec<Cow<'static, ItemStack>> {
+    if let Some(pack) = creative_tabs::get() {
+        let places = if state.tab.captures_typing() {
+            &state.found.items
+        } else {
+            pack.items(state.tab, state.operator_tab)
+        };
+        let stacks = places.iter().filter_map(|&place| pack.stack(place));
+        return stacks.map(Cow::Borrowed).collect();
+    }
+    let owned = own_items(state).into_iter();
+    owned.map(Cow::Owned).collect()
+}
+
+/// The items of Pomme's own tabs.
+fn own_items(state: &CreativeState) -> Vec<ItemStack> {
     match state.tab.meta().items {
         ItemSource::Static(list) => {
             let extra: &[ItemStack] = if state.tab == CreativeTab::OpBlocks {
@@ -1724,7 +1892,7 @@ fn visible_items(state: &CreativeState) -> Vec<ItemStack> {
                 .filter(|stack| matches(stack.kind()))
                 .collect()
         }
-        ItemSource::Empty => Vec::new(),
+        ItemSource::Empty | ItemSource::Pack => Vec::new(),
     }
 }
 

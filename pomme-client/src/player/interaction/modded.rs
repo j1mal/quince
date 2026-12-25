@@ -5,6 +5,13 @@ use pomme_item::modded::held_use;
 
 use super::{ActiveUse, InteractionHand, InteractionState, UseResult};
 
+/// Runs what one of our keys does, if that is what the mod's item does. The
+/// arm swings, as for `InteractionResultHolder.sidedSuccess`.
+pub(super) fn run_key(state: &mut InteractionState, stack: &ItemStackData) -> Option<UseResult> {
+    state.item_key = Some(crate::compat::item_key(stack.kind)?);
+    Some(UseResult::Success { swing: true })
+}
+
 /// Starts holding `stack` in use, if it is a mod's that is held. What else the
 /// mod asks of its user before it starts isn't known: only a bow's ammo.
 pub(super) fn hold(

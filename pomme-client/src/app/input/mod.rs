@@ -756,6 +756,11 @@ impl InputState {
         (0..9).find(|&slot| self.action_input_just_pressed(HOTBAR_SLOTS[slot as usize]))
     }
 
+    /// Runs `action` as a press of its key would.
+    pub fn run_action(&mut self, action: Action) {
+        self.recent_actions.insert(action, true);
+    }
+
     /// Consume one queued press of `action`, vanilla `KeyMapping.consumeClick`.
     pub fn consume_click(&mut self, action: Action) -> bool {
         match self.click_counts.get_mut(&action) {

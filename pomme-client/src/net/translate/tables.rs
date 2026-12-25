@@ -413,6 +413,9 @@ impl GameIds {
                 add_entity_old_id: required_id(table, Phase::Game, Clientbound, "add_entity"),
                 player_entity_type: wire_entity_type(protocol, "player"),
             }),
+            pick_item: table
+                .id(Phase::Game, Serverbound, "pick_item")
+                .map(|old| (id(Serverbound, "pick_item_from_entity"), old)),
             quiet_suppressed: [
                 "client_tick_end",
                 "player_loaded",
