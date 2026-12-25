@@ -13,6 +13,7 @@ Merge often: small merges are easy ones. Merge, don't rebase, since `main` is pu
 
 Watch for:
 
+- **`README.md` is ours**, written for Quince: on a conflict keep our version.
 - **A new native version.** Check that nothing of ours names it, and that models older mods build on still
   exist (`renamed_model` in `world/block/model.rs`).
 - **Block state ids** turned back into `u16`, and a changed terrain vertex (`renderer/chunk/mesher.rs`).
