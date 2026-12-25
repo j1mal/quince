@@ -2679,8 +2679,8 @@ pub enum SpriteId {
     EffectBackgroundAmbient,
     EffectInventoryBackground,
     EffectInventoryBackgroundAmbient,
-    /// Index into `mob_effect::MOB_EFFECTS`.
-    MobEffect(u8),
+    /// The effect's id, which its place in `mob_effect::all` is.
+    MobEffect(u16),
     /// Boss bar sprites, indexed by the wire ordinals: color 0..=6 (pink,
     /// blue, red, green, yellow, purple, white), notch 0..=3 (6/10/12/20).
     BossBarBackground(u8),
@@ -4427,19 +4427,13 @@ fn build_sprite_atlas(
         ),
     ];
 
-    let effect_icons = crate::mob_effect::MOB_EFFECTS
-        .iter()
+    let effect_icons = crate::mob_effect::all()
         .enumerate()
-        .map(|(i, info)| {
-            (
-                SpriteId::MobEffect(i as u8),
-                ResourceId::from_parts(
-                    "minecraft",
-                    &format!("textures/mob_effect/{}.png", info.name),
-                )
-                .expect("valid effect icon resource ID"),
-                0.0,
-            )
+        .filter_map(|(i, info)| {
+            let (namespace, name) = info.parts();
+            let path = format!("textures/mob_effect/{name}.png");
+            let id = ResourceId::from_parts(namespace, &path).ok()?;
+            Some((SpriteId::MobEffect(u16::try_from(i).ok()?), id, 0.0))
         });
     let mut boss_bar_sprites: Vec<(SpriteId, ResourceId, f32)> = Vec::new();
     let mut boss_bar_sprite = |id: SpriteId, name: &str, kind: &str| {

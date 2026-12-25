@@ -124,7 +124,7 @@ pub fn push(
             y: y0 + SPACING * s,
             w: ICON_SIZE * s,
             h: ICON_SIZE * s,
-            sprite: SpriteId::MobEffect(effect.effect_id as u8),
+            sprite: SpriteId::MobEffect(effect.effect_id as u16),
             tint: WHITE,
         });
         y0 += y_step * s;
@@ -135,7 +135,8 @@ pub fn push(
 /// Vanilla `getEffectName`: the effect's name, with levels II to X appended.
 fn effect_name(effect: &MobEffectInstance) -> String {
     let key = crate::mob_effect::info(effect.effect_id).map_or_else(String::new, |info| {
-        format!("effect.minecraft.{}", info.name)
+        let (namespace, name) = info.parts();
+        format!("effect.{namespace}.{name}")
     });
     let mut name = translated(&key);
     if (1..=9).contains(&effect.amplifier) {

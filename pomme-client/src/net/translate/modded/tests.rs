@@ -340,7 +340,13 @@ fn what_only_a_mod_reads_is_left_out_alone() {
         let effect = |id| translate(session, "remove_mob_effect", &[3, id]);
         let speed = MobEffect::Speed.to_u32() as u8;
         assert_eq!(effect(1).unwrap().1, [3, speed]);
-        assert_eq!(effect(2), None);
+        // A mod's come after vanilla's.
+        let curse = crate::mob_effect::MOB_EFFECTS.len() as u8;
+        assert_eq!(effect(2).unwrap().1, [3, curse]);
+        let info = crate::mob_effect::info(curse.into()).unwrap();
+        assert_eq!(info.parts(), ("mod", "curse"));
+        assert!(crate::mob_effect::info(u32::from(curse) + 1).is_none());
+        assert_eq!(effect(3), None);
     });
 }
 

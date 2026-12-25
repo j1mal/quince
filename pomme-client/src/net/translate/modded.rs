@@ -164,7 +164,7 @@ impl Modded {
     }
 
     /// The payload of native packet `id` with its effect in native ids,
-    /// `Some(None)` when that is a mod's; `None` for any other packet.
+    /// `Some(None)` when that is unknown; `None` for any other packet.
     pub(super) fn remap_effect(&self, id: u32, payload: &[u8]) -> Option<Option<Vec<u8>>> {
         if id != self.update_mob_effect_id && id != self.remove_mob_effect_id {
             return None;
@@ -184,7 +184,11 @@ impl Modded {
             .pack
             .registries
             .name_of("mob_effect", var_u32(&mut cur)?)?;
-        wire::write_varint(&mut out, name.parse::<MobEffect>().ok()?.to_u32());
+        let native = match name.parse::<MobEffect>() {
+            Ok(effect) => effect.to_u32(),
+            Err(_) => crate::mob_effect::modded_id(name)?,
+        };
+        wire::write_varint(&mut out, native);
         out.extend_from_slice(&payload[cur.position() as usize..]);
         Some(out)
     }

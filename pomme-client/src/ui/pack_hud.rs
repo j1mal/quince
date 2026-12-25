@@ -296,7 +296,7 @@ impl Pen<'_> {
             y: (y + 2.0) * gs,
             w: 18.0 * gs,
             h: 18.0 * gs,
-            sprite: SpriteId::MobEffect(effect.effect_id as u8),
+            sprite: SpriteId::MobEffect(effect.effect_id as u16),
             tint: shade([1.0, 1.0, 1.0, effect.icon_alpha()]),
         });
         // As in the inventory, only levels II to IX.

@@ -40,12 +40,26 @@ struct Tooltips {
     #[serde(default)]
     potions: HashMap<String, Potion>,
     #[serde(default)]
+    effects: HashMap<String, Effect>,
+    #[serde(default)]
     entities: HashMap<String, Mob>,
     #[serde(default)]
     blocks: HashMap<String, Block>,
     /// Each mod's name, by its id.
     #[serde(default)]
     mods: HashMap<String, String>,
+}
+
+/// How a mod's effect is listed.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(default)]
+pub struct Effect {
+    pub color: u32,
+    pub beneficial: bool,
+}
+
+pub fn effect(name: &str) -> Effect {
+    TOOLTIPS.effects.get(name).copied().unwrap_or_default()
 }
 
 /// A kind of mob's own attributes, which 1.20.1 only sends once they change.

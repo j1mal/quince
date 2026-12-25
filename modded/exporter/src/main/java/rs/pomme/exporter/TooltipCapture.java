@@ -16,6 +16,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -59,6 +61,7 @@ final class TooltipCapture {
         root.add("blocks", blocks());
         root.add("mods", mods());
         root.add("entities", entities());
+        root.add("effects", effects());
         try (BufferedWriter w = Files.newBufferedWriter(file)) {
             ClientExport.JSON.toJson(root, w);
         }
@@ -183,6 +186,21 @@ final class TooltipCapture {
                 row.addProperty("armor", own.getValue(Attributes.ARMOR));
             }
             rows.put(Export.name(BuiltInRegistries.ENTITY_TYPE.getKey(type)), row);
+        }
+        return object(rows);
+    }
+
+    /** What the client's list of effects goes by, for the ones mods add. */
+    private static JsonObject effects() {
+        Map<String, JsonObject> rows = new TreeMap<>();
+        for (MobEffect effect : BuiltInRegistries.MOB_EFFECT) {
+            ResourceLocation name = BuiltInRegistries.MOB_EFFECT.getKey(effect);
+            if (!name.getNamespace().equals("minecraft")) {
+                JsonObject row = new JsonObject();
+                row.addProperty("color", effect.getColor() & 0xFFFFFF);
+                row.addProperty("beneficial", effect.getCategory() == MobEffectCategory.BENEFICIAL);
+                rows.put(name.toString(), row);
+            }
         }
         return object(rows);
     }

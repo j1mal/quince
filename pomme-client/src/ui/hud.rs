@@ -1168,7 +1168,7 @@ fn build_effect_icons(
             y: ((y_gui + 3.0) * gs).round(),
             w: 18.0 * gs,
             h: 18.0 * gs,
-            sprite: SpriteId::MobEffect(instance.effect_id as u8),
+            sprite: SpriteId::MobEffect(instance.effect_id as u16),
             tint: [1.0, 1.0, 1.0, instance.icon_alpha()],
         });
     }

@@ -3,8 +3,11 @@
 //! Table transcribed from `MobEffects.java` in registry order (protocol ids
 //! 0..=39); the comparator and client tick mirror `MobEffectInstance.java`.
 
+use std::sync::LazyLock;
+
 pub struct MobEffectInfo {
-    /// Registry path, also the icon filename under `textures/mob_effect/`.
+    /// Registry path, with a mod's namespace, also the icon filename under
+    /// `textures/mob_effect/`.
     pub name: &'static str,
     /// `MobEffectCategory.BENEFICIAL` only; NEUTRAL shares the harmful HUD row.
     pub beneficial: bool,
@@ -69,7 +72,50 @@ pub const MOB_EFFECTS: [MobEffectInfo; 40] = [
 ];
 
 pub fn info(effect_id: u32) -> Option<&'static MobEffectInfo> {
-    MOB_EFFECTS.get(effect_id as usize)
+    let id = effect_id as usize;
+    MOB_EFFECTS
+        .get(id)
+        .or_else(|| modded().get(id - MOB_EFFECTS.len()))
+}
+
+/// The effects of the active pack's mods, named `mod:effect`. Their ids
+/// follow vanilla's.
+fn modded() -> &'static [MobEffectInfo] {
+    static ALL: LazyLock<Vec<MobEffectInfo>> = LazyLock::new(|| {
+        let Some(pack) = pomme_modpack::active() else {
+            return Vec::new();
+        };
+        let info = |name: &str| {
+            let look = crate::ui::pack_tooltips::effect(name);
+            MobEffectInfo {
+                name: Box::leak(name.into()),
+                beneficial: look.beneficial,
+                color: look.color,
+            }
+        };
+        pack.registries.modded("mob_effect").map(info).collect()
+    });
+    &ALL
+}
+
+/// Every effect, in id order.
+pub fn all() -> impl Iterator<Item = &'static MobEffectInfo> {
+    MOB_EFFECTS.iter().chain(modded())
+}
+
+/// The id of a mod's effect.
+pub fn modded_id(name: &str) -> Option<u32> {
+    let place = modded().iter().position(|info| info.name == name)?;
+    u32::try_from(MOB_EFFECTS.len() + place).ok()
+}
+
+impl MobEffectInfo {
+    /// Its namespace, and its name in there.
+    pub fn parts(&self) -> (&'static str, &'static str) {
+        self.name
+            .split_once(':')
+            .unwrap_or(("minecraft", self.name))
+    }
 }
 
 /// Vanilla `MobEffectInstance.INFINITE_DURATION`.
