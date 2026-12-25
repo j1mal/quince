@@ -153,6 +153,7 @@ fn shown_item(name: &str, tag: Option<&NbtCompound>) -> Option<ArmorRenderInfo> 
     Some(ArmorRenderInfo {
         asset_id: name.into(),
         dyed_color: color.map(|color| color as u32 & 0x00ff_ffff),
+        ..Default::default()
     })
 }
 
@@ -263,7 +264,7 @@ mod tests {
     fn item(name: &str) -> Option<ArmorRenderInfo> {
         Some(ArmorRenderInfo {
             asset_id: name.into(),
-            dyed_color: None,
+            ..Default::default()
         })
     }
 

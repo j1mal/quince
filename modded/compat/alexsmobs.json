@@ -15,5 +15,9 @@
         "patterns": 4
       }
     ]
+  },
+  "banner_patterns": {
+    "bear": "alexsmobs:bear", "australia_0": "alexsmobs:australia_0", "australia_1": "alexsmobs:australia_1", "new_mexico": "alexsmobs:new_mexico",
+    "brazil": "alexsmobs:brazil"
   }
 }

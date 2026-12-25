@@ -6766,6 +6766,21 @@ pub fn update_game(
             let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
             game.block_registry.block_state_data(state)
         };
+        for (pos, be) in game.chunk_store.block_entities.near(eye, 256.0) {
+            let block = block_at(*pos).id();
+            if crate::world::block::tag_models::is_drawn(block)
+                && block_entity_shown(pos, 256.0) == Some(true)
+            {
+                crate::world::block::tag_models::push(
+                    &mut custom_quads,
+                    gfx.renderer.render_assets(),
+                    gfx.renderer.uv_map(),
+                    (block, &be.nbt),
+                    (pos.corner() - anchor).as_vec3(),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
+        }
         for (pos, be) in game.chunk_store.block_entities.near(eye, 64.0) {
             if let Some(surface) = crate::world::cauldrons::surface(block_at(*pos), &be.nbt)
                 && block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true)

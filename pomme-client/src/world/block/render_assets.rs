@@ -318,7 +318,9 @@ impl BlockRenderAssets {
             return Some(Cow::Borrowed(model));
         }
         let plain = self.item_models.get(model::pot_item_base(name))?;
-        model::pot_item_variant(plain, name).map(Cow::Owned)
+        model::pot_item_variant(plain, name)
+            .or_else(|| super::banner_items::variant(plain, name))
+            .map(Cow::Owned)
     }
 
     /// The mesh and display model `stack` draws with in `context`: its item
@@ -347,6 +349,9 @@ impl BlockRenderAssets {
                 .component::<PotDecorations>()
                 .and_then(|decorations| model::pot_item_key(&decorations))
         {
+            resolved.model = key;
+        }
+        if let Some(key) = super::banner_items::item_key(stack) {
             resolved.model = key;
         }
         if let Some(picture) = super::pictures::of(stack) {
@@ -418,9 +423,9 @@ impl BlockRenderAssets {
         stack: Option<&ItemStackData>,
         team_color: Option<u32>,
     ) -> Vec<u32> {
-        let tints = self
+        let mut tints: Vec<u32> = self
             .item_tint_sources
-            .get(name)
+            .get(model::pot_item_base(name))
             .map(|sources| {
                 sources
                     .iter()
@@ -428,6 +433,7 @@ impl BlockRenderAssets {
                     .collect()
             })
             .unwrap_or_default();
+        tints.extend(super::banner_items::tints(name));
         crate::renderer::glint::mark(tints, stack)
     }
 
@@ -553,7 +559,12 @@ impl BlockRenderAssets {
             models.flat_map(|model| model.quads.iter().map(|quad| quad.texture.name()));
         let pot_patterns = model::POT_PATTERN_TEXTURES.iter().map(String::as_str);
 
-        face_textures.chain(quad_textures).chain(pot_patterns)
+        let banners = super::banner_items::textures().iter().map(String::as_str);
+
+        face_textures
+            .chain(quad_textures)
+            .chain(pot_patterns)
+            .chain(banners)
     }
 }
 

@@ -13,11 +13,13 @@ use crate::player::default_skin;
 use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::block_lighter::{LightLevels, NO_CARDINAL_LIGHTING, UNLIT_LANE};
 use crate::renderer::entity_model::{BakedEntityModel, EntityVertex};
+use crate::renderer::pipelines::armor_glint::ArmorGlint;
 use crate::renderer::pipelines::held_item;
 use crate::renderer::pipelines::lightmap::Lightmap;
 use crate::renderer::pipelines::shaderpack::PackGeometry;
 use crate::renderer::rhi::{self, VertexFormat};
-use crate::renderer::{entity_model, shader, texture_pool, util};
+use crate::renderer::trims::{WornTrim, WornTrims};
+use crate::renderer::{entity_model, glint, shader, texture_pool, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId, resource_id};
 use crate::world::block::BedDirection;
@@ -58,10 +60,13 @@ struct EntityInstance {
     uv_params: [f32; 4],
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ArmorRenderInfo {
     pub asset_id: Arc<str>,
     pub dyed_color: Option<u32>,
+    pub trim: Option<WornTrim>,
+    /// Whether the glint slides over it (`ItemStack.hasFoil`).
+    pub foil: bool,
 }
 
 pub fn armor_render_info(item: Option<&ItemStack>, slot: EquipmentSlot) -> Option<ArmorRenderInfo> {
@@ -87,6 +92,8 @@ pub fn equipment_render_info(item: &ItemStack) -> Option<ArmorRenderInfo> {
     Some(ArmorRenderInfo {
         asset_id,
         dyed_color,
+        trim: WornTrim::of(item),
+        foil: item.as_present().is_some_and(glint::shines),
     })
 }
 
@@ -1131,6 +1138,8 @@ pub struct EntityRenderer {
     texture_sampler_repeat: rhi::backend::Sampler,
     mobs: HashMap<EntityKind, MobEntry>,
     armor_assets: HashMap<String, ArmorAsset>,
+    trims: WornTrims,
+    armor_glint: ArmorGlint,
     armor_meshes: ArmorMeshes,
     player_skins: HashMap<uuid::Uuid, PlayerSkinTexture>,
 }
@@ -3146,6 +3155,8 @@ impl EntityRenderer {
         let texture_sampler_repeat =
             rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST_REPEAT);
         let armor_assets = load_armor_assets(device, texture_layout, texture_sampler, resources);
+        let armor_glint =
+            ArmorGlint::new(device, targets, pipeline_layout, texture_layout, resources);
         let armor_meshes = build_armor_meshes(device);
 
         let mut mobs = HashMap::new();
@@ -3242,6 +3253,8 @@ impl EntityRenderer {
             texture_sampler_repeat,
             mobs,
             armor_assets,
+            trims: WornTrims::read(resources),
+            armor_glint,
             armor_meshes,
             player_skins: HashMap::new(),
         }
@@ -3255,6 +3268,21 @@ impl EntityRenderer {
         destroy_armor_assets(device, &mut self.armor_assets);
         self.armor_assets =
             load_armor_assets(device, self.texture_layout, self.texture_sampler, resources);
+        self.trims.destroy(device);
+        self.trims = WornTrims::read(resources);
+        self.armor_glint
+            .reload(device, self.texture_layout, resources);
+    }
+
+    /// Makes the trims the last frame's armour asked for.
+    pub fn upload_trims(&mut self, device: &rhi::backend::Device) {
+        self.trims
+            .upload(device, self.texture_layout, self.texture_sampler);
+    }
+
+    /// The glint's texture for the inventory's player.
+    pub(crate) fn armor_glint_set(&self) -> rhi::backend::BindGroup {
+        self.armor_glint.set
     }
 
     /// Refresh fixed sheets without discarding player skins or model buffers.
@@ -3415,7 +3443,13 @@ impl EntityRenderer {
         armor: &'a ArmorRenderInfo,
         slot: usize,
     ) -> impl Iterator<Item = (rhi::backend::BindGroup, [f32; 4])> + 'a {
-        self.equipment_layers(armor, move |asset| asset.layers_for(slot))
+        let layers = self.equipment_layers(armor, move |asset| asset.layers_for(slot));
+        let trim = armor
+            .trim
+            .as_ref()
+            .filter(|_| self.armor_assets.contains_key(&*armor.asset_id))
+            .and_then(|trim| self.trims.get(trim, &armor.asset_id, slot == LEGS_SLOT));
+        layers.chain(trim.map(|set| (set, WHITE_TINT)))
     }
 
     /// Vanilla `EquipmentLayerRenderer.renderLayers`: the asset's layers of
@@ -3438,8 +3472,9 @@ impl EntityRenderer {
         &self,
         vis: &[VisEntity<'_>],
         instances: &mut Instances,
-    ) -> Vec<DrawRecord> {
+    ) -> [Vec<DrawRecord>; 2] {
         let mut records = Vec::new();
+        let mut shining = Vec::new();
         for (vi, v) in vis.iter().enumerate() {
             // Equipment moves with the wearer's own animation.
             let worn = |model: &BakedEntityModel| self.compute_anim(v.entry.anim, model, v.info);
@@ -3474,6 +3509,8 @@ impl EntityRenderer {
                 };
                 let layers = self.armor_layers(armor, slot);
                 self.push_equipment_draws(vi, v, mesh, layers, worn, instances, &mut records);
+                let glint = self.glint_layer(armor, |asset| asset.layers_for(slot));
+                self.push_equipment_draws(vi, v, mesh, glint, worn, instances, &mut shining);
             }
             // Vanilla `WingsLayer`: the chest item's `wings` layers.
             if wears_wings(v.info.entity_kind)
@@ -3485,14 +3522,30 @@ impl EntityRenderer {
                     entity_model::compute_elytra_anim(model, v.info.elytra_rot, v.info.is_crouching)
                 };
                 self.push_equipment_draws(vi, v, mesh, layers, anim, instances, &mut records);
+                let glint = self.glint_layer(chest, |asset| &asset.wings);
+                self.push_equipment_draws(vi, v, mesh, glint, anim, instances, &mut shining);
             }
         }
-        records
+        [records, shining]
+    }
+
+    /// The glint over an enchanted piece that draws anything.
+    fn glint_layer<'a>(
+        &'a self,
+        equipment: &'a ArmorRenderInfo,
+        layer_type: impl Fn(&'a ArmorAsset) -> &'a [ArmorTextureLayer] + 'a,
+    ) -> impl Iterator<Item = (rhi::backend::BindGroup, [f32; 4])> + 'a {
+        let drawn = equipment.foil
+            && self
+                .equipment_layers(equipment, layer_type)
+                .next()
+                .is_some();
+        drawn
+            .then(|| (self.armor_glint.set, glint::offset_tint()))
+            .into_iter()
     }
 
     /// One draw per part per equipment layer, posed by `anim`.
-    // TODO: armor trims and foil (`EquipmentLayerRenderer`) need a trim atlas
-    // and an entity glint pass.
     #[allow(clippy::too_many_arguments)]
     fn push_equipment_draws(
         &self,
@@ -4329,7 +4382,19 @@ impl EntityRenderer {
         // self.mobs and are dropped at the end of this block, before the buffer
         // write below.
         let mut instances = Instances::default();
-        let (opaque, armor, culled, translucent, body, wind, eyes, swirl, water_mask, outline) = {
+        let (
+            opaque,
+            armor,
+            armor_glint,
+            culled,
+            translucent,
+            body,
+            wind,
+            eyes,
+            swirl,
+            water_mask,
+            outline,
+        ) = {
             let mut vis: Vec<VisEntity> = Vec::new();
             for info in entities {
                 let Some(entry) = self.mobs.get(&info.entity_kind) else {
@@ -4444,7 +4509,7 @@ impl EntityRenderer {
             // Vanilla's EMISSIVE eyes and swirl skip the lightmap; Iris lights
             // the swirl through `gbuffers_entities`.
             let opaque = opaque.emit(&vis, &mut instances, false);
-            let armor = self.collect_armor_draws(&vis, &mut instances);
+            let [armor, armor_glint] = self.collect_armor_draws(&vis, &mut instances);
             let culled = culled.emit(&vis, &mut instances, false);
             let translucent = translucent.emit(&vis, &mut instances, false);
             let body = body.emit(&vis, &mut instances, false);
@@ -4466,6 +4531,7 @@ impl EntityRenderer {
             (
                 opaque,
                 armor,
+                armor_glint,
                 culled,
                 translucent,
                 body,
@@ -4514,9 +4580,16 @@ impl EntityRenderer {
         };
 
         let pack_pipeline = self.pack_binding.map(|pack| pack.pipeline);
+        // TODO: worn glint under a shader pack.
+        let armor_glint = if pack_pipeline.is_none() {
+            armor_glint
+        } else {
+            Vec::new()
+        };
         for (layer, pipeline, records) in [
             (None, self.pipeline, opaque),
             (None, self.pipeline, armor),
+            (None, self.armor_glint.pipeline, armor_glint),
             (None, self.culled_pipeline, culled),
             (
                 Some(PackLayer::TranslucentCulled),
@@ -4667,6 +4740,7 @@ impl EntityRenderer {
         device: &rhi::backend::Device,
         targets: rhi::backend::PipelineTargets,
     ) {
+        self.armor_glint.recreate_pipeline(device, targets);
         self.destroy_pipelines(device);
         [
             self.translucent_culled_pipeline,
@@ -4695,6 +4769,8 @@ impl EntityRenderer {
 
     pub fn destroy(&mut self, device: &rhi::backend::Device) {
         destroy_armor_assets(device, &mut self.armor_assets);
+        self.trims.destroy(device);
+        self.armor_glint.destroy(device);
 
         util::destroy_buffers(device, &mut self.camera_buffers);
         util::destroy_buffers(device, &mut self.instance_buffers);
