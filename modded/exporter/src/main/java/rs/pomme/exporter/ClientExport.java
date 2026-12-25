@@ -139,6 +139,18 @@ final class ClientExport {
             Files.createDirectories(out);
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
             try {
+                new CreativeCapture(warnings::add).write(game, out.resolve("creative_tabs.json"));
+                new PickCapture(warnings::add).write(game, out.resolve("picks.json"));
+            } catch (Throwable e) {
+                warnings.add("creative inventory: " + e);
+            }
+            if ("creative".equals(System.getProperty("pomme.export.only"))) {
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, creative inventory only", out);
+                game.stop();
+                return;
+            }
+            try {
                 new IdleCapture(warnings::add).write(game, out.resolve("idle.json"), out.resolve("particles.json"));
             } catch (Throwable e) {
                 warnings.add("idle particles: " + e);
