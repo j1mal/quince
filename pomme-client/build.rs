@@ -106,6 +106,7 @@ fn main() {
         "item_tint.glsl",
         "item_instance.glsl",
         "lightmap.glsl",
+        "lightmap_1201.glsl",
         "light.glsl",
         "distant_models.glsl",
         "distant_section.glsl",

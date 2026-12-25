@@ -767,6 +767,7 @@ fn extract_biome_climate(
             result.insert(
                 id as u32,
                 BiomeClimate {
+                    has_precipitation: nbt.byte("has_precipitation") != Some(0),
                     temperature: temp,
                     downfall,
                     grass_color_override,

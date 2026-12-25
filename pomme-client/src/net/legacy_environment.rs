@@ -30,6 +30,8 @@ pub(super) fn fill<'a>(
     dimension: &NbtCompound,
     biomes: impl Iterator<Item = &'a NbtCompound>,
 ) {
+    let fixed = dimension.long("fixed_time");
+    environment.fixed_time = fixed.and_then(|time| time.try_into().ok());
     let effects: Vec<Option<&NbtCompound>> = biomes.map(|b| b.compound("effects")).collect();
     let colours = |key: &str| -> Vec<Option<Modifier<Vec3>>> {
         effects
@@ -168,6 +170,17 @@ mod tests {
         assert_eq!(filled("minecraft:the_nether").skybox, Skybox::None);
         assert_eq!(filled("minecraft:the_end").skybox, Skybox::End);
         assert_eq!(filled("examplemod:moon").skybox, Skybox::Overworld);
+    }
+
+    #[test]
+    fn a_dimension_may_stop_its_time() {
+        assert_eq!(filled("minecraft:overworld").fixed_time, None);
+        let mut dimension = NbtCompound::new();
+        dimension.insert("effects", "examplemod:dusk");
+        dimension.insert("fixed_time", 13000_i64);
+        let mut environment = Environment::default();
+        fill(&mut environment, &dimension, std::iter::empty());
+        assert_eq!(environment.fixed_time, Some(13000));
     }
 
     #[test]

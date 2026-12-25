@@ -351,6 +351,7 @@ pub(super) fn environment(
             Some("end") => Skybox::End,
             _ => Skybox::Overworld,
         },
+        fixed_time: None,
         plains: biome_registry
             .and_then(|registry| {
                 registry

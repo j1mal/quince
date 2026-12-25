@@ -24,10 +24,10 @@ pub enum Precip {
 }
 
 /// Classifies precipitation for a biome at a given Y, mirroring vanilla
-/// `Biome.getPrecipitationAt`: no precipitation when the biome has no downfall,
+/// `Biome.getPrecipitationAt`: none where the biome says so,
 /// snow when the (height-adjusted) temperature is below 0.15, else rain.
 pub fn precipitation_for(climate: &BiomeClimate, y: i32) -> Precip {
-    if climate.downfall <= 0.0 {
+    if !climate.has_precipitation {
         return Precip::None;
     }
     let snow_line = SEA_LEVEL + 17;
@@ -43,6 +43,12 @@ pub fn precipitation_for(climate: &BiomeClimate, y: i32) -> Precip {
     }
 }
 
+/// Whether the pack's rain takes the biome's water colour: Subtle Effects'
+/// `biomeColorRain`, which starts on.
+pub fn rain_has_water_color() -> bool {
+    crate::ui::pack_tooltips::client_has_mod("subtle_effects")
+}
+
 /// One vertical precipitation column around the player. Built CPU-side each
 /// frame from chunk/biome/light data and turned into a camera-facing quad here.
 pub struct WeatherColumn {
@@ -51,6 +57,8 @@ pub struct WeatherColumn {
     pub bottom_y: f32,
     pub top_y: f32,
     pub precip: Precip,
+    /// White but for rain the pack colours.
+    pub tint: [f32; 3],
     /// Vanilla `LightCoordsUtil.getLightCoords` at the column's light sample.
     pub light: LightLevels,
 }
@@ -67,7 +75,7 @@ fn snow_light(light: LightLevels) -> LightLevels {
 struct WeatherVertex {
     position: [f32; 3],
     uv: [f32; 2],
-    alpha: f32,
+    color: [f32; 4],
     light: f32,
 }
 
@@ -123,11 +131,12 @@ impl WeatherPipeline {
         // vertically as the UV scrolls.
         let sampler = rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST_REPEAT);
 
-        let rain = util::load_asset_texture(
-            device,
-            resources,
-            &resource_id!("minecraft:textures/environment/rain.png"),
-        );
+        let rain = if rain_has_water_color() {
+            resource_id!("subtle_effects:textures/environment/colorless_rain.png")
+        } else {
+            resource_id!("minecraft:textures/environment/rain.png")
+        };
+        let rain = util::load_asset_texture(device, resources, &rain);
         let rain_set = util::create_texture_group(device, tex_layout, rain.handle(), sampler);
 
         let snow = util::load_asset_texture(
@@ -245,7 +254,7 @@ impl WeatherPipeline {
                 target.push(WeatherVertex {
                     position: corners[i].0,
                     uv: corners[i].1,
-                    alpha,
+                    color: [col.tint[0], col.tint[1], col.tint[2], alpha],
                     light,
                 });
             }
@@ -423,7 +432,7 @@ fn create_pipeline(
                 shader::include_shader!("weather.frag"),
                 &[rhi::vertex_buffer!(
                     WeatherVertex,
-                    [Float32x3, Float32x2, Float32, Float32]
+                    [Float32x3, Float32x2, Float32x4, Float32]
                 )],
             )
         },

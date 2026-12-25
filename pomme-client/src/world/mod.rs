@@ -9,6 +9,7 @@ pub mod environment;
 pub mod level;
 pub mod light;
 pub mod modded_signs;
+pub mod old_light;
 pub mod piston;
 pub mod seasons;
 pub mod spawner;

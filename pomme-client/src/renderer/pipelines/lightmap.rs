@@ -25,7 +25,9 @@ pub struct LightmapInfo {
     pub night_vision_color: [f32; 4],
     pub darkness_scale: f32,
     pub boss_overlay_world_darkening_factor: f32,
-    pub _pad: [f32; 2],
+    /// Above 0 for 1.20.1's own mix, see `world::old_light`.
+    pub old: f32,
+    pub _pad: f32,
 }
 
 /// The lightmap's texture and sampler, for the stages that sample it.

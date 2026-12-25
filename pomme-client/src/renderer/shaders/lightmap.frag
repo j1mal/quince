@@ -11,6 +11,7 @@ layout(push_constant) uniform LightmapInfo {
     vec4 night_vision_color; // w: NightVisionFactor
     float darkness_scale;
     float boss_overlay_world_darkening_factor;
+    float old;
 };
 
 layout(location = 0) out vec4 frag_color;
@@ -26,6 +27,8 @@ vec3 not_gamma(vec3 color) {
     return color * (max_scaled / max_component);
 }
 
+#include "lightmap_1201.glsl"
+
 float parabolic_mix_factor(float level) {
     return (2.0 * level - 1.0) * (2.0 * level - 1.0);
 }
@@ -33,6 +36,11 @@ float parabolic_mix_factor(float level) {
 void main() {
     float block_level = floor(gl_FragCoord.x) / 15.0;
     float sky_level = floor(gl_FragCoord.y) / 15.0;
+
+    if (old > 0.0) {
+        frag_color = vec4(lightmap_1201(block_level, sky_level), 1.0);
+        return;
+    }
 
     float block_brightness = get_brightness(block_level) * block_light_tint.w;
     float sky_brightness = get_brightness(sky_level) * sky_light_color.w;

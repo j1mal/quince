@@ -73,6 +73,8 @@ use crate::world::block::model::CardinalLightType;
 use crate::world::block_entity::{decorated_pot_patterns, decorated_pot_transformation};
 use crate::world::block_entity_anim::BlockEntityAnimStore;
 use crate::world::chunk::ChunkStore;
+use crate::world::environment::Skybox;
+use crate::world::old_light;
 use crate::world::tick_rate::TickRateManager;
 
 /// The F3 "Mesh gate" line: among in-frustum columns, the sections drawn and
@@ -529,9 +531,11 @@ impl Drop for GameState {
 }
 
 impl GameState {
-    /// The day time is the dimension's default clock.
+    /// The day time is the dimension's default clock, unless it stands still.
     pub fn sync_day_time(&mut self) {
-        self.sky_state.day_time = self.clocks.total_ticks(self.default_clock.as_deref());
+        let fixed = self.environment.fixed_time;
+        self.sky_state.day_time =
+            fixed.unwrap_or_else(|| self.clocks.total_ticks(self.default_clock.as_deref()));
     }
 
     /// The mob a spectator views the world from, if it's one the client knows.
@@ -3664,11 +3668,17 @@ fn should_render_local_player(
 
 fn eye_lightmap_brightness(game: &GameState) -> f32 {
     let eye = game.player.eye_pos();
+    // 1.20.1's client never updates its own value, which stays 0.
+    let sky_darken = if old_light::applies() {
+        0
+    } else {
+        game.sky_darken()
+    };
     let level = game.chunk_store.max_local_raw_brightness(
         eye.x.floor() as i32,
         eye.y.floor() as i32,
         eye.z.floor() as i32,
-        game.sky_darken(),
+        sky_darken,
     );
     crate::world::light::lightmap_brightness(level, game.ambient_light)
 }
@@ -7087,7 +7097,9 @@ fn build_weather_columns(
     rain: f32,
 ) -> Vec<crate::renderer::WeatherColumn> {
     use crate::renderer::WeatherColumn;
-    use crate::renderer::pipelines::weather::{Precip, WEATHER_RADIUS, precipitation_for};
+    use crate::renderer::pipelines::weather::{
+        Precip, WEATHER_RADIUS, precipitation_for, rain_has_water_color,
+    };
 
     if rain <= 0.0 {
         return Vec::new();
@@ -7098,6 +7110,7 @@ fn build_weather_columns(
     let cam_y = cam.y.floor() as i32;
     let cam_z = cam.z.floor() as i32;
 
+    let colored = rain_has_water_color();
     let mut columns = Vec::new();
     for dz in -WEATHER_RADIUS..=WEATHER_RADIUS {
         for dx in -WEATHER_RADIUS..=WEATHER_RADIUS {
@@ -7124,6 +7137,11 @@ fn build_weather_columns(
                 bottom_y: y0 as f32,
                 top_y: y1 as f32,
                 precip,
+                tint: if colored && precip == Precip::Rain {
+                    climate.water_color
+                } else {
+                    [1.0; 3]
+                },
                 light,
             });
         }
@@ -9037,7 +9055,7 @@ fn sky_partial_tick(core: &AppCore) -> f32 {
 fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> LightmapInfo {
     let attributes = game.environment_probe.at(partial_tick);
     let with = |rgb: glam::Vec3, w: f32| rgb.extend(w).to_array();
-    LightmapInfo {
+    let info = LightmapInfo {
         block_light_tint: with(attributes.block_light_tint, game.block_light_flicker + 1.4),
         sky_light_color: with(attributes.sky_light_color, attributes.sky_light_factor),
         ambient_color: with(attributes.ambient_light_color, brightness),
@@ -9046,7 +9064,19 @@ fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> Lightm
             game.player.effects.night_vision_scale(partial_tick),
         ),
         ..bytemuck::Zeroable::zeroed()
+    };
+    if !old_light::applies() {
+        return info;
     }
+    let flicker = game.block_light_flicker;
+    old_light::lightmap(
+        info,
+        &game.sky_state,
+        game.environment.skybox == Skybox::End,
+        game.sky_flashing(),
+        flicker,
+        game.ambient_light,
+    )
 }
 
 #[cfg(test)]

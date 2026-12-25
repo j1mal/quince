@@ -487,6 +487,8 @@ pub struct Environment {
     /// here.
     pub piglins_zombify: bool,
     pub skybox: Skybox,
+    /// The time a server older than clocks fixes this dimension to.
+    pub fixed_time: Option<u64>,
     /// The `minecraft:plains` biome's id, which a cell in an unloaded chunk
     /// reads as (`ClientLevel.getUncachedNoiseBiome`).
     pub plains: u32,

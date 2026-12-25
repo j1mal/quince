@@ -2,6 +2,8 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: packs are lit the way 1.20.1 does it.** Pomme's light mix is the newest game's, which is bluer at night and in
+  rain. With a pack we use the old formula; without one nothing changes.
 - **2026-12-25: our own map instead of playing back Xaero's.** It is drawn from what the client knows, so nothing can be
   recorded. Colours come from the distant terrain's block models, the layout and weights were measured off screenshots of
   the real one. The picture is a square of the sprite atlas that wraps around, so walking uploads only the new chunks.
