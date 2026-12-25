@@ -25,6 +25,12 @@ const GRAY: u32 = 0xAA_AAAA;
 const BASE_DAMAGE: &str = "cb3f55d3645c4f38a4979c13a33db5cf";
 const BASE_SPEED: &str = "fa233e1c41804865b01bbcce9785aca3";
 
+/// Whether a plain stack of `item` has the enchantment glint.
+pub fn shines(item: ItemKind) -> bool {
+    let item = TOOLTIPS.items.get(short(item.to_str()));
+    item.is_some_and(|item| item.foil)
+}
+
 #[derive(Default, Deserialize)]
 struct Tooltips {
     #[serde(default)]
@@ -43,6 +49,8 @@ struct Item {
     /// What comes last.
     after: Vec<Value>,
     modifiers: Vec<Modifier>,
+    /// `Item.isFoil` of a plain stack.
+    foil: bool,
 }
 
 #[derive(Clone, Deserialize)]

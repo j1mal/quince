@@ -5,6 +5,7 @@ pub mod chunk;
 pub(crate) mod distant;
 pub mod entity_model;
 pub(crate) mod fog;
+pub mod glint;
 pub(crate) mod packing;
 pub mod pipelines;
 pub(crate) mod rhi;
@@ -2832,7 +2833,8 @@ impl Renderer {
         }
         let mut bake_list: Vec<BakeJob> = Vec::new();
         for (key, (name, item_tints)) in &unique_items {
-            let discard = pipelines::gui_item_atlas::is_animated_item(name);
+            let discard =
+                pipelines::gui_item_atlas::is_animated_item(name) || glint::is_marked(item_tints);
             if let Some((slot, state)) = self.gui_item_atlas.get_or_allocate(key, discard) {
                 item_atlas_uvs.insert(key.clone(), self.gui_item_atlas.slot_uv(&slot));
                 if !matches!(state, pipelines::gui_item_atlas::SlotState::Ready) {

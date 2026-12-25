@@ -57,6 +57,9 @@ final class TooltipCapture {
                 item.appendHoverText(stack, game.level, own, TooltipFlag.NORMAL);
                 JsonObject row = row(json(stack.getTooltipLines(game.player, TooltipFlag.NORMAL)), json(own));
                 put(row, "modifiers", modifiers(stack));
+                if (stack.hasFoil()) {
+                    row.addProperty("foil", true);
+                }
                 if (row.size() > 0) {
                     rows.put(name, row);
                 }

@@ -9,7 +9,7 @@ use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::entity_model::pack_normal;
 use crate::renderer::pipelines::entity_renderer::NO_OVERLAY;
 use crate::renderer::pipelines::lightmap::Lightmap;
-use crate::renderer::{MAX_FRAMES_IN_FLIGHT, rhi, shader, util};
+use crate::renderer::{MAX_FRAMES_IN_FLIGHT, glint, rhi, shader, util};
 use crate::world::block::model::{
     BakedModel, BakedQuad, Direction, TextureId, direction_from_positions,
 };
@@ -107,9 +107,17 @@ const ITEM_TINTS: &[rhi::BindGroupLayoutEntry] = &[rhi::BindGroupLayoutEntry::st
     rhi::ShaderStages::VERTEX,
 )];
 
+/// The atlas, then the enchantment glint.
+const ITEM_TEXTURES: &[rhi::BindGroupLayoutEntry] = &[
+    rhi::BindGroupLayoutEntry::texture(rhi::ShaderStages::FRAGMENT),
+    rhi::BindGroupLayoutEntry::sampler(rhi::ShaderStages::FRAGMENT),
+    rhi::BindGroupLayoutEntry::texture(rhi::ShaderStages::FRAGMENT),
+    rhi::BindGroupLayoutEntry::sampler(rhi::ShaderStages::FRAGMENT),
+];
+
 /// The item pipelines' bind groups: camera, atlas, tint palette.
 const ITEM_BIND_GROUPS: [&[rhi::BindGroupLayoutEntry]; 3] =
-    [util::VERTEX_UNIFORM, util::FRAGMENT_TEXTURE, ITEM_TINTS];
+    [util::VERTEX_UNIFORM, ITEM_TEXTURES, ITEM_TINTS];
 
 /// One drawn copy of an item mesh, read per instance (binding 1) by
 /// item_instance.glsl.
@@ -123,7 +131,8 @@ struct ItemInstance {
     light: f32,
     /// The copy's slice of the tint palette: base, count.
     tints: [u32; 2],
-    /// The glowing outline's `0xRRGGBB`, read only by the outline pass.
+    /// The glowing outline's `0xRRGGBB`, read only by the outline pass, and
+    /// `glint::FLAG`.
     outline_color: u32,
     overlay: [f32; 4],
 }
@@ -326,6 +335,8 @@ pub(super) struct ItemPipelineShared {
     lightmap_set: rhi::backend::BindGroup,
     atlas_set: rhi::backend::BindGroup,
     atlas_sampler: rhi::backend::Sampler,
+    glint_sampler: rhi::backend::Sampler,
+    glint: rhi::backend::TextureHandle,
     camera_buffers: Vec<rhi::backend::Buffer>,
     tints: FrameArena<u32>,
     /// Each frame's tint palette group, re-pointed when `tints` grows.
@@ -360,6 +371,8 @@ impl ItemPipelineShared {
         // in vanilla; pomme samples those at level 0 too.
         let atlas_sampler = rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST);
 
+        let glint_sampler = rhi::backend::create_sampler(device, &rhi::SamplerDesc::LINEAR_REPEAT);
+
         let tints = FrameArena::new(device, rhi::BufferUsages::STORAGE, format!("{label}_tints"));
         let instances = FrameArena::new(
             device,
@@ -375,6 +388,8 @@ impl ItemPipelineShared {
             lightmap_set: lightmap.group,
             atlas_set: rhi::backend::BindGroup::default(),
             atlas_sampler,
+            glint_sampler,
+            glint: atlas.glint.handle(),
             camera_buffers,
             tints,
             tint_sets: vec![rhi::backend::BindGroup::default(); MAX_FRAMES_IN_FLIGHT],
@@ -402,11 +417,19 @@ impl ItemPipelineShared {
     }
 
     pub(super) fn rebind_atlas(&mut self, device: &rhi::backend::Device, atlas: &TextureAtlas) {
-        self.atlas_set.replace(
-            device,
-            self.atlas_layout,
-            &util::texture_binding(atlas.texture.handle(), self.atlas_sampler),
-        );
+        self.glint = atlas.glint.handle();
+        let bindings = self.texture_bindings(atlas.texture.handle());
+        self.atlas_set.replace(device, self.atlas_layout, &bindings);
+    }
+
+    fn texture_bindings(
+        &self,
+        texture: rhi::backend::TextureHandle,
+    ) -> [(u32, rhi::backend::BindingResource); 4] {
+        let [atlas, sampler] = util::texture_binding(texture, self.atlas_sampler);
+        let [(_, glint), (_, glint_sampler)] =
+            util::texture_binding(self.glint, self.glint_sampler);
+        [atlas, sampler, (2, glint), (3, glint_sampler)]
     }
 
     /// A group binding `texture` where the atlas goes, for a draw that
@@ -416,7 +439,7 @@ impl ItemPipelineShared {
         device: &rhi::backend::Device,
         texture: rhi::backend::TextureHandle,
     ) -> rhi::backend::BindGroup {
-        util::create_texture_group(device, self.atlas_layout, texture, self.atlas_sampler)
+        device.create_bind_group(self.atlas_layout, &self.texture_bindings(texture))
     }
 
     /// Binds `group` (or the atlas, for `None`) for the draws that follow.
@@ -463,6 +486,7 @@ impl ItemPipelineShared {
         items: usize,
         colors: usize,
     ) {
+        let colors = colors + items * glint::OFFSET_WORDS;
         if self.tints.begin_frame(device, frame, colors) {
             self.rebind_tints(device, frame);
         }
@@ -477,9 +501,14 @@ impl ItemPipelineShared {
         normal_basis: Mat3,
         light: f32,
         tints: &[u32],
-        marks: ItemMarks,
+        mut marks: ItemMarks,
     ) -> u32 {
+        let (tints, shines) = glint::split(tints);
         let tint_base = self.tints.push(frame, tints);
+        if shines {
+            marks.outline_color |= glint::FLAG;
+            self.tints.push(frame, &glint::offset());
+        }
         let instance = ItemInstance::new(
             model,
             normal_basis,
@@ -497,6 +526,7 @@ impl ItemPipelineShared {
         self.instances.destroy(device);
         util::destroy_bind_groups(device, self.tint_sets.drain(..));
         self.atlas_sampler.destroy(device);
+        self.glint_sampler.destroy(device);
         self.pipeline_layout.destroy(device);
         util::destroy_bind_groups(device, self.camera_sets.drain(..));
         self.atlas_set.destroy(device);

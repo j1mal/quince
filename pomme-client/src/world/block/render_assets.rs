@@ -414,7 +414,8 @@ impl BlockRenderAssets {
         stack: Option<&ItemStackData>,
         team_color: Option<u32>,
     ) -> Vec<u32> {
-        self.item_tint_sources
+        let tints = self
+            .item_tint_sources
             .get(name)
             .map(|sources| {
                 sources
@@ -422,7 +423,8 @@ impl BlockRenderAssets {
                     .map(|source| evaluate_item_tint(source, stack, team_color))
                     .collect()
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        crate::renderer::glint::mark(tints, stack)
     }
 
     pub(crate) fn get_item_gui_transform(&self, name: &str) -> model::DisplayTransform {

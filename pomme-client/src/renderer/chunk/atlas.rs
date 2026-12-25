@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::assets::AssetId;
 use crate::particle;
-use crate::renderer::{packing, rhi, util};
+use crate::renderer::{glint, packing, rhi, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId};
 use crate::world::block::FluidModel;
@@ -158,6 +158,8 @@ pub fn atlas_resource_id(key: &str) -> Option<ResourceId> {
 
 pub struct TextureAtlas {
     pub texture: rhi::backend::Texture,
+    /// `glint.rs`: what slides over enchanted items.
+    pub glint: rhi::backend::Texture,
     pub sampler: rhi::backend::Sampler,
     /// Storage buffer of `uvec4` level-0 sprite rectangles, indexed by
     /// `AtlasRegion::sprite`; the terrain shaders resolve sprite UVs inside it.
@@ -700,6 +702,7 @@ fn sprite_alpha_mask_from_rgba(
 /// Selected on the application thread; only source-pinned factories cross to
 /// the atlas workers, including metadata from the same winning resource floor.
 pub(crate) struct AtlasInputs {
+    glint: (Vec<u8>, u32, u32),
     sprites: HashMap<ResourceId, SpriteInput>,
 }
 
@@ -721,7 +724,10 @@ impl AtlasInputs {
                 (id, selected)
             })
             .collect();
-        Ok(Self { sprites })
+        Ok(Self {
+            glint: glint::load(resources),
+            sprites,
+        })
     }
 }
 
@@ -795,6 +801,7 @@ pub(crate) fn atlas_texture_names(
 /// [`TextureAtlas::build_cpu`]'s output: everything the GPU upload consumes.
 pub(crate) struct AtlasCpu {
     pub uv_map: AtlasUVMap,
+    glint: (Vec<u8>, u32, u32),
     atlas_pixels: Vec<u8>,
     atlas_size: u32,
     mip_level: u32,
@@ -809,6 +816,7 @@ impl TextureAtlas {
     pub fn upload(device: &rhi::backend::Device, cpu: AtlasCpu) -> Result<Self, String> {
         let AtlasCpu {
             uv_map,
+            glint: (glint, glint_w, glint_h),
             atlas_pixels,
             atlas_size,
             mip_level,
@@ -910,6 +918,7 @@ impl TextureAtlas {
 
         Ok(Self {
             texture,
+            glint: util::create_sampled_texture(device, "glint", &glint, glint_w, glint_h),
             sampler,
             sprite_rects,
             uv_map,
@@ -1130,6 +1139,7 @@ impl TextureAtlas {
 
         AtlasCpu {
             uv_map,
+            glint: inputs.glint.clone(),
             atlas_pixels,
             atlas_size,
             mip_level,
@@ -1148,6 +1158,7 @@ impl TextureAtlas {
         util::destroy_buffers(device, &mut self.animation_staging);
         self.sampler.destroy(device);
         std::mem::take(&mut self.texture).destroy(device);
+        std::mem::take(&mut self.glint).destroy(device);
         std::mem::take(&mut self.sprite_rects).destroy(device);
     }
 }

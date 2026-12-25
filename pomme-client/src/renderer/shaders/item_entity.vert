@@ -6,6 +6,7 @@
 #include "camera_ubo.glsl"
 
 #include "item_tint.glsl"
+#include "item_glint.glsl"
 
 // Sets 0-2 are the camera, atlas and tint palette.
 #define LIGHTMAP_SET 3
@@ -23,6 +24,7 @@ layout(location = 3) out float v_fog;
 layout(location = 4) out vec3 v_fog_color;
 layout(location = 5) flat out vec4 v_world_light;
 layout(location = 6) flat out vec4 v_overlay;
+layout(location = 7) out vec3 v_glint;
 
 void main() {
     vec4 world_pos = model * vec4(position, 1.0);
@@ -35,4 +37,5 @@ void main() {
     v_fog_color = fog_color.rgb;
     v_world_light = light_lane_color(instance_light);
     v_overlay = instance_overlay;
+    v_glint = item_glint(tex_coords);
 }

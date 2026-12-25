@@ -94,7 +94,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   as a bow or a shield; crossbows are left out.
 - `tooltips.json`: `{"items", "enchantments", "potions"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
-  "amount", "operation", "id"}`. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
+  "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
   as `drink`, `lingering` and `arrow`. `-Dpomme.export.only=tooltips` writes this file alone.
 - `particles.json`: `{name: {"simple", "always_show"}}`. `simple` is a type with
   no options on the wire. The client can't size any other of a mod's, so it

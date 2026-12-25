@@ -43,7 +43,7 @@ particles on purpose (`deterministic`).
 
 Known problems:
 
-- Enchanted items don't shimmer: Pomme has no glint yet.
+- The enchantment shimmer is on items (slots, hands, dropped), not yet on worn armour.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits, its "bad meal" words, mining speed on tools and the "Right-Click to Equip" line. Not translated from the tag: a shulker box's contents, banner patterns, written books, lodestones, goat horns.
 - Swamps lose their second shade of green in the overworld, and the tropical biomes' dry season still shows rain.
 - The minimap marks mobs with dots, not heads, and shows no player names. It makes no waypoints of Waystones. Its slopes and
