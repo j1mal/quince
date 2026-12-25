@@ -4202,6 +4202,7 @@ dependencies = [
  "flate2",
  "pomme-modpack",
  "pomme-protocol",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -4264,6 +4265,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "zip",
 ]
 
 [[package]]

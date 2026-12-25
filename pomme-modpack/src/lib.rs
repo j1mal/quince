@@ -4,8 +4,10 @@
 mod renumber;
 
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 pub use renumber::names_by_id;
 
@@ -48,6 +50,18 @@ pub struct Mod {
     pub version: String,
 }
 
+impl Manifest {
+    /// Reads the manifest of the export at `root` alone, which tells whether
+    /// this build can use it without loading its tables.
+    pub fn read(root: &Path) -> Result<Self, Error> {
+        let manifest: Self = read_json(&root.join("pack.json"))?;
+        match manifest.format {
+            FORMAT => Ok(manifest),
+            found => Err(Error::Format { found }),
+        }
+    }
+}
+
 /// Entry names of every exported registry, where the index is the network id.
 /// `minecraft` entries have no namespace; an unused id is `None`.
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -84,6 +98,8 @@ impl Registries {
     }
 }
 
+type Archive = zip::ZipArchive<BufReader<File>>;
+
 /// One export folder. The large block tables stay on disk until asked for.
 #[derive(Clone, Debug)]
 pub struct Pack {
@@ -92,6 +108,8 @@ pub struct Pack {
     pub registries: Registries,
     /// Whether the server's block ids replaced the export's.
     renumbered: bool,
+    /// `resources.zip`, opened when first read from; `None` without one.
+    archive: Arc<OnceLock<Option<Mutex<Archive>>>>,
 }
 
 impl Pack {
@@ -102,18 +120,14 @@ impl Pack {
 
     pub fn load(root: impl Into<PathBuf>) -> Result<Self, Error> {
         let root = root.into();
-        let manifest: Manifest = read_json(&root.join("pack.json"))?;
-        if manifest.format != FORMAT {
-            return Err(Error::Format {
-                found: manifest.format,
-            });
-        }
+        let manifest = Manifest::read(&root)?;
         let registries = read_json(&root.join("registries.json"))?;
         let mut pack = Self {
             root,
             manifest,
             registries,
             renumbered: false,
+            archive: Arc::default(),
         };
         pack.apply_server_ids();
         Ok(pack)
@@ -146,6 +160,7 @@ impl Pack {
                     .collect(),
             },
             renumbered: false,
+            archive: Arc::default(),
         }
     }
 
@@ -163,6 +178,27 @@ impl Pack {
     pub fn resources_zip(&self) -> Option<PathBuf> {
         let path = self.root.join("resources.zip");
         path.is_file().then_some(path)
+    }
+
+    /// One file of the mods' assets, `assets/...`, from wherever the export
+    /// has them.
+    pub fn resource(&self, path: &str) -> std::io::Result<Vec<u8>> {
+        let archive = self.archive.get_or_init(|| {
+            let path = self.resources_zip()?;
+            File::open(&path)
+                .map_err(zip::result::ZipError::from)
+                .and_then(|file| Archive::new(BufReader::new(file)))
+                .inspect_err(|error| tracing::warn!("{}: {error}", path.display()))
+                .ok()
+                .map(Mutex::new)
+        });
+        let Some(archive) = archive else {
+            return std::fs::read(self.resources_dir().join(path));
+        };
+        let mut archive = archive.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut bytes = Vec::new();
+        archive.by_name(path)?.read_to_end(&mut bytes)?;
+        Ok(bytes)
     }
 
     /// Reads one of the export's block tables (`blocks`, `state`, `piston`,
@@ -242,6 +278,25 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn resources_come_from_the_archive_if_there_is_one() {
+        use std::io::Write;
+        let dir = export(FORMAT);
+        let loose = dir.path().join("resources/assets");
+        std::fs::create_dir_all(&loose).unwrap();
+        std::fs::write(loose.join("a"), "loose").unwrap();
+        let read = |path| Pack::load(dir.path()).unwrap().resource(path).ok();
+        assert_eq!(read("assets/a"), Some(b"loose".to_vec()));
+        let file = File::create(dir.path().join("resources.zip")).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        zip.start_file("assets/a", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"zipped").unwrap();
+        zip.finish().unwrap();
+        assert_eq!(read("assets/a"), Some(b"zipped".to_vec()));
+        assert_eq!(read("assets/b"), None);
     }
 
     #[test]

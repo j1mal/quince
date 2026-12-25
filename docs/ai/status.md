@@ -109,7 +109,11 @@ Sophisticated Storage (barrels only).
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
 3. Buttons of recorded screens. Then the menu types not recorded.
-4. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
+4. The owner's request: client-side features (minimap, block info, bars, recipe viewer, quest book, ...) must follow each
+   pack: on only if the pack has that mod, matching the one it uses (another pack may have a different minimap, or none).
+   Today the map asks for `xaerominimap`, Jade for `jade`, bars for `overflowingbars`; check every such feature, and list
+   which mod each stands for in one place, so a new pack's alternative can be added there.
+5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried
 

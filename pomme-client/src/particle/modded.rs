@@ -193,10 +193,9 @@ fn pack_textures(name: &str) -> Option<Vec<String>> {
         textures: Vec<String>,
     }
     let (namespace, path) = name.split_once(':')?;
-    let file = pomme_modpack::active()?
-        .resources_dir()
-        .join(format!("assets/{namespace}/particles/{path}.json"));
-    let read = std::fs::read(&file).map_err(|e| e.to_string());
+    let read = pomme_modpack::active()?
+        .resource(&format!("assets/{namespace}/particles/{path}.json"))
+        .map_err(|e| e.to_string());
     let description: Result<Description, _> =
         read.and_then(|json| serde_json::from_slice(&json).map_err(|e| e.to_string()));
     description

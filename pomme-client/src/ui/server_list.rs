@@ -135,6 +135,9 @@ pub enum PingState {
         compat: Compat,
         favicon_rgba: Option<Vec<u8>>,
         player_names: Vec<String>,
+        /// The mods of a Forge server, empty if it doesn't name them; `None`
+        /// for any other server.
+        forge_mods: Option<Vec<pomme_forge::status::ServerMod>>,
     },
     Failed(String),
 }
@@ -259,6 +262,8 @@ async fn ping_server(
         let latency_ms = ping_start.elapsed().as_millis() as u64;
 
         let motd = motd_spans(&status.description);
+        let forge_mods = (!status.forge_data.is_null())
+            .then(|| pomme_forge::status::mods(&status.forge_data).unwrap_or_default());
         // Vanilla `ServerStatusPinger`: a status without a version is "Old",
         // protocol 0.
         let (version, protocol) = status
@@ -292,6 +297,7 @@ async fn ping_server(
             compat,
             favicon_rgba,
             player_names,
+            forge_mods,
         })
     }
     .await;

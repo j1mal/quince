@@ -10,6 +10,7 @@
 
 mod config;
 pub mod messages;
+pub mod status;
 
 use std::collections::{HashMap, HashSet};
 

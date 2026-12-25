@@ -1,4 +1,5 @@
 use super::*;
+use crate::mod_packs::Choice;
 
 impl MainMenu {
     /// Vanilla `ServerList.get`, as quick play and Direct Connection join:
@@ -99,6 +100,8 @@ impl MainMenu {
                 server.protocol = Some(*protocol);
                 protocol_changed = true;
             }
+            let ping = ping_results.get(&server.address);
+            protocol_changed |= self.modpack.packs.remember(server, ping);
         }
         if protocol_changed {
             self.server_list.save();
@@ -221,6 +224,18 @@ impl MainMenu {
                 color: WHITE,
                 centered: false,
             });
+
+            let ping = ping_results.get(&server.address);
+            if let Some((label, problem)) = self.modpack.packs.label(server, ping) {
+                elements.push(MenuElement::Text {
+                    x: text_x + text_width_fn(&server.name, fs) + 6.0 * gs,
+                    y: name_y,
+                    text: label,
+                    scale: fs,
+                    color: if problem { COL_RED } else { COL_DARK_DIM },
+                    centered: false,
+                });
+            }
 
             let motd_y = icon_y + 12.0 * gs;
             push_server_status(
@@ -428,6 +443,7 @@ impl MainMenu {
             self.edit_name.clear();
             self.edit_address.clear();
             self.edit_pack_status = ServerPackStatus::default();
+            self.modpack.edited = Choice::Auto;
             self.set_screen(Screen::AddServer, key_bindings);
             self.focused_field = Some(0);
             self.edit_name.set_focused(true);
@@ -457,6 +473,7 @@ impl MainMenu {
             self.edit_address
                 .set_value(&server.address, form_inner, &wf);
             self.edit_pack_status = ServerPackStatus::from_accept_textures(server.accept_textures);
+            self.modpack.edited = Choice::of(server);
             self.set_screen(Screen::EditServer(idx), key_bindings);
             self.focused_field = Some(0);
             self.edit_name.set_focused(true);
@@ -792,6 +809,31 @@ impl MainMenu {
             };
             self.edit_pack_status = self.edit_pack_status.cycle(forward);
         }
+        // Ours, between vanilla's buttons once there are packs to choose.
+        let has_packs = !self.modpack.packs.is_empty() || self.modpack.edited != Choice::Auto;
+        if has_packs
+            && push_button(
+                &mut elements,
+                &mut any_hovered,
+                cursor,
+                form_x,
+                quarter + 96.0 * gs,
+                form_w,
+                btn_h,
+                gs,
+                &format!("Modpack: {}", self.modpack.edited.label()),
+                true,
+            )
+            && (clicked || input.scroll_delta != 0.0)
+        {
+            let forward = if clicked {
+                !input.shift
+            } else {
+                input.scroll_delta < 0.0
+            };
+            self.modpack.edited = self.modpack.packs.cycle(&self.modpack.edited, forward);
+        }
+        let done_y = if has_packs { 120.0 } else { 96.0 + 18.0 };
 
         let name_val = self.edit_name.value().to_string();
         let address = self.edit_address.value().to_string();
@@ -801,7 +843,7 @@ impl MainMenu {
             &mut any_hovered,
             cursor,
             form_x,
-            quarter + (96.0 + 18.0) * gs,
+            quarter + done_y * gs,
             form_w,
             btn_h,
             gs,
@@ -829,8 +871,10 @@ impl MainMenu {
                         entry.protocol = old.protocol;
                     }
                 }
+                self.modpack.edited.store(&mut entry);
                 self.server_list.update(idx, entry);
             } else {
+                self.modpack.edited.store(&mut entry);
                 self.server_list.add(entry);
             }
             // Absent from the results map, so it pings on draw back on the
@@ -842,7 +886,7 @@ impl MainMenu {
             &mut any_hovered,
             cursor,
             form_x,
-            quarter + (120.0 + 18.0) * gs,
+            quarter + (done_y + 24.0) * gs,
             form_w,
             btn_h,
             gs,

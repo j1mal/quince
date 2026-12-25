@@ -271,10 +271,11 @@ fn drawn_gray(texture: &str) -> bool {
     if let Some(&gray) = seen.get(texture) {
         return gray;
     }
-    let file = pack
-        .resources_dir()
-        .join(format!("assets/{namespace}/textures/{path}.png"));
-    let gray = image::open(file).is_ok_and(|image| is_gray(&image.to_rgba8()));
+    let gray = pack
+        .resource(&format!("assets/{namespace}/textures/{path}.png"))
+        .is_ok_and(|png| {
+            image::load_from_memory(&png).is_ok_and(|image| is_gray(&image.to_rgba8()))
+        });
     seen.insert(texture.to_owned(), gray);
     gray
 }

@@ -5,6 +5,7 @@ mod debug_options;
 mod friends_screen;
 pub(crate) mod helpers;
 mod main_screen;
+mod modpack;
 mod options;
 pub(crate) use options::{apply_resource_pack_options, sync_resource_packs};
 mod servers;
@@ -718,6 +719,8 @@ enum Screen {
     DirectConnect,
     AddServer,
     EditServer(usize),
+    /// Asks before a join that takes another mod pack.
+    Modpack,
     Disconnected(Disconnection),
     Options,
     OptionsOnline,
@@ -777,6 +780,7 @@ impl Screen {
             Self::ConfirmDeleteWorld(f) => Self::ConfirmDeleteWorld(f.clone()),
             Self::DirectConnect => Self::DirectConnect,
             Self::AddServer => Self::AddServer,
+            Self::Modpack => Self::Modpack,
             Self::ConfirmDelete(i) => Self::ConfirmDelete(*i),
             Self::EditServer(i) => Self::EditServer(*i),
             Self::Disconnected(d) => Self::Disconnected(d.clone()),
@@ -898,6 +902,7 @@ pub struct MainMenu {
     edit_address: TextFieldState,
     /// The add or edit server screen's `CycleButton`.
     edit_pack_status: ServerPackStatus,
+    modpack: modpack::Modpacks,
     last_mp_ip: String,
     ping_results: PingResults,
     ping_generation: PingGeneration,
@@ -1110,6 +1115,7 @@ impl MainMenu {
             edit_name: TextFieldState::new(MAX_NAME),
             edit_address: TextFieldState::new(MAX_ADDRESS),
             edit_pack_status: ServerPackStatus::default(),
+            modpack: modpack::Modpacks::new(),
             last_mp_ip: settings.last_server,
             ping_results,
             ping_generation: Default::default(),
@@ -1842,6 +1848,21 @@ impl MainMenu {
         key_bindings: &mut KeyBindings,
         text_width_fn: impl Fn(&str, f32) -> f32,
     ) -> MainMenuResult {
+        if matches!(self.screen, Screen::Modpack) {
+            return self.build_modpack(screen_w, screen_h, input, &text_width_fn, key_bindings);
+        }
+        let result = self.build_screen(screen_w, screen_h, input, key_bindings, text_width_fn);
+        self.check_modpack(result, key_bindings)
+    }
+
+    fn build_screen(
+        &mut self,
+        screen_w: f32,
+        screen_h: f32,
+        input: &MenuInput,
+        key_bindings: &mut KeyBindings,
+        text_width_fn: impl Fn(&str, f32) -> f32,
+    ) -> MainMenuResult {
         match self.screen {
             Screen::Main => {
                 let mut result =
@@ -1886,6 +1907,7 @@ impl MainMenu {
             Screen::AddServer | Screen::EditServer(_) => {
                 self.build_edit_server(screen_w, screen_h, input, &text_width_fn, key_bindings)
             }
+            Screen::Modpack => empty_result(),
             Screen::Disconnected(_) => {
                 self.build_disconnected(screen_w, screen_h, input, &text_width_fn, key_bindings)
             }
@@ -1990,7 +2012,8 @@ impl MainMenu {
         }
     }
 
-    fn refresh_servers(&self) {
+    fn refresh_servers(&mut self) {
+        self.modpack.packs = crate::mod_packs::Packs::scan();
         // Bump first so pings still in flight discard their stale results, then
         // clear so visible rows re-ping on the next draw (matches vanilla
         // refresh).
@@ -2010,6 +2033,8 @@ impl MainMenu {
             Screen::DirectConnect => "direct_connect",
             Screen::WorldList => "world_list",
             Screen::CreateWorld => "create_world",
+            Screen::Modpack => "modpack",
+            Screen::AddServer => "add_server",
             _ => "other",
         }
     }
@@ -2134,6 +2159,7 @@ mod tests {
                 compat: Compat::Native,
                 favicon_rgba: Some(vec![0; 64 * 64 * 4]),
                 player_names: Vec::new(),
+                forge_mods: None,
             },
         );
         // A change uploads once it has held for the debounce.

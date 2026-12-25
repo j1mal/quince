@@ -24,6 +24,7 @@ mod headless;
 mod lang;
 mod logging;
 mod mob_effect;
+mod mod_packs;
 mod net;
 mod particle;
 mod physics;

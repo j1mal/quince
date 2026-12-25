@@ -6,6 +6,7 @@
 //!   minecraft/versions/   each version's json, jar and extracted assets
 //!   pomme-assets/         Pomme's branded assets
 //!   bedrock/<tag>/        Bedrock's resource pack, for the Bedrock theme
+//!   modpacks/<name>/      mod pack exports, for modded servers
 //!   profiles/<name>/      options, servers, saves, packs and mods
 //!   cache/<version>/      rebuildable, safe to delete
 //!   launcher/             left by the old launcher
@@ -57,6 +58,11 @@ impl Layout {
 
     pub fn default_profile(&self) -> PathBuf {
         self.profiles().join("default")
+    }
+
+    /// Mod pack exports, a folder each.
+    pub fn modpacks(&self) -> PathBuf {
+        self.root.join("modpacks")
     }
 
     pub fn cache(&self, version: &str) -> PathBuf {

@@ -107,6 +107,8 @@ pub struct ServerStatus {
     /// The icon as sent, a `data:image/png;base64,` URL.
     pub favicon: Option<String>,
     pub enforces_secure_chat: bool,
+    /// What a Forge server adds, for `pomme_forge::status`; null when absent.
+    pub forge_data: serde_json::Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -161,6 +163,7 @@ impl ServerStatus {
             description: field("description").unwrap_or_default(),
             players: field("players").and_then(|v| serde_json::from_value(v).ok()),
             version: field("version").and_then(|v| serde_json::from_value(v).ok()),
+            forge_data: field("forgeData").unwrap_or_default(),
             favicon: field("favicon").and_then(|v| serde_json::from_value(v).ok()),
             enforces_secure_chat: field("enforcesSecureChat")
                 .and_then(|v| v.as_bool())

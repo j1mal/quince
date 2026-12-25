@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 pomme-modpack = { path = "../pomme-modpack" }
 pomme-protocol = { path = "../pomme-protocol" }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
