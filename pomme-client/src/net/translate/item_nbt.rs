@@ -128,7 +128,7 @@ impl<'a> Converted<'a> {
         if let Some(modifiers) = compounds(tag, "AttributeModifiers") {
             self.attributes(modifiers);
         }
-        self.potion(tag);
+        self.potion(item, tag);
         if let Some(trim) = tag.compound("Trim").and_then(trim) {
             self.put(Kind::Trim, trim);
         }
@@ -222,7 +222,7 @@ impl<'a> Converted<'a> {
     }
 
     /// `PotionUtils`.
-    fn potion(&mut self, tag: &NbtCompound) {
+    fn potion(&mut self, item: &str, tag: &NbtCompound) {
         let mut contents = NbtCompound::new();
         if let Some(name) = tag.string("Potion") {
             let name = Identifier::new(name.to_str()).to_string();
@@ -237,6 +237,8 @@ impl<'a> Converted<'a> {
         }
         if let Some(color) = number(tag, "CustomPotionColor") {
             contents.insert("custom_color", NbtTag::Int(color));
+        } else if contents.is_empty() && POTIONS.contains(&item) {
+            contents.insert("custom_color", NbtTag::Int(NO_POTION));
         }
         let mut effects = Vec::new();
         for effect in compounds(tag, "CustomPotionEffects").unwrap_or_default() {
@@ -498,6 +500,15 @@ fn byte(on: bool) -> NbtTag {
     NbtTag::Byte(i8::from(on))
 }
 
+const POTIONS: [&str; 4] = [
+    "minecraft:potion",
+    "minecraft:splash_potion",
+    "minecraft:lingering_potion",
+    "minecraft:tipped_arrow",
+];
+/// `PotionUtils.getColor` without a potion, whatever effects are added.
+const NO_POTION: i32 = 0xF8_00F8;
+
 /// `CompoundTag.getInt`: any number does.
 fn number(tag: &NbtCompound, key: &str) -> Option<i32> {
     pomme_item::components::nbt_int(tag.get(key)?)
@@ -588,7 +599,7 @@ mod tests {
         let effects = NbtTag::List(NbtList::Compound(effects));
         let tag = NbtCompound::from_values(vec![("CustomPotionEffects".into(), effects)]);
         let mut converted = Converted::new(&Vanilla, 0);
-        converted.potion(&tag);
+        converted.potion("minecraft:potion", &tag);
         let contents = converted.tags.get("minecraft:potion_contents").unwrap();
         let contents = PotionContents::from_nbt(contents, &Vanilla).unwrap();
         let text = format!("{contents:?}").to_lowercase();

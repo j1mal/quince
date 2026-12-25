@@ -40,13 +40,23 @@ pub fn hint(
         return None;
     } else if equips(stack, slot, own_menu, inventory) {
         &hints.equip
-    } else if own_menu && slot >= ARMOR.end && stack.kind.to_str().ends_with("shulker_box") {
+    } else if own_menu && slot >= ARMOR.end && is_undrawn_box(stack) {
         &hints.open_box
     } else {
         return None;
     };
     let text = crate::lang::translate(key)?.to_owned();
     Some(TooltipLine::new(text, common::rgb(0xFF_FF55)))
+}
+
+/// A shulker box whose contents aren't in the tooltip as a picture, which
+/// takes the lines written before it out (`ShulkerBoxTooltips.makeTooltip`).
+fn is_undrawn_box(stack: &ItemStackData) -> bool {
+    let data = stack.component::<CustomData>();
+    let tag = data.as_ref().and_then(|data| data.nbt.compound());
+    let stored = tag.as_ref().and_then(|tag| tag.compound("BlockEntityTag"));
+    let drawn = stored.is_some_and(|stored| stored.contains("id") && !stored.contains("LootTable"));
+    stack.kind.to_str().ends_with("shulker_box") && !drawn
 }
 
 /// `armorOverride`, simulated.
