@@ -5,7 +5,10 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use pomme_item::ItemStackData;
+use pomme_item::components::CustomData;
 use pomme_registry::builtin::MenuKind;
+use simdnbt::owned::NbtCompound;
 
 use crate::attribute::AttributeKind;
 use crate::player::LocalPlayer;
@@ -21,6 +24,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
+    (
+        "dragonmounts",
+        include_str!("../../modded/compat/dragonmounts.json"),
+    ),
     (
         "easyanvils",
         include_str!("../../modded/compat/easyanvils.json"),
@@ -94,6 +101,69 @@ pub fn setting(setting: &str) -> Option<i32> {
     }
 }
 
+/// Models a mod's code picks from many, and the one shown for them all.
+static STAND_INS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        stand_ins: HashMap<String, String>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.stand_ins)
+        .collect()
+});
+
+/// The model to read in place of `model`.
+pub fn stand_in(model: &str) -> Option<&'static str> {
+    STAND_INS.get(model).map(String::as_str)
+}
+
+/// Mods' items whose name depends on the stack.
+static NAMES: LazyLock<HashMap<String, NameRule>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        names: HashMap<String, NameRule>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.names)
+        .collect()
+});
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameRule {
+    /// The way to a string in the item's tag.
+    tag: Vec<String>,
+    /// The name's translation key, that string in place of `%s` with a dot
+    /// for its colon.
+    key: String,
+}
+
+impl NameRule {
+    fn key(&self, tag: &NbtCompound) -> Option<String> {
+        let (last, path) = self.tag.split_last()?;
+        let mut tag = tag;
+        for name in path {
+            tag = tag.compound(name)?;
+        }
+        let value = tag.string(last)?.to_str();
+        Some(self.key.replace("%s", &value.replace(':', ".")))
+    }
+}
+
+/// The name a mod gives `stack` for what is in its tag.
+pub fn item_name(stack: &ItemStackData) -> Option<String> {
+    let rule = NAMES.get(stack.kind.to_str())?;
+    let data = stack.component::<CustomData>()?;
+    let tag = data.nbt.compound()?;
+    Some(crate::lang::translate(&rule.key(&tag)?)?.to_owned())
+}
+
 /// Changes to the walking speed that a mod keeps out of the field of view, by
 /// their 1.20.1 UUID.
 static STEADY_VIEW: LazyLock<Vec<String>> = LazyLock::new(|| match pomme_modpack::active() {
@@ -135,6 +205,18 @@ mod tests {
         for like in super::MENUS.values() {
             assert!(like.parse::<super::MenuKind>().is_ok(), "{like}");
         }
+    }
+
+    #[test]
+    fn an_eggs_name_says_what_is_in_it() {
+        use simdnbt::owned::{NbtCompound, NbtTag};
+        let breed = NbtTag::String("dragonmounts:fire".into());
+        let inner = NbtCompound::from_values(vec![("Breed".into(), breed)]);
+        let tag = NbtCompound::from_values(vec![("BlockEntityTag".into(), inner.into())]);
+        let rule = &super::NAMES["dragonmounts:dragon_egg"];
+        let key = "block.dragonmounts.dragon_egg.dragonmounts.fire";
+        assert_eq!(rule.key(&tag).as_deref(), Some(key));
+        assert_eq!(rule.key(&NbtCompound::new()), None);
     }
 
     #[test]

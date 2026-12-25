@@ -43,7 +43,7 @@ Known problems:
   The server decides this, not the client. The two claims it hit stayed stuck.
 - Right-clicking with a name tag doesn't open Easy Anvils' editor for it; an anvil names it.
 - A trading post opened nothing with no villagers near; its own offers message isn't read. Mowzie's trade buttons do nothing.
-- Dragon eggs show `block.dragonmounts.dragon_egg` as their name: the mod adds the breed in code.
+- Every dragon egg looks like the fire one, held or placed; the mod picks the picture in code. Their names are right.
 - `alexsmobs:tendon_segment` and `cataclysm:tidal_tentacle` lost their recordings in the last client export, cause unknown.
 - Friends&Foes' spawn eggs log `color integer is outside i32`.
 

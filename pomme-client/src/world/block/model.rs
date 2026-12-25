@@ -1961,6 +1961,7 @@ fn read_model(
     inputs: &ModelInputs,
     bundle: Option<&JsonBundle>,
 ) -> Option<ModelFile> {
+    let model_id = crate::compat::stand_in(model_id).unwrap_or(model_id);
     let id = AssetId::parse(model_id)
         .resource_id("models", ".json")
         .ok()?;
@@ -1985,6 +1986,14 @@ fn renamed_model(model_id: &str) -> Option<ModelFile> {
         "block/template_farmland" => (
             "block/template_cube_bottom_top_indented",
             &[("bottom", "#dirt"), ("side", "#dirt")],
+        ),
+        // Its images are gone too, so the export has them.
+        "item/template_spawn_egg" => (
+            "item/generated",
+            &[
+                ("layer0", "vanilla-1.20.1:item/spawn_egg"),
+                ("layer1", "vanilla-1.20.1:item/spawn_egg_overlay"),
+            ],
         ),
         _ => return None,
     };

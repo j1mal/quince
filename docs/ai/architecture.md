@@ -44,6 +44,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Recorded container screens | `ui/recorded_screen.rs` | `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |
 | Recipe viewer | `recipe_table.rs`, `ui/recipe_viewer.rs`, `player/recipe_fill.rs` | the same |
+| Item names from the item's tag, models a mod picks in code | `names` and `stand_ins` in `modded/compat/<mod>.json`, read in `compat.rs` | the same |
 | Mods' server settings | `pomme-forge/src/config.rs`, named by `settings` in `modded/compat/<mod>.json`, read with `compat::setting` | the same |
 | What players carry | `net/carried.rs`, `app/phases/carried.rs`, from a tag in the player's entity data | the same |
 | Keys a mod acts on while held | `player/held_keys.rs`, from `held_keys` in `modded/compat/<mod>.json` | the same |

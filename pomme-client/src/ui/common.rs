@@ -35,11 +35,14 @@ const BTN_BORDER: f32 = 3.0;
 
 pub type SpansWidthFn<'a> = &'a dyn Fn(&[crate::ui::text::TextSpan], f32) -> f32;
 
-/// The hover-name component: custom name, else item-name component.
+/// The hover-name component: custom name, else a mod's for this stack, else
+/// item-name component.
 fn item_hover_component(data: &ItemStackData) -> Option<Component> {
     match data.component::<CustomName>() {
         Some(custom) => custom.name.component(),
-        None => data.component::<ItemName>()?.name.component(),
+        None => crate::compat::item_name(data)
+            .map(Component::text)
+            .or_else(|| data.component::<ItemName>()?.name.component()),
     }
 }
 

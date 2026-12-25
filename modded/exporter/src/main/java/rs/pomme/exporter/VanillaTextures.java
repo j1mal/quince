@@ -12,7 +12,10 @@ import net.minecraft.resources.ResourceLocation;
 final class VanillaTextures {
     static final String NAMESPACE = "vanilla-1.20.1";
 
-    final Set<ResourceLocation> used = new ConcurrentSkipListSet<>();
+    /** With what {@code item/template_spawn_egg} draws, which every mod's spawn egg builds on. */
+    final Set<ResourceLocation> used = new ConcurrentSkipListSet<>(Set.of(
+            new ResourceLocation("textures/item/spawn_egg.png"),
+            new ResourceLocation("textures/item/spawn_egg_overlay.png")));
 
     /** The name a recording gives {@code texture}. */
     String name(ResourceLocation texture) {
