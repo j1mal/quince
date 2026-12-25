@@ -51,6 +51,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Keys a mod acts on while held | `player/held_keys.rs`, from `held_keys` in `modded/compat/<mod>.json` | the same |
 | Trading post | `net/translate/trading_post.rs` joins its villagers' offers into one `merchant_offers`; `ui/trading_post.rs` adds the search and the seller to `ui/merchant.rs` | the same |
 | Waystones | `net/waystones.rs`, `ui/waystones.rs`; the data a mod's menu opens with is `NetworkEvent::MenuData` | the same |
+| Maps | `ui/mod_map/` (`ground.rs` a chunk from above, `store.rs` the disk, `points.rs` waypoints, `screen.rs` the world map), `renderer/pipelines/map_patch.rs` | `build_minimap` in `in_game.rs`; a blank square in the sprite atlas, only with a pack that has `xaerominimap` |
 | Talking to a mod's character | `ui/dialogue.rs`, `dialogues` in compat files ([entities](../modded/entities.md)) | the same |
 | Bosses made of pieces | `entity/body_parts.rs`, `net/body_parts.rs` | `app/phases/non_living.rs`, `player/interaction` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |

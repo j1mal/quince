@@ -24,6 +24,7 @@ pub mod hud;
 pub mod inventory;
 pub mod menu;
 pub mod merchant;
+pub mod mod_map;
 pub mod mod_screens;
 pub mod object_glyph;
 pub mod pack_prompt;

@@ -2430,6 +2430,11 @@ impl Renderer {
         self.menu_pipeline.geometry.mc_text_width_sga(text, scale)
     }
 
+    /// [`MenuOverlayPipeline::update_map`].
+    pub fn update_map(&mut self, uploads: Vec<pipelines::map_patch::MapUpload>) -> u32 {
+        self.menu_pipeline.update_map(uploads)
+    }
+
     pub fn menu_spans_width(&self, spans: &[crate::ui::text::TextSpan], scale: f32) -> f32 {
         self.menu_pipeline.geometry.spans_width(spans, scale)
     }

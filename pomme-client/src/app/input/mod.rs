@@ -297,7 +297,13 @@ impl InputState {
             } = &mut app
             {
                 if game.mod_screen_on_top() {
-                    for action in [Action::OpenMenu, Action::ToggleInventory, Action::Quests] {
+                    for action in [
+                        Action::OpenMenu,
+                        Action::ToggleInventory,
+                        Action::Quests,
+                        Action::WorldMap,
+                        Action::Waypoints,
+                    ] {
                         if self.recent_actions.remove(&action).is_some() {
                             game.mod_screens.escape();
                             should_apply_cursor_grab = true;
@@ -305,6 +311,13 @@ impl InputState {
                     }
                 } else if self.recent_actions.remove(&Action::Quests).is_some() && self.gameplay() {
                     game.open_quests(&connection.packet_tx);
+                    should_apply_cursor_grab = true;
+                } else if self.gameplay()
+                    && let Some(action) = [Action::WorldMap, Action::NewWaypoint, Action::Waypoints]
+                        .into_iter()
+                        .find(|action| self.recent_actions.remove(action).is_some())
+                {
+                    game.open_map(action);
                     should_apply_cursor_grab = true;
                 }
                 // A dialog (or the confirm screen over it) is a screen, and
@@ -1003,7 +1016,9 @@ impl InputState {
                 Action::ToggleInventory if !self.text_capture => {
                     self.recent_actions.insert(action, true);
                 }
-                Action::Quests if !self.text_capture => {
+                Action::Quests | Action::WorldMap | Action::NewWaypoint | Action::Waypoints
+                    if !self.text_capture =>
+                {
                     self.recent_actions.insert(action, true);
                 }
                 Action::Destroy

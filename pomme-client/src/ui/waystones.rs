@@ -237,7 +237,7 @@ enum Change {
 }
 
 /// Always has the keyboard, as it is the only field there is.
-fn field(frame: &mut Frame, rect: [f32; 4], state: &mut TextFieldState, hint: &str) {
+pub fn field(frame: &mut Frame, rect: [f32; 4], state: &mut TextFieldState, hint: &str) {
     let [x, y, w, h] = rect;
     let width_of = frame.spans_width;
     let width = |text: &str| {

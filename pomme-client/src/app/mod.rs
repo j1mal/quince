@@ -234,11 +234,12 @@ fn start_connecting(
         ),
         (None, Transport::Memory { .. }) => None,
     };
+    let map_folder = crate::ui::mod_map::folder(distant_cache.as_deref());
     let connection = spawn_connection(&core.tokio_rt, connect_args);
     // An options save from before the session is no reason to tell this
     // server: the configuration phase sends the options as they stand.
     core.menu.take_options_saved();
-    let game = GameState::new(
+    let mut game = GameState::new(
         &*gfx.renderer,
         core.resources(),
         core.menu.render_distance,
@@ -249,6 +250,7 @@ fn start_connecting(
         protocol,
         distant_cache,
     );
+    game.mod_screens.map = crate::ui::mod_map::Map::new(map_folder);
     core.apply_cursor_grab(&gfx.window, None);
     AppPhase::Connecting {
         gfx,

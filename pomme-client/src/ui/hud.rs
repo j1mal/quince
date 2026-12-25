@@ -1088,6 +1088,19 @@ pub fn build_hud(
 /// Vanilla `Hud.extractEffects`: active effect icons anchored to the top-right,
 /// beneficial on the first row, everything else (harmful and neutral) on the
 /// second.
+/// How far down the effects' icons reach, in GUI units.
+pub fn effect_icons_height(effects: &ActiveMobEffects) -> f32 {
+    let mut height: f32 = 0.0;
+    for instance in effects.sorted_desc() {
+        if let Some(info) = crate::mob_effect::info(instance.effect_id)
+            && instance.show_icon
+        {
+            height = height.max(if info.beneficial { 26.0 } else { 52.0 });
+        }
+    }
+    height
+}
+
 fn build_effect_icons(
     elements: &mut Vec<MenuElement>,
     screen_w: f32,

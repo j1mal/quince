@@ -6,6 +6,8 @@ use pomme_item::ItemStackData;
 use pomme_registry::builtin::ItemKind;
 
 use super::common::{self, FONT_SIZE, LINE_HEIGHT, WHITE};
+use super::mod_map::Map;
+use super::mod_map::screen::Shown;
 use super::quest_book::QuestBook;
 use super::recipe_viewer::RecipeViewer;
 use super::text::{TextSpan, legacy_format_spans};
@@ -22,6 +24,7 @@ pub const YELLOW: [f32; 4] = [1.0, 0.85, 0.3, 1.0];
 
 #[derive(Default)]
 pub struct ModScreens {
+    pub map: Map,
     pub quests: QuestBook,
     pub quests_open: bool,
     pub recipes: RecipeViewer,
@@ -41,7 +44,8 @@ pub enum Action {
 
 impl ModScreens {
     pub fn is_open(&self) -> bool {
-        self.quests_open
+        self.map.screen.is_some()
+            || self.quests_open
             || self.recipes.is_open()
             || self.dialogue.is_some()
             || self.waystones.is_some()
@@ -49,7 +53,8 @@ impl ModScreens {
 
     /// Escape: closes the screen on top.
     pub fn escape(&mut self) {
-        if self.recipes.is_open() {
+        if self.map.screen.take().is_some() {
+        } else if self.recipes.is_open() {
             self.recipes.close();
         } else if let Some(dialogue) = &mut self.dialogue {
             dialogue.leaving = true;
@@ -61,6 +66,7 @@ impl ModScreens {
     }
 
     pub fn close(&mut self) {
+        self.map.screen = None;
         self.recipes.close();
         self.quests_open = false;
         self.dialogue = None;
@@ -69,17 +75,24 @@ impl ModScreens {
 
     /// Whether typing goes to the screen on top.
     pub fn wants_text(&self) -> bool {
-        !self.recipes.is_open() && self.dialogue.is_none() && self.waystones.is_some()
+        self.map.wants_text()
+            || !self.recipes.is_open() && self.dialogue.is_none() && self.waystones.is_some()
     }
 
     pub fn build(
         &mut self,
         frame: &mut Frame,
         here: &Here,
+        shown: &Shown,
         journal: &mut Journal,
         bench: Option<&Bench>,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
+        if self.map.screen.is_some() {
+            self.map.build_screen(frame, shown);
+            self.finish(frame);
+            return actions;
+        }
         frame.elements.push(MenuElement::BlurBackground);
         if self.recipes.is_open() {
             self.recipes.build(frame, bench, &mut actions);

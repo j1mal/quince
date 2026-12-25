@@ -305,7 +305,7 @@ fn yaw_to_position(cam: &WaypointCamera, position: DVec3) -> f64 {
 
 /// Vanilla `GameRenderer.projectPointToScreen`: NDC via the rotation-only
 /// view-projection, with JOML's `transformProject` w division.
-fn project_point_to_screen(cam: &WaypointCamera, point: DVec3) -> glam::Vec3 {
+pub fn project_point_to_screen(cam: &WaypointCamera, point: DVec3) -> glam::Vec3 {
     let offset = (point - cam.position).as_vec3();
     let clip = cam.view_rot_proj * offset.extend(1.0);
     clip.truncate() / clip.w

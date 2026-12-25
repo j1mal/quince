@@ -95,6 +95,11 @@ pub struct Pack {
 }
 
 impl Pack {
+    /// Whether the server the pack is from has the mod `id`.
+    pub fn has_mod(&self, id: &str) -> bool {
+        self.manifest.mods.iter().any(|entry| entry.id == id)
+    }
+
     pub fn load(root: impl Into<PathBuf>) -> Result<Self, Error> {
         let root = root.into();
         let manifest: Manifest = read_json(&root.join("pack.json"))?;

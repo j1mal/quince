@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io::{self, Read};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::map_patch::{MAP_SIDE, MapPatch, MapUpload};
 use crate::assets::load_resource_image;
 use crate::player::default_skin;
 use crate::renderer::{MAX_FRAMES_IN_FLIGHT, packing, rhi, shader, util};
@@ -127,13 +128,13 @@ impl VertexSlot {
 /// frees a replaced buffer at once: the slot's fence has passed, and a frame
 /// uploads glyphs only once.
 #[derive(Default)]
-struct GlyphStaging {
+pub(super) struct GlyphStaging {
     buffer: Option<rhi::backend::Buffer>,
 }
 
 impl GlyphStaging {
     /// Copies `bytes` to the start of the buffer, growing it to fit.
-    fn fill(
+    pub(super) fn fill(
         &mut self,
         device: &rhi::backend::Device,
         bytes: &[u8],
@@ -159,7 +160,7 @@ impl GlyphStaging {
         Ok(buffer.handle())
     }
 
-    fn destroy(self, device: &rhi::backend::Device) {
+    pub(super) fn destroy(self, device: &rhi::backend::Device) {
         if let Some(buffer) = self.buffer {
             buffer.destroy(device);
         }
@@ -1671,6 +1672,7 @@ pub struct MenuOverlayPipeline {
     font_layer_limit: u32,
     /// Per frame in flight: the glyph pixels uploaded that frame.
     glyph_staging: Vec<GlyphStaging>,
+    map_patch: MapPatch,
     /// The frame slot glyphs last flushed from: a slot's staging is filled
     /// once per frame.
     glyph_flush_slot: Option<usize>,
@@ -1835,6 +1837,7 @@ impl MenuOverlayPipeline {
             glyph_staging: (0..MAX_FRAMES_IN_FLIGHT)
                 .map(|_| GlyphStaging::default())
                 .collect(),
+            map_patch: MapPatch::new(),
             glyph_flush_slot: None,
             warned_font_growth: [false; 2],
             vertex_slots,
@@ -1965,7 +1968,18 @@ impl MenuOverlayPipeline {
             self.rebind_textures(device);
         }
         self.upload_glyphs(device, encoder, frame);
+        let region = self.geometry.sprite_atlas.regions.get(&SpriteId::ModMap);
+        let texture = self.sprite.texture.handle();
+        self.map_patch
+            .flush(device, encoder, frame, texture, region);
         grown
+    }
+
+    /// Queues tiles for a pack's map, and says how often its picture was
+    /// made anew.
+    pub fn update_map(&mut self, uploads: Vec<MapUpload>) -> u32 {
+        self.map_patch.queue(uploads);
+        self.map_patch.made
     }
 
     fn upload_glyphs(
@@ -2219,6 +2233,7 @@ impl MenuOverlayPipeline {
         std::mem::replace(&mut self.sprite.texture, sprite_texture(device, &sprites))
             .destroy(device);
         self.geometry.sprite_atlas = atlas;
+        self.map_patch.made += 1;
         let (texture, sampler) = self.sprite.slot();
         self.set_texture(device, 1, texture, sampler);
     }
@@ -2296,6 +2311,7 @@ impl MenuOverlayPipeline {
         for slot in self.vertex_slots.drain(..) {
             slot.destroy(device);
         }
+        self.map_patch.destroy(device);
         for staging in self.glyph_staging.drain(..) {
             staging.destroy(device);
         }
@@ -2895,6 +2911,8 @@ pub enum SpriteId {
     /// `DefaultPlayerSkin`'s faces, by its index.
     DefaultHead(u8),
     PommeLogo,
+    /// A pack's map, blank in the atlas ([`super::map_patch`]).
+    ModMap,
     MinecraftLogo,
     /// Pomme's edition strip under the title screen's logo.
     MinecraftEdition,
@@ -2986,7 +3004,7 @@ pub const CREATIVE_TAB_SPRITES: [[[SpriteId; 7]; 2]; 2] = [
     ],
 ];
 
-struct SpriteRegion {
+pub(super) struct SpriteRegion {
     u0: f32,
     v0: f32,
     u1: f32,
@@ -2994,6 +3012,16 @@ struct SpriteRegion {
     src_w: f32,
     src_h: f32,
     nine_slice_border: f32,
+}
+
+impl SpriteRegion {
+    /// Its first texel in the atlas.
+    pub(super) fn origin(&self) -> [u32; 2] {
+        [
+            (self.u0 / (self.u1 - self.u0) * self.src_w).round() as u32,
+            (self.v0 / (self.v1 - self.v0) * self.src_h).round() as u32,
+        ]
+    }
 }
 
 struct SpriteAtlas {
@@ -4865,6 +4893,11 @@ fn build_sprite_atlas(
                 images.push((id, vec![255, 0, 255, 255], 1, 1, 0.0));
             }
         }
+    }
+
+    if crate::ui::mod_map::in_pack() {
+        let blank = vec![0; util::rgba_len(MAP_SIDE, MAP_SIDE)];
+        images.push((SpriteId::ModMap, blank, MAP_SIDE, MAP_SIDE, 0.0));
     }
 
     if let Some(logo) = pomme_logo {

@@ -257,6 +257,32 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyJ)],
     },
+    /// The world map, on a server whose pack has one.
+    WorldMap => {
+        id: "key.quince.world_map",
+        translation_id: None,
+        fallback: "World Map",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyM)],
+    },
+    /// A waypoint where the player stands, on the same servers.
+    NewWaypoint => {
+        id: "key.quince.new_waypoint",
+        translation_id: None,
+        fallback: "New Waypoint",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyB)],
+    },
+    Waypoints => {
+        id: "key.quince.waypoints",
+        translation_id: None,
+        fallback: "Waypoints",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyU)],
+    },
     /// Held to break a whole vein, on a server with a mod for it.
     MineVein => {
         id: "key.quince.mine_vein",

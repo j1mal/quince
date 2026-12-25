@@ -874,6 +874,14 @@ impl EntityParticle {
 }
 
 impl NonLivingStore {
+    /// Where each is, and whether it is a living thing.
+    pub fn positions(&self) -> impl Iterator<Item = (DVec3, bool)> + '_ {
+        self.entities.values().map(|entity| {
+            let living = entity.recording.is_some_and(|recording| recording.living);
+            (*entity.position, living)
+        })
+    }
+
     pub fn set_experimental_minecarts(&mut self, enabled: bool) {
         self.experimental_minecarts = enabled;
     }

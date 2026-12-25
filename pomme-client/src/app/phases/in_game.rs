@@ -1186,6 +1186,17 @@ impl GameState {
         }
     }
 
+    /// Opens the world map or its waypoints, on a server whose pack has them.
+    pub fn open_map(&mut self, action: Action) {
+        let map = &mut self.mod_screens.map;
+        match action {
+            _ if !crate::ui::mod_map::in_pack() => {}
+            Action::NewWaypoint => map.open_new(*self.player.position),
+            Action::Waypoints => map.open_list(),
+            _ => map.open_world(),
+        }
+    }
+
     /// The world, not a screen, chat or the pause menu, takes pointer input.
     pub fn world_has_pointer(&self) -> bool {
         !self.paused
@@ -2702,7 +2713,14 @@ fn build_mod_screens(
     };
     let mut screens = std::mem::take(&mut game.mod_screens);
     let mut quests = std::mem::take(&mut game.quests);
-    let actions = screens.build(&mut frame, &here, &mut quests, game.bench().as_ref());
+    let shown = map_shown(game);
+    let actions = screens.build(
+        &mut frame,
+        &here,
+        &shown,
+        &mut quests,
+        game.bench().as_ref(),
+    );
     game.quests = quests;
     game.mod_screens = screens;
     if frame.pressed {
@@ -2720,6 +2738,111 @@ fn build_mod_screens(
         }
     }
     core.input.clear_just_pressed_actions();
+}
+
+/// What the pack's maps show besides the ground.
+fn map_shown(game: &GameState) -> crate::ui::mod_map::screen::Shown {
+    use crate::ui::mod_map::{Dot, DotKind, day_steps};
+    let eye = game.player.position.y;
+    let mut dots: Vec<Dot> = game
+        .item_entity_store
+        .positions()
+        .map(|at| Dot::new(at, eye, DotKind::Item))
+        .collect();
+    let others = game.non_living_store.positions();
+    dots.extend(others.map(|(at, living)| {
+        let kind = if living {
+            DotKind::Living
+        } else {
+            DotKind::Other
+        };
+        Dot::new(at, eye, kind)
+    }));
+    let living = game
+        .entity_store
+        .living
+        .values()
+        .filter(|entity| !entity.is_invisible);
+    dots.extend(living.map(|entity| {
+        let kind = match entity.player_uuid {
+            Some(_) => DotKind::Player,
+            None => DotKind::Living,
+        };
+        Dot::new(*entity.position, eye, kind)
+    }));
+    // Players last, over the rest.
+    dots.retain(|dot| dot.color[3] > 0.0);
+    dots.sort_by_key(|dot| dot.kind);
+    crate::ui::mod_map::screen::Shown {
+        at: *game.player.position,
+        yaw: game.player.look_dir.y_rot_deg(),
+        day: day_steps(game.sky_darken()),
+        dots,
+    }
+}
+
+/// The minimap, and the look at the world that both maps are made from.
+fn build_minimap(
+    elements: &mut Vec<MenuElement>,
+    (sw, sh, gs): (f32, f32, f32),
+    gfx: &mut Gfx,
+    game: &mut GameState,
+) {
+    use crate::ui::mod_map;
+    if !mod_map::in_pack() || !game.position_set {
+        return;
+    }
+    let mut map = std::mem::take(&mut game.mod_screens.map);
+    let eye = *game.player.position + glam::DVec3::new(0.0, game.player.eye_height.into(), 0.0);
+    map.tick(
+        game.tick_count,
+        &mod_map::Level {
+            chunks: &game.chunk_store,
+            dimension: &game.dimension,
+            eye,
+            has_sky: game.light_engine.has_sky(),
+            dead: game.dead,
+        },
+        || game.mesh_dispatcher.distant_colors(),
+    );
+    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
+    if !game.hide_gui && !game.show_debug && !covered {
+        let shown = map_shown(game);
+        let at = eye.floor().as_ivec3();
+        let biome = game.chunk_store.biome_id(at.x, at.y, at.z);
+        let biome = crate::net::connection::biome_registry(&game.registries)
+            .and_then(|registry| registry.map.get_index(biome as usize))
+            .map(|(id, _)| mod_map::biome_name(&id.to_string()))
+            .unwrap_or_default();
+        let (yaw_deg, pitch_deg) = gfx.renderer.camera_effective_look_deg();
+        let camera = crate::world::waypoints::WaypointCamera {
+            position: gfx.renderer.camera_render_position(),
+            yaw_deg,
+            pitch_deg,
+            view_rot_proj: gfx.renderer.locator_projection(),
+            fov_y_deg: gfx.renderer.camera_fov_degrees(),
+        };
+        map.build_hud(
+            elements,
+            &mod_map::Hud {
+                screen: (sw, sh),
+                gs,
+                top: hud::effect_icons_height(&game.player.effects) * gs,
+                biome: &biome,
+                shown: &shown,
+                camera: &camera,
+            },
+        );
+    }
+    game.mod_screens.map = map;
+    send_map(gfx, game);
+}
+
+/// Hands the renderer what changed on the map.
+fn send_map(gfx: &mut Gfx, game: &mut GameState) {
+    let map = &mut game.mod_screens.map;
+    let picture = gfx.renderer.update_map(map.take_uploads());
+    map.sync_picture(picture);
 }
 
 /// The recipe viewer's item list beside the open inventory; true when it has
@@ -4439,6 +4562,9 @@ pub fn update_game(
         }
     }
 
+    if !benchmark_running {
+        build_minimap(&mut elements, (sw, sh, gs), gfx, game);
+    }
     // Vanilla Hud.extractSleepOverlay sits outside the isHidden gate: above
     // the hotbar/effects/boss bar, below chat and the tab list.
     // TODO: vanilla draws the scoreboard sidebar, action bar, and nameplates
@@ -5577,6 +5703,9 @@ pub fn update_game(
         game,
         &text_events,
     );
+    if game.mod_screens.map.screen.is_some() {
+        send_map(gfx, game);
+    }
     build_server_screens(
         &mut elements,
         sw,

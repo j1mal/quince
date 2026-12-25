@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: our own map instead of playing back Xaero's.** It is drawn from what the client knows, so nothing can be
+  recorded. Colours come from the distant terrain's block models, the layout and weights were measured off screenshots of
+  the real one. The picture is a square of the sprite atlas that wraps around, so walking uploads only the new chunks.
 - **2026-12-25: attacks are recorded like walking is.** The exporter tries what can start one (swings, deaths, numbered
   animations, synced data, entity events) on every mod's mob. Only the animation libraries' message is in `modded/compat`,
   as no export shows it. An action replaces the pose, with walking added on top; GeckoLib's own triggers and head turning

@@ -2361,6 +2361,10 @@ pub struct ItemEntityStore {
 }
 
 impl ItemEntityStore {
+    pub fn positions(&self) -> impl Iterator<Item = DVec3> + '_ {
+        self.items.values().map(|item| *item.position)
+    }
+
     #[cfg(feature = "test-harness")]
     pub fn items(&self) -> impl Iterator<Item = (i32, &ItemEntity)> {
         self.items.iter().map(|(id, item)| (*id, item))
