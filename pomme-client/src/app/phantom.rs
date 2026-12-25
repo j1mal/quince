@@ -13,13 +13,13 @@ pub fn flap_time(id: i32, tick_count: f32) -> f32 {
     (id * 3) as f32 + tick_count
 }
 
+/// How high its wings are, from -1 to 1.
+pub(super) fn wing(time: f32) -> f32 {
+    mth_cos(time * 7.448451 * (std::f32::consts::PI / 180.0) + std::f32::consts::PI)
+}
+
 /// Runs after the living entities tick.
-// TODO: the two `MYCELIUM` particles off its wings (no mycelium particle
-// yet).
 pub(super) fn tick(audio: &AudioEngine, game: &GameState) {
-    let wing = |time: f32| {
-        mth_cos(time * 7.448451 * (std::f32::consts::PI / 180.0) + std::f32::consts::PI)
-    };
     for (&id, e) in &game.entity_store.living {
         if e.entity_type != EntityKind::Phantom {
             continue;

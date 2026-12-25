@@ -35,6 +35,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Blocks still wrong | BetterEnd's flower pots until the models are exported again; Twilight Forest's castle doors, aurora block and giant cobblestone; `minecraft:grass` under Stay True; My Nether's Delight's double magma cake |
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
+| Vanilla's mobs as in 1.20.1 | Seen beside the real client: about 90 mobs in line-ups, babies among them. Babies are shrunk parents, cows and pigs have the old model, camels, frogs, shulkers and rabbits come from a recording, Quark's colours are the same on the same animal, blazes smoke, endermen shed dust. Needs an export with the old mob textures and those recordings |
 | Owner's list of 2026-12-25 | Seen working, not compared with the real client: diagonal fences and walls in their own wood or stone, coloured terrapins, name tags on mods' mobs, dye cauldrons, the runes of an activated waystone, both swings of the Axe of a Thousand Metals in first and third person. Its left-handed swings are only written. Sneaking wasn't told to any server older than 1.21.6; now it is. A command sent after a chat message no longer gets the player kicked (servers before 1.20.5), and mods' texts with `%d` or `%f` show their numbers |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
@@ -99,6 +100,8 @@ Known problems:
 
 Smaller differences still there:
 
+- Vanilla's mobs beside the real client: the drowned lacks its outer layer there (some mod's doing, not traced), the wandering trader has an outline and quest givers have markers, magma cubes keep the newer texture.
+  Quark's rare bees and the sparkle of its rare animals are missing, and so are blazes' flames; blazes don't light themselves less as they are hurt.
 - Recorded mobs don't show what they hold or wear. Dragons stand where the real ones flap.
 - Code-drawn items don't move. A code-drawn shield doesn't change its angle in first person when raised.
 - A mob's looks are capped at 160, and a value the exporter didn't try shows the usual look.

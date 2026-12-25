@@ -232,6 +232,14 @@ pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> 
     entity::recorded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
 }
 
+/// Whether a vanilla type, `id` in native numbering, is drawn as a mod's is:
+/// the export records those the native version draws otherwise.
+pub fn is_recorded_vanilla(id: u32) -> bool {
+    RegistryTable::native()
+        .name_of(ClientRegistry::EntityType, id)
+        .is_some_and(|name| !name.contains(':') && entity::recorded::of_type(name).is_some())
+}
+
 /// Whether `value` is one whole varint.
 fn is_varint(value: &[u8]) -> bool {
     let end = value.iter().position(|byte| byte & 0x80 == 0);

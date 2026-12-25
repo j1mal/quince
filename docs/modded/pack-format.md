@@ -144,9 +144,11 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `resources.zip` is what the client really uses: the assets mods generate and
   the resource packs that were on, vanilla's own left out. It includes GeckoLib's `animations` and `geo` folders. Recordings that draw
   one of vanilla's images name it `vanilla-1.20.1:...`, since newer versions
-  moved or redrew some. All of the game's own `models/block`, `textures/block` and `textures/item` are there too, and
+  moved or redrew some. All of the game's own `models/block`, `textures/block`, `textures/entity` and `textures/item` are there too, and
   the client uses them in place of its newer ones, under the mods' and resource packs' files. An export without them
   shows the newer looks.
+- `entities/` also holds the vanilla mobs a newer game gave another model (bat, camel, frog, rabbit, shulker);
+  `-Dpomme.export.only=mobs` records just these. A mob in it is drawn from its recording, vanilla or not.
 - `assets/pomme/connected_textures.json` in it: the resource packs' OptiFine connected texture rules that Continuity
   would use, first match first, each `{"path", "properties"}`. `assets/pomme/connected_models.json`: the blocks Athena
   shapes, `{block: {"loader", "textures", "width", "height"}}`.

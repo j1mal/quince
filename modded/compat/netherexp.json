@@ -1,0 +1,13 @@
+{
+  "looks_by_health": {
+    "with": "netherexp:apparition",
+    "kinds": {
+      "blaze": [
+        [2, "textures/entity/blaze/fading.png"],
+        [6, "textures/entity/blaze/dull.png"],
+        [15, "textures/entity/blaze/dim.png"],
+        [20, "textures/entity/blaze/lit.png"]
+      ]
+    }
+  }
+}

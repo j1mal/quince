@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -152,6 +154,19 @@ final class ClientExport {
                 game.stop();
                 return;
             }
+            if ("mobs".equals(System.getProperty("pomme.export.only"))) {
+                new EntityCapture(out.resolve("entities"), warnings::add, vanilla).run(game, true);
+                Map<String, byte[]> textures = new TreeMap<>();
+                for (ResourceLocation texture : vanilla.used) {
+                    try (InputStream in = game.getResourceManager().open(texture)) {
+                        textures.put(VanillaTextures.NAMESPACE + "/" + texture.getPath(), in.readAllBytes());
+                    }
+                }
+                writeLoose(textures);
+                ExporterMod.LOG.info("Client export written to {}, vanilla's mobs only", out);
+                game.stop();
+                return;
+            }
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
                 Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
                 Map<String, byte[]> pictures = new TreeMap<>();
@@ -176,7 +191,7 @@ final class ClientExport {
             } catch (Throwable e) {
                 warnings.add("worn items: " + e);
             }
-            entities.run(game);
+            entities.run(game, false);
             SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));
             if (ModList.get().isLoaded("jei")) {

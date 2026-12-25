@@ -1,4 +1,15 @@
 {
+  "looks_by_id": {
+    "with": "quark:toretoise",
+    "rare_one_in": 2048,
+    "kinds": {
+      "chicken": { "looks": ["textures/model/entity/variants/chicken1.png", "textures/model/entity/variants/chicken2.png", "textures/model/entity/variants/chicken3.png", "textures/model/entity/variants/chicken4.png", "textures/model/entity/variants/chicken5.png", "textures/model/entity/variants/chicken6.png"], "rare": "textures/model/entity/variants/chicken_shiny.png" },
+      "cow": { "looks": ["textures/model/entity/variants/cow1.png", "textures/model/entity/variants/cow2.png", "textures/model/entity/variants/cow3.png", "textures/model/entity/variants/cow4.png"], "rare": "textures/model/entity/variants/cow_shiny.png" },
+      "dolphin": { "rare": "textures/model/entity/variants/dolphin_shiny.png" },
+      "llama": { "rare": "textures/model/entity/variants/llama_shiny.png" },
+      "pig": { "looks": ["textures/model/entity/variants/pig1.png", "textures/model/entity/variants/pig2.png", "textures/model/entity/variants/pig3.png"], "rare": "textures/model/entity/variants/pig_shiny.png" }
+    }
+  },
   "mimics": { "quark:cloud": { "shows": [] } },
   "attribute_icons": {
     "other": "[+]",

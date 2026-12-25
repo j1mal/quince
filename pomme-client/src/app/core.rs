@@ -4690,6 +4690,7 @@ impl AppCore {
         super::breeze::tick(&mut self.audio, game, renderer.camera_render_position());
         super::copper_golem::tick(&self.audio, game);
         panda_eating_particles(game, renderer.camera_render_position());
+        super::mob_particles::tick(game, renderer.camera_render_position());
     }
 
     /// `EvokerFangs.handleEntityEvent`'s event 4: the bite and its sound, a

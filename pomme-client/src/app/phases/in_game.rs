@@ -6068,7 +6068,9 @@ pub fn update_game(
                     curios: game.curios.shown(entity_id),
                     variant_index: e
                         .look
-                        .map_or(extras.variant_index, |look| look.texture_variant()),
+                        .map(|look| look.texture_variant())
+                        .or_else(|| crate::entity::modded::look_of(e))
+                        .unwrap_or(extras.variant_index),
                     overlay_tints: extras.overlay_tints,
                     overlay_variants: extras.overlay_variants,
                     is_unhappy: e.unhappy_counter > 0,
@@ -9024,6 +9026,8 @@ fn cat_extras(e: &crate::entity::LivingEntity, alpha: f32) -> EntityExtras {
 }
 
 fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> EntityExtras {
+    // 1.20.1's lambs have a full-sized head.
+    let old_game = pomme_modpack::active().is_some();
     let is_jeb = e.custom_name.as_deref() == Some("jeb_");
     let tint = if is_jeb {
         jeb_sheep_tint(entity_id, e.age_in_ticks)
@@ -9034,7 +9038,12 @@ fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> 
     };
 
     let mut overlay_tints = [None; MAX_OVERLAYS];
-    if !e.is_sheared {
+    if old_game {
+        // VanillaBackport's undercoat, on sheared and white ones as well.
+        let undercoat = crate::ui::pack_tooltips::client_has_mod("vanillabackport");
+        overlay_tints[0] = undercoat.then_some(tint);
+        overlay_tints[1] = (!e.is_sheared).then_some(tint);
+    } else if !e.is_sheared {
         if e.is_baby {
             overlay_tints[0] = Some(tint);
         } else {
@@ -9045,7 +9054,7 @@ fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> 
     }
 
     let (pos_scale, angle_scale) = sheep_eat_scales(e.eat_anim_tick, e.prev_eat_anim_tick, alpha);
-    let age_scale = if e.is_baby { 0.5 } else { 1.0 };
+    let age_scale = if e.is_baby && !old_game { 0.5 } else { 1.0 };
     let head_y_offset = pos_scale * 9.0 * age_scale;
     let head_x_rot_deg_override = if e.eat_anim_tick > 0 || e.prev_eat_anim_tick > 0 {
         Some(angle_scale)

@@ -58,7 +58,8 @@ final class ResourceCollector {
             "models", "particles", "sounds", "textures");
 
     /** The folders the client takes the game's own files of, in place of its newer ones. */
-    private static final List<String> GAME_FOLDERS = List.of("models/block", "textures/block", "textures/item");
+    private static final List<String> GAME_FOLDERS = List.of("models/block", "textures/block", "textures/entity",
+            "textures/item");
 
     private final Path out;
     /** Every mod's version of each file, in load order. */

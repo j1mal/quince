@@ -48,6 +48,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/azurelib.json"),
     ),
     ("glow_up", include_str!("../../modded/compat/glow_up.json")),
+    (
+        "guardvillagers",
+        include_str!("../../modded/compat/guardvillagers.json"),
+    ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
     ("citadel", include_str!("../../modded/compat/citadel.json")),
     (
@@ -77,6 +81,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "mowziesmobs",
         include_str!("../../modded/compat/mowziesmobs.json"),
+    ),
+    (
+        "netherexp",
+        include_str!("../../modded/compat/netherexp.json"),
     ),
     ("quark", include_str!("../../modded/compat/quark.json")),
     (

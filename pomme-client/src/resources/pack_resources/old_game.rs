@@ -16,7 +16,14 @@ use crate::resources::packs::{PackLocationInfo, PackMetadata, ResourcesSupplier}
 use crate::resources::resource::{ReadStream, ResourceId};
 
 const NAMESPACE: &str = "vanilla-1.20.1";
-const FOLDERS: [&str; 3] = ["models/block", "textures/block", "textures/item"];
+const FOLDERS: [&str; 4] = [
+    "models/block",
+    "textures/block",
+    "textures/entity",
+    "textures/item",
+];
+/// Laid out for a model the native version no longer has.
+const OTHER_LAYOUT: [&str; 1] = ["textures/entity/slime/magmacube.png"];
 
 pub(crate) struct ModPackSupplier(pub(crate) Rc<dyn ResourcesSupplier>);
 
@@ -44,7 +51,15 @@ impl ResourcesSupplier for ModPackSupplier {
     }
 }
 
-/// The game's blocks whose models come from a mod's block states.
+/// The blocks the old game had under another name, which its packs' block
+/// states still use.
+const RENAMED: [(&str, &str); 2] = [
+    ("short_grass", "minecraft:grass"),
+    ("iron_chain", "minecraft:chain"),
+];
+
+/// The game's blocks whose models come from other block states: [`RENAMED`]
+/// or a mod's, which win.
 static SWAPPED: LazyLock<HashMap<String, ResourceId>> = LazyLock::new(|| {
     #[derive(serde::Deserialize)]
     struct File {
@@ -54,8 +69,10 @@ static SWAPPED: LazyLock<HashMap<String, ResourceId>> = LazyLock::new(|| {
     let files = crate::compat::FILES
         .iter()
         .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok());
-    let swapped = files
-        .flat_map(|file| file.blockstates)
+    let renamed = RENAMED.map(|(block, own)| (block.to_owned(), own.to_owned()));
+    let swapped = renamed
+        .into_iter()
+        .chain(files.flat_map(|file| file.blockstates))
         .filter_map(|(block, own)| {
             let (namespace, name) = own.split_once(':')?;
             let own = ResourceId::from_parts(namespace, &format!("blockstates/{name}.json"));
@@ -63,6 +80,28 @@ static SWAPPED: LazyLock<HashMap<String, ResourceId>> = LazyLock::new(|| {
         });
     swapped.collect()
 });
+
+/// Mob textures drawn a little differently since, or that packs change, under
+/// the names the old game had for them.
+const RENAMED_TEXTURES: [(&str, &str); 3] = [
+    (
+        "textures/entity/beacon/beacon_beam.png",
+        "textures/entity/beacon_beam.png",
+    ),
+    (
+        "textures/entity/blaze/blaze.png",
+        "textures/entity/blaze.png",
+    ),
+    (
+        "textures/entity/sheep/sheep_wool.png",
+        "textures/entity/sheep/sheep_fur.png",
+    ),
+];
+
+fn old_name(path: &str) -> Option<&'static str> {
+    let named = |(new, old): &(&str, &'static str)| (*new == path).then_some(*old);
+    RENAMED_TEXTURES.iter().find_map(named)
+}
 
 struct Swapped(Rc<dyn PackResources>);
 
@@ -90,10 +129,14 @@ impl PackResources for Swapped {
         pack_type: PackType,
         id: &ResourceId,
     ) -> io::Result<Option<IoSupplier<ReadStream>>> {
-        match SWAPPED
-            .get(id.path())
-            .filter(|_| id.namespace() == "minecraft")
-        {
+        if id.namespace() != "minecraft" {
+            return Ok(None);
+        }
+        if let Some(old) = old_name(id.path()) {
+            let old = ResourceId::from_parts("minecraft", old).map_err(io::Error::other)?;
+            return self.0.get_resource(pack_type, &old);
+        }
+        match SWAPPED.get(id.path()) {
             Some(own) => self.0.get_resource(pack_type, own),
             None => Ok(None),
         }
@@ -128,10 +171,11 @@ impl PackResources for Swapped {
 struct OldGame(Rc<dyn PackResources>);
 
 fn covered(path: &str) -> bool {
-    FOLDERS.iter().any(|folder| {
-        path.strip_prefix(folder)
+    let in_folder = |folder: &&str| {
+        path.strip_prefix(*folder)
             .is_some_and(|rest| rest.starts_with('/'))
-    })
+    };
+    FOLDERS.iter().any(in_folder) && !OTHER_LAYOUT.contains(&path)
 }
 
 impl PackMetadataResources for OldGame {
@@ -162,7 +206,8 @@ impl PackResources for OldGame {
         if id.namespace() != "minecraft" || !covered(id.path()) {
             return Ok(None);
         }
-        let old = ResourceId::from_parts(NAMESPACE, id.path()).map_err(io::Error::other)?;
+        let path = old_name(id.path()).unwrap_or(id.path());
+        let old = ResourceId::from_parts(NAMESPACE, path).map_err(io::Error::other)?;
         self.0.get_resource(pack_type, &old)
     }
 
@@ -207,6 +252,8 @@ mod tests {
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("hay_block.json"), namespace).unwrap();
         }
+        let grass = temp.0.join("assets/minecraft/blockstates/grass.json");
+        fs::write(grass, "grass").unwrap();
         let swapped = Swapped(Rc::new(PathPackResources::new(
             PackLocationInfo::test("swapped"),
             temp.0.clone(),
@@ -224,9 +271,21 @@ mod tests {
             read("blockstates/hay_block.json").as_deref(),
             Some("vanillabackport")
         );
+        assert_eq!(
+            read("blockstates/short_grass.json").as_deref(),
+            Some("grass")
+        );
         // A block the mod has no file for keeps its own.
         assert_eq!(read("blockstates/repeater.json"), None);
         assert_eq!(read("blockstates/stone.json"), None);
+        // A pack's texture under the name the old game had for it.
+        let blaze = temp.0.join("assets/minecraft/textures/entity/blaze.png");
+        fs::create_dir_all(blaze.parent().unwrap()).unwrap();
+        fs::write(blaze, "blaze").unwrap();
+        assert_eq!(
+            read("textures/entity/blaze/blaze.png").as_deref(),
+            Some("blaze")
+        );
     }
 
     #[test]
@@ -235,7 +294,8 @@ mod tests {
         for path in [
             "vanilla-1.20.1/models/block/torch.json",
             "vanilla-1.20.1/textures/block/hay.png",
-            "vanilla-1.20.1/textures/entity/bee.png",
+            "vanilla-1.20.1/textures/entity/slime/magmacube.png",
+            "vanilla-1.20.1/textures/gui/icons.png",
             "minecraft/models/block/of_a_mod.json",
         ] {
             let path = temp.0.join("assets").join(path);
@@ -254,7 +314,8 @@ mod tests {
         };
         assert!(found("minecraft", "models/block/torch.json"));
         assert!(found("minecraft", "textures/block/hay.png"));
-        assert!(!found("minecraft", "textures/entity/bee.png"));
+        assert!(!found("minecraft", "textures/entity/slime/magmacube.png"));
+        assert!(!found("minecraft", "textures/gui/icons.png"));
         assert!(!found("minecraft", "models/block/of_a_mod.json"));
         assert!(!found("other", "models/block/torch.json"));
         let mut listed = Vec::new();

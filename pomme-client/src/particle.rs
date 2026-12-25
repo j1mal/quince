@@ -1001,6 +1001,11 @@ impl ServerParticleKind {
         }
     }
 
+    /// A particle only the pack's export shows, by name.
+    pub fn named(name: &str) -> Option<Self> {
+        recorded::by_options(name).map(Self::Recorded)
+    }
+
     /// Vanilla `ParticleType.getOverrideLimiter`.
     fn override_limiter(self) -> bool {
         match self {
