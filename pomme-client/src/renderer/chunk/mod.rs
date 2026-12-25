@@ -3,6 +3,7 @@ pub mod atlas;
 pub(crate) mod block_lighter;
 pub mod buffer;
 pub(crate) mod connected;
+pub(crate) mod joined;
 pub mod mesh_columns;
 pub mod mesh_source;
 pub mod mesher;

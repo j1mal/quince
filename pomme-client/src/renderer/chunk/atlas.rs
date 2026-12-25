@@ -5,7 +5,7 @@ use crate::assets::AssetId;
 use crate::particle;
 use crate::renderer::chunk::athena::AthenaModels;
 use crate::renderer::chunk::connected::ConnectedTextures;
-use crate::renderer::chunk::patches;
+use crate::renderer::chunk::{joined, patches};
 use crate::renderer::{glint, packing, rhi, trims, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId};
@@ -1051,6 +1051,7 @@ impl TextureAtlas {
             .tiles()
             .chain(athena.textures())
             .chain(patches::textures())
+            .chain(joined::textures())
             .chain([crate::world::bell::TEXTURE])
             .collect();
         let names: Vec<&str> = texture_names.union(&tiles).copied().collect();

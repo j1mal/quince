@@ -1,4 +1,26 @@
 {
+  "giant_blocks": {
+    "twilightforest:giant_cobblestone": { "texture": "minecraft:block/cobblestone" },
+    "twilightforest:giant_leaves": { "texture": "minecraft:block/oak_leaves" },
+    "twilightforest:giant_log": { "texture": "minecraft:block/oak_log", "ends": "minecraft:block/oak_log_top" },
+    "twilightforest:giant_obsidian": { "texture": "minecraft:block/obsidian" }
+  },
+  "outlined_blocks": [
+    {
+      "blocks": [
+        "twilightforest:pink_castle_door",
+        "twilightforest:yellow_castle_door",
+        "twilightforest:blue_castle_door",
+        "twilightforest:violet_castle_door"
+      ],
+      "base": [
+        { "when": "vanish", "texture": "twilightforest:block/castle_door_vanished" },
+        { "texture": "twilightforest:block/castle_door" }
+      ],
+      "outline": "twilightforest:block/castle_door_rune_corners",
+      "joined": "twilightforest:block/castle_door_rune_ctm"
+    }
+  ],
   "patches": {
     "twilightforest:clover_patch": { "texture": "twilightforest:block/cloverpatch" },
     "twilightforest:moss_patch": { "texture": "twilightforest:block/mosspatch", "shaggy": true }

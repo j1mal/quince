@@ -76,7 +76,8 @@ impl RenderProps {
                 .filter(|&&direction| culls_same(data, direction))
                 .fold(0, |bits, &direction| bits | 1 << direction as u8),
             shaped_by_mod: crate::world::mimics::is_mimic(data.id())
-                || crate::renderer::chunk::patches::is_patch(data.id()),
+                || crate::renderer::chunk::patches::is_patch(data.id())
+                || crate::renderer::chunk::joined::is_joined(data.id()),
             face_cover: Direction::VALUES.map(|direction| face_cover(data, direction)),
         }
     }

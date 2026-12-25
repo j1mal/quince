@@ -9,7 +9,7 @@ use super::connected::{Blocks, Quadrilateral, Spot};
 use super::occlusion_graph::{VisibilitySet, compute_visibility};
 use crate::position::ChunkPos;
 use crate::renderer::chunk::atlas::{AtlasRegion, AtlasUVMap};
-use crate::renderer::chunk::patches;
+use crate::renderer::chunk::{joined, patches};
 use crate::resources::{ResourceId, resource_id};
 use crate::shaderpack::block_ids::{BlockIds, PackBlockIds};
 use crate::world::block::model::{
@@ -2167,7 +2167,9 @@ fn emit_block_model(
     };
     let by_mod = spot.block.render().shaped_by_mod();
     if let Some(quads) = by_mod
-        .then(|| patches::quads(spot.block, || seed.random()))
+        .then(|| {
+            patches::quads(spot.block, || seed.random()).or_else(|| joined::quads(snapshot, spot))
+        })
         .flatten()
     {
         emit_quads(

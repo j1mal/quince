@@ -74,6 +74,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Connected textures | `renderer/chunk/connected.rs`: the packs' OptiFine rules (Continuity), from `connected_textures.json`. `renderer/chunk/athena.rs`: the blocks Athena shapes (Chipped), from `connected_models.json` | `emit_quads` and `emit_block_model` in `mesher.rs`, `build_cpu` in `atlas.rs` |
 | Blocks that show other blocks | `world/mimics.rs`, from `mimics` in `modded/compat/<mod>.json`: which key of the block entity names the block, and where it goes | `emit_block_model`, `redraw_mimic` in `core.rs`, `loose_models` in `model.rs`, `shaped_by_mod` in `render_props.rs` |
 | Bells' bodies | `world/bell.rs`, drawn by `mod_blocks::push_bell` | the block entity loop in `in_game.rs`, `BlockEvent` in `core.rs`, `addition_kind` in `block_entity.rs` |
+| Giant blocks and castle doors | `renderer/chunk/joined.rs`, from `giant_blocks` and `outlined_blocks` in the same files | `emit_block_model` |
 | Moss and clover patches | `renderer/chunk/patches.rs`, from `patches` in the same files | `emit_block_model` |
 | Paintings hung as blocks | `world/paintings.rs`, from `paintings` in `modded/compat/<mod>.json`; drawn by `app/phases/mod_blocks.rs` | `mesh_kind` in `render_props.rs`, `in_game.rs` |
 | Light | `world/old_light.rs` and `lightmap_1201.glsl`, for any pack | `lightmap_info` and `eye_lightmap_brightness` in `in_game.rs`, one branch in `lightmap.frag`; `Environment::fixed_time` |
