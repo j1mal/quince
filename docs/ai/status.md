@@ -33,7 +33,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Owner's list of 2026-12-25 | Seen working, not compared with the real client: diagonal fences and walls in their own wood or stone, coloured terrapins, name tags on mods' mobs, dye cauldrons, the runes of an activated waystone, both swings of the Axe of a Thousand Metals in first and third person. Its left-handed swings are only written. Sneaking wasn't told to any server older than 1.21.6; now it is. A command sent after a chat message no longer gets the player kicked (servers before 1.20.5), and mods' texts with `%d` or `%f` show their numbers |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Quests | The quest book (Waybound), opened with J or by using the item, shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
-| Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search is JEI's, as in the real client of this pack (`@mod`, `-not`, `a \| b`), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
+| Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search follows JEI's rules, as in the real client of this pack (`@mod`, `-not`, `a \| b`; tested in code, not seen in game yet), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. Their attacks are animated: Ignis, Frostmaw and Maledictus seen in game, not compared side by side with the real client |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
@@ -75,6 +75,8 @@ Known problems:
 - Jade's box names invisible helpers of a mod's attack ("Axe Attack", "Camera Shake") for a moment.
 - An export without `creative_tabs.json` still has only vanilla's items in the creative menu, and one without `picks.json` picks
   the item of the block's own name.
+- Some 15,000 of the creative menu's things (Every Compat's and a few more) show a name made from their id: their texts are made while
+  the game runs. The exporter has code to write them (`LangCapture`), which has not completed a run yet.
 - The creative menu lacks the saved hotbars and their tab (Pomme has none), and Ctrl with the pick key doesn't copy a chest's contents.
 - The enchantment shimmer is on items (slots, hands, dropped), not yet on worn armour.
 - Armour trims don't show, on the icon or worn: that takes textures recoloured by material, which Pomme doesn't have.
