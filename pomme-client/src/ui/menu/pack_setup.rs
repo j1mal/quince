@@ -52,6 +52,13 @@ enum Press {
     End(EndBy),
 }
 
+/// Lines of text, the buttons under them, and those at the bottom.
+type Contents = (
+    Vec<String>,
+    Vec<(String, Press)>,
+    Vec<(&'static str, Press)>,
+);
+
 #[derive(Clone)]
 enum EndBy {
     Cancel,
@@ -86,14 +93,8 @@ impl Setup {
         Some(packs)
     }
 
-    /// Text and buttons of the open view, the last row of buttons apart.
-    fn contents(
-        &mut self,
-    ) -> (
-        Vec<String>,
-        Vec<(String, Press)>,
-        Vec<(&'static str, Press)>,
-    ) {
+    /// What the open view shows.
+    fn contents(&mut self) -> Contents {
         let cancel = ("Cancel", Press::End(EndBy::Cancel));
         let join = ("Join Anyway", Press::End(EndBy::Join));
         let packs = self.packs();

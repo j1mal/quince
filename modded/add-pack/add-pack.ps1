@@ -51,6 +51,11 @@ $folder = Read-Setting "$data\prismlauncher.cfg" 'InstanceDir'
 if (-not $folder) { $folder = 'instances' }
 if (-not [IO.Path]::IsPathRooted($folder)) { $folder = Join-Path $data $folder }
 
+# Copies left by a helper whose window was closed. A younger one may still be in use.
+Get-ChildItem -LiteralPath $folder -Directory -Filter 'quince-export-*' |
+    Where-Object { $_.Name -match '^quince-export-[0-9a-f]{8}$' -and $_.CreationTime -lt (Get-Date).AddHours(-3) } |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
 $packs = @(Get-ChildItem -LiteralPath $folder -Directory | ForEach-Object {
     $file = Join-Path $_.FullName 'mmc-pack.json'
     if ($_.Name -notlike 'quince-export-*' -and (Test-Path -LiteralPath $file)) {

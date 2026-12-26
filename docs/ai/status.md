@@ -16,9 +16,13 @@ official BMC4 server and the BoP one, Direct Connection, adding, editing, cancel
 pack, and one followed by a renumbering. Only tested in code: a singleplayer world with a pack loaded, two equal packs, a
 server that hides its mods. `tools/make_portable.py` made `../Quince`; the owner signed in
 with its exe and joined an online-mode server with it.
-**`Add Modpack` is unfinished:** the one-start export works on the test mod in Forge's developer setup and matches a server
-export. The helper itself has not finished a run: PrismLauncher wouldn't start a game until its Microsoft sign-in is
-renewed. Next: run it on `Quince-BoP-reference`, then `Quince-BMC4-reference`, and compare with `export-bmc4-official`.
+**Set Up** (2026-12-26): joining a modded server without its pack offers it. It lists PrismLauncher's Forge 1.20.1 packs, the
+closest to the server's mods first, names missing mods, tells how to install a new one, then records it and joins by itself.
+Seen working from the menu to standing in the world with Biomes O' Plenty (38 s). Better MC's jars are recognised in full
+(278 of 278 mods). Only tested in code: a newly installed pack being picked up. Not tried: PrismLauncher missing or signed
+out. Windows only, in a folder made by `tools/make_portable.py`.
+**`Add Modpack`** does the recording and works by itself too. It used to stop every recording after 2 minutes, blaming the
+sign-in, because it couldn't see the running game.
 
 ## BMC4
 

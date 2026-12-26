@@ -160,11 +160,21 @@ final class MenuTour {
         level.setBlock(spot, Blocks.AIR.defaultBlockState(), 2 | 16);
         for (Entity entity : level.getEntities(visitor, new AABB(spot).inflate(24))) {
             if (!(entity instanceof ServerPlayer)) {
-                entity.discard();
+                remove(entity);
             }
         }
         visitor.getInventory().clearContent();
         visitor.setShiftKeyDown(false);
+    }
+
+    /** A chest boat whose mod gave it more slots than room throws when it drops what is in it. */
+    private static void remove(Entity entity) {
+        try {
+            entity.discard();
+        } catch (RuntimeException error) {
+            ExporterMod.LOG.warn("Removing {} the short way: {}", entity.getType(), error.toString());
+            entity.setRemoved(Entity.RemovalReason.DISCARDED);
+        }
     }
 
     static BlockPos spot(net.minecraft.world.entity.player.Player visitor) {
@@ -298,7 +308,7 @@ final class MenuTour {
                 || entity instanceof net.minecraft.world.entity.vehicle.ContainerEntity
                 || entity.getType().getCategory() == MobCategory.MISC && entity.isPickable();
         if (!opens) {
-            entity.discard();
+            remove(entity);
             return;
         }
         // An id that takes two bytes stands out in a message.

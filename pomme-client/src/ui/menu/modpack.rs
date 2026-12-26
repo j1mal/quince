@@ -101,10 +101,10 @@ impl MainMenu {
                 "This server doesn't say which mods it has.".to_owned(),
             )),
             // One that can't be reached fails to join as usual, and without
-            // packs there is nothing to wait for.
+            // packs or a way to set one up there is nothing to wait for.
             Needed::Unknown => {
                 let since = since.unwrap_or_else(Instant::now);
-                let waits = !packs.is_empty()
+                let waits = (!packs.is_empty() || restart::recordings().is_some())
                     && !matches!(ping, Some(PingState::Failed(_)))
                     && since.elapsed() < PATIENCE;
                 waits.then_some(Step::Checking(since))
