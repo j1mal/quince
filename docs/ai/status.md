@@ -18,11 +18,14 @@ server that hides its mods. `tools/make_portable.py` made `../Quince`; the owner
 with its exe and joined an online-mode server with it.
 **Set Up** (2026-12-26): joining a modded server without its pack offers it. It lists PrismLauncher's Forge 1.20.1 packs, the
 closest to the server's mods first, names missing mods, tells how to install a new one, then records it and joins by itself.
-Seen working from the menu to standing in the world with Biomes O' Plenty (38 s). Better MC's jars are recognised in full
-(278 of 278 mods). Only tested in code: a newly installed pack being picked up. Not tried: PrismLauncher missing or signed
-out. Windows only, in a folder made by `tools/make_portable.py`.
+Seen working from the menu to standing in the world with Biomes O' Plenty (38 s). Also with Better MC on its
+official server: all of its 278 needed mods recognised, 24 minutes to record, then in the world after the usual restart. Also seen: a pack put
+into PrismLauncher meanwhile being picked up, and Quince back at its menu after the helper's window was closed. Not tried:
+PrismLauncher missing or signed out, a real install with mods to download by hand. Windows only, in a folder made by
+`tools/make_portable.py`.
 **`Add Modpack`** does the recording and works by itself too. It used to stop every recording after 2 minutes, blaming the
-sign-in, because it couldn't see the running game.
+sign-in, because it couldn't see the running game. The first full Better MC recording (2026-12-26) equals `export-bmc4-official` but for
+61 recorded screens instead of 47 and more recipes; it isn't in `../Quince` yet, and its new screens weren't looked at.
 
 ## BMC4
 

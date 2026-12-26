@@ -29,6 +29,7 @@ class Recorder extends GuiGraphics {
     private final int top;
 
     private final VanillaTextures vanilla;
+    private boolean jei;
 
     Recorder(Minecraft game, int left, int top, VanillaTextures vanilla) {
         super(game, game.renderBuffers().bufferSource());
@@ -53,9 +54,15 @@ class Recorder extends GuiGraphics {
 
     record Drawn(ItemStack stack, float x, float y) {}
 
+    /** For JEI's recipes, which it draws itself. */
+    Recorder ofJei() {
+        jei = true;
+        return this;
+    }
+
     /** JEI draws its own list around every screen, which isn't the screen's. */
-    private static boolean foreign() {
-        return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.")));
+    private boolean foreign() {
+        return !jei && StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.")));
     }
 
     private float[] place(float x, float y) {

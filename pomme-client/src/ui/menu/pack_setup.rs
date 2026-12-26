@@ -173,7 +173,7 @@ impl Setup {
                     [
                         "",
                         "Quince closes, and the real game opens once to record the pack.",
-                        "Leave its window alone. A big pack can take 10 minutes or more.",
+                        "Leave its window alone. A big pack can take half an hour.",
                         "Then Quince opens again and joins.",
                     ]
                     .map(str::to_owned),

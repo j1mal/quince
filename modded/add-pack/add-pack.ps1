@@ -6,7 +6,7 @@ param(
     [string]$Name,       # the pack's name in Quince; the instance's if left out
     [string]$Out,        # the modpacks folder; the one beside Quince if left out
     [string]$Player = 'QuinceExport',
-    [int]$Minutes = 30,  # the longest one start of the game may take
+    [int]$Minutes = 90,  # the longest one start of the game may take
     [switch]$Yes,        # ask nothing
     [switch]$FromQuince  # started by Quince, which waits for this and then joins
 )
@@ -102,7 +102,7 @@ $size = (Get-ChildItem -LiteralPath $game | Where-Object { $_.Name -notin $skip 
 $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Out))).AvailableFreeSpace
 if ($free -lt $size + 6GB) { Stop-Here ("This needs about {0:N0} GB of free space, and {1:N0} GB is free." -f (($size + 6GB) / 1GB), ($free / 1GB)) }
 
-Write-Host "`n'$($pack.Title)' will open by itself, make a small world, and close again. This can take 10 minutes or more."
+Write-Host "`n'$($pack.Title)' will open by itself, make a small world, and close again. A big pack can take half an hour or more."
 Write-Host ("It runs in a temporary copy ({0:N1} GB, removed afterwards). Your own pack and worlds aren't touched." -f ($size / 1GB))
 if (-not (Confirm-Step 'Start?')) { Stop-Here 'Nothing was changed.' }
 

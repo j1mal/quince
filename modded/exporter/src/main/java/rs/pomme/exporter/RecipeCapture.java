@@ -160,7 +160,7 @@ public final class RecipeCapture implements IModPlugin {
             slot.add(intern(ingredients, all));
             slots.add(slot);
         }
-        Recorder recorder = new Recorder(game, 0, 0, vanilla);
+        Recorder recorder = new Recorder(game, 0, 0, vanilla).ofJei();
         layout.drawRecipe(recorder, -4096, -4096);
         JsonObject drawing = new JsonObject();
         drawing.add("images", recorder.images);
