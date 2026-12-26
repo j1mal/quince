@@ -24,7 +24,7 @@ final class BarProbe {
     /** The most a bar with a fixed maximum is tried with. */
     private static final int LARGEST = 6400;
     /** A client keeps no more numbers than this. */
-    private static final int MAX_NUMBERS = 10;
+    static final int MAX_NUMBERS = 10;
     /** Bars are drawn in whole pixels, and some a pixel larger. */
     private static final float SLACK = 1.6f;
 
@@ -36,7 +36,7 @@ final class BarProbe {
     /** Bars as they are drawn at 0. */
     private final List<Shape> idle = new ArrayList<>();
 
-    BarProbe(AbstractContainerMenu menu, Supplier<JsonArray> draw) throws IllegalAccessException {
+    BarProbe(AbstractContainerMenu menu, Supplier<JsonArray> draw) {
         this.numbers = numbers(menu);
         this.draw = draw;
     }
@@ -79,13 +79,18 @@ final class BarProbe {
         }
     }
 
-    private static List<DataSlot> numbers(AbstractContainerMenu menu) throws IllegalAccessException {
+    static List<DataSlot> numbers(AbstractContainerMenu menu) {
         for (Field field : AbstractContainerMenu.class.getDeclaredFields()) {
             if (!List.class.isAssignableFrom(field.getType())) {
                 continue;
             }
-            field.setAccessible(true);
-            List<?> list = (List<?>) field.get(menu);
+            List<?> list;
+            try {
+                field.setAccessible(true);
+                list = (List<?>) field.get(menu);
+            } catch (ReflectiveOperationException e) {
+                return List.of();
+            }
             if (list != null && !list.isEmpty() && list.get(0) instanceof DataSlot) {
                 return list.stream().map(DataSlot.class::cast).toList();
             }
@@ -103,7 +108,7 @@ final class BarProbe {
             }
             List<Integer> counting = new ArrayList<>();
             for (int number = 0; number < count; number++) {
-                if (follow(number, count, full)) {
+                if (follow(number, count, full) || switches(number)) {
                     counting.add(number);
                 }
             }
@@ -205,6 +210,35 @@ final class BarProbe {
             }
         }
         return false;
+    }
+
+    /** Whether single bits of {@code number} each have an image of their own, which are noted. */
+    private boolean switches(int number) {
+        List<Shape> none = drawn(number, 0);
+        if (none == null) {
+            return false;
+        }
+        List<List<Shape>> lit = new ArrayList<>();
+        for (int bit = 0; bit < 15; bit++) {
+            List<Shape> shapes = drawn(number, 1 << bit);
+            lit.add(shapes == null ? List.of() : shapes.stream().filter(shape -> !has(none, shape)).toList());
+        }
+        boolean found = false;
+        for (int bit = 0; bit < lit.size(); bit++) {
+            for (Shape shape : lit.get(bit)) {
+                if (lit.stream().filter(other -> has(other, shape)).count() != 1) {
+                    continue;
+                }
+                JsonObject bar = new JsonObject();
+                bar.addProperty("texture", shape.texture());
+                bar.addProperty("value", number);
+                bar.addProperty("bit", bit);
+                bar.add("full", edges(shape.at()));
+                bars.add(bar);
+                found = true;
+            }
+        }
+        return found;
     }
 
     /** Whether the bar keeps to its line in between, as an animation wouldn't. */

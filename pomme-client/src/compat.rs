@@ -55,6 +55,7 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
     ("citadel", include_str!("../../modded/compat/citadel.json")),
+    ("curios", include_str!("../../modded/compat/curios.json")),
     (
         "dragonmounts",
         include_str!("../../modded/compat/dragonmounts.json"),
@@ -71,6 +72,7 @@ pub const FILES: &[(&str, &str)] = &[
         "enchdesc",
         include_str!("../../modded/compat/enchdesc.json"),
     ),
+    ("inmis", include_str!("../../modded/compat/inmis.json")),
     (
         "fastpaintings",
         include_str!("../../modded/compat/fastpaintings.json"),
@@ -99,6 +101,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "shieldexp",
         include_str!("../../modded/compat/shieldexp.json"),
+    ),
+    (
+        "storagenetwork",
+        include_str!("../../modded/compat/storagenetwork.json"),
     ),
     (
         "tradingpost",
@@ -142,6 +148,25 @@ pub fn menu(menu: MenuKind) -> MenuKind {
         .get(menu.to_str())
         .and_then(|like| like.parse().ok())
         .unwrap_or(menu)
+}
+
+/// Where some mods' menus show the player: x, y, width and height.
+static PLAYERS: LazyLock<HashMap<String, [f32; 4]>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        player_in_menu: HashMap<String, [f32; 4]>,
+    }
+    let files = FILES.iter();
+    files
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.player_in_menu)
+        .collect()
+});
+
+/// Where the menu type `menu` shows the player.
+pub fn player_in_menu(menu: &str) -> Option<[f32; 4]> {
+    PLAYERS.get(menu).copied()
 }
 
 /// Mods' items whose use does on the client what one of our keys does, such as

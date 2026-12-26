@@ -2955,6 +2955,11 @@ impl AppCore {
                 }
                 NetworkEvent::Jade(data) => game.mod_screens.jade.hear(*data),
                 NetworkEvent::MenuData(data) => game.menu_data = data,
+                NetworkEvent::ItemList(list) => {
+                    if let Some(open) = &mut game.open_container {
+                        open.recorded.stock.hear(list);
+                    }
+                }
                 NetworkEvent::Traders(message) => {
                     if let Some(open) = &mut game.open_container
                         && let Some(merchant) = &mut open.merchant
@@ -3174,6 +3179,8 @@ impl AppCore {
                         &menu_data,
                         &game.waystones,
                     );
+                    let recorded =
+                        crate::app::phases::recorded::opened(game, menu_type.to_str(), &menu_data);
                     if let Some(screen) = screen {
                         if game.inventory_open || game.recipe_book_ui.captures_typing() {
                             game.recipe_book_ui
@@ -3201,6 +3208,7 @@ impl AppCore {
                                 .then(crate::ui::stonecutter::StonecutterState::default),
                             merchant: (screen == ContainerScreen::Merchant)
                                 .then(crate::ui::merchant::MerchantState::default),
+                            recorded,
                             state_id: 0,
                         });
                         game.mod_screens.waystones =

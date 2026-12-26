@@ -932,6 +932,7 @@ pub(crate) use item_nbt::stored_stacks;
 use modded::Modded;
 
 pub mod trading_post;
+pub(crate) use modded::item_patch;
 pub use modded::{is_recorded_vanilla, modded_entity, recorded_entity, tagged_stack};
 
 mod tables;

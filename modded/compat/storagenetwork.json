@@ -1,0 +1,43 @@
+{
+  "menu_keys": { "storage_remote": { "channel": "storagenetwork:main_channel", "data": [13] } },
+  "item_list": {
+    "channel": "storagenetwork:main_channel",
+    "list": 2,
+    "ask": [
+      {
+        "channel": "storagenetwork:main_channel",
+        "data": ["0400000000", { "is": "nothing", "as": "tag" }, "0000"]
+      }
+    ],
+    "take": [
+      {
+        "channel": "storagenetwork:main_channel",
+        "data": [
+          "04",
+          { "is": "mouse", "as": "int" },
+          { "is": "choice", "as": "tag" },
+          { "is": "shift", "as": "byte" },
+          { "is": "control", "as": "byte" }
+        ]
+      }
+    ],
+    "put": [
+      {
+        "channel": "storagenetwork:main_channel",
+        "data": ["0300000000", { "is": "mouse", "as": "int" }]
+      }
+    ],
+    "sort": ["tag.storagenetworksort", "held.sort"],
+    "sorts": ["amount", "name", "mod"],
+    "reversed": ["tag.storagenetworkdir", "held.down"],
+    "focus": ["tag.autoFocus", "held.autoFocus"],
+    "menus": {
+      "storagenetwork:request": { "at": [8, 10], "columns": 9, "rows": 4, "search": [81, 96, 85, 9], "put": [8, 8, 161, 82] },
+      "storagenetwork:crafting_remote": { "at": [8, 10], "columns": 9, "rows": 4, "search": [81, 96, 85, 9], "put": [8, 8, 161, 82] },
+      "storagenetwork:inventory": { "at": [8, 10], "columns": 9, "rows": 8, "search": [81, 160, 85, 9], "put": [8, 8, 161, 164] },
+      "storagenetwork:inventory_remote": { "at": [8, 10], "columns": 9, "rows": 8, "search": [81, 160, 85, 9], "put": [8, 8, 161, 164] },
+      "storagenetwork:request_expanded": { "at": [10, 10], "columns": 25, "rows": 21, "search": [161, 396, 85, 9], "put": [8, 8, 457, 382] },
+      "storagenetwork:expanded_remote": { "at": [10, 10], "columns": 25, "rows": 21, "search": [161, 396, 85, 9], "put": [8, 8, 457, 382] }
+    }
+  }
+}

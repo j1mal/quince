@@ -31,6 +31,7 @@ pub mod known_packs;
 mod legacy_environment;
 mod lifecycle_wire;
 mod locator;
+pub mod old_items;
 mod player_info_wire;
 mod player_wire;
 mod recipe_wire;
@@ -274,6 +275,8 @@ pub enum NetworkEvent {
     },
     /// What the mod's menu that opens next starts from.
     MenuData(Vec<u8>),
+    /// What there is in the storage whose screen is open, and how many.
+    ItemList(Vec<(pomme_item::ItemStack, i32)>),
     EntityEquipment {
         entity_id: i32,
         slots: Vec<(EquipmentSlot, ItemStack)>,

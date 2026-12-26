@@ -568,6 +568,23 @@ fn named_item_components(item: &str, nbt: &[u8]) -> Option<Vec<(u32, Box<[u8]>)>
     }
 }
 
+/// The components a 1.20.1 stack of `item` with `tag` has here, the tag itself
+/// among them.
+pub(crate) fn item_patch(
+    item: &str,
+    tag: &simdnbt::owned::NbtCompound,
+) -> pomme_protocol::item::ComponentPatch {
+    let mut nbt = vec![TAG_COMPOUND];
+    tag.write(&mut nbt);
+    let own = custom_data_id().map(|id| (id, nbt.into()));
+    let mut added: Vec<(u32, Box<[u8]>)> = own.into_iter().collect();
+    added.extend(item_nbt::components(item, tag));
+    pomme_protocol::item::ComponentPatch {
+        added,
+        removed: Vec::new(),
+    }
+}
+
 /// One `item`, `name` to the pack, with the tag that `nbt` is as a file, as it
 /// would come from the server.
 pub fn tagged_stack(

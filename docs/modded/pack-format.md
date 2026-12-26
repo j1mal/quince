@@ -150,7 +150,8 @@ game loads, colour blocks and draw their own mobs and screens. The same exporter
 in a real client records the results into an existing server export:
 
 1. Start the server with `-Dpomme.export.dir=<folder>`, and
-   `-Dpomme.export.menus=<player>` to have it open every menu it can for them.
+   `-Dpomme.export.menus=<player>` to have it open every menu it can for them;
+   `-Dpomme.export.menu=<pattern>` keeps it to some types. The client writes only the screens with `-Dpomme.export.only=screens`.
 2. Once it logs "Pack export written", start the game with the same pack, the
    exporter, `-Dpomme.export.client=<folder>` and
    `-Dpomme.export.connect=<host:port>`. It joins, writes its part and quits. The same settings can
@@ -235,7 +236,26 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   `bars` are the images that follow one of the menu's numbers: `value` is which,
   `empty` and `full` the edges (left, top, right, bottom, then the same in the
   texture) with none and all of it shown, `max` the number that fills it or `of` a
-  fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0.
+  fixed one; `idle` ones show at 0 too. Without `empty` it is a light, on while the number isn't 0, or
+  with `bit` while that bit of it is set. All that follows may be missing, as in older exports:
+  - `buttons`: `rect`, `tips` (its tooltip), `hover` (images drawn while pointed at), `send` (the messages a press sends),
+    `put` (those sent with an item on the cursor; with `ghost` the item then shows there, `one` or the `whole` stack), `slot` (it is this slot, while
+    empty), `closes`, and `to`, the look it leads to: 0 is the recording itself, 1 its first `looks`.
+  - A message is `{"button": n}`, vanilla's, or `{"channel", "data": [parts]}`. A part is bytes in hexadecimal or
+    `{"is", "as"}`: a `block`, `entity`, `menu` (its number), `player`, the stack on the `cursor`, `choice` (the stack chosen),
+    as a `long`, three `ints`, `int`, `varint`, `byte`, `uuid`, `name`, `tag` or `item`.
+  - `looks`: how else the screen can look, each a whole recording (without `slots` if they are the same). `when` in all of
+    them tells them apart, by `number.N` (the menu's numbers), `block.<property>`, `tag.<path>` (what the server sent of the
+    block entity), `held.<path>` (the tag of the item in hand) and `filled` (something is in one of the `filled` slots).
+  - A text with a `fact` is the value of that fact, named as in `when`; `centred` keeps its middle.
+  - `ghosts`: where in the block entity's tag the list of those items is, each with its number as `Slot`.
+  - `sizes`: whole recordings of the same menu with other numbers of slots.
+  - `scroll`: the wheel's messages `down` and `up`, how far a step moves the slots (`shift`), how many `steps` there are or
+    how much of a `number` makes one (`per`), and the scroll bar's `handle` with its lowest place (`end`).
+  - `choices`: a list to choose from. `lists` has what each item can become, `slot` where that item goes (-1 for one clicked
+    in the inventory), `layouts` how a list from so many entries (`from`) is drawn: its `cells`, `images`, `texts`, and what
+    differs with the second cell pointed at (`hover`) or `chosen`. Choosing sends `send`; `number` is the menu's number
+    that says which is chosen; `take` are buttons that take the choice.
 - `idle.json`: `{"recordings": [{"chance", "ticks"}], "blocks": {name: [states]}}`. The exporter lets every block tick in
   an empty level. A recording has the share of ticks on which something came of it and some of those ticks, each a list of
   particles `[options as in a command, x, y, z, vx, vy, vz]` and sounds `[id, source, x, y, z, volume, pitch]`, from the

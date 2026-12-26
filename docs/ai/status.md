@@ -59,7 +59,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Seasons | Serene Seasons' grass, leaf and birch colours, and snow instead of rain in winter; early spring, mid autumn and mid winter matched the real client side by side. The colours are the pack's own settings, in our compat file; a server that changed them isn't followed |
 | Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
-| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists show as they were recorded and do nothing |
+| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists show as they were recorded and do nothing until the pack is exported again: the code that presses them is written and unit tested, but **never seen in game** |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End, getting everything back from the grave after a death |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 
@@ -147,7 +147,8 @@ Sophisticated Storage (barrels only).
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
-3. Buttons of recorded screens. Then the menu types not recorded.
+3. Buttons of recorded screens: record the pack's screens again (the exporter's last fixes never ran to the end), then try
+   Storage Network, Inmis backpacks, Curios, cables, the sawmill and Chipped's workbenches in game. Then the menu types not recorded.
 4. The owner's request: client-side features (minimap, block info, bars, recipe viewer, quest book, ...) must follow each
    pack: on only if the pack has that mod, matching the one it uses (another pack may have a different minimap, or none).
    Today the map asks for `xaerominimap`, Jade for `jade`, bars for `overflowingbars`; check every such feature, and list
