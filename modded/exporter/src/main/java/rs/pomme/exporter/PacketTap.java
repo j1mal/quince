@@ -90,7 +90,7 @@ final class PacketTap extends ChannelDuplexHandler {
             // Messages leave on the connection's own thread, in order.
             game.getConnection().getConnection().channel().eventLoop().submit(() -> {}).get();
         } catch (Exception e) {
-            return List.of();
+            return new ArrayList<>();
         }
         synchronized (sent) {
             List<Sent> all = new ArrayList<>(sent);

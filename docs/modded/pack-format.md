@@ -132,7 +132,8 @@ game loads, colour blocks and draw their own mobs and screens. The same exporter
 in a real client records the results into an existing server export:
 
 1. Start the server with `-Dpomme.export.dir=<folder>`, and
-   `-Dpomme.export.menus=<player>` to have it open every menu it can for them.
+   `-Dpomme.export.menus=<player>` to have it open every menu it can for them;
+   `-Dpomme.export.menu=<pattern>` keeps it to some types. The client writes only the screens with `-Dpomme.export.only=screens`.
 2. Once it logs "Pack export written", start the game with the same pack, the
    exporter, `-Dpomme.export.client=<folder>` and
    `-Dpomme.export.connect=<host:port>`. It joins, writes its part and quits. The same settings can

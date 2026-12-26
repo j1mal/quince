@@ -165,9 +165,8 @@ final class ScreenSession {
         Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
         List<AbstractWidget> hidden = new ArrayList<>();
         for (GuiEventListener child : screen.children()) {
-            if (child instanceof EditBox box) {
-                box.setFocused(false); // its cursor blinks
-            } else if (child instanceof AbstractWidget widget && widget.visible && foreign(widget)) {
+            child.setFocused(false); // an outline, or a cursor that blinks
+            if (child instanceof AbstractWidget widget && widget.visible && foreign(widget)) {
                 widget.visible = false;
                 hidden.add(widget);
             }
@@ -184,7 +183,10 @@ final class ScreenSession {
 
     /** Whether a mod that the screen's own doesn't know put it there. */
     private boolean foreign(Object part) {
-        String from = part.getClass().getModule().getName();
+        return foreign(part.getClass().getModule().getName());
+    }
+
+    private boolean foreign(String from) {
         String own = screen.getClass().getModule().getName();
         if (from == null || own == null || from.equals(own) || from.equals("minecraft") || from.equals("forge")) {
             return false;
@@ -658,6 +660,7 @@ final class ScreenSession {
             return null;
         }
         List<PacketTap.Sent> sent = tap.take(game);
+        sent.removeIf(message -> foreign(message.channel().split(":")[0]));
         if (sent.isEmpty()) {
             return null;
         }
