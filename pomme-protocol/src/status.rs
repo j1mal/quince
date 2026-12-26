@@ -89,7 +89,7 @@ fn frame(phase: Phase, name: &str) -> Vec<u8> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StatusPacket {
-    Response(ServerStatus),
+    Response(Box<ServerStatus>),
     /// The `time` of the ping it answers.
     Pong(i64),
 }
@@ -179,7 +179,7 @@ pub fn read(name: &str, r: &mut Reader) -> Option<DecodeResult<StatusPacket>> {
             serde_json::from_str(payload)
                 .ok()
                 .and_then(ServerStatus::from_json)
-                .map(StatusPacket::Response)
+                .map(|status| StatusPacket::Response(Box::new(status)))
                 .ok_or_else(|| r.error("status isn't a JSON object"))
         }),
         "pong_response" => r.i64().map(StatusPacket::Pong),
@@ -342,7 +342,7 @@ mod tests {
         let frame = [0, 2, b'{', b'}', 9, 9, 9];
         assert_eq!(
             read_frame(&frame),
-            Ok(StatusPacket::Response(ServerStatus::default()))
+            Ok(StatusPacket::Response(Box::default()))
         );
     }
 

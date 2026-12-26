@@ -162,7 +162,7 @@ pub async fn request_status(server: &ServerAddr) -> Result<(ServerStatus, Conn),
         .await
         .map_err(|e| format!("Status request failed: {e}"))?;
     match read_status(&mut conn).await {
-        Ok(StatusPacket::Response(status)) => Ok((status, conn)),
+        Ok(StatusPacket::Response(status)) => Ok((*status, conn)),
         Ok(StatusPacket::Pong(_)) => Err("Unexpected packet".into()),
         Err(e) => Err(format!("Read failed: {e}")),
     }
