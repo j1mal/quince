@@ -1567,6 +1567,11 @@ impl Renderer {
         self.camera.orientation()
     }
 
+    /// How high the world's view is, in radians.
+    pub fn view_height(&self, partial_tick: f32) -> f32 {
+        self.camera.fov_radians(partial_tick)
+    }
+
     pub fn camera_rotation_deg(&self) -> (f32, f32) {
         self.camera.rotation_deg()
     }

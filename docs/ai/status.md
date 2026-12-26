@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-25. Keep this short and true: it is what the next session starts from.
+Updated 2026-12-26. Keep this short and true: it is what the next session starts from.
 
 **Goal:** play the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server, properly.
 **Now:** it joins, looks right beside the real client, and the basics of survival work in scripted tests: crafting,
@@ -32,6 +32,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Fast Paintings | Its hung pictures draw as in the real client, of any size |
 | Blocks that show others | Seen beside the real client: carpets on stairs and slabs, wall lanterns, tool hooks, flower boxes, sign posts with their arrows, rope knots, Twilight Forest's moss and clover patches. Left out: writing on arrows, chalk on blackboards, the tool on a hook, signs beside anything but a fence sit as at a fence |
 | Twilight Forest's castle doors and giant blocks | Match the real client side by side |
+| Head inside a block | The block's dark picture covers the view, in Pomme too; matches the real client in stone, a log and a mod's block |
 | Bells | The body and its swing when rung, in Pomme too. The body seen beside the real client in every position; the swing seen only here |
 | Blocks still wrong | BetterEnd's flower pots until the models are exported again; Twilight Forest's aurora blocks keep one colour and its force fields lack their arms; `minecraft:grass` under Stay True; My Nether's Delight's double magma cake |
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |

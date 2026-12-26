@@ -3631,6 +3631,27 @@ fn camera_target(game: &GameState) -> Option<HitResult> {
         .then_some(game.interaction.target)?
 }
 
+/// The picture of the block the player's head is in, if that is what they
+/// see.
+fn block_over_view(
+    game: &GameState,
+    gfx: &Gfx,
+) -> Option<crate::renderer::chunk::atlas::AtlasRegion> {
+    if !gfx.renderer.is_first_person()
+        || crate::player::is_spectator(game.player.game_mode)
+        || game.player.is_sleeping()
+    {
+        return None;
+    }
+    let width = crate::player::PLAYER_HALF_WIDTH * 2.0;
+    let pos = super::in_wall::block_over_view(*game.player.eye_pos(), width, |pos| {
+        block_state_data_at(game, pos)
+    })?;
+    let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+    let registry = game.block_registry.render_view();
+    game.particle_store.block_picture(state, registry)
+}
+
 fn block_state_data_at(
     game: &GameState,
     pos: crate::position::BlockPos,
@@ -6856,6 +6877,15 @@ pub fn update_game(
             anchor,
         );
     }
+    let in_wall = block_over_view(game, gfx);
+    if let Some(sprite) = in_wall {
+        custom_quads.push(super::in_wall::quad(
+            sprite,
+            (gfx.renderer.camera_render_position() - anchor).as_vec3(),
+            gfx.renderer.camera_orientation(),
+            gfx.renderer.view_height(partial_tick),
+        ));
+    }
     gfx.renderer.set_custom_geometry(
         custom_quads,
         ((game.sky_state.game_time % 24000) as f32 + partial_tick) / 24000.0,
@@ -7058,7 +7088,7 @@ pub fn update_game(
         player_light,
         shown_hands,
         game.scoreboard.member_team_color(&core.user.username),
-        renders_first_person_hand(game),
+        renders_first_person_hand(game) && in_wall.is_none(),
         destroy_info,
         block_outline,
         game.show_chunk_borders,

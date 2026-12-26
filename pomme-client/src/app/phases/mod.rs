@@ -24,6 +24,7 @@ pub mod flame;
 pub mod guardian_beam;
 pub mod in_game;
 pub mod in_menu;
+pub mod in_wall;
 pub mod leash;
 pub mod lightning;
 pub mod mod_blocks;

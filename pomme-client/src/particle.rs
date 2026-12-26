@@ -1189,6 +1189,17 @@ impl ParticleStore {
         }
     }
 
+    /// A state's `getParticleIcon`.
+    pub fn block_picture(
+        &self,
+        state: BlockState,
+        registry: BlockRenderView<'_>,
+    ) -> Option<AtlasRegion> {
+        let faces = registry.get_textures(state)?;
+        let sprite = faces.particle.as_deref().unwrap_or(&faces.top);
+        Some(self.uv_map.get_region(sprite))
+    }
+
     /// `TerrainParticle`'s sprite and color for `state` at `pos`; `None` for
     /// blocks that spawn no terrain particles.
     fn terrain_appearance(
