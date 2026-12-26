@@ -24,8 +24,10 @@ into PrismLauncher meanwhile being picked up, and Quince back at its menu after 
 PrismLauncher missing or signed out, a real install with mods to download by hand. Windows only, in a folder made by
 `tools/make_portable.py`.
 **`Add Modpack`** does the recording and works by itself too. It used to stop every recording after 2 minutes, blaming the
-sign-in, because it couldn't see the running game. The first full Better MC recording (2026-12-26) equals `export-bmc4-official` but for
-61 recorded screens instead of 47 and more recipes; it isn't in `../Quince` yet, and its new screens weren't looked at.
+sign-in, because it couldn't see the running game. The first full
+Better MC recordings (2026-12-26) have what `export-bmc4-official` has, with 61 recorded screens instead of 47. They lack two of
+the old ones, which "didn't stay open": `bountiful:board` and `crabbersdelight:crab_trap_menu`. Next: find out why, look at the
+new screens in game, then give the owner that recording.
 
 ## BMC4
 
