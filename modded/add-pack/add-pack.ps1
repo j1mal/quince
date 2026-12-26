@@ -7,12 +7,17 @@ param(
     [string]$Out,        # the modpacks folder; the one beside Quince if left out
     [string]$Player = 'QuinceExport',
     [int]$Minutes = 30,  # the longest one start of the game may take
-    [switch]$Yes         # ask nothing
+    [switch]$Yes,        # ask nothing
+    [switch]$FromQuince  # started by Quince, which waits for this and then joins
 )
 $ErrorActionPreference = 'Stop'
 
 function Show-Step([string]$text) { Write-Host "`n>>> $text" -ForegroundColor Green }
-function Stop-Here([string]$text) { Write-Host "`n$text" -ForegroundColor Yellow; exit 1 }
+function Stop-Here([string]$text) {
+    Write-Host "`n$text" -ForegroundColor Yellow
+    if ($FromQuince) { Read-Host "`nPress Enter to go back to Quince" | Out-Null }
+    exit 1
+}
 function Confirm-Step([string]$question) {
     if ($Yes) { return $true }
     (Read-Host "$question [y/n]") -match '^\s*y'
@@ -22,10 +27,15 @@ function Read-Setting([string]$file, [string]$key) {
     $line = Get-Content -LiteralPath $file -Encoding UTF8 | Where-Object { $_ -like "$key=*" } | Select-Object -First 1
     if ($line) { $line.Substring($key.Length + 1).Trim('"') }
 }
-# The game this script started, told by its copy's name, and no other.
+# The game this script started, told by its copy's name, and no other. Count it as @(Get-Game).Count:
+# Windows PowerShell gives a single process no Count.
 function Get-Game { @(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($copyName) }) }
 function Stop-Game { Get-Game | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
 
+if ($FromQuince) {
+    $Host.UI.RawUI.WindowTitle = 'Quince - Setting up the modpack'
+    Write-Host 'Quince closed to make room. It opens again by itself when this is done.'
+}
 if (-not $Out) { $Out = Join-Path (Split-Path $PSScriptRoot) 'modpacks' }
 $jar = @("$PSScriptRoot\pomme-exporter*.jar", "$PSScriptRoot\..\exporter\build\libs\pomme-exporter*.jar") |
     ForEach-Object { Get-Item $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
@@ -113,6 +123,12 @@ try {
     # A properties file is Latin-1; other characters are written as escapes.
     $settings = -join ($settings.ToCharArray() | ForEach-Object { if ([int]$_ -gt 126) { '\u{0:x4}' -f [int]$_ } else { $_ } })
     [IO.File]::WriteAllText((Join-Path $stagedGame 'pomme-export.properties'), $settings, [Text.Encoding]::ASCII)
+    # Launch options of an exporter used by hand would win over the file just written.
+    $config = Join-Path $staged 'instance.cfg'
+    if (Test-Path -LiteralPath $config) {
+        $lines = [IO.File]::ReadAllLines($config) -replace '-Dpomme\.[\w.]+=(\\"[^"]*\\"|[^\s"]+)', ''
+        [IO.File]::WriteAllLines($config, $lines)
+    }
     Move-Item -LiteralPath $staged -Destination $copy
     Start-Sleep 4
 
@@ -126,7 +142,7 @@ try {
         $begun = Get-Date
         while ((Get-Date) -lt $end) {
             Start-Sleep 3
-            $running = (Get-Game).Count -gt 0
+            $running = @(Get-Game).Count -gt 0
             $seen = $seen -or $running
             $hit = Select-String -LiteralPath $log -Pattern 'Client export written|(Client|Pack) export failed|Reported exception|encountered an error in a deferred' -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($hit -and $hit.Line -match 'Client export written') { $done = $true; break }
@@ -134,9 +150,9 @@ try {
             if ($seen -and -not $running) { $reason = 'the game closed'; break }
             if (-not $seen -and (Get-Date) -gt $begun.AddMinutes(2)) { throw "PrismLauncher didn't start the game. Look at its window: you may have to sign in to Microsoft there again" }
         }
-        for ($i = 0; $done -and $i -lt 20 -and (Get-Game).Count; $i++) { Start-Sleep 1 }
+        for ($i = 0; $done -and $i -lt 20 -and @(Get-Game).Count; $i++) { Start-Sleep 1 }
         Stop-Game
-        for ($i = 0; $i -lt 20 -and (Get-Game).Count; $i++) { Start-Sleep 1 }
+        for ($i = 0; $i -lt 20 -and @(Get-Game).Count; $i++) { Start-Sleep 1 }
     }
     if ($done -and -not (Test-Path -LiteralPath (Join-Path $partial 'pack.json'))) { $done = $false; $reason = 'the export is incomplete' }
     if ($done) {
@@ -153,8 +169,12 @@ try {
     Start-Sleep 1
     # All were made above, under names of our own.
     foreach ($ours in $copy, $staged, $partial) {
-        if (Test-Path -LiteralPath $ours) { Remove-Item -LiteralPath $ours -Recurse -Force -ErrorAction SilentlyContinue }
+        # Windows lets go of an ended game's files a little later.
+        for ($i = 0; $i -lt 10 -and (Test-Path -LiteralPath $ours); $i++) {
+            if ($i) { Start-Sleep 1 }
+            Remove-Item -LiteralPath $ours -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 if (-not $done) { Stop-Here "'$Name' wasn't added: $reason. If there is a '$Name failed.log' in the modpacks folder, it says more." }
-Show-Step "Done. '$Name' is in Quince now. Press Refresh in the server list if the game is open."
+Show-Step $(if ($FromQuince) { "Done. Quince opens again now." } else { "Done. '$Name' is in Quince now. Press Refresh in the server list if the game is open." })

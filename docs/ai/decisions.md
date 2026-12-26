@@ -2,6 +2,15 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-26: PrismLauncher installs packs; Set Up only guides, checks and records.** The owner's choice. Prism covers every
+  site and homemade packs, and its window already handles mods that must be downloaded by hand; its command line can't install
+  silently. An installer of ours would need a CurseForge API key.
+- **2026-12-26: a pack is recognised by its mods, before it is recorded.** Better Compatibility Checker has code to put the
+  pack's name in the ping, but version 4.0.8 for Forge doesn't switch it on (seen in a real ping and in its mixin list). Reading
+  ids and versions from the jars works for any pack, and names skipped mods before a recording of 10 minutes or more.
+- **2026-12-26: Quince waits, windowless, while a pack is recorded.** It can then start itself again with its own arguments; the
+  helper gets the instance's and folder's names only, nothing a server sent.
+
 - **2026-12-25: the creative search is JEI's, with JEI's own texts from the export.** ModernFix hands the search box to JEI in
   this pack, so its rules and order are what players see there. JEI's texts are exported rather than rebuilt from tooltips,
   because mods and JEI's settings change them. Without `jei` in the export the search stays vanilla's.

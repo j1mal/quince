@@ -19,8 +19,8 @@ const PARTIAL: &str = "partial";
 /// The field of a server's entry that is ours.
 const FIELD: &str = "quince";
 /// In every Forge server's list, so they tell packs apart no better than
-/// nothing.
-const BASE: [&str; 2] = ["minecraft", "forge"];
+/// nothing. The last is our exporter.
+const BASE: [&str; 3] = ["minecraft", "forge", "pommeexport"];
 /// The least share of the server's mods a pack must have, in percent. Two
 /// versions of Better MC share 96.
 const LEAST_SHARED: usize = 90;
@@ -61,6 +61,60 @@ pub enum Needed<'a> {
     Hidden,
     /// Its ping hasn't answered yet.
     Unknown,
+}
+
+/// How a pack's mods compare with a server's.
+#[derive(Debug, Default, PartialEq)]
+pub struct Fit {
+    /// The server's mods the pack has.
+    pub shared: usize,
+    /// Those of them in the server's version, and in another.
+    pub same: usize,
+    pub other: usize,
+    /// The ids of those it lacks. One that only servers need isn't counted.
+    pub missing: Vec<String>,
+}
+
+impl Fit {
+    /// `have` is versions by mod id.
+    pub fn of(have: &HashMap<String, String>, server: &[ServerMod]) -> Self {
+        let mut fit = Self::default();
+        for entry in server.iter().filter(|entry| !BASE.contains(&&*entry.id)) {
+            // Some mods give an empty version: any will do, or none at all.
+            let version = entry.version.as_ref().filter(|version| !version.is_empty());
+            match (have.get(&entry.id), version) {
+                (Some(ours), version) => {
+                    fit.shared += 1;
+                    match version {
+                        Some(theirs) if ours == theirs => fit.same += 1,
+                        Some(_) => fit.other += 1,
+                        None => {}
+                    }
+                }
+                (None, Some(_)) => fit.missing.push(entry.id.clone()),
+                // One without a version is the server's own business.
+                (None, None) => {}
+            }
+        }
+        fit
+    }
+
+    /// How many of the server's mods a player surely needs, the same for every
+    /// pack.
+    pub fn wanted(&self) -> usize {
+        self.same + self.other + self.missing.len()
+    }
+
+    /// Whether so many versions differ that it isn't just a mod or two giving
+    /// a wrong one.
+    pub fn outdated(&self) -> bool {
+        self.other * 20 > self.wanted()
+    }
+
+    /// Whether enough is shared for this to be the server's pack.
+    pub fn enough(&self) -> bool {
+        self.shared > 0 && self.shared * 100 >= (self.shared + self.missing.len()) * LEAST_SHARED
+    }
 }
 
 #[derive(Default)]
@@ -173,22 +227,10 @@ impl Packs {
     /// the most in the same version, then the fewest others. Packs that still
     /// tie can't be told apart, unless one is loaded already.
     fn matching(&self, mods: &[ServerMod]) -> Option<&InstalledPack> {
-        let mods = || (mods.iter()).filter(|entry| !BASE.contains(&&*entry.id));
         let score = |pack: &InstalledPack| {
-            // One without a version is the server's own business.
-            let wanted = mods()
-                .filter(|entry| entry.version.is_some() || pack.mods.contains_key(&entry.id))
-                .count();
-            let shared = mods().filter(|entry| pack.mods.contains_key(&entry.id));
-            let same = shared
-                .clone()
-                .filter(|entry| pack.mods.get(&entry.id) == entry.version.as_ref())
-                .count();
-            let shared = shared.count();
-            let fits = shared > 0
-                && shared * 100 >= wanted * LEAST_SHARED
-                && pack.mods.len() <= (shared + BASE.len()) * MOST_EXTRA;
-            fits.then_some((shared, same, std::cmp::Reverse(pack.mods.len())))
+            let fit = Fit::of(&pack.mods, mods);
+            let fits = fit.enough() && pack.mods.len() <= (fit.shared + BASE.len()) * MOST_EXTRA;
+            fits.then_some((fit.shared, fit.same, std::cmp::Reverse(pack.mods.len())))
         };
         let scored: Vec<_> = (self.0.iter())
             .filter_map(|pack| Some((score(pack)?, pack)))
@@ -355,6 +397,30 @@ mod tests {
             Some("other")
         );
         assert_eq!(matched(&packs, &[("x", None)]), None);
+    }
+
+    #[test]
+    fn a_fit_names_what_is_missing() {
+        let have = pack("p", &[("forge", "47"), ("a", "1"), ("b", "1"), ("c", "1")]).mods;
+        let wanted = server(&[
+            ("forge", Some("48")),
+            ("a", Some("1")),
+            ("b", Some("2")),
+            ("c", None),
+            ("d", Some("1")),
+            ("e", None),
+            ("f", Some("")),
+        ]);
+        let fit = Fit::of(&have, &wanted);
+        let expected = Fit {
+            shared: 3,
+            same: 1,
+            other: 1,
+            missing: vec!["d".into()],
+        };
+        assert_eq!(fit, expected);
+        assert_eq!(fit.wanted(), 3);
+        assert!(!fit.enough());
     }
 
     #[test]

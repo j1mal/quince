@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use super::pack_setup::{Outcome, Setup};
 use super::*;
 use crate::mod_packs::{Choice, Needed, Packs};
 use crate::restart::{self, Target};
@@ -31,6 +32,8 @@ enum Step {
     Restart(Option<(String, PathBuf)>),
     /// Why the pack isn't known.
     Problem(String),
+    /// Getting the pack from PrismLauncher.
+    SetUp(Setup),
 }
 
 impl Modpacks {
@@ -109,6 +112,17 @@ impl MainMenu {
         }
     }
 
+    /// The mods the server of `action` named, none if it doesn't.
+    fn server_mods(&self, action: &MenuAction) -> Vec<pomme_forge::status::ServerMod> {
+        let MenuAction::Connect { server, .. } = action else {
+            return Vec::new();
+        };
+        match self.ping_results.read().get(&server.address) {
+            Some(PingState::Success { forge_mods, .. }) => forge_mods.clone().unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     fn ping_address(&self, address: &str) {
         let entry = ServerEntry {
             name: String::new(),
@@ -148,6 +162,28 @@ impl MainMenu {
                 }
             }
         }
+        if let Step::SetUp(setup) = &mut held.step {
+            let (mut result, outcome) =
+                self.build_pack_setup(setup, screen_w, screen_h, input, text_width_fn);
+            match (outcome, held.action) {
+                (None, action) => {
+                    held.action = action;
+                    self.modpack.held = Some(held);
+                }
+                (Some(Outcome::Record { instance, dir }), MenuAction::Connect { server, .. }) => {
+                    self.set_screen(held.back, key_bindings);
+                    restart::recording(Target::Server(server.address), instance, dir);
+                }
+                (Some(outcome), action) => {
+                    self.set_screen(held.back, key_bindings);
+                    if matches!(outcome, Outcome::Join) {
+                        result.action = action;
+                    }
+                }
+            }
+            return result;
+        }
+        let can_set_up = restart::recordings().is_some();
         let (question, detail, yes) = match &held.step {
             Step::Checking(_) => (
                 "Checking which modpack the server uses...".to_owned(),
@@ -164,6 +200,12 @@ impl MainMenu {
                 "The game closes, opens again and joins by itself.".to_owned(),
                 "Restart and Join",
             ),
+            Step::Problem(problem) if can_set_up => (
+                problem.clone(),
+                "Quince can get it from PrismLauncher and then join.".to_owned(),
+                "Set Up",
+            ),
+            Step::SetUp(_) => return empty_result(),
             Step::Problem(problem) => (
                 problem.clone(),
                 "You can choose a modpack with Edit in the server list.".to_owned(),
@@ -182,6 +224,12 @@ impl MainMenu {
         match choice {
             None => self.modpack.held = Some(held),
             Some(false) => self.set_screen(held.back, key_bindings),
+            Some(true) if can_set_up && matches!(held.step, Step::Problem(_)) => {
+                held.step = Step::SetUp(Setup::new(self.server_mods(&held.action)));
+                // Its buttons are others.
+                self.focus = None;
+                self.modpack.held = Some(held);
+            }
             Some(true) => {
                 self.set_screen(held.back, key_bindings);
                 match (held.step, held.action) {

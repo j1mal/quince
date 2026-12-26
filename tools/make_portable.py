@@ -39,8 +39,11 @@ up-to-date graphics driver (with Vulkan 1.2).
 
 Modpacks
 - Each folder in "modpacks" is one modpack. Quince needs the one the server uses.
-- To add one (Forge 1.20.1 only): add the modpack to PrismLauncher, start it there
-  once, then double-click "Add Modpack.cmd" here and wait. It takes a while.
+- To add one (Forge 1.20.1 only): join its server and press Set Up. You need
+  PrismLauncher (prismlauncher.org), signed in with Microsoft: the modpack is
+  installed there, then Quince records it once, which can take 10 minutes or more.
+- Without a server: install the modpack in PrismLauncher, then double-click
+  "Add Modpack.cmd" here.
 - You can copy a finished folder from "modpacks" to your other computers.
 - Those folders hold files made by the mods' authors. Don't upload or share them.
 

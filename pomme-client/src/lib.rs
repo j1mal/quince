@@ -30,6 +30,7 @@ mod particle;
 mod physics;
 mod player;
 mod position;
+mod prism;
 mod recipe;
 mod recipe_table;
 mod renderer;

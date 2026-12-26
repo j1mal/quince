@@ -7,6 +7,7 @@ pub(crate) mod helpers;
 mod main_screen;
 mod modpack;
 mod options;
+mod pack_setup;
 pub(crate) use options::{apply_resource_pack_options, sync_resource_packs};
 mod servers;
 mod splash;
