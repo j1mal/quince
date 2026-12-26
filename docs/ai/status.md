@@ -147,8 +147,14 @@ Sophisticated Storage (barrels only).
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
-3. Buttons of recorded screens: record the pack's screens again (the exporter's last fixes never ran to the end), then try
-   Storage Network, Inmis backpacks, Curios, cables, the sawmill and Chipped's workbenches in game. Then the menu types not recorded.
+3. **Buttons and lists of mods' screens.** The code is in `ui/recorded_screen/`, but no button or list was ever seen working in
+   Quince, only in tests. Seen on 2026-12-26: G opens Curios, as a plain window until it is recorded; B still sets a waypoint
+   when no backpack is worn; Storage Network's request table opens with its recorded look, but its item list stayed empty beside
+   a chest with items on a cable (one try: the network placed by commands may not have connected). Next: a full recording (the
+   exporter's last fixes never ran to the end), then Storage Network, Inmis backpacks, Curios, cables, the sawmill and Chipped's
+   workbenches in game, then the menu types not recorded.
+   About 15,400 creative items, mostly Every Compat's, also show names made from their ids: the exporter's text export
+   (`LangCapture`) was fixed but never completed a run.
 4. The owner's request: client-side features (minimap, block info, bars, recipe viewer, quest book, ...) must follow each
    pack: on only if the pack has that mod, matching the one it uses (another pack may have a different minimap, or none).
    Today the map asks for `xaerominimap`, Jade for `jade`, bars for `overflowingbars`; check every such feature, and list

@@ -21,7 +21,9 @@ const REACH: f64 = 32.0;
 pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
     let mut state = State::default();
     state.list = stock::of_menu(menu);
-    state.player = crate::compat::player_in_menu(menu);
+    // A plain screen has its slots where the player would stand.
+    let recorded = crate::ui::recorded_screen::of_menu(menu).is_some();
+    state.player = crate::compat::player_in_menu(menu).filter(|_| recorded);
     let first = Reader::new(data).block_pos().ok();
     let named = first.map(|(x, y, z)| BlockPos::new(x, y, z)).filter(|at| {
         let near = at.center().distance(*game.player.position) < REACH;
