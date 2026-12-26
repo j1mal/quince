@@ -139,9 +139,9 @@ final class IdleCapture {
         return rows;
     }
 
-    private static <T extends Comparable<T>> boolean tells(Map<BlockState, List<Integer>> found, BlockState state, Property<T> property) {
+    static <T extends Comparable<T>, R> boolean tells(Map<BlockState, R> found, BlockState state, Property<T> property) {
         for (T value : property.getPossibleValues()) {
-            List<Integer> other = found.get(state.setValue(property, value));
+            R other = found.get(state.setValue(property, value));
             if (other != null && !other.equals(found.get(state))) {
                 return true;
             }
@@ -149,7 +149,7 @@ final class IdleCapture {
         return false;
     }
 
-    private static <T extends Comparable<T>> String value(BlockState state, Property<T> property) {
+    static <T extends Comparable<T>> String value(BlockState state, Property<T> property) {
         return property.getName(state.getValue(property));
     }
 

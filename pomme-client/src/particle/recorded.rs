@@ -202,6 +202,23 @@ pub(super) struct Playing {
     light: f32,
     /// How many ticks it has been on the ground.
     landed: u32,
+    /// How much further than its recording it sets out, for one that is drawn
+    /// back to where it was asked for.
+    further: DVec3,
+}
+
+/// The one simple particle whose speed is how far off it starts. There are
+/// only so many recordings of it.
+const PORTAL: &str = "minecraft:portal";
+
+/// How much of its way out a `PortalParticle` is on `tick`: it is made where
+/// it was asked for, and starts from its way's end on its first tick.
+fn drawn_back(tick: i32, life: i32) -> f32 {
+    if tick <= 0 {
+        return 0.0;
+    }
+    let lived = (tick as f32 / (life - 1).max(1) as f32).min(1.0);
+    1.0 + lived - lived * lived * 2.0
 }
 
 impl Playing {
@@ -226,7 +243,7 @@ impl Playing {
     fn at(&self, tick: i32) -> DVec3 {
         let run = self.run;
         let [x, y, z] = [&run.x, &run.y, &run.z].map(|c| f64::from(c.at(tick, run.step)));
-        dvec3(x, y, z)
+        dvec3(x, y, z) + self.further * f64::from(drawn_back(tick, run.life))
     }
 }
 
@@ -329,6 +346,11 @@ impl ParticleStore {
             roll: 0.0,
             light: 0.0,
             landed: 0,
+            further: if recording.name == PORTAL {
+                vel - DVec3::from(run.speed)
+            } else {
+                DVec3::ZERO
+            },
         };
         let at = playing.at(0);
         let mut particle = Particle::base(Kind::Recorded(Box::new(playing)), pos + at, DVec3::ZERO);
@@ -374,6 +396,16 @@ mod tests {
         Box::leak(Box::new(serde_json::from_str(json).unwrap()))
     }
 
+    /// Against the exporter's recording of one 1.3633 off.
+    #[test]
+    fn portal_dust_is_drawn_back() {
+        let x = |tick| 1.3633 * drawn_back(tick, 41);
+        assert_eq!(x(0), 0.0);
+        for (tick, at) in [(6, 1.506), (18, 1.425), (36, 0.382), (40, 0.0)] {
+            assert!((x(tick) - at).abs() < 2.0e-3, "{tick}: {}", x(tick));
+        }
+    }
+
     #[test]
     fn columns_blend_between_the_ticks_kept() {
         let column: Column = serde_json::from_str("[0, 1, 3]").unwrap();
@@ -400,6 +432,7 @@ mod tests {
             roll: 0.0,
             light: 0.0,
             landed: 0,
+            further: DVec3::ZERO,
         };
         let mut particle = Particle::base(
             Kind::Recorded(Box::new(playing)),

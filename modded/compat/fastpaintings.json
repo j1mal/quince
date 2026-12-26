@@ -1,0 +1,5 @@
+{
+  "paintings": {
+    "fastpaintings:painting": { "across": "x_offset", "down": "y_offset", "variant": "variant" }
+  }
+}

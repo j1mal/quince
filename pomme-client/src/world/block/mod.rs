@@ -10,6 +10,7 @@
 //! current world queries and a per-pass RNG, independent of coordinate
 //! sampling.
 
+pub mod banner_items;
 pub(crate) mod block_registry;
 mod block_state_table;
 pub(crate) mod compat;
@@ -25,6 +26,8 @@ pub(crate) mod pictures;
 pub mod render_assets;
 mod render_props;
 pub mod sound;
+pub mod tag_models;
+mod trim_models;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;

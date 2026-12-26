@@ -1,0 +1,9 @@
+{
+  "blockstates": {
+    "comparator": "vanillabackport:comparator",
+    "hay_block": "vanillabackport:hay_block",
+    "redstone_torch": "vanillabackport:redstone_torch",
+    "redstone_wall_torch": "vanillabackport:redstone_wall_torch",
+    "repeater": "vanillabackport:repeater"
+  }
+}

@@ -541,7 +541,7 @@ fn crop_rgba(
     Some((out, cw, ch))
 }
 
-fn apply_palette(mut base: Vec<u8>, key: &[u8], value: &[u8]) -> Vec<u8> {
+pub(crate) fn apply_palette(mut base: Vec<u8>, key: &[u8], value: &[u8]) -> Vec<u8> {
     let mut palette = HashMap::<[u8; 3], [u8; 4]>::new();
     for (key, value) in key.as_chunks::<4>().0.iter().zip(value.as_chunks::<4>().0) {
         if key[3] == 0 {

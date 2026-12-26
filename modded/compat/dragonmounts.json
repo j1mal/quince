@@ -1,5 +1,11 @@
 {
-  "stand_ins": { "dragonmounts:block/dragon_egg_models": "dragonmounts:block/dragon_eggs/fire_dragon_egg" },
+  "stand_ins": { "dragonmounts:block/dragon_egg_models": "minecraft:block/dragon_egg" },
+  "tag_models": {
+    "dragonmounts:dragon_egg": {
+      "tag": ["BlockEntityTag", "Breed"],
+      "models": "dragonmounts:block/dragon_eggs/%s_dragon_egg"
+    }
+  },
   "names": {
     "dragonmounts:dragon_egg": {
       "tag": ["BlockEntityTag", "Breed"],

@@ -33,6 +33,20 @@ pub(super) fn translate_add_experience_orb(ids: &Ids769, payload: &[u8]) -> Opti
     Some(out)
 }
 
+/// `ServerboundPickItemPacket` for the inventory slot `wire::encode_pick_item`
+/// hid in a native `pick_item_from_entity`; nothing for a real one of those.
+pub(super) fn translate_pick_item(old_id: u32, payload: &[u8]) -> Vec<Vec<u8>> {
+    let mut pos = 0;
+    let slot = match wire::read_varint(payload, &mut pos).map(|entity| entity as i32) {
+        Some(entity) if entity < 0 => !entity as u32,
+        _ => return Vec::new(),
+    };
+    let mut out = Vec::new();
+    wire::write_varint(&mut out, old_id);
+    wire::write_varint(&mut out, slot);
+    vec![out]
+}
+
 /// Rewrites a native `set_creative_mode_slot` payload for 1.20.5 to 1.21.4,
 /// whose stack codec doesn't length-prefix each component value as 1.21.5's
 /// `ItemStack.OPTIONAL_UNTRUSTED_STREAM_CODEC` does. Ids are already in the
@@ -144,4 +158,22 @@ pub(super) fn translate_player_chat(id: u32, payload: &[u8]) -> Option<Vec<u8>> 
     wire::write_varint(&mut out, 0);
     out.extend_from_slice(payload);
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slot_to_pick_goes_out_and_an_entity_does_not() {
+        let payload = |frame: Vec<u8>| {
+            let mut pos = 0;
+            wire::read_varint(&frame, &mut pos);
+            frame[pos..].to_vec()
+        };
+        let slot = payload(wire::encode_pick_item(20));
+        assert_eq!(translate_pick_item(0x1A, &slot), [vec![0x1A, 20]]);
+        assert!(translate_pick_item(0x1A, &[5, 0]).is_empty());
+        assert!(translate_pick_item(0x1A, &[]).is_empty());
+    }
 }

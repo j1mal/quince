@@ -1,3 +1,5 @@
+mod old_mobs;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -13,11 +15,13 @@ use crate::player::default_skin;
 use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::block_lighter::{LightLevels, NO_CARDINAL_LIGHTING, UNLIT_LANE};
 use crate::renderer::entity_model::{BakedEntityModel, EntityVertex};
+use crate::renderer::pipelines::armor_glint::ArmorGlint;
 use crate::renderer::pipelines::held_item;
 use crate::renderer::pipelines::lightmap::Lightmap;
 use crate::renderer::pipelines::shaderpack::PackGeometry;
 use crate::renderer::rhi::{self, VertexFormat};
-use crate::renderer::{entity_model, shader, texture_pool, util};
+use crate::renderer::trims::{WornTrim, WornTrims};
+use crate::renderer::{entity_model, glint, shader, texture_pool, util};
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceContent, ResourceId, resource_id};
 use crate::world::block::BedDirection;
@@ -58,10 +62,13 @@ struct EntityInstance {
     uv_params: [f32; 4],
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ArmorRenderInfo {
     pub asset_id: Arc<str>,
     pub dyed_color: Option<u32>,
+    pub trim: Option<WornTrim>,
+    /// Whether the glint slides over it (`ItemStack.hasFoil`).
+    pub foil: bool,
 }
 
 pub fn armor_render_info(item: Option<&ItemStack>, slot: EquipmentSlot) -> Option<ArmorRenderInfo> {
@@ -87,6 +94,8 @@ pub fn equipment_render_info(item: &ItemStack) -> Option<ArmorRenderInfo> {
     Some(ArmorRenderInfo {
         asset_id,
         dyed_color,
+        trim: WornTrim::of(item),
+        foil: item.as_present().is_some_and(glint::shines),
     })
 }
 
@@ -766,25 +775,6 @@ pub(crate) const ARMOR_ALPHA_CUTOFF: f32 = 0.1;
 /// `ENTITY_TRANSLUCENT` and `BREEZE_WIND`'s `ALPHA_CUTOUT`.
 const TRANSLUCENT_ALPHA_CUTOFF: f32 = 0.1;
 
-pub const WOOL_COLOR_RGBA: [[f32; 4]; 16] = [
-    rgb(0xF0F0F0), // 0 white
-    rgb(0xEB8844), // 1 orange
-    rgb(0xC354CD), // 2 magenta
-    rgb(0x6689D3), // 3 light_blue
-    rgb(0xDECF2A), // 4 yellow
-    rgb(0x41CD34), // 5 lime
-    rgb(0xD88198), // 6 pink
-    rgb(0x434343), // 7 gray
-    rgb(0xABABAB), // 8 light_gray
-    rgb(0x287697), // 9 cyan
-    rgb(0x7B2FBE), // 10 purple
-    rgb(0x253192), // 11 blue
-    rgb(0x51301A), // 12 brown
-    rgb(0x3B511A), // 13 green
-    rgb(0xB3312C), // 14 red
-    rgb(0x1E1B1B), // 15 black
-];
-
 const fn rgb(hex: u32) -> [f32; 4] {
     let r = ((hex >> 16) & 0xFF) as f32 / 255.0;
     let g = ((hex >> 8) & 0xFF) as f32 / 255.0;
@@ -792,12 +782,19 @@ const fn rgb(hex: u32) -> [f32; 4] {
     [r, g, b, 1.0]
 }
 
+/// `ColorLerper.Type.SHEEP`: the dye's colour at three quarters, but for
+/// white's.
 pub fn wool_color_tint(color: u8) -> [f32; 4] {
-    WOOL_COLOR_RGBA[(color & 0x0F) as usize]
+    match color & 0x0F {
+        0 => rgb(0xE6E6E6),
+        color => {
+            let [r, g, b, a] = DYE_COLOR_RGBA[color as usize];
+            [r * 0.75, g * 0.75, b * 0.75, a]
+        }
+    }
 }
 
-/// Vanilla `DyeColor.getTextureDiffuseColor` — the modern dye table used by
-/// collar layers (`WOOL_COLOR_RGBA` above is the legacy wool table).
+/// Vanilla `DyeColor.getTextureDiffuseColor`.
 pub const DYE_COLOR_RGBA: [[f32; 4]; 16] = [
     rgb(0xF9FFFE), // 0 white
     rgb(0xF9801D), // 1 orange
@@ -827,11 +824,11 @@ pub fn dye_color_tint(color: u8) -> [f32; 4] {
 
 pub fn jeb_sheep_tint(entity_id: i32, age_in_ticks: u32) -> [f32; 4] {
     let base = (age_in_ticks / 25).wrapping_add(entity_id as u32);
-    let c1 = (base % 16) as usize;
-    let c2 = ((base + 1) % 16) as usize;
+    let c1 = (base % 16) as u8;
+    let c2 = ((base + 1) % 16) as u8;
     let t = (age_in_ticks % 25) as f32 / 25.0;
-    let a = WOOL_COLOR_RGBA[c1];
-    let b = WOOL_COLOR_RGBA[c2];
+    let a = wool_color_tint(c1);
+    let b = wool_color_tint(c2);
     [
         a[0] * (1.0 - t) + b[0] * t,
         a[1] * (1.0 - t) + b[1] * t,
@@ -1131,6 +1128,8 @@ pub struct EntityRenderer {
     texture_sampler_repeat: rhi::backend::Sampler,
     mobs: HashMap<EntityKind, MobEntry>,
     armor_assets: HashMap<String, ArmorAsset>,
+    trims: WornTrims,
+    armor_glint: ArmorGlint,
     armor_meshes: ArmorMeshes,
     player_skins: HashMap<uuid::Uuid, PlayerSkinTexture>,
 }
@@ -1149,6 +1148,8 @@ pub(super) enum BlendMode {
     /// `entityTranslucentCull`): an invisible mob the viewer sees through.
     TranslucentCulled,
     Additive,
+    /// 1.20.1's `EYES`: added whole, so eyes over white come out white.
+    OldEyes,
     /// Depth writes only (`RenderTypes.waterMask`).
     WaterMask,
 }
@@ -3146,18 +3147,25 @@ impl EntityRenderer {
         let texture_sampler_repeat =
             rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST_REPEAT);
         let armor_assets = load_armor_assets(device, texture_layout, texture_sampler, resources);
+        let armor_glint =
+            ArmorGlint::new(device, targets, pipeline_layout, texture_layout, resources);
         let armor_meshes = build_armor_meshes(device);
 
         let mut mobs = HashMap::new();
 
-        for def in defs {
-            let modded = def.adult.first().map(|v| VariantDef {
+        for mut def in defs {
+            old_mobs::restore(&mut def, resources);
+            let modded = |v: &VariantDef| VariantDef {
                 model: v.model.clone(),
                 tex_variants: crate::entity::modded::textures(def.kind),
                 tex_size: v.tex_size,
                 overlay_kind: v.overlay_kind,
                 invisible_outline: v.invisible_outline,
-            });
+            };
+            let modded_babies = old_mobs::has_adult_shaped_baby(def.kind)
+                .then(|| def.baby.as_ref().map(modded))
+                .flatten();
+            let modded = def.adult.first().map(modded);
             let mut build = |v: VariantDef| {
                 build_variants(
                     device,
@@ -3169,11 +3177,12 @@ impl EntityRenderer {
                 )
             };
             let mut adult_variants: Vec<MobVariant> =
-                def.adult.into_iter().flat_map(&mut build).collect();
+                def.adult.into_iter().flat_map(build).collect();
             let modded_variants = modded.map(build);
-            let baby_variants = def.baby.map(build);
+            let modded_babies = modded_babies.map(build);
+            let mut baby_variants = def.baby.map(build);
             let mut adult_overlays: Vec<Vec<MobVariant>> =
-                def.adult_overlays.into_iter().map(&mut build).collect();
+                def.adult_overlays.into_iter().map(build).collect();
             let mut baby_overlays: Vec<Vec<MobVariant>> =
                 def.baby_overlays.into_iter().map(&mut build).collect();
 
@@ -3200,6 +3209,9 @@ impl EntityRenderer {
             }
 
             adult_variants.extend(modded_variants.into_iter().flatten());
+            if let Some(babies) = &mut baby_variants {
+                babies.extend(modded_babies.into_iter().flatten());
+            }
 
             mobs.insert(
                 def.kind,
@@ -3242,6 +3254,8 @@ impl EntityRenderer {
             texture_sampler_repeat,
             mobs,
             armor_assets,
+            trims: WornTrims::read(resources),
+            armor_glint,
             armor_meshes,
             player_skins: HashMap::new(),
         }
@@ -3255,6 +3269,21 @@ impl EntityRenderer {
         destroy_armor_assets(device, &mut self.armor_assets);
         self.armor_assets =
             load_armor_assets(device, self.texture_layout, self.texture_sampler, resources);
+        self.trims.destroy(device);
+        self.trims = WornTrims::read(resources);
+        self.armor_glint
+            .reload(device, self.texture_layout, resources);
+    }
+
+    /// Makes the trims the last frame's armour asked for.
+    pub fn upload_trims(&mut self, device: &rhi::backend::Device) {
+        self.trims
+            .upload(device, self.texture_layout, self.texture_sampler);
+    }
+
+    /// The glint's texture for the inventory's player.
+    pub(crate) fn armor_glint_set(&self) -> rhi::backend::BindGroup {
+        self.armor_glint.set
     }
 
     /// Refresh fixed sheets without discarding player skins or model buffers.
@@ -3415,7 +3444,13 @@ impl EntityRenderer {
         armor: &'a ArmorRenderInfo,
         slot: usize,
     ) -> impl Iterator<Item = (rhi::backend::BindGroup, [f32; 4])> + 'a {
-        self.equipment_layers(armor, move |asset| asset.layers_for(slot))
+        let layers = self.equipment_layers(armor, move |asset| asset.layers_for(slot));
+        let trim = armor
+            .trim
+            .as_ref()
+            .filter(|_| self.armor_assets.contains_key(&*armor.asset_id))
+            .and_then(|trim| self.trims.get(trim, &armor.asset_id, slot == LEGS_SLOT));
+        layers.chain(trim.map(|set| (set, WHITE_TINT)))
     }
 
     /// Vanilla `EquipmentLayerRenderer.renderLayers`: the asset's layers of
@@ -3438,8 +3473,9 @@ impl EntityRenderer {
         &self,
         vis: &[VisEntity<'_>],
         instances: &mut Instances,
-    ) -> Vec<DrawRecord> {
+    ) -> [Vec<DrawRecord>; 2] {
         let mut records = Vec::new();
+        let mut shining = Vec::new();
         for (vi, v) in vis.iter().enumerate() {
             // Equipment moves with the wearer's own animation.
             let worn = |model: &BakedEntityModel| self.compute_anim(v.entry.anim, model, v.info);
@@ -3474,6 +3510,8 @@ impl EntityRenderer {
                 };
                 let layers = self.armor_layers(armor, slot);
                 self.push_equipment_draws(vi, v, mesh, layers, worn, instances, &mut records);
+                let glint = self.glint_layer(armor, |asset| asset.layers_for(slot));
+                self.push_equipment_draws(vi, v, mesh, glint, worn, instances, &mut shining);
             }
             // Vanilla `WingsLayer`: the chest item's `wings` layers.
             if wears_wings(v.info.entity_kind)
@@ -3485,14 +3523,30 @@ impl EntityRenderer {
                     entity_model::compute_elytra_anim(model, v.info.elytra_rot, v.info.is_crouching)
                 };
                 self.push_equipment_draws(vi, v, mesh, layers, anim, instances, &mut records);
+                let glint = self.glint_layer(chest, |asset| &asset.wings);
+                self.push_equipment_draws(vi, v, mesh, glint, anim, instances, &mut shining);
             }
         }
-        records
+        [records, shining]
+    }
+
+    /// The glint over an enchanted piece that draws anything.
+    fn glint_layer<'a>(
+        &'a self,
+        equipment: &'a ArmorRenderInfo,
+        layer_type: impl Fn(&'a ArmorAsset) -> &'a [ArmorTextureLayer] + 'a,
+    ) -> impl Iterator<Item = (rhi::backend::BindGroup, [f32; 4])> + 'a {
+        let drawn = equipment.foil
+            && self
+                .equipment_layers(equipment, layer_type)
+                .next()
+                .is_some();
+        drawn
+            .then(|| (self.armor_glint.set, glint::offset_tint()))
+            .into_iter()
     }
 
     /// One draw per part per equipment layer, posed by `anim`.
-    // TODO: armor trims and foil (`EquipmentLayerRenderer`) need a trim atlas
-    // and an entity glint pass.
     #[allow(clippy::too_many_arguments)]
     fn push_equipment_draws(
         &self,
@@ -3568,6 +3622,7 @@ impl EntityRenderer {
         // Vanilla `wrapDegrees(headRot - bodyRot)`; matters once a model
         // clamps it (equine +-20).
         let local_head_y = crate::entity::wrap_degrees(info.head_y_rot_deg - info.body_y_rot_deg);
+        let is_baby = info.is_baby && !old_mobs::has_adult_shaped_baby(info.entity_kind);
         match anim_type {
             AnimationType::Quadruped => entity_model::compute_quadruped_anim(
                 model,
@@ -3600,7 +3655,7 @@ impl EntityRenderer {
                             / info.fall_flying.map_or(1.0, |glide| glide.speed_value),
                         age_in_ticks: info.age_in_ticks,
                         swing: info.swing_animation(),
-                        is_baby: info.is_baby,
+                        is_baby,
                         is_crouching: info.is_crouching,
                         is_passenger: info.is_passenger,
                         arms: info.player_arms,
@@ -3635,7 +3690,7 @@ impl EntityRenderer {
                 info.walk_anim_speed,
                 info.aggressive,
                 // `getMainHandItemStack() == ItemStack.EMPTY`.
-                !info.is_baby || info.main_hand.is_none_or(|kind| kind == ItemKind::Air),
+                !is_baby || info.main_hand.is_none_or(|kind| kind == ItemKind::Air),
                 info.age_in_ticks,
                 info.attack_time,
             ),
@@ -3710,7 +3765,7 @@ impl EntityRenderer {
                 &entity_model::WolfAnimInputs {
                     is_sitting: info.is_sitting,
                     is_angry: info.is_angry,
-                    is_baby: info.is_baby,
+                    is_baby,
                     tail_angle: info.tail_angle,
                     head_roll_angle: info.head_roll_angle,
                     shake_anim: info.shake_anim,
@@ -3729,7 +3784,7 @@ impl EntityRenderer {
                     lie_down_amount: info.lie_down_amount,
                     lie_down_amount_tail: info.lie_down_amount_tail,
                     relax_state_one_amount: info.relax_state_one_amount,
-                    is_baby: info.is_baby,
+                    is_baby,
                 },
             ),
             AnimationType::Rabbit => entity_model::compute_rabbit_anim(
@@ -3737,7 +3792,7 @@ impl EntityRenderer {
                 info.head_x_rot_deg,
                 local_head_y,
                 info.hop_elapsed_secs,
-                info.is_baby,
+                is_baby,
             ),
             AnimationType::Equine => entity_model::compute_equine_anim(
                 model,
@@ -3747,7 +3802,7 @@ impl EntityRenderer {
                 info.walk_anim_speed,
                 info.age_in_ticks,
                 &entity_model::EquineAnimInputs {
-                    kind: if !info.is_baby {
+                    kind: if !is_baby {
                         entity_model::EquineKind::Adult
                     } else if matches!(info.entity_kind, EntityKind::Donkey | EntityKind::Mule) {
                         entity_model::EquineKind::BabyDonkey
@@ -3773,7 +3828,7 @@ impl EntityRenderer {
                 local_head_y,
                 info.walk_anim_pos,
                 info.walk_anim_speed,
-                info.is_baby,
+                is_baby,
                 &info.armadillo,
             ),
             AnimationType::Hoglin => entity_model::compute_hoglin_anim(
@@ -3781,7 +3836,7 @@ impl EntityRenderer {
                 local_head_y,
                 info.walk_anim_pos,
                 info.walk_anim_speed,
-                info.is_baby,
+                is_baby,
                 info.golem_attack_ticks as i32,
             ),
             AnimationType::Ravager => entity_model::compute_ravager_anim(
@@ -3798,7 +3853,7 @@ impl EntityRenderer {
                 local_head_y,
                 info.walk_anim_pos,
                 info.walk_anim_speed,
-                info.is_baby,
+                is_baby,
                 &info.goat,
             ),
             AnimationType::Wither => entity_model::compute_wither_anim(
@@ -3829,7 +3884,7 @@ impl EntityRenderer {
                     is_fall_flying: info.fall_flying.is_some(),
                     age_in_ticks: info.age_in_ticks,
                     swing_animation: info.swing_animation(),
-                    is_baby: info.is_baby,
+                    is_baby,
                     is_crouching: info.is_crouching,
                     is_passenger: info.is_passenger,
                     has_main_hand_item: info.held_items[info.piglin.left_handed as usize].is_some(),
@@ -3886,7 +3941,7 @@ impl EntityRenderer {
             ),
             AnimationType::Strider => entity_model::compute_strider_anim(
                 model,
-                info.is_baby,
+                is_baby,
                 info.head_x_rot_deg,
                 local_head_y,
                 info.walk_anim_pos,
@@ -3899,7 +3954,7 @@ impl EntityRenderer {
             }
             AnimationType::Axolotl => entity_model::compute_axolotl_anim(
                 model,
-                info.is_baby,
+                is_baby,
                 info.head_x_rot_deg,
                 local_head_y,
                 info.age_in_ticks,
@@ -3914,11 +3969,11 @@ impl EntityRenderer {
                 info.walk_anim_pos,
                 info.walk_anim_speed,
                 info.stand_anim,
-                if info.is_baby { 0.5 } else { 1.0 },
+                if is_baby { 0.5 } else { 1.0 },
             ),
             AnimationType::Fox => entity_model::compute_fox_anim(
                 model,
-                info.is_baby,
+                is_baby,
                 info.head_x_rot_deg,
                 local_head_y,
                 info.walk_anim_pos,
@@ -3928,7 +3983,7 @@ impl EntityRenderer {
             ),
             AnimationType::Panda => entity_model::compute_panda_anim(
                 model,
-                info.is_baby,
+                is_baby,
                 info.head_x_rot_deg,
                 local_head_y,
                 info.walk_anim_pos,
@@ -4186,7 +4241,7 @@ impl EntityRenderer {
     ) -> Option<[glam::Mat4; N]> {
         let entry = self.mobs.get(&info.entity_kind)?;
         let variant = entry.base_variant(info.is_baby, self.effective_variant_index(info));
-        let mut anim = self.compute_anim(entry.anim, &variant.model, info);
+        let mut anim = self.compute_anim(entry.anim, old_mobs::at_rest(entry, variant, info), info);
         // `ArmorStandModel.translateToHand` shows a hidden arm for the item.
         if info.entity_kind == EntityKind::ArmorStand {
             anim.scale.retain(|&(_, scale)| scale != glam::Vec3::ZERO);
@@ -4329,7 +4384,19 @@ impl EntityRenderer {
         // self.mobs and are dropped at the end of this block, before the buffer
         // write below.
         let mut instances = Instances::default();
-        let (opaque, armor, culled, translucent, body, wind, eyes, swirl, water_mask, outline) = {
+        let (
+            opaque,
+            armor,
+            armor_glint,
+            culled,
+            translucent,
+            body,
+            wind,
+            eyes,
+            swirl,
+            water_mask,
+            outline,
+        ) = {
             let mut vis: Vec<VisEntity> = Vec::new();
             for info in entities {
                 let Some(entry) = self.mobs.get(&info.entity_kind) else {
@@ -4345,7 +4412,8 @@ impl EntityRenderer {
                 }
                 let variant = entry.base_variant(info.is_baby, self.effective_variant_index(info));
                 let entity_mat = Self::entity_matrix(info, anchor);
-                let anim = self.compute_anim(entry.anim, &variant.model, info);
+                let anim =
+                    self.compute_anim(entry.anim, old_mobs::at_rest(entry, variant, info), info);
                 // Shared with every overlay that isn't `own_pivots`.
                 let part_transforms = variant.model.compute_part_transforms(&anim);
                 vis.push(VisEntity {
@@ -4444,7 +4512,7 @@ impl EntityRenderer {
             // Vanilla's EMISSIVE eyes and swirl skip the lightmap; Iris lights
             // the swirl through `gbuffers_entities`.
             let opaque = opaque.emit(&vis, &mut instances, false);
-            let armor = self.collect_armor_draws(&vis, &mut instances);
+            let [armor, armor_glint] = self.collect_armor_draws(&vis, &mut instances);
             let culled = culled.emit(&vis, &mut instances, false);
             let translucent = translucent.emit(&vis, &mut instances, false);
             let body = body.emit(&vis, &mut instances, false);
@@ -4466,6 +4534,7 @@ impl EntityRenderer {
             (
                 opaque,
                 armor,
+                armor_glint,
                 culled,
                 translucent,
                 body,
@@ -4514,9 +4583,16 @@ impl EntityRenderer {
         };
 
         let pack_pipeline = self.pack_binding.map(|pack| pack.pipeline);
+        // TODO: worn glint under a shader pack.
+        let armor_glint = if pack_pipeline.is_none() {
+            armor_glint
+        } else {
+            Vec::new()
+        };
         for (layer, pipeline, records) in [
             (None, self.pipeline, opaque),
             (None, self.pipeline, armor),
+            (None, self.armor_glint.pipeline, armor_glint),
             (None, self.culled_pipeline, culled),
             (
                 Some(PackLayer::TranslucentCulled),
@@ -4667,6 +4743,7 @@ impl EntityRenderer {
         device: &rhi::backend::Device,
         targets: rhi::backend::PipelineTargets,
     ) {
+        self.armor_glint.recreate_pipeline(device, targets);
         self.destroy_pipelines(device);
         [
             self.translucent_culled_pipeline,
@@ -4695,6 +4772,8 @@ impl EntityRenderer {
 
     pub fn destroy(&mut self, device: &rhi::backend::Device) {
         destroy_armor_assets(device, &mut self.armor_assets);
+        self.trims.destroy(device);
+        self.armor_glint.destroy(device);
 
         util::destroy_buffers(device, &mut self.camera_buffers);
         util::destroy_buffers(device, &mut self.instance_buffers);
@@ -5360,7 +5439,7 @@ fn create_pipelines(
             device,
             targets,
             layout,
-            BlendMode::Translucent,
+            old_mobs::eyes_blend(),
             ModelInput::Instanced,
         ),
         create_pipeline(
@@ -5468,11 +5547,13 @@ pub(super) fn create_pipeline(
             // Only the translucent eyes overlay skips depth-write (vanilla
             // `EYES`); the opaque base, slime shell, and additive swirl write
             // depth.
-            depth: Some(if blend == BlendMode::Translucent {
-                rhi::DepthState::READ_ONLY
-            } else {
-                rhi::DepthState::WRITE
-            }),
+            depth: Some(
+                if matches!(blend, BlendMode::Translucent | BlendMode::OldEyes) {
+                    rhi::DepthState::READ_ONLY
+                } else {
+                    rhi::DepthState::WRITE
+                },
+            ),
             blend: match blend {
                 BlendMode::Opaque | BlendMode::OpaqueCulled | BlendMode::WaterMask => None,
                 // Glowing eyes, slime shell.
@@ -5480,6 +5561,7 @@ pub(super) fn create_pipeline(
                 | BlendMode::TranslucentDepthWrite
                 | BlendMode::TranslucentCulled => Some(rhi::BlendState::TRANSLUCENT),
                 BlendMode::Additive => Some(SWIRL_BLEND),
+                BlendMode::OldEyes => Some(old_mobs::EYES_BLEND),
             },
             ..rhi::RenderPipelineDesc::new(
                 "entity",

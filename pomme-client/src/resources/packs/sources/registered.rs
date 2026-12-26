@@ -7,7 +7,9 @@ use std::rc::Rc;
 
 use super::symlinks::prepare_pack_path;
 use super::{RepositorySource, SymlinkPolicy};
-use crate::resources::pack_resources::{FileResourcesSupplier, PackType, PathResourcesSupplier};
+use crate::resources::pack_resources::{
+    FileResourcesSupplier, ModPackSupplier, PackType, PathResourcesSupplier,
+};
 use crate::resources::packs::{
     Pack, PackEnablementConfig, PackFormat, PackId, PackLocationInfo, ResourcesSupplier,
 };
@@ -17,16 +19,22 @@ pub(crate) enum PhysicalPack {
     Zip(PathBuf),
     /// An unpacked pack: a mod pack export's assets.
     Folder(PathBuf),
+    /// Either of them: a mod pack's, over its game's own files.
+    ModPack(Box<PhysicalPack>),
 }
 
 impl PhysicalPack {
     fn path(&self) -> &Path {
         match self {
             Self::Zip(path) | Self::Folder(path) => path,
+            Self::ModPack(pack) => pack.path(),
         }
     }
 
     fn prepare(&self, policy: &SymlinkPolicy) -> io::Result<Rc<dyn ResourcesSupplier>> {
+        if let Self::ModPack(pack) = self {
+            return Ok(Rc::new(ModPackSupplier(pack.prepare(policy)?)));
+        }
         let kind = std::fs::symlink_metadata(self.path())?.file_type();
         let (path, kind) = prepare_pack_path(self.path(), kind, policy)?;
         if matches!(self, Self::Folder(_)) {

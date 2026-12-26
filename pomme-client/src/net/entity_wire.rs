@@ -216,7 +216,7 @@ fn entity_event(id: i32, event: i8) -> Option<NetworkEvent> {
 fn native_entity_type(id: u32) -> Option<(EntityKind, Option<Look>)> {
     let id = super::translate::native_id(pomme_protocol::ClientRegistry::EntityType, id)?;
     match EntityKind::from_u32(id) {
-        Some(kind) => Some((kind, None)),
-        None => super::translate::modded_entity(id),
+        Some(kind) if !super::translate::is_recorded_vanilla(id) => Some((kind, None)),
+        _ => super::translate::modded_entity(id),
     }
 }

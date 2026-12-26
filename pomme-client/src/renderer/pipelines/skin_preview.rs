@@ -11,10 +11,10 @@ use crate::renderer::entity_model::{
 };
 use crate::renderer::pipelines::custom_geometry::CustomGeometryPipeline;
 use crate::renderer::pipelines::entity_renderer::{
-    ARMOR_ALPHA_CUTOFF, ARMOR_SUBMIT_ORDER, EntityRenderer, WHITE_TINT,
+    ARMOR_ALPHA_CUTOFF, ARMOR_SUBMIT_ORDER, EntityRenderer, SWIRL_BLEND, WHITE_TINT,
 };
-use crate::renderer::pipelines::held_item;
-use crate::renderer::{PlayerPreview, rhi, shader, util};
+use crate::renderer::pipelines::{armor_glint, held_item};
+use crate::renderer::{PlayerPreview, glint, rhi, shader, util};
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -78,6 +78,7 @@ struct PreviewArmorMesh {
 pub struct SkinPreviewPipeline {
     pipeline: rhi::backend::RenderPipeline,
     armor_pipeline: rhi::backend::RenderPipeline,
+    glint_pipeline: rhi::backend::RenderPipeline,
     pipeline_layout: rhi::backend::PipelineLayout,
     mvp_layout: rhi::backend::BindGroupLayout,
     tex_layout: rhi::backend::BindGroupLayout,
@@ -119,6 +120,7 @@ impl SkinPreviewPipeline {
 
         let pipeline = create_pipeline(device, targets, pipeline_layout);
         let armor_pipeline = create_armor_pipeline(device, targets, pipeline_layout);
+        let glint_pipeline = create_glint_pipeline(device, targets, pipeline_layout);
 
         let uniform_size = std::mem::size_of::<Uniform>() as u64;
         let (mvp_sets, mvp_buffers) =
@@ -171,6 +173,7 @@ impl SkinPreviewPipeline {
         Self {
             pipeline,
             armor_pipeline,
+            glint_pipeline,
             pipeline_layout,
             mvp_layout,
             tex_layout,
@@ -336,7 +339,6 @@ impl SkinPreviewPipeline {
         p: &PlayerPreview,
         entity_renderer: &EntityRenderer,
     ) {
-        pass.set_pipeline(&self.armor_pipeline);
         let mvp_sets = [
             self.mvp_sets[frame],
             self.head_mvp_sets[frame],
@@ -348,7 +350,15 @@ impl SkinPreviewPipeline {
                 continue;
             };
             let mesh = &self.armor_meshes[slot];
-            for (texture_set, tint) in entity_renderer.armor_layers(armor, slot) {
+            let layers: Vec<_> = entity_renderer.armor_layers(armor, slot).collect();
+            let glint = (armor.foil && !layers.is_empty())
+                .then(|| (entity_renderer.armor_glint_set(), glint::offset_tint()));
+            let layers = layers
+                .into_iter()
+                .map(|layer| (layer, &self.armor_pipeline));
+            let glint = glint.map(|glint| (glint, &self.glint_pipeline));
+            for ((texture_set, tint), pipeline) in layers.chain(glint) {
+                pass.set_pipeline(pipeline);
                 push_preview_style(pass, tint, ARMOR_ALPHA_CUTOFF);
                 pass.set_vertex_buffer(0, mesh.buffer.handle());
                 for (mvp_set, (first, count)) in mvp_sets.into_iter().zip(mesh.ranges) {
@@ -421,6 +431,8 @@ impl SkinPreviewPipeline {
     ) {
         self.pipeline.destroy(device);
         self.armor_pipeline.destroy(device);
+        self.glint_pipeline.destroy(device);
+        self.glint_pipeline = create_glint_pipeline(device, targets, self.pipeline_layout);
         self.pipeline = create_pipeline(device, targets, self.pipeline_layout);
         self.armor_pipeline = create_armor_pipeline(device, targets, self.pipeline_layout);
     }
@@ -447,6 +459,7 @@ impl SkinPreviewPipeline {
 
         self.pipeline.destroy(device);
         self.armor_pipeline.destroy(device);
+        self.glint_pipeline.destroy(device);
         self.pipeline_layout.destroy(device);
         util::destroy_bind_groups(
             device,
@@ -578,6 +591,30 @@ fn create_armor_pipeline(
     layout: rhi::backend::PipelineLayout,
 ) -> rhi::backend::RenderPipeline {
     create_pipeline_with_state(device, targets, layout, ARMOR_PREVIEW_STATE)
+}
+
+/// The glint over enchanted armour (`armor_glint.rs`).
+fn create_glint_pipeline(
+    device: &rhi::backend::Device,
+    targets: rhi::backend::PipelineTargets,
+    layout: rhi::backend::PipelineLayout,
+) -> rhi::backend::RenderPipeline {
+    rhi::backend::create_render_pipeline(
+        device,
+        targets,
+        layout,
+        &rhi::RenderPipelineDesc {
+            cull_mode: rhi::CullMode::None,
+            depth: Some(armor_glint::DEPTH),
+            blend: Some(SWIRL_BLEND),
+            ..rhi::RenderPipelineDesc::new(
+                "preview_glint",
+                shader::include_shader!("preview.vert"),
+                shader::include_shader!("preview_glint.frag"),
+                &[rhi::vertex_buffer!(Vertex, [Float32x3, Float32x2])],
+            )
+        },
+    )
 }
 
 fn create_pipeline_with_state(

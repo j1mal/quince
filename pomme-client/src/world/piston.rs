@@ -653,7 +653,7 @@ pub(crate) fn relative(pos: BlockPos, direction: Direction, steps: i32) -> Block
 }
 
 /// Vanilla `Direction.from3DDataValue`.
-fn from_3d_data_value(id: i32) -> Direction {
+pub(super) fn from_3d_data_value(id: i32) -> Direction {
     Direction::VALUES[(id % 6).unsigned_abs() as usize]
 }
 
@@ -717,7 +717,7 @@ pub fn head_of(blocks: BlockStateTable, base: BlockState, short: bool) -> Option
 }
 
 /// Vanilla `BlockState.CODEC`: `{Name, Properties}`.
-fn state_from_nbt(blocks: BlockStateTable, nbt: &NbtCompound) -> Option<BlockState> {
+pub(super) fn state_from_nbt(blocks: BlockStateTable, nbt: &NbtCompound) -> Option<BlockState> {
     let name = nbt.string("Name")?.to_str();
     let name = name.strip_prefix("minecraft:").unwrap_or(&name);
     let mut state = blocks.first_state_of(name)?;

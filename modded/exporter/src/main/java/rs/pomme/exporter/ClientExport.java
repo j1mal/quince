@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -152,6 +153,15 @@ final class ClientExport {
         toured |= event.getMessage().getString().equals(ExporterMod.MENUS_DONE);
     }
 
+    /** For a partial export: what a whole one puts into its resources. */
+    private void writeAssets(Map<String, byte[]> files) throws IOException {
+        for (Map.Entry<String, byte[]> asset : files.entrySet()) {
+            Path file = out.resolve("assets").resolve(asset.getKey());
+            Files.createDirectories(file.getParent());
+            Files.write(file, asset.getValue());
+        }
+    }
+
     private void run(Minecraft game) {
         long start = System.nanoTime();
         try {
@@ -172,20 +182,54 @@ final class ClientExport {
             }
             new TooltipCapture(warnings::add).write(game, out.resolve("tooltips.json"));
             try {
+                new CreativeCapture(warnings::add).write(game, out.resolve("creative_tabs.json"));
+                new PickCapture(warnings::add).write(game, out.resolve("picks.json"));
+            } catch (Throwable e) {
+                warnings.add("creative inventory: " + e);
+            }
+            if ("creative".equals(System.getProperty("pomme.export.only"))) {
+                Map<String, byte[]> files = new TreeMap<>();
+                SheetCapture.run(game.getResourceManager(), warnings::add, files);
+                LangCapture.run(game, warnings::add, files);
+                writeAssets(files);
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, creative inventory only", out);
+                game.stop();
+                return;
+            }
+            try {
                 new IdleCapture(warnings::add).write(game, out.resolve("idle.json"), out.resolve("particles.json"));
             } catch (Throwable e) {
                 warnings.add("idle particles: " + e);
+            }
+            if ("models".equals(System.getProperty("pomme.export.only"))) {
+                BlockCapture blocks = new BlockCapture(warnings::add, new EntityCapture(out.resolve("entities"), warnings::add, vanilla), vanilla);
+                blocks.run(game);
+                new ModelCapture(warnings::add, blocks, vanilla).run(game);
+                writeAssets(blocks.files);
+                ExporterMod.LOG.info("Client export written to {}, block models only", out);
+                game.stop();
+                return;
+            }
+            if ("mobs".equals(System.getProperty("pomme.export.only"))) {
+                new EntityCapture(out.resolve("entities"), warnings::add, vanilla).run(game, true);
+                Map<String, byte[]> textures = new TreeMap<>();
+                for (ResourceLocation texture : vanilla.used) {
+                    try (InputStream in = game.getResourceManager().open(texture)) {
+                        textures.put(VanillaTextures.NAMESPACE + "/" + texture.getPath(), in.readAllBytes());
+                    }
+                }
+                writeAssets(textures);
+                ExporterMod.LOG.info("Client export written to {}, vanilla's mobs only", out);
+                game.stop();
+                return;
             }
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
                 Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
                 SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
-                for (Map.Entry<String, byte[]> picture : pictures.entrySet()) {
-                    Path file = out.resolve("assets").resolve(picture.getKey());
-                    Files.createDirectories(file.getParent());
-                    Files.write(file, picture.getValue());
-                }
+                writeAssets(pictures);
                 Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, tooltips and pictures only", out);
                 game.stop();
@@ -205,8 +249,9 @@ final class ClientExport {
             } catch (Throwable e) {
                 warnings.add("worn items: " + e);
             }
-            entities.run(game);
+            entities.run(game, false);
             SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
+            LangCapture.run(game, warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));
             if (ModList.get().isLoaded("jei")) {
                 try {
@@ -236,6 +281,7 @@ final class ClientExport {
         }
     }
 
+    /** Part of an export, to be put into an earlier one by hand. */
     /** Answers a biome's colours with fixed values, to tell which of them a block uses. */
     private record Tinter(int grass, int foliage, int water, BlockState state) implements BlockAndTintGetter {
         @Override

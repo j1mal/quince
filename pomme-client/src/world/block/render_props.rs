@@ -49,6 +49,8 @@ pub(crate) struct RenderProps {
     shades: bool,
     /// One bit per `Direction` ordinal.
     culls_same: u8,
+    /// Its look isn't its model's alone: a mod's `mimics` or `patches`.
+    shaped_by_mod: bool,
     /// By `Direction` ordinal.
     face_cover: [FaceCover; 6],
 }
@@ -60,6 +62,7 @@ impl RenderProps {
         emissive_rendering: false,
         shades: false,
         culls_same: 0,
+        shaped_by_mod: false,
         face_cover: [FaceCover::Empty; 6],
     };
 
@@ -72,6 +75,9 @@ impl RenderProps {
                 .iter()
                 .filter(|&&direction| culls_same(data, direction))
                 .fold(0, |bits, &direction| bits | 1 << direction as u8),
+            shaped_by_mod: crate::world::mimics::is_mimic(data.id())
+                || crate::renderer::chunk::patches::is_patch(data.id())
+                || crate::renderer::chunk::joined::is_joined(data.id()),
             face_cover: Direction::VALUES.map(|direction| face_cover(data, direction)),
         }
     }
@@ -84,6 +90,10 @@ impl RenderProps {
     /// `direction`.
     pub(crate) fn culls_same(self, direction: Direction) -> bool {
         self.culls_same & 1 << direction as u8 != 0
+    }
+
+    pub(crate) fn shaped_by_mod(self) -> bool {
+        self.shaped_by_mod
     }
 
     pub(crate) fn face_cover(self, direction: Direction) -> FaceCover {
@@ -106,6 +116,7 @@ fn mesh_kind(data: &BlockStateData) -> MeshKind {
         "lava" => MeshKind::Lava,
         // Drawn by the block-entity pipeline; nothing to mesh.
         id if crate::world::block_entity::rendered_kind(id).is_some() => MeshKind::Air,
+        id if crate::world::paintings::is_painting(id) => MeshKind::Air,
         _ => MeshKind::Solid,
     }
 }
@@ -131,21 +142,34 @@ fn shades(data: &BlockStateData) -> bool {
         _ if id.ends_with("stained_glass") || id.ends_with("copper_grate") => false,
         "mud" | "soul_sand" => true,
         "snow" => data.properties().get("layers") == Some("8"),
-        _ => is_collision_shape_full_block(data),
+        // Its shape is that of the block it shows, which only it knows.
+        _ => !crate::world::mimics::is_mimic(id) && is_collision_shape_full_block(data),
     }
 }
 
 /// Vanilla `skipRendering`: `HalfTransparentBlock`, `LiquidBlock` and powder
-/// snow on every side, mangrove roots only above and below.
+/// snow on every side, mangrove roots only above and below, panes and bars
+/// (`IronBarsBlock`) also where they join.
 fn culls_same(data: &BlockStateData, direction: Direction) -> bool {
     match data.id() {
         "mangrove_roots" => matches!(direction, Direction::Up | Direction::Down),
+        id if id.ends_with("_pane") || id.ends_with("_bars") => {
+            let side = match direction {
+                Direction::Up | Direction::Down => return true,
+                Direction::North => "north",
+                Direction::South => "south",
+                Direction::West => "west",
+                Direction::East => "east",
+            };
+            data.properties().get(side) == Some("true")
+        }
         id => data.is_fluid_block() || data.is_half_transparent() || id == "powder_snow",
     }
 }
 
 fn face_cover(data: &BlockStateData, direction: Direction) -> FaceCover {
-    if data.is_air() || !data.light_props().can_occlude {
+    let covers = data.light_props().can_occlude && !crate::world::mimics::is_mimic(data.id());
+    if data.is_air() || !covers {
         return FaceCover::Empty;
     }
     match data.light_props().face_occlusion {

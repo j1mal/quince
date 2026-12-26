@@ -50,6 +50,9 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |
 | Recorded container screens | `ui/recorded_screen.rs` and its folder (`press.rs` messages, `state.rs` looks, `choices.rs`, `scroll.rs`, `stock.rs` storage lists), `app/phases/recorded.rs`, `net/old_items.rs` | `net/handler.rs`, `player/interaction/mod.rs`, `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |
+| A mod's item that does what one of our keys does | `item_keys` in `modded/compat/<mod>.json`, read with `compat::item_key` | `player/interaction/mod.rs`, `app/core.rs` |
+| Creative tabs and their search | `ui/creative_tabs.rs` and `creative_tabs/jei.rs`, from the export's `creative_tabs.json` | `ui/creative_inventory.rs` (`CreativeTab::Pack`), `in_game.rs` |
+| Picking before 1.21.4, where the client does it | `player/pick.rs`, from the export's `picks.json` | `app/core.rs`, `translate_pick_item` in `net/translate/v769.rs` |
 | Recipe viewer | `recipe_table.rs`, `ui/recipe_viewer.rs`, `player/recipe_fill.rs` | the same |
 | Item names from the item's tag, models a mod picks in code | `names` and `stand_ins` in `modded/compat/<mod>.json`, read in `compat.rs` | the same |
 | Mods' server settings | `pomme-forge/src/config.rs`, named by `settings` in `modded/compat/<mod>.json`, read with `compat::setting` | the same |
@@ -65,6 +68,16 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Jade | `net/jade.rs` (questions and answers), `ui/jade.rs`; health of a mod's mob comes as entity data `HEALTH_INDEX` | `build_jade` in `in_game.rs`; names, attributes and health kept in `non_living.rs` |
 | Bars and effects | `ui/pack_hud.rs`; its images are appended to the recorded screens' | `build_hud` in `hud.rs`, `effects_in_inventory.rs`; mods' effects have ids after vanilla's (`mob_effect.rs`); client-only mods are looked up with `pack_tooltips::client_has_mod`, `pack.json` lacks them |
 | Locator bar | `net/locator.rs` turns VanillaBackport's message into Pomme's own waypoint event | One claim in `net/handler.rs` |
+| The old game's looks | `resources/pack_resources/old_game.rs`: a layer under the mod pack's assets with 1.20.1's own block models and block, item and mob textures | `PhysicalPack::ModPack` in `registered.rs` |
+| Mobs as in 1.20.1 | `renderer/pipelines/entity_renderer/old_mobs.rs`: shrunk babies, the old cow and pig, eyes. `entity/modded.rs`: textures by id or health, from `modded/compat/<mod>.json`. Vanilla mobs the export has a recording of are spawned as modded ones (`is_recorded_vanilla` in `net/translate/modded.rs`) | `EntityRenderer::new`, `compute_base_anim` and the two callers of `compute_anim` in `entity_renderer.rs`; `variant_index` and `sheep_extras` in `in_game.rs`; `entity_wire.rs`, `inbound.rs` |
+| Particles mobs give off | `app/mob_particles.rs`, vanilla's own | after `panda_eating_particles` in `core.rs` |
+| Blocks whose models a mod replaces | `blockstates` in `modded/compat/<mod>.json`: a layer above the packs, in the same file | none |
+| Connected textures | `renderer/chunk/connected.rs`: the packs' OptiFine rules (Continuity), from `connected_textures.json`. `renderer/chunk/athena.rs`: the blocks Athena shapes (Chipped), from `connected_models.json` | `emit_quads` and `emit_block_model` in `mesher.rs`, `build_cpu` in `atlas.rs` |
+| Blocks that show other blocks | `world/mimics.rs`, from `mimics` in `modded/compat/<mod>.json`: which key of the block entity names the block, and where it goes | `emit_block_model`, `redraw_mimic` in `core.rs`, `loose_models` in `model.rs`, `shaped_by_mod` in `render_props.rs` |
+| Bells' bodies | `world/bell.rs`, drawn by `mod_blocks::push_bell` | the block entity loop in `in_game.rs`, `BlockEvent` in `core.rs`, `addition_kind` in `block_entity.rs` |
+| Giant blocks and castle doors | `renderer/chunk/joined.rs`, from `giant_blocks` and `outlined_blocks` in the same files | `emit_block_model` |
+| Moss and clover patches | `renderer/chunk/patches.rs`, from `patches` in the same files | `emit_block_model` |
+| Paintings hung as blocks | `world/paintings.rs`, from `paintings` in `modded/compat/<mod>.json`; drawn by `app/phases/mod_blocks.rs` | `mesh_kind` in `render_props.rs`, `in_game.rs` |
 | Light | `world/old_light.rs` and `lightmap_1201.glsl`, for any pack | `lightmap_info` and `eye_lightmap_brightness` in `in_game.rs`, one branch in `lightmap.frag`; `Environment::fixed_time` |
 | Textures far away | `renderer/chunk/old_mips.rs`: 1.20.1's and Embeddium's smaller sizes, and the alpha under which a texel is left out | `build_mip_chain`, `effective_mip_level` and `sprite_padding` in `atlas.rs`, `fog_env.w` in `camera.rs` |
 | Mods' skies | `renderer/pipelines/mod_sky.rs`, from `skies` in `modded/compat/<mod>.json`: parts of the game's sky left out, layers of stars and pictures added, fog and brightness | `draws` in `sky.rs`, `SkyState::mod_sky`, `CameraUniform::new`, the vignette in `in_game.rs` |
@@ -74,6 +87,11 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Pictures by enchantment | `world/block/pictures.rs`, from `item_pictures.json`: flat items of their own | the end of `bake_item_models` in `model.rs`, `resolve_item` in `render_assets.rs` |
 | Items' tags | `net/translate/item_nbt.rs` turns a 1.20.1 tag into the components it became, beside the whole tag as `custom_data`; it also numbers the pack's enchantments, which 1.20.1 never sends | `write_item_patch` in `translate/modded.rs`, `split_registry_data` in `translate/shared.rs` |
 | Tooltips | `ui/pack_tooltips.rs`, from the export's `tooltips.json` and `modded/compat/{quark,enchdesc}.json` | `item_tooltip_lines` in `ui/chat.rs`, `ui/common.rs` (potion names), `menu_overlay.rs` (Forge's wrapping), `object_glyph.rs` (loose textures) |
+| What an item's tag adds to its tooltip | `ui/tag_tooltips.rs` (books, horns, fireworks, crossbows, banners, boxes, lodestones), `ui/shulker_tooltip.rs` (Quark's picture), `ui/slot_hints.rs` ("Right-Click to Equip"), `mining_speed` in `modded/compat/miningspeedtooltips.json` | `ui/chat.rs`, `ui/common.rs`, `glint.rs`, `in_game.rs` where a tooltip is pushed |
+| Banner patterns of 1.20.1 | `world/block/banner_items.rs`, from `banner_patterns` in `modded/compat/<mod>.json` (the old codes); a mesh per item, named after its patterns | `render_assets.rs`, `model.rs`, `banner_layers` in `world/block_entity.rs` |
+| Armour trims | `renderer/trims.rs` (recoloured textures, worn and on icons), `world/block/trim_models.rs` (1.20.1's `trim_type` overrides as a select) | `atlas.rs`, `entity_renderer.rs`, `skin_preview.rs`, `model.rs` |
+| Shimmer on worn armour | `renderer/pipelines/armor_glint.rs`: the armour drawn again where its depth is equal | `entity_renderer.rs`, `skin_preview.rs` |
+| Models a mod picks by a name in the tag or block entity | `world/block/tag_models.rs`, from `tag_models` in `modded/compat/<mod>.json` (dragon eggs) | `model.rs`, `item_model.rs`, `in_game.rs` |
 | Talking to a mod's character | `ui/dialogue.rs`, `dialogues` in compat files ([entities](../modded/entities.md)) | the same |
 | Bosses made of pieces | `entity/body_parts.rs`, `net/body_parts.rs` | `app/phases/non_living.rs`, `player/interaction` |
 | Books on tables | `world/open_book.rs`, for Pomme too; Easy Magic's own block entity type counts as vanilla's | `tick_spawners` and the block entity list in `in_game.rs`, `block_entity.rs` |

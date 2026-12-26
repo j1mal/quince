@@ -2,6 +2,10 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-25: the creative search is JEI's, with JEI's own texts from the export.** ModernFix hands the search box to JEI in
+  this pack, so its rules and order are what players see there. JEI's texts are exported rather than rebuilt from tooltips,
+  because mods and JEI's settings change them. Without `jei` in the export the search stays vanilla's.
+
 - **2026-12-25: a mod's animation of the player is played from its own files, not recorded.** It has to mix with walking,
   looking and both arms, and the files are data the export can carry. The rig, the messages and the names are a row in the
   mod's compat file.

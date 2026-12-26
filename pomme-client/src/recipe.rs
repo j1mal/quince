@@ -210,6 +210,11 @@ impl ItemTags {
         self.tags.get(tag)
     }
 
+    /// Every tag's name with its items.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &HashSet<u32>)> {
+        self.tags.iter().map(|(name, items)| (name.as_str(), items))
+    }
+
     pub fn ordered(&self, tag: &str) -> Option<&[u32]> {
         self.ordered.get(tag).map(Vec::as_slice)
     }

@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex, RwLock};
 
 use pomme_registry::builtin::ItemKind;
@@ -10,6 +11,8 @@ const LANG_PATH: &str = "lang/en_us.json";
 
 /// Values are interned, so strings handed out before a reload stay valid.
 static LANG: RwLock<Option<HashMap<String, &'static str>>> = RwLock::new(None);
+
+static GENERATION: AtomicU32 = AtomicU32::new(0);
 
 /// Grows only by strings no earlier load had.
 static INTERNED: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Default::default);
@@ -37,6 +40,12 @@ pub fn load(resources: &dyn ResourceManager) {
         })
         .collect();
     *LANG.write().unwrap_or_else(|e| e.into_inner()) = Some(table);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Another number after each load, for whoever keeps translated text.
+pub fn generation() -> u32 {
+    GENERATION.load(Ordering::Relaxed)
 }
 
 fn read(resources: &dyn ResourceManager) -> Option<HashMap<String, String>> {

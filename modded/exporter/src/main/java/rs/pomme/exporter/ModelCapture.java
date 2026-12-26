@@ -2,9 +2,12 @@ package rs.pomme.exporter;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.FaceInfo;
@@ -53,7 +56,9 @@ final class ModelCapture {
                 continue;
             }
             try {
-                if (blocks.capture(name, block, state -> block(game, state))) {
+                boolean many = block.getStateDefinition().getPossibleStates().size() > BlockCapture.MAX_STATES;
+                if (many && blocks.captureParts(name, block, (state, without, all) -> block(game, state, without, all))
+                        || blocks.capture(name, block, state -> block(game, state, Set.of(), new HashSet<>()))) {
                     count++;
                 }
             } catch (Throwable e) {
@@ -75,7 +80,7 @@ final class ModelCapture {
         }
     }
 
-    private BlockCapture.Model block(Minecraft game, BlockState state) {
+    private BlockCapture.Model block(Minecraft game, BlockState state, Set<String> without, Set<String> all) {
         BakedModel model = game.getBlockRenderer().getBlockModel(state);
         if (model == game.getModelManager().getMissingModel()) {
             return BlockCapture.Model.EMPTY;
@@ -88,6 +93,11 @@ final class ModelCapture {
         boolean flat = true;
         for (Direction side : sides()) {
             for (BakedQuad quad : model.getQuads(state, side, RandomSource.create(SEED))) {
+                String key = side + " " + quad.getTintIndex() + " " + Arrays.toString(quad.getVertices());
+                all.add(key);
+                if (without.contains(key)) {
+                    continue;
+                }
                 Optional<JsonObject> element = element(quad, side, textures);
                 flat &= element.isPresent();
                 element.ifPresent(elements::add);

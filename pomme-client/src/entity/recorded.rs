@@ -581,7 +581,7 @@ struct Recordings {
 }
 
 /// Bytes written in hexadecimal.
-fn bytes(hex: &str) -> Option<Vec<u8>> {
+pub fn bytes(hex: &str) -> Option<Vec<u8>> {
     let digits = hex.as_bytes().as_chunks::<2>();
     if !digits.1.is_empty() {
         return None;

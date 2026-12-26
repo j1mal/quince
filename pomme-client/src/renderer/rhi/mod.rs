@@ -706,6 +706,7 @@ pub enum FrontFace {
 pub enum CompareFunction {
     Less,
     LessEqual,
+    Equal,
     Greater,
     Always,
 }

@@ -43,6 +43,7 @@ final class SheetCapture {
             new Sheet("container/inventory", 256, 256, List.of(
                     new Part("hud/effect_background", 141, 166, 24, 24),
                     new Part("hud/effect_background_ambient", 165, 166, 24, 24))),
+            new Sheet("container/creative_inventory/tabs", 256, 256, creative()),
             furnace("furnace"), furnace("blast_furnace"), furnace("smoker"),
             new Sheet("container/brewing_stand", 256, 256, List.of(
                     new Part("container/brewing_stand/fuel_length", 176, 29, 18, 4),
@@ -66,6 +67,21 @@ final class SheetCapture {
     private static Sheet locator(String name, int width, int height) {
         String path = "hud/locator_bar_" + name;
         return new Sheet(path, width, height, List.of(new Part(path, 0, 0, width, height)));
+    }
+
+    private static List<Part> creative() {
+        String folder = "container/creative_inventory/";
+        List<Part> parts = new ArrayList<>(List.of(
+                new Part(folder + "scroller", 232, 0, 12, 15),
+                new Part(folder + "scroller_disabled", 244, 0, 12, 15)));
+        String[] rows = {"top_unselected", "top_selected", "bottom_unselected", "bottom_selected"};
+        for (int row = 0; row < rows.length; row++) {
+            for (int column = 0; column < 7; column++) {
+                String name = folder + "tab_" + rows[row] + "_" + (column + 1);
+                parts.add(new Part(name, column * 26, row * 32, 26, 32));
+            }
+        }
+        return parts;
     }
 
     private static List<Part> icons() {

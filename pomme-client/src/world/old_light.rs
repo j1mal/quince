@@ -2,6 +2,7 @@
 //! the colours in another way, which is bluer at night and in rain.
 
 use std::f32::consts::{PI, TAU};
+use std::sync::LazyLock;
 
 use glam::Vec4;
 
@@ -71,6 +72,23 @@ fn sunrise(degrees: f32) -> Vec4 {
 /// Only the edge of what is loaded fades; far enough away to never show.
 const NO_HAZE: f32 = 1.0e6;
 
+/// Where a mod has the Nether's haze start and end, in render distances:
+/// `nether_fog` in its compat file, which is the pack's own setting.
+static NETHER_FOG: LazyLock<Option<[f32; 2]>> =
+    LazyLock::new(|| crate::ui::pack_tooltips::section("nether_fog"));
+
+/// Where `FogRenderer.setupFog`'s haze starts and ends.
+fn fog(thick: bool, nether: Option<[f32; 2]>, render_distance: u32) -> (f32, f32) {
+    let blocks = (render_distance * 16) as f32;
+    if let Some([start, end]) = nether {
+        (blocks * start, blocks * end)
+    } else if thick {
+        (blocks * 0.05, blocks.min(192.0) * 0.5)
+    } else {
+        (NO_HAZE, NO_HAZE * 2.0)
+    }
+}
+
 /// `attributes` with a pack's sunrise, if `mod_sky` has one, and its fog.
 pub fn sky(
     mut attributes: EnvAttributes,
@@ -82,12 +100,14 @@ pub fn sky(
     if !applies() {
         return attributes;
     }
-    let blocks = (render_distance * 16) as f32;
-    (attributes.fog_start_distance, attributes.fog_end_distance) = if thick_fog {
-        (blocks * 0.05, blocks.min(192.0) * 0.5)
-    } else {
-        (NO_HAZE, NO_HAZE * 2.0)
-    };
+    // `NetherEffects.isFoggyAt` holds everywhere, and only the Nether has no
+    // sky.
+    let nether = skybox == Skybox::None;
+    (attributes.fog_start_distance, attributes.fog_end_distance) = fog(
+        thick_fog || nether,
+        NETHER_FOG.filter(|_| nether),
+        render_distance,
+    );
     if skybox == Skybox::Overworld {
         attributes.sunrise_sunset_color = match mod_sky {
             Some(sky) if !sky.has_glow() => Vec4::ZERO,
@@ -134,6 +154,14 @@ mod tests {
         assert_eq!(sky_darken(Some(6000)), 0);
         assert_eq!(sky_darken(Some(13000)), 6);
         assert_eq!(sky_darken(Some(18000)), 11);
+    }
+
+    #[test]
+    fn thick_fog_follows_the_render_distance() {
+        assert_eq!(fog(true, None, 8), (6.4, 64.0));
+        assert_eq!(fog(true, None, 32), (25.6, 96.0));
+        assert!(fog(false, None, 32).0 > 1000.0);
+        assert_eq!(fog(true, Some([0.0, 1.0]), 10), (0.0, 160.0));
     }
 
     #[test]

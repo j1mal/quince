@@ -7,6 +7,7 @@ mod illusioner;
 pub mod input;
 mod install;
 pub mod level_load;
+mod mob_particles;
 pub mod modded_level;
 pub(crate) mod phantom;
 pub mod phases;

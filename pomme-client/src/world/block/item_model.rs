@@ -10,7 +10,9 @@ use glam::Mat4;
 use pomme_item::ItemStackData;
 use pomme_item::components::{
     BlockItemStateProperties, ChargedProjectiles, CustomModelData, Damage, MaxDamage, MaxStackSize,
+    Trim,
 };
+use pomme_registry::Holder;
 use pomme_registry::builtin::{DataComponentKind, ItemKind};
 
 use super::model::{
@@ -129,10 +131,9 @@ impl ItemContext {
 }
 
 // TODO: `carried`, `extended_view`, `keybind_down`, `view_entity`,
-// `fishing_rod/cast` and `component` read false; `trim_material`,
-// `context_dimension`, `context_entity_type`, `local_time` and `component`
-// select their fallback; `cooldown`, `compass`, `time`, `crossbow/pull` and
-// `bundle/fullness` read 0.
+// `fishing_rod/cast` and `component` read false; `context_dimension`,
+// `context_entity_type`, `local_time` and `component` select their fallback;
+// `cooldown`, `compass`, `time`, `crossbow/pull` and `bundle/fullness` read 0.
 #[derive(Clone, Debug)]
 enum Condition {
     UsingItem,
@@ -156,6 +157,9 @@ enum Select {
     BlockState(String),
     CustomModelData(usize),
     MainHand,
+    TrimMaterial,
+    /// `tag_models.rs`: a name in the tag.
+    Tag(Vec<String>),
     /// An identifier-valued property, whose `when`s are ids.
     UnsupportedId,
     /// `component`, whose `when`s are the component's values.
@@ -802,13 +806,19 @@ impl Select {
     ];
 
     fn parse(node: &serde_json::Value) -> Result<Self, String> {
+        if node["property"] == super::tag_models::PROPERTY {
+            let path = array(node, "tag")?.iter();
+            let path = path.filter_map(|part| Some(part.as_str()?.to_owned()));
+            return Ok(Self::Tag(path.collect()));
+        }
         Ok(match property(node, Self::KNOWN)? {
             "display_context" => Self::DisplayContext,
             "charge_type" => Self::Charge,
             "block_state" => Self::BlockState(string(node, "block_state_property")?.to_owned()),
             "custom_model_data" => Self::CustomModelData(index(node)?),
             "main_hand" => Self::MainHand,
-            "trim_material" | "context_entity_type" | "context_dimension" => Self::UnsupportedId,
+            "trim_material" => Self::TrimMaterial,
+            "context_entity_type" | "context_dimension" => Self::UnsupportedId,
             "local_time" => unread(node, "pattern", Self::Unsupported)?,
             // TODO: transient components, which this codec refuses.
             "component" => component(node).map(|_| Self::UnsupportedComponent)?,
@@ -838,7 +848,7 @@ impl Select {
             }
             Self::Charge => named(&["none", "arrow", "rocket"]),
             Self::MainHand => named(&["left", "right"]),
-            Self::UnsupportedId => Ok(strip_mc_prefix(when).to_owned()),
+            Self::TrimMaterial | Self::UnsupportedId => Ok(strip_mc_prefix(when).to_owned()),
             _ => Ok(when.to_owned()),
         }
     }
@@ -871,6 +881,14 @@ impl Select {
             Self::MainHand => context
                 .holder
                 .map(|h| if h.right_handed { "right" } else { "left" }.to_owned()),
+            Self::Tag(path) => super::tag_models::name(stack?, path),
+            // TODO: a material that names a registry entry.
+            Self::TrimMaterial => match stack?.component::<Trim>()?.material {
+                Holder::Direct(material) => {
+                    Some(strip_mc_prefix(&material.palette_id.to_string()).to_owned())
+                }
+                Holder::Reference(_) => None,
+            },
             Self::UnsupportedId | Self::UnsupportedComponent | Self::Unsupported => None,
         }
     }
@@ -1133,8 +1151,8 @@ mod tests {
             "helmet",
             &json!({"model": {
                 "type": "select",
-                "property": "trim_material",
-                "cases": [{"when": "minecraft:quartz", "model": model("item/helmet_quartz_trim")}],
+                "property": "context_dimension",
+                "cases": [{"when": "minecraft:the_nether", "model": model("item/helmet_hot")}],
                 "fallback": model("item/helmet")
             }}),
         )

@@ -54,6 +54,11 @@ With a client export, a modded mob is drawn from its recording instead ([pack-fo
 - Some mobs are painted in layers whose colour is in their data, so a recording shows them black. `painted` in
   `modded/compat/<mod>.json` lists a type's layers: the `texture`, the data index of its `color`, and for a texture with
   `{}` in its name the index of its `pattern` and how many `patterns` there are.
+- Mods give vanilla's mobs textures by rules only their client knows. `looks_by_id` in `modded/compat/<mod>.json` picks one
+  by the mob's id (Quark's animals), `looks_by_health` by its health (Nether Expansion's blazes). `big_headed_babies`
+  is Guard Villagers' own.
+- Vanilla's mobs look as in 1.20.1 (`entity_renderer/old_mobs.rs`): babies are their parents' model shrunk, cows and pigs
+  have their old models, glowing eyes are added whole. Its numbers are 1.20.1's own.
 - Name tags follow vanilla's rule: always when the mob says so, else for the named mob under the crosshair.
 
 ## Mods' animations of the player

@@ -774,6 +774,7 @@ pub fn try_create_sampler(device: &Device, desc: &SamplerDesc) -> Result<Sampler
         compare_op: match desc.compare {
             Some(CompareFunction::Less) => vk::CompareOp::Less,
             Some(CompareFunction::LessEqual) | None => vk::CompareOp::LessOrEqual,
+            Some(CompareFunction::Equal) => vk::CompareOp::Equal,
             Some(CompareFunction::Greater) => vk::CompareOp::Greater,
             Some(CompareFunction::Always) => vk::CompareOp::Always,
         },
@@ -1104,6 +1105,7 @@ pub fn try_create_render_pipeline(
             depth_compare_op: match depth.compare {
                 CompareFunction::Less => vk::CompareOp::Less,
                 CompareFunction::LessEqual => vk::CompareOp::LessOrEqual,
+                CompareFunction::Equal => vk::CompareOp::Equal,
                 CompareFunction::Greater => vk::CompareOp::Greater,
                 CompareFunction::Always => vk::CompareOp::Always,
             },

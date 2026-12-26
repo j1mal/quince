@@ -621,6 +621,7 @@ impl GameState {
     ) -> Self {
         // Read now so they're there when the inventory first opens.
         crate::recipe_table::get();
+        crate::ui::creative_tabs::warm();
         let block_registry = BlockRegistry::new(
             block_definitions,
             mesh_source.shared_render_assets(),
@@ -5696,16 +5697,34 @@ pub fn update_game(
                 .get(usize::from(slot))
                 .and_then(pomme_item::ItemStack::as_present)
         {
-            crate::ui::common::push_stack_tooltip(
-                &mut elements,
+            let mut lines = crate::ui::chat::stack_tooltip_lines(
                 stack,
                 &game.registries,
                 core.menu.advanced_item_tooltips,
-                core.input.cursor_pos(),
-                sw,
-                sh,
-                gs,
             );
+            let in_inventory = game.open_container.is_none();
+            lines.extend(crate::ui::slot_hints::hint(
+                stack,
+                usize::from(slot),
+                in_inventory,
+                &game.player.inventory,
+            ));
+            let screen = (sw, sh);
+            let width =
+                |spans: &[crate::ui::text::TextSpan]| gfx.renderer.menu_spans_width(spans, 8.0);
+            let cursor = core.input.cursor_pos();
+            if !crate::ui::shulker_tooltip::push(
+                &mut elements,
+                stack,
+                &lines,
+                cursor,
+                screen,
+                gs,
+                &width,
+            ) && !lines.is_empty()
+            {
+                crate::ui::common::push_tooltip_lines(&mut elements, cursor, sw, sh, gs, lines);
+            }
         }
         if let Some(lines) = effect_tooltip {
             crate::ui::common::push_tooltip_lines(&mut elements, cursor, sw, sh, gs, lines);
@@ -5752,6 +5771,8 @@ pub fn update_game(
                 &game.placeable_paintings,
             )
         }));
+        game.creative_state
+            .refresh_search(game.recipe_book.item_tags());
         let action = crate::ui::creative_inventory::build_creative_inventory(
             &mut elements,
             &mut game.creative_state,
@@ -6103,7 +6124,9 @@ pub fn update_game(
                     curios: game.curios.shown(entity_id),
                     variant_index: e
                         .look
-                        .map_or(extras.variant_index, |look| look.texture_variant()),
+                        .map(|look| look.texture_variant())
+                        .or_else(|| crate::entity::modded::look_of(e))
+                        .unwrap_or(extras.variant_index),
                     overlay_tints: extras.overlay_tints,
                     overlay_variants: extras.overlay_variants,
                     is_unhappy: e.unhappy_counter > 0,
@@ -6797,11 +6820,57 @@ pub fn update_game(
         }
     }
     if !benchmark_running {
+        let bells = game
+            .chunk_store
+            .block_entities
+            .near(eye, crate::world::bell::VIEW_DISTANCE);
+        for (pos, be) in bells.filter(|(_, be)| be.kind == BlockEntityKind::Bell) {
+            if block_entity_shown(pos, crate::world::bell::VIEW_DISTANCE) == Some(true) {
+                super::mod_blocks::push_bell(
+                    &mut custom_quads,
+                    gfx.renderer.uv_map(),
+                    crate::world::bell::faces(
+                        be.ring,
+                        game.sky_state.game_time as i64,
+                        partial_tick,
+                    ),
+                    (pos.corner() - anchor).as_vec3(),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
+        }
         let block_at = |pos: BlockPos| {
             let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
             game.block_registry.block_state_data(state)
         };
-        for (pos, be) in game.chunk_store.block_entities.near(eye, 64.0) {
+        for (pos, be) in game.chunk_store.block_entities.near(eye, 256.0) {
+            if let Some(piece) = crate::world::paintings::piece(block_at(*pos), &be.nbt)
+                && let Some(size) = gfx.renderer.painting_size(&piece.picture)
+                && block_entity_shown(pos, 256.0) == Some(true)
+            {
+                for (at, piece) in crate::world::paintings::hung(piece, *pos, size, block_at) {
+                    super::mod_blocks::push_painting(
+                        &mut custom_quads,
+                        &piece,
+                        size,
+                        (at.corner() - anchor).as_vec3(),
+                        block_lighter::light_coords(&world_light, [at.x, at.y, at.z]),
+                    );
+                }
+            }
+            let block = block_at(*pos).id();
+            if crate::world::block::tag_models::is_drawn(block)
+                && block_entity_shown(pos, 256.0) == Some(true)
+            {
+                crate::world::block::tag_models::push(
+                    &mut custom_quads,
+                    gfx.renderer.render_assets(),
+                    gfx.renderer.uv_map(),
+                    (block, &be.nbt),
+                    (pos.corner() - anchor).as_vec3(),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
             if let Some(surface) = crate::world::cauldrons::surface(block_at(*pos), &be.nbt)
                 && block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true)
             {
@@ -8507,7 +8576,7 @@ fn llama_extras(e: &crate::entity::LivingEntity) -> EntityExtras {
             } else {
                 "minecraft:trader_llama".into()
             },
-            dyed_color: None,
+            ..Default::default()
         }),
         _ => None,
     };
@@ -9026,6 +9095,8 @@ fn cat_extras(e: &crate::entity::LivingEntity, alpha: f32) -> EntityExtras {
 }
 
 fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> EntityExtras {
+    // 1.20.1's lambs have a full-sized head.
+    let old_game = pomme_modpack::active().is_some();
     let is_jeb = e.custom_name.as_deref() == Some("jeb_");
     let tint = if is_jeb {
         jeb_sheep_tint(entity_id, e.age_in_ticks)
@@ -9036,7 +9107,12 @@ fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> 
     };
 
     let mut overlay_tints = [None; MAX_OVERLAYS];
-    if !e.is_sheared {
+    if old_game {
+        // VanillaBackport's undercoat, on sheared and white ones as well.
+        let undercoat = crate::ui::pack_tooltips::client_has_mod("vanillabackport");
+        overlay_tints[0] = undercoat.then_some(tint);
+        overlay_tints[1] = (!e.is_sheared).then_some(tint);
+    } else if !e.is_sheared {
         if e.is_baby {
             overlay_tints[0] = Some(tint);
         } else {
@@ -9047,7 +9123,7 @@ fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> 
     }
 
     let (pos_scale, angle_scale) = sheep_eat_scales(e.eat_anim_tick, e.prev_eat_anim_tick, alpha);
-    let age_scale = if e.is_baby { 0.5 } else { 1.0 };
+    let age_scale = if e.is_baby && !old_game { 0.5 } else { 1.0 };
     let head_y_offset = pos_scale * 9.0 * age_scale;
     let head_x_rot_deg_override = if e.eat_anim_tick > 0 || e.prev_eat_anim_tick > 0 {
         Some(angle_scale)

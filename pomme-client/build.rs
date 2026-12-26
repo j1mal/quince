@@ -122,6 +122,8 @@ fn main() {
     let shaders = [
         ("chunk.vert", shaderc::ShaderKind::Vertex),
         ("chunk.frag", shaderc::ShaderKind::Fragment),
+        ("entity_glint.frag", shaderc::ShaderKind::Fragment),
+        ("preview_glint.frag", shaderc::ShaderKind::Fragment),
         ("chunk_solid.frag", shaderc::ShaderKind::Fragment),
         ("translucent.frag", shaderc::ShaderKind::Fragment),
         ("distant.vert", shaderc::ShaderKind::Vertex),

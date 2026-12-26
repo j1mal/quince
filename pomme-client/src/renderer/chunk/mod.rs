@@ -1,10 +1,14 @@
+pub(crate) mod athena;
 pub mod atlas;
 pub(crate) mod block_lighter;
 pub mod buffer;
+pub(crate) mod connected;
+pub(crate) mod joined;
 pub mod mesh_columns;
 pub mod mesh_source;
 pub mod mesher;
 pub mod moving_blocks;
 pub mod occlusion_graph;
 pub mod old_mips;
+pub(crate) mod patches;
 pub(crate) mod tlsf;

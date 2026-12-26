@@ -28,11 +28,19 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 |---|---|
 | Joining | Works on a local server in offline mode, and on a hosted one in online mode with a Microsoft account (the owner, once). About 25 s from start to in game, terrain a second after joining. The first join of a new world restarts the game by itself for that world's numbering, about 20 s more |
 | Blocks | Of about 32,900, 153 have no usable model (listed in the client's log) and 9 no blockstate. About 30 were seen in game, among them recorded chests, beds and BetterEnd blocks |
+| Joined blocks | Needs an export with `connected_textures.json` and `connected_models.json`. Seen beside the real client: Continuity's glass, panes, bookshelves, logs, planks and ground edges; Athena's (Chipped) blocks, glass, pillars, carpets, panes and large patterns. The exporter writes both files but that part was never run; BMC4's were made by a script |
+| Fast Paintings | Its hung pictures draw as in the real client, of any size |
+| Blocks that show others | Seen beside the real client: carpets on stairs and slabs, wall lanterns, tool hooks, flower boxes, sign posts with their arrows, rope knots, Twilight Forest's moss and clover patches. Left out: writing on arrows, chalk on blackboards, the tool on a hook, signs beside anything but a fence sit as at a fence |
+| Twilight Forest's castle doors and giant blocks | Match the real client side by side |
+| Bells | The body and its swing when rung, in Pomme too. The body seen beside the real client in every position; the swing seen only here |
+| Blocks still wrong | BetterEnd's flower pots until the models are exported again; Twilight Forest's aurora blocks keep one colour and its force fields lack their arms; `minecraft:grass` under Stay True; My Nether's Delight's double magma cake |
 | Mobs | 775 recorded with an idle and a walk loop, 430 of them with variants (colour, breed, state). About 20 seen in game; a line-up of variants beside the real client had the same colours. They turn red when hurt, and 491 types have recorded actions: falling over, arm swings, attacks |
 | Players | Held items, vanilla's arm poses and swing, modded armour and Curios items, on others and on your own model. Seen on a second player beside the real client: sword, backpack, trophy, gloves |
+| Vanilla's mobs as in 1.20.1 | Seen beside the real client: about 90 mobs in line-ups, babies among them. Babies are shrunk parents, cows and pigs have the old model, camels, frogs, shulkers and rabbits come from a recording, Quark's colours are the same on the same animal, blazes smoke, endermen shed dust. Needs an export with the old mob textures and those recordings |
 | Owner's list of 2026-12-25 | Seen working, not compared with the real client: diagonal fences and walls in their own wood or stone, coloured terrapins, name tags on mods' mobs, dye cauldrons, the runes of an activated waystone, both swings of the Axe of a Thousand Metals in first and third person. Its left-handed swings are only written. Sneaking wasn't told to any server older than 1.21.6; now it is. A command sent after a chat message no longer gets the player kicked (servers before 1.20.5), and mods' texts with `%d` or `%f` show their numbers |
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
-| Quests | The quest book (Waybound) shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
+| Quests | The quest book (Waybound), opened with J or by using the item, shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
+| Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search is JEI's, as in the real client of this pack (`@mod`, `-not`, `a \| b`), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
 | Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. Their attacks are animated: Ignis, Frostmaw and Maledictus seen in game, not compared side by side with the real client |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
@@ -40,17 +48,17 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Waystones | Naming, travelling, searching, sorting and renaming seen working. Sharestones use the same list but weren't tried; warp plates keep their recording |
 | What you look at | Jade's corner box: name, tool needed, growth, redstone, contents of chests and furnaces (asked of the server), health and armour, the mod. Matched the real client side by side on about 20 blocks and mobs, a mod's bear among them; levers and repeaters were only seen in ours. It appears at once instead of fading, shows no breaking progress, and lacks the details key, a spawner's mob and the enchantments of what is in a chest |
 | Bars and effects | Overflowing Bars' hearts, armour and toughness (two colours past one row, `2x` before it) and Stylish Effects' list on the left and beside the inventory; both matched the real client side by side. The hotbar and icons are cut from 1.20.1's own sheets, as that client does. Settings are the pack's, in our code. Mods' effects (120) are listed too: four matched the real client; of what they do on screen only Nourishment's golden food is drawn. The row of worn armour (Immersive Armor HUD), hunger's green food and the food's shaking matched too. VanillaBackport's locator bar shows where other players are; markers, arrows and picture matched. Hearts don't flash on damage or ripple while regenerating (nor do Pomme's) |
-| Light and weather | 1.20.1's own light colours, corner darkening and stopped clocks; Subtle Effects' rain in the biome's water colour (without blending between biomes). Light matched the real client in seven dimensions, day, night and rain. Dusk, dawn and distance fog follow 1.20.1's curves; with Farsight the fog keeps to the player's own render distance |
+| Light and weather | 1.20.1's own light colours, corner darkening and stopped clocks; Subtle Effects' rain in the biome's water colour (without blending between biomes). Light matched the real client in seven dimensions, day, night and rain. The Nether's haze is the pack's own setting (Jaden's Nether Expansion). Dusk, dawn and distance fog follow 1.20.1's curves; with Farsight the fog keeps to the player's own render distance |
 | Textures far away | Smaller texture sizes made by 1.20.1's rules or Embeddium's, and always four of them as in Forge: distant forests are solid and the ground is calm, as in the real client side by side |
 | Blocks and items of the vanilla kind | Enchanting tables and lecterns show their book; chests, shulker boxes and banners have icons; plants, crops and ladders are as bright as they should be (they were too dark). Matched the real client side by side |
 | Particles by themselves | What blocks give off (torches, furnaces, campfires, honey, obsidian tears; 855 blocks, with their sounds) and about 1,760 kinds of particle, played back from recordings of the mods' own code. A row of 20 vanilla blocks looked like the real client side by side; mods' blocks and most kinds of particle are only tested in code, and the sounds weren't listened to. Missing: Subtle Effects' small sparks and the letters around an enchanting table, drips under wet blocks, a biome's particles in the air |
 | Mods' skies | BetterEnd's nebula, the Twilight Forest's stars and Blue Skies' two skies, from data files; compared with the real client side by side. The Twilight Forest's thick fog in its dark and spooky forests is only tested in code. Missing: warm clouds at sunset, the Aether's own sky, Blue Skies' own rain and snow |
 | Maps | In place of Xaero's: a minimap top right, a world map (M: drag, scroll, right-click for a waypoint), waypoints (B sets one, U lists them), the place of the last death. Kept on disk per server and dimension. Seen in the overworld at noon and at night, a cave, the Nether and the End; size, zoom and brightness were matched to the real client in one spot |
-| Items | Durability bars, enchantments, custom names, lore, dyes, trims and potions from the 1.20.1 tag. Tooltips add what mods write there: a plain stack's own lines from the export, Quark's icon rows, enchantment descriptions, the mod's name. Enchanted books have the picture of their enchantment (CIT Resewn). Nine kinds of item matched the real client but for the order of icons |
+| Items | Durability bars, enchantments, custom names, lore, dyes, trims and potions from the 1.20.1 tag. Tooltips add what mods write there: a plain stack's own lines from the export, Quark's icon rows, enchantment descriptions, the mod's name. Enchanted books have the picture of their enchantment (CIT Resewn). About 25 kinds of item matched the real client but for the order of icons, among them filled shulker boxes (Quark's picture), banners, books, horns, fireworks, mining speed and "Right-Click to Equip"; banner patterns, armour trims and dragon eggs also matched as pictures |
 | Seasons | Serene Seasons' grass, leaf and birch colours, and snow instead of rain in winter; early spring, mid autumn and mid winter matched the real client side by side. The colours are the pack's own settings, in our compat file; a server that changed them isn't followed |
 | Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
 | Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
-| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists show as they were recorded and do nothing |
+| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists show as they were recorded and do nothing until the pack is exported again: the code that presses them is written and unit tested, but **never seen in game** |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End, getting everything back from the grave after a death |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 
@@ -63,8 +71,8 @@ particles on purpose (`deterministic`).
 Known problems:
 
 - An export from before 2026-12-25 lacks the text shown while Shift is held and the axe's animation files (`animations`,
-  `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, not yet
-  with the real ones.
+  `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, and
+  with four of the real ones on 2026-12-25.
 - **The Ferrous Wroughtnaut gets lighter during its attacks** (owner; low priority). Its recorded colours are plain white
   throughout, so the cause is elsewhere: perhaps its looks, since the plain look's action plays while the active look, with 12
   more quads and glowing eyes, is showing.
@@ -72,13 +80,14 @@ Known problems:
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
 - Jade's box names invisible helpers of a mod's attack ("Axe Attack", "Camera Shake") for a moment.
-- **Right-clicking the Quest Book item does nothing** (owner, 2026-12-25). In Waybound the item's use opens the journal, as its
-  key does (read in the mod's code). Ours only has the key, J: `open_quests` in `app/phases/in_game.rs`.
-- **Modded items are missing from the creative menu** (owner, 2026-12-25; not looked into yet). `/give` works.
-- The enchantment shimmer is on items (slots, hands, dropped), not yet on worn armour.
-- Armour trims don't show, on the icon or worn: that takes textures recoloured by material, which Pomme doesn't have.
-- Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits, its "bad meal" words, mining speed on tools and the "Right-Click to Equip" line. Not translated from the tag: a shulker box's contents, banner patterns, written books, lodestones, goat horns.
-- Banner items show their colour but not their patterns. A pack's animated ender chest shows its first picture only.
+- An export without `creative_tabs.json` still has only vanilla's items in the creative menu, and one without `picks.json` picks
+  the item of the block's own name.
+- The creative menu lacks the saved hotbars and their tab (Pomme has none), and Ctrl with the pick key doesn't copy a chest's contents.
+- Worn armour shimmers when enchanted, but not the armour drawn from recordings (mods'), nor with a shader pack.
+- Armour trims show on icons and worn, but not on armour drawn from recordings, nor with materials a mod adds.
+- Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits and its "bad meal" words. Quark's numbers don't turn green or red, with an arrow, beside the item in hand or worn. The creative menu lacks the shulker box picture and "Right-Click to Equip". The needle of a compass doesn't turn (Pomme).
+- A shield's icon differs with patterns: Fabrication draws the banner's own full-size pictures on it in the real client.
+- A pack's animated ender chest shows its first picture only.
 - Grass blocks lack the blades that hang over the edge onto the next block, which the real client draws.
 - Swamps lose their second shade of green in the overworld, and the tropical biomes' dry season still shows rain.
 - The minimap marks mobs with dots, not heads, and shows no player names. It makes no waypoints of Waystones. Its slopes and
@@ -87,13 +96,14 @@ Known problems:
   The server decides this, not the client. The two claims it hit stayed stuck.
 - Right-clicking with a name tag doesn't open Easy Anvils' editor for it; an anvil names it.
 - Mowzie's trade buttons do nothing. The trading post's search box lacks its magnifying glass picture.
-- Every dragon egg looks like the fire one, held or placed; the mod picks the picture in code. Their names are right.
+- A placed dragon egg has its breed's looks, but Jade's box calls it "Dragon Egg" with the black picture, and breaking one shows no cracks.
 - Whips that stretch between two entities (`alexsmobs:tendon_segment`, `cataclysm:tidal_tentacle`) draw nothing. The older
   export only had them for one entity number that happened to exist, so a recording can't show them; they need drawing code.
-- Friends&Foes' spawn eggs log `color integer is outside i32`.
 
 Smaller differences still there:
 
+- Vanilla's mobs beside the real client: the drowned lacks its outer layer there (some mod's doing, not traced), the wandering trader has an outline and quest givers have markers, magma cubes keep the newer texture.
+  Quark's rare bees and the sparkle of its rare animals are missing, and so are blazes' flames; blazes don't light themselves less as they are hurt.
 - Recorded mobs don't show what they hold or wear. Dragons stand where the real ones flap.
 - Code-drawn items don't move. A code-drawn shield doesn't change its angle in first person when raised.
 - A mob's looks are capped at 160, and a value the exporter didn't try shows the usual look.
@@ -134,7 +144,8 @@ Sophisticated Storage (barrels only).
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
-3. Buttons of recorded screens. Then the menu types not recorded.
+3. Buttons of recorded screens: record the pack's screens again (the exporter's last fixes never ran to the end), then try
+   Storage Network, Inmis backpacks, Curios, cables, the sawmill and Chipped's workbenches in game. Then the menu types not recorded.
 4. The owner's request: client-side features (minimap, block info, bars, recipe viewer, quest book, ...) must follow each
    pack: on only if the pack has that mod, matching the one it uses (another pack may have a different minimap, or none).
    Today the map asks for `xaerominimap`, Jade for `jade`, bars for `overflowingbars`; check every such feature, and list

@@ -62,6 +62,10 @@ pub struct ModdedEntity {
 struct Declared {
     types: HashMap<String, ModdedEntity>,
     textures: HashMap<EntityKind, Vec<&'static [ResourceId]>>,
+    by_id: HashMap<EntityKind, LooksById>,
+    /// The most health each look is for, and where it is among
+    /// [`Self::textures`].
+    by_health: HashMap<EntityKind, Vec<(f32, usize)>>,
 }
 
 /// A mod's compat file. Its other sections are for other parts of the client.
@@ -69,6 +73,75 @@ struct Declared {
 struct CompatFile {
     #[serde(default)]
     entities: std::collections::BTreeMap<String, Declaration>,
+    looks_by_id: Option<LooksByIdFile>,
+    looks_by_health: Option<LooksByHealthFile>,
+}
+
+/// Textures a mod gives vanilla's own mobs as they are hurt.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LooksByHealthFile {
+    /// An entity type the mod has if it is there.
+    with: String,
+    /// By the most health a texture is for, the least first.
+    kinds: std::collections::BTreeMap<String, Vec<(f32, String)>>,
+}
+
+/// Textures a mod gives vanilla's own animals, each by its id.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LooksByIdFile {
+    /// An entity type the mod has if it is there.
+    with: String,
+    /// One id in this many has the `rare` look.
+    rare_one_in: i64,
+    kinds: std::collections::BTreeMap<String, KindLooks>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindLooks {
+    /// Every other animal keeps vanilla's: one in as many as there are here,
+    /// and one more.
+    #[serde(default)]
+    looks: Vec<String>,
+    rare: String,
+}
+
+/// Where an animal's looks are among [`Declared::textures`], the rare one
+/// after the others.
+#[derive(Clone, Copy, Debug)]
+struct LooksById {
+    first: usize,
+    count: usize,
+    rare_one_in: i64,
+}
+
+impl LooksById {
+    /// The look of the animal `id`, `None` for vanilla's.
+    fn of(self, id: uuid::Uuid) -> Option<usize> {
+        let high = (id.as_u128() >> 64) as i64;
+        if self.rare_one_in > 0 && high % self.rare_one_in == 0 {
+            return Some(self.first + self.count);
+        }
+        let look = (high % (self.count as i64 + 1)).unsigned_abs() as usize;
+        (look < self.count).then_some(self.first + look)
+    }
+}
+
+/// The texture variant a mod gives the vanilla mob `e`.
+pub fn look_of(e: &LivingEntity) -> Option<u32> {
+    let (declared, kind) = (declared()?, e.entity_type);
+    let by_id = || declared.by_id.get(&kind)?.of(e.uuid);
+    let by_health = || for_health(declared.by_health.get(&kind)?, e.health);
+    let look = by_health().or_else(by_id)?;
+    let after = textures(kind).len().saturating_sub(look + 1);
+    Some(texture_pool::from_end(after))
+}
+
+fn for_health(looks: &[(f32, usize)], health: f32) -> Option<usize> {
+    let (_, look) = looks.iter().find(|(most, _)| health <= *most)?;
+    Some(*look)
 }
 
 impl Declared {
@@ -89,6 +162,42 @@ impl Declared {
         exists: impl Fn(&str) -> bool,
     ) -> Result<(), String> {
         let file: CompatFile = serde_json::from_str(json).map_err(|error| error.to_string())?;
+        if let Some(looks) = file.looks_by_id
+            && exists(&looks.with)
+        {
+            for (kind, own) in looks.kinds {
+                let kind = kind
+                    .parse::<EntityKind>()
+                    .map_err(|_| format!("looks for an unknown {kind}"))?;
+                let textures = self.textures.entry(kind).or_default();
+                let by_id = LooksById {
+                    first: textures.len(),
+                    count: own.looks.len(),
+                    rare_one_in: looks.rare_one_in,
+                };
+                for path in own.looks.iter().chain([&own.rare]) {
+                    let id = ResourceId::from_parts(namespace, path).map_err(|e| e.to_string())?;
+                    textures.push(Box::leak(Box::new([id])));
+                }
+                self.by_id.insert(kind, by_id);
+            }
+        }
+        if let Some(looks) = file.looks_by_health
+            && exists(&looks.with)
+        {
+            for (kind, own) in looks.kinds {
+                let kind = kind
+                    .parse::<EntityKind>()
+                    .map_err(|_| format!("looks for an unknown {kind}"))?;
+                let textures = self.textures.entry(kind).or_default();
+                let by_health = self.by_health.entry(kind).or_default();
+                for (most, path) in own {
+                    let id = ResourceId::from_parts(namespace, &path).map_err(|e| e.to_string())?;
+                    by_health.push((most, textures.len()));
+                    textures.push(Box::leak(Box::new([id])));
+                }
+            }
+        }
         for (path, declaration) in file.entities {
             let name = format!("{namespace}:{path}");
             if !exists(&name) {
@@ -210,6 +319,37 @@ impl LivingEntity {
 mod tests {
     use super::*;
     use crate::entity::components::{LookDirection, Position};
+
+    /// Quark reads the id's first half: every look and vanilla's in turn, and
+    /// a rare one, for negative halves too.
+    #[test]
+    fn an_id_settles_an_animals_look() {
+        let looks = LooksById {
+            first: 3,
+            count: 2,
+            rare_one_in: 100,
+        };
+        let of = |high: i64| looks.of(uuid::Uuid::from_u64_pair(high as u64, 7));
+        assert_eq!(of(1), Some(4));
+        assert_eq!(of(2), None);
+        assert_eq!(of(3), Some(3));
+        assert_eq!(of(-1), Some(4));
+        assert_eq!(of(-2), None);
+        assert_eq!(of(0), Some(5));
+        assert_eq!(of(-200), Some(5));
+        assert_eq!(of(i64::MIN), None);
+    }
+
+    #[test]
+    fn a_hurt_mob_has_the_look_for_its_health() {
+        let looks = [(2.0, 0), (6.0, 1), (20.0, 2)];
+        let of = |health| for_health(&looks, health);
+        assert_eq!(of(0.0), Some(0));
+        assert_eq!(of(2.5), Some(1));
+        assert_eq!(of(20.0), Some(2));
+        assert_eq!(of(21.0), None);
+        assert_eq!(of(f32::NAN), None);
+    }
 
     fn living(kind: EntityKind) -> LivingEntity {
         LivingEntity::new(

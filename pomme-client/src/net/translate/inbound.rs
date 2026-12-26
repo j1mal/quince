@@ -127,6 +127,7 @@ impl Translation {
         state.added_data.insert(entity, added);
         let declared = modded::declared_entity(native);
         let Some(kind) = <EntityKind as pomme_registry::Registry>::from_u32(native)
+            .filter(|_| !modded::is_recorded_vanilla(native))
             .or(declared.map(|entity| entity.kind))
         else {
             state

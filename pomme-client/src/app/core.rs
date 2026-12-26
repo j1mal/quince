@@ -252,6 +252,26 @@ fn write_block(
     );
 }
 
+/// A block that shows others is drawn again when it hears which.
+fn redraw_mimic(
+    game: &GameState,
+    priority_remesh: &mut Vec<(crate::position::ChunkPos, i32)>,
+    pos: crate::position::BlockPos,
+) {
+    let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+    let block = game.block_registry.block_state_data(state);
+    if crate::world::mimics::is_mimic(block.id()) {
+        dirty_sections_for_block(
+            priority_remesh,
+            pos.x,
+            pos.y,
+            pos.z,
+            game.chunk_store.min_y(),
+            game.chunk_store.section_count(),
+        );
+    }
+}
+
 /// The client world as the piston code sees it. Destroyed blocks' effects
 /// wait for the caller, which owns the audio and the particle registry.
 struct ClientPistonLevel<'a> {
@@ -1464,10 +1484,10 @@ impl AppCore {
                 title: crate::chat_component::Component::text("Mod pack"),
                 known_pack_info: None,
             },
-            pack.resources_zip().map_or_else(
+            PhysicalPack::ModPack(Box::new(pack.resources_zip().map_or_else(
                 || PhysicalPack::Folder(pack.resources_dir()),
                 PhysicalPack::Zip,
-            ),
+            ))),
             PackEnablementConfig {
                 required: true,
                 default_position: PackPosition::Bottom,
@@ -3539,6 +3559,7 @@ impl AppCore {
                         )
                         .load_over(game.chunk_store.block_entities.get(&pos));
                         game.chunk_store.block_entities.insert(pos, entity);
+                        redraw_mimic(game, &mut priority_remesh, pos);
                     }
                 }
                 NetworkEvent::BlockEvent {
@@ -3589,6 +3610,18 @@ impl AppCore {
                             game.sky_state.game_time as i64,
                         )
                         .or(entity.pot_wobble);
+                    } else if let Some(entity) = game
+                        .chunk_store
+                        .block_entities
+                        .get_mut(&pos)
+                        .filter(|entity| entity.kind == BlockEntityKind::Bell)
+                    {
+                        entity.ring = crate::world::bell::Ring::from_event(
+                            action_id,
+                            action_parameter,
+                            game.sky_state.game_time as i64,
+                        )
+                        .or(entity.ring);
                     } else if action_id == 1 {
                         // Chest/shulker: the open-viewer count.
                         game.block_entity_anim.set_open_count(pos, action_parameter);
@@ -4665,6 +4698,7 @@ impl AppCore {
         super::breeze::tick(&mut self.audio, game, renderer.camera_render_position());
         super::copper_golem::tick(&self.audio, game);
         panda_eating_particles(game, renderer.camera_render_position());
+        super::mob_particles::tick(game, renderer.camera_render_position());
     }
 
     /// `EvokerFangs.handleEntityEvent`'s event 4: the bite and its sound, a
@@ -5231,6 +5265,30 @@ impl AppCore {
         // them when the simulation saw the live input.
         if input_live {
             self.input.clear_just_pressed_actions();
+        }
+        if let Some(action) = game.interaction.item_key.take() {
+            self.input.run_action(action);
+        }
+        if std::mem::take(&mut game.interaction.picked) {
+            self.pick_for_old_server(connection, game);
+        }
+    }
+
+    /// The pick key on a server too old to pick for its players.
+    fn pick_for_old_server(&mut self, connection: &ConnectionHandle, game: &mut GameState) {
+        use crate::player::pick::{self, Pick};
+        match pick::pick(game, self.input.selected_slot()) {
+            Some(Pick::Select(slot)) => self.input.set_selected_slot(slot),
+            Some(Pick::Set(slot, stack)) => {
+                self.input.set_selected_slot(slot);
+                let slot = crate::player::inventory::HOTBAR_START as u16 + u16::from(slot);
+                super::phases::in_game::set_creative_slot(game, connection, slot, stack.into());
+            }
+            Some(Pick::Fetch(index)) => {
+                let frame = pomme_protocol::wire::encode_pick_item(index);
+                connection.packet_tx.send_raw(frame);
+            }
+            None => {}
         }
     }
 

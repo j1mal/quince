@@ -770,6 +770,7 @@ pub fn bake_all_models(
                 Tint::None,
             )?;
             apply_block_tints(&mut baked, block_name);
+            super::tag_models::hide(&mut baked, block_name);
             let baked = Arc::new(baked);
             shared.insert(key, Arc::clone(&baked));
             Some(baked)
@@ -881,8 +882,8 @@ fn opaque(color: u32) -> u32 {
 /// or a three-float vector converted with `ARGB.colorFromFloat(1, r, g, b)`.
 fn parse_rgb_color(value: &serde_json::Value) -> Result<u32, String> {
     if let Some(integer) = value.as_i64() {
-        let integer =
-            i32::try_from(integer).map_err(|_| "color integer is outside i32".to_string())?;
+        // Gson's `LazilyParsedNumber.intValue` keeps the low bits of a larger
+        // one, which colours written without a sign are.
         return Ok(integer as u32);
     }
     let components = value
@@ -1134,9 +1135,19 @@ pub fn bake_item_models(
         let Some(contents) = read_json(bundle, id, || Some(content)) else {
             continue;
         };
-        let Ok(json): Result<serde_json::Value, _> = serde_json::from_str(&contents) else {
+        let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&contents) else {
             continue;
         };
+        let models = inputs.models.keys().filter_map(|id| {
+            let path = id.path().strip_prefix("models/")?.strip_suffix(".json")?;
+            Some(format!("{}:{path}", id.namespace()))
+        });
+        super::tag_models::add(&mut json, item_name, models);
+        super::trim_models::add(&mut json, |model| {
+            let id = AssetId::parse(model).resource_id("models", ".json").ok()?;
+            let contents = read_json(bundle, &id, || inputs.models.get(&id))?;
+            serde_json::from_str(&contents).ok()
+        });
 
         // `ClientItemInfoLoader` drops a definition that doesn't decode, which
         // then draws the missing model.
@@ -1230,8 +1241,7 @@ pub fn bake_item_models(
 
     // `ShieldSpecialRenderer` with its default transformation, scale
     // (1, -1, -1).
-    // TODO: banner patterns (`Sheets.SHIELD_BASE` under the pattern layers)
-    // and the enchantment glint.
+    // `banner_items` gives the stacks with patterns theirs.
     let shield = resolve_model("item/shield", inputs, &mut model_cache);
     let model = bake_entity_item_model(
         &bake_shield_model(),
@@ -1266,7 +1276,7 @@ pub fn bake_item_models(
     }
 
     // `BannerSpecialRenderer`: the pole and bar, then the flag in its dye.
-    // TODO: the patterns of the stack.
+    // `banner_items` adds the patterns of the stack.
     let base = resolve_model("item/template_banner", inputs, &mut model_cache);
     let [banner, _] = bake_banner_models();
     let item = Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
@@ -1331,6 +1341,18 @@ pub fn bake_item_models(
         let resolved = resolve_model(key.trim_start_matches('#'), inputs, &mut model_cache);
         if let Some(baked) = bake_resolved_model(&resolved, 0, 0, false, Tint::None) {
             item_models.insert(key.to_string(), baked);
+        }
+    }
+
+    let files = inputs.models.keys().filter_map(|file| {
+        let path = file.path().strip_prefix("models/")?;
+        let path = path.strip_suffix(".json")?;
+        Some(format!("{}:{path}", file.namespace()))
+    });
+    for id in crate::world::mimics::loose_models(files) {
+        let resolved = resolve_model(&id, inputs, &mut model_cache);
+        if let Some(baked) = bake_resolved_model(&resolved, 0, 0, false, Tint::None) {
+            item_models.insert(loose_model_key(&id), baked);
         }
     }
 
@@ -1459,7 +1481,7 @@ pub fn pot_item_base(name: &str) -> &str {
     if name.starts_with(POT_ITEM_VARIANT) {
         "decorated_pot"
     } else {
-        name
+        super::banner_items::base(name)
     }
 }
 
@@ -1828,6 +1850,11 @@ pub(super) fn node_property(node: &serde_json::Value) -> Option<&str> {
         .map(strip_mc_prefix)
 }
 
+/// The key a model that is no item's bakes under.
+pub(crate) fn loose_model_key(id: &str) -> String {
+    format!("#loose {id}")
+}
+
 /// The key the missing item model bakes under, drawn for an `item_model`
 /// no pack defines (`ModelManager.getItemModel`); no item definition's id
 /// starts with a `#`.
@@ -2171,7 +2198,11 @@ fn bake_resolved_model(
     let mut quads = Vec::new();
     custom::bake_mesh(resolved, rotation, &mut quads);
     for part in &resolved.custom.models {
-        if let Some(part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
+        if let Some(mut part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
+            // The game asks the whole model, not its parts.
+            for quad in &mut part.quads {
+                quad.ambient_occlusion = resolved.ambient_occlusion;
+            }
             quads.extend(part.quads);
         }
     }
@@ -2607,7 +2638,7 @@ fn apply_block_tints(model: &mut BakedModel, block_name: &str) {
 ///
 /// Most blocks use layer 0. Pink petals and wildflowers intentionally register
 /// a blank layer 0 and grass on layer 1, so tint selection must be per quad.
-fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> Tint {
+pub(crate) fn determine_tint(block_name: &str, tint_index: u32, texture: Option<&str>) -> Tint {
     match (block_name, tint_index) {
         ("redstone_wire", 0) => Tint::Redstone,
 
@@ -3404,6 +3435,11 @@ mod tests {
         assert_eq!(
             parse_rgb_color(&serde_json::json!(-2146360781_i64)).unwrap(),
             0x80112233
+        );
+        // Friends&Foes writes its eggs' colours without a sign.
+        assert_eq!(
+            parse_rgb_color(&serde_json::json!(4283860094_i64)).unwrap(),
+            0xFF56847E
         );
     }
 

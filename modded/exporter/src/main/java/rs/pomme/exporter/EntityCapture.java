@@ -65,6 +65,9 @@ final class EntityCapture {
     private static final float STEPS = 512;
     private static final Pattern TEXTURE = Pattern.compile("texture\\[Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)]");
 
+    /** Vanilla's own that Quince has no model for, or only the one a newer game gave them. */
+    private static final Set<String> REDRAWN = Set.of("bat", "camel", "frog", "rabbit", "shulker");
+
     private final Path out;
     private final Consumer<String> warn;
     private final VanillaTextures vanilla;
@@ -76,12 +79,15 @@ final class EntityCapture {
         this.warn = warn;
     }
 
-    void run(Minecraft game) throws IOException {
+    void run(Minecraft game, boolean onlyVanilla) throws IOException {
         Files.createDirectories(out);
         Map<String, JsonObject> rows = new TreeMap<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
             String name = Export.name(BuiltInRegistries.ENTITY_TYPE.getKey(type));
-            if (!name.contains(":")) {
+            if (!name.contains(":") && !REDRAWN.contains(name)) {
+                continue;
+            }
+            if (onlyVanilla && name.contains(":")) {
                 continue;
             }
             JsonObject row = new JsonObject();

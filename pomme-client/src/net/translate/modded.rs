@@ -232,6 +232,14 @@ pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> 
     entity::recorded::of_type(RegistryTable::native().name_of(ClientRegistry::EntityType, id)?)
 }
 
+/// Whether a vanilla type, `id` in native numbering, is drawn as a mod's is:
+/// the export records those the native version draws otherwise.
+pub fn is_recorded_vanilla(id: u32) -> bool {
+    RegistryTable::native()
+        .name_of(ClientRegistry::EntityType, id)
+        .is_some_and(|name| !name.contains(':') && entity::recorded::of_type(name).is_some())
+}
+
 /// Whether `value` is one whole varint.
 fn is_varint(value: &[u8]) -> bool {
     let end = value.iter().position(|byte| byte & 0x80 == 0);
@@ -550,9 +558,12 @@ pub(super) fn write_item_patch(out: &mut Vec<u8>, stack: &[u8], named_nbt: bool)
 
 fn item_components(item: u32, nbt: &[u8]) -> Option<Vec<(u32, Box<[u8]>)>> {
     let item = pomme_modpack::active()?.registries.name_of("item", item)?;
-    let item = pomme_registry::Identifier::new(item).to_string();
+    named_item_components(&pomme_registry::Identifier::new(item).to_string(), nbt)
+}
+
+fn named_item_components(item: &str, nbt: &[u8]) -> Option<Vec<(u32, Box<[u8]>)>> {
     match simdnbt::owned::read_tag(&mut Cursor::new(nbt)).ok()? {
-        simdnbt::owned::NbtTag::Compound(tag) => Some(item_nbt::components(&item, &tag)),
+        simdnbt::owned::NbtTag::Compound(tag) => Some(item_nbt::components(item, &tag)),
         _ => None,
     }
 }
@@ -572,6 +583,30 @@ pub(crate) fn item_patch(
         added,
         removed: Vec::new(),
     }
+}
+
+/// One `item`, `name` to the pack, with the tag that `nbt` is as a file, as it
+/// would come from the server.
+pub fn tagged_stack(
+    item: pomme_registry::builtin::ItemKind,
+    name: &str,
+    nbt: &[u8],
+) -> Option<pomme_item::ItemStackData> {
+    use pomme_registry::builtin::DataComponentKind;
+    let mut tag = Vec::new();
+    copy_unnamed_nbt(&mut Cursor::new(nbt), &mut tag, true)?;
+    if tag.first() != Some(&TAG_COMPOUND) {
+        return None;
+    }
+    let mut stack = pomme_item::ItemStackData::new(item, 1);
+    for (id, value) in named_item_components(name, &tag)? {
+        let kind = DataComponentKind::from_u32(id)?;
+        stack.component_patch.set(kind, value);
+    }
+    stack
+        .component_patch
+        .set(DataComponentKind::CustomData, tag);
+    Some(stack)
 }
 
 /// Takes the `custom_data` [`write_item_patch`] added back out of `patch`,

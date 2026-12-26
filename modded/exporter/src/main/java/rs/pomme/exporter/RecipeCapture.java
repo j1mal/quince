@@ -71,6 +71,11 @@ public final class RecipeCapture implements IModPlugin {
         runtime = null;
     }
 
+    /** JEI, or null before it has started. */
+    static IJeiRuntime runtime() {
+        return runtime;
+    }
+
     static void write(Minecraft game, Path file, Consumer<String> warn, VanillaTextures vanilla) throws IOException {
         if (runtime == null) {
             warn.accept("recipes: JEI hasn't started");
