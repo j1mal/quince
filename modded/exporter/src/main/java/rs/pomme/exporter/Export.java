@@ -73,6 +73,7 @@ final class Export {
         writeCulls(blocks);
         writeRows("items.json", properties.items());
         writeRows("particles.json", properties.particles());
+        Files.writeString(out.resolve("fluids.json"), JSON.toJson(new FluidTable(this::warn).write()));
         JsonObject synced = new SyncTable(this::warn).write(blocks);
         if (synced != null) {
             Files.writeString(out.resolve("synced.json"), JSON.toJson(synced));

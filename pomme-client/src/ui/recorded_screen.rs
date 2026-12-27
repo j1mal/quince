@@ -572,6 +572,26 @@ impl RecordedScreen {
         (changes, self.telling.iter().any(held))
     }
 
+    /// A bare menu for a screen that is drawn elsewhere: by slot, the player
+    /// inventory index behind it.
+    pub fn of_slots(width: f32, height: f32, slots: Vec<Option<usize>>) -> Self {
+        let slot = |inventory| Slot {
+            x: 0.0,
+            y: 0.0,
+            inventory,
+            active: true,
+        };
+        Self {
+            width,
+            height,
+            title: String::new(),
+            slots: slots.into_iter().map(slot).collect(),
+            images: Vec::new(),
+            texts: Vec::new(),
+            ..Self::plain(0, 0)
+        }
+    }
+
     /// A chest's window with `slots` slots: the menu's own in rows, then the
     /// player's inventory, the order nearly every mod keeps. `texture` is the
     /// place of [`CHEST`] in [`textures`].
@@ -676,6 +696,7 @@ fn screens() -> &'static Screens {
                 all.textures.extend(super::pack_hud::textures());
                 let own = offers::textures().into_iter().chain(eyes::textures());
                 let own = own.chain(super::boss_frames::textures());
+                let own = own.chain(super::ldlib_screen::textures());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);

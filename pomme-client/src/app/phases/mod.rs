@@ -29,6 +29,7 @@ pub mod held_blocks;
 pub mod in_game;
 pub mod in_menu;
 pub mod in_wall;
+pub mod ldlib;
 pub mod leash;
 pub mod lightning;
 pub mod limb_poses;

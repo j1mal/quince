@@ -1,0 +1,591 @@
+//! Screens of mods built on LDLib, GregTech's machines above all. Such a mod
+//! builds a tree of widgets on both sides, so the server only sends what the
+//! widgets show. The trees come from the pack's `widgets.json`
+//! (docs/modded/pack-format.md), what they show from [`wire`], and [`draw`]
+//! puts the two on the screen.
+
+mod draw;
+mod wire;
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use parking_lot::Mutex;
+use pomme_item::ItemStack;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+pub use self::draw::build;
+pub use self::wire::{Message, State, event};
+use super::recorded_screen::RecordedScreen;
+use super::text::{TextSpan, argb32, component_from_json, format_component_spans};
+use crate::renderer::pipelines::menu_overlay::SpriteId;
+use crate::resources::ResourceId;
+
+/// The deepest tree, and the most widgets and slots, a screen may have.
+const MAX_DEPTH: usize = 32;
+const MAX_WIDGETS: usize = 8192;
+const MAX_SLOTS: usize = 2048;
+/// The deepest a picture may be made of others.
+const MAX_LAYERS: usize = 8;
+/// The most images the screens may use.
+const MAX_IMAGES: usize = 4096;
+const WHITE: [f32; 4] = [1.0; 4];
+
+/// The export's `widgets.json`.
+#[derive(Deserialize, Default)]
+struct Raw {
+    /// By block, its place in `screens`.
+    #[serde(default)]
+    blocks: HashMap<String, usize>,
+    #[serde(default)]
+    screens: Vec<RawScreen>,
+    /// Widgets found in many places, which name them by number.
+    #[serde(default)]
+    groups: Vec<Value>,
+    #[serde(default)]
+    pictures: Vec<Value>,
+    /// By class, what a widget has if it doesn't say otherwise.
+    #[serde(default)]
+    usual: HashMap<String, Map<String, Value>>,
+    /// By class, its full name and those of its parents.
+    #[serde(default)]
+    classes: HashMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct RawScreen {
+    root: Value,
+}
+
+static RAW: LazyLock<Raw> = LazyLock::new(|| {
+    pomme_modpack::active()
+        .and_then(|pack| pack.optional_table("widgets"))
+        .unwrap_or_default()
+});
+
+/// The images of these screens, which are added to the recorded ones.
+pub fn textures() -> Vec<ResourceId> {
+    let names = RAW.pictures.iter();
+    let names = names.filter_map(|picture| picture.get("imageLocation")?.as_str());
+    let names: std::collections::BTreeSet<&str> = names.collect();
+    let parse = |name: &str| {
+        let (namespace, path) = name.split_once(':')?;
+        ResourceId::from_parts(namespace, path).ok()
+    };
+    names
+        .into_iter()
+        .filter_map(parse)
+        .take(MAX_IMAGES)
+        .collect()
+}
+
+/// The screen of the block `name`. Each is made once and kept.
+pub fn of_block(name: &str) -> Option<&'static Screen> {
+    static MADE: LazyLock<Mutex<HashMap<usize, Option<&'static Screen>>>> =
+        LazyLock::new(Default::default);
+    let place = *RAW.blocks.get(name)?;
+    *MADE.lock().entry(place).or_insert_with(|| {
+        let screen = Screen::new(&RAW, &RAW.screens.get(place)?.root);
+        if screen.is_none() {
+            tracing::warn!("The screen of {name} is unusable");
+        }
+        screen.map(|screen| &*Box::leak(Box::new(screen)))
+    })
+}
+
+/// How much of a picture shows as something fills up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum Fills {
+    #[default]
+    Whole,
+    Right,
+    Left,
+    Down,
+    Up,
+}
+
+impl Fills {
+    fn new(name: Option<&Value>) -> Self {
+        match name.and_then(Value::as_str) {
+            Some("LEFT_TO_RIGHT") => Self::Right,
+            Some("RIGHT_TO_LEFT") => Self::Left,
+            Some("UP_TO_DOWN") => Self::Down,
+            Some("DOWN_TO_UP") => Self::Up,
+            _ => Self::Whole,
+        }
+    }
+
+    /// The shown part, `[x, y, w, h]` of 1.
+    fn part(self, full: f32) -> [f32; 4] {
+        let full = full.clamp(0.0, 1.0);
+        match self {
+            Self::Whole => [0.0, 0.0, 1.0, 1.0],
+            Self::Right => [0.0, 0.0, full, 1.0],
+            Self::Left => [1.0 - full, 0.0, full, 1.0],
+            Self::Down => [0.0, 0.0, 1.0, full],
+            Self::Up => [0.0, 1.0 - full, 1.0, full],
+        }
+    }
+}
+
+enum Picture {
+    Image {
+        sprite: SpriteId,
+        /// `[u, v, width, height]` as parts of the image.
+        area: [f32; 4],
+        color: [f32; 4],
+        scale: f32,
+    },
+    /// An image whose edges keep their size.
+    Framed {
+        sprite: SpriteId,
+        /// The edge in GUI units, and as part of the image.
+        border: [f32; 2],
+        edge: [f32; 2],
+        color: [f32; 4],
+    },
+    Layers(Vec<Picture>),
+    Progress {
+        fills: Fills,
+        empty: Option<Box<Picture>>,
+        full: Option<Box<Picture>>,
+    },
+    Item(ItemStack),
+    /// Whatever the widget is called.
+    Title {
+        color: [f32; 4],
+        shadow: bool,
+    },
+    Filled([f32; 4]),
+    Border {
+        color: [f32; 4],
+        width: f32,
+    },
+}
+
+fn number(row: &Map<String, Value>, name: &str) -> Option<f32> {
+    let number = row.get(name)?.as_f64()? as f32;
+    number.is_finite().then_some(number)
+}
+
+fn numbers<const N: usize>(row: &Map<String, Value>, name: &str) -> Option<[f32; N]> {
+    let list = row.get(name)?.as_array()?;
+    let mut all = [0.0; N];
+    for (at, value) in all.iter_mut().enumerate() {
+        *value = list.get(at)?.as_f64()? as f32;
+    }
+    all.iter().all(|value| value.is_finite()).then_some(all)
+}
+
+fn color(row: &Map<String, Value>, name: &str) -> [f32; 4] {
+    // Java's colours are signed, alpha first.
+    row.get(name)
+        .and_then(Value::as_i64)
+        .map_or(WHITE, |color| argb32(color as u32))
+}
+
+fn truth(row: &Map<String, Value>, name: &str) -> bool {
+    row.get(name).and_then(Value::as_bool).unwrap_or(false)
+}
+
+impl Picture {
+    fn at(raw: &Raw, place: &Value, depth: usize) -> Option<Self> {
+        let place = usize::try_from(place.as_u64()?).ok()?;
+        let row = raw.pictures.get(place)?.as_object()?;
+        if depth >= MAX_LAYERS {
+            return None;
+        }
+        let sprite = || super::recorded_screen::texture(row.get("imageLocation")?.as_str()?);
+        let part = |name: &str| Some(Box::new(Self::at(raw, row.get(name)?, depth + 1)?));
+        Some(match row.get("class")?.as_str()? {
+            "ResourceTexture" => Self::Image {
+                sprite: sprite()?,
+                area: [
+                    number(row, "offsetX").unwrap_or(0.0),
+                    number(row, "offsetY").unwrap_or(0.0),
+                    number(row, "imageWidth").unwrap_or(1.0),
+                    number(row, "imageHeight").unwrap_or(1.0),
+                ],
+                color: color(row, "color"),
+                scale: number(row, "scale").unwrap_or(1.0),
+            },
+            "ResourceBorderTexture" => {
+                let border: [f32; 2] = numbers(row, "borderSize")?;
+                let image: [f32; 2] = numbers(row, "imageSize")?;
+                if image.iter().any(|&side| side <= 0.0) {
+                    return None;
+                }
+                Self::Framed {
+                    sprite: sprite()?,
+                    border,
+                    edge: [border[0] / image[0], border[1] / image[1]],
+                    color: color(row, "color"),
+                }
+            }
+            "GuiTextureGroup" => {
+                let layers = row.get("textures")?.as_array()?.iter();
+                let layers = layers.filter_map(|layer| Self::at(raw, layer, depth + 1));
+                Self::Layers(layers.collect())
+            }
+            "ProgressTexture" => Self::Progress {
+                fills: Fills::new(row.get("fillDirection")),
+                empty: part("emptyBarArea"),
+                full: part("filledBarArea"),
+            },
+            "ItemStackTexture" => {
+                let name = row.get("items")?.as_array()?.first()?.as_str()?;
+                Self::Item(ItemStack::new(crate::recipe_table::item_named(name)?, 1))
+            }
+            "TextTexture" => Self::Title {
+                color: color(row, "color"),
+                shadow: truth(row, "dropShadow"),
+            },
+            "ColorRectTexture" => Self::Filled(color(row, "color")),
+            "ColorBorderTexture" => Self::Border {
+                color: color(row, "color"),
+                width: number(row, "border").unwrap_or(1.0),
+            },
+            _ => return None,
+        })
+    }
+}
+
+type Spans = Vec<TextSpan>;
+
+/// A side button, tab or note of GregTech's frame.
+struct Extra {
+    icon: Option<Picture>,
+    /// The icon while it is switched off, and on.
+    states: Option<[Picture; 2]>,
+    tips: Vec<Spans>,
+    hidden: bool,
+}
+
+impl Extra {
+    fn new(raw: &Raw, row: &Value) -> Option<Self> {
+        let row = row.as_object()?;
+        let picture = |name: &str| Picture::at(raw, row.get(name)?, 0);
+        Some(Self {
+            icon: picture("icon"),
+            states: picture("base").and_then(|base| Some([base, picture("pressed")?])),
+            tips: tips(row),
+            hidden: truth(row, "hidden"),
+        })
+    }
+}
+
+fn tips(row: &Map<String, Value>) -> Vec<Spans> {
+    let lines = row.get("tips").and_then(Value::as_array);
+    let lines = lines.into_iter().flatten();
+    lines.map(|line| spans(line, WHITE)).collect()
+}
+
+fn spans(component: &Value, color: [f32; 4]) -> Spans {
+    format_component_spans(&component_from_json(component), color)
+}
+
+/// What a widget is, as far as it matters here.
+enum Kind {
+    /// One that draws its picture and says nothing.
+    Plain,
+    /// One this client can't read the messages of.
+    Unknown,
+    Group,
+    /// A group that ends its first message with a text, or a number.
+    NamedGroup,
+    CountedGroup,
+    Progress(Option<Picture>),
+    Label {
+        color: [f32; 4],
+        shadow: bool,
+    },
+    Lines {
+        limit: f32,
+    },
+    Field {
+        color: [f32; 4],
+    },
+    /// LDLib's own counts further than GregTech's.
+    Tank {
+        fills: Fills,
+        amount: bool,
+        clicked: bool,
+    },
+    Switch {
+        base: Option<Picture>,
+        pressed: Option<Picture>,
+    },
+    Cycle,
+    /// A picture or button that may be hidden.
+    Shown {
+        button: bool,
+    },
+    Button,
+    Slot(u16),
+    Side(Extra),
+    Tabs {
+        tabs: Vec<Extra>,
+        tab: Option<Picture>,
+        chosen: Option<Picture>,
+    },
+    Notes(Vec<Extra>),
+}
+
+struct Widget {
+    kind: Kind,
+    /// Where it is in its parent.
+    rect: [f32; 4],
+    children: Vec<usize>,
+    /// The numbers of the children that lead to it.
+    path: Vec<u32>,
+    background: Option<Picture>,
+    overlay: Option<Picture>,
+    hover: Option<Picture>,
+    tips: Vec<Spans>,
+    hidden: bool,
+    inactive: bool,
+    /// The server knows nothing of it.
+    client: bool,
+}
+
+pub struct Screen {
+    size: [f32; 2],
+    /// The first is the root.
+    widgets: Vec<Widget>,
+    /// The menu as the shared code for clicks on slots knows it.
+    menu: RecordedScreen,
+}
+
+/// Each block's screen is made once.
+impl PartialEq for Screen {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl Eq for Screen {}
+
+impl Screen {
+    pub fn width(&self) -> f32 {
+        self.size[0]
+    }
+
+    pub fn menu(&'static self) -> &'static RecordedScreen {
+        &self.menu
+    }
+
+    fn new(raw: &Raw, root: &Value) -> Option<Self> {
+        let mut maker = Maker {
+            raw,
+            widgets: Vec::new(),
+            slots: Vec::new(),
+        };
+        maker.add(root, &[])?;
+        let Maker { widgets, slots, .. } = maker;
+        // GregTech's frame sizes the window after itself.
+        let inner = widgets.first()?.children.first();
+        let framed = inner.and_then(|&at| widgets.get(at)).filter(|_| {
+            let class = raw_child(raw, root, 0).and_then(|row| row.get("class")?.as_str());
+            class == Some("FancyMachineUIWidget")
+        });
+        let [_, _, w, h] = framed.or(widgets.first())?.rect;
+        let slots = slots.into_iter().map(Option::flatten).collect();
+        Some(Self {
+            size: [w, h],
+            menu: RecordedScreen::of_slots(w, h, slots),
+            widgets,
+        })
+    }
+}
+
+/// The child `at` of a widget, whether it is written there or a group's.
+fn raw_child<'a>(raw: &'a Raw, row: &'a Value, at: usize) -> Option<&'a Value> {
+    let child = row.get("children")?.get(at)?;
+    match child.as_u64() {
+        Some(group) => raw.groups.get(usize::try_from(group).ok()?),
+        None => Some(child),
+    }
+}
+
+struct Maker<'a> {
+    raw: &'a Raw,
+    widgets: Vec<Widget>,
+    /// By menu slot, whether there is one, and its player inventory index.
+    slots: Vec<Option<Option<usize>>>,
+}
+
+impl Maker<'_> {
+    fn add(&mut self, row: &Value, path: &[u32]) -> Option<usize> {
+        if path.len() >= MAX_DEPTH || self.widgets.len() >= MAX_WIDGETS {
+            return None;
+        }
+        let given = row.as_object()?;
+        let class = given.get("class")?.as_str()?;
+        let mut whole = self.raw.usual.get(class).cloned().unwrap_or_default();
+        whole.extend(
+            given
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone())),
+        );
+        let picture = |name: &str| Picture::at(self.raw, whole.get(name)?, 0);
+        let kind = self.kind(class, &whole);
+        if let Kind::Slot(number) = kind {
+            let number = usize::from(number);
+            if self.slots.len() <= number {
+                self.slots.resize(number + 1, None);
+            }
+            let place = whole
+                .get("slotReference")
+                .and_then(|slot| slot.get("place"));
+            let place = place.and_then(Value::as_u64);
+            let place = place.and_then(|place| usize::try_from(place).ok());
+            let player = truth(&whole, "isPlayerContainer");
+            self.slots[number] = Some(place.filter(|&place| player && place < 36));
+        }
+        let widget = Widget {
+            kind,
+            rect: numbers(&whole, "rect")?,
+            children: Vec::new(),
+            path: path.to_vec(),
+            background: picture("backgroundTexture"),
+            overlay: picture("overlay"),
+            hover: picture("hoverTexture"),
+            tips: tips(&whole),
+            hidden: truth(&whole, "hidden"),
+            inactive: truth(&whole, "inactive"),
+            client: truth(&whole, "client"),
+        };
+        let place = self.widgets.len();
+        self.widgets.push(widget);
+        let count = row.get("children").and_then(Value::as_array);
+        for at in 0..count.map_or(0, Vec::len) {
+            let mut below = path.to_vec();
+            below.push(u32::try_from(at).ok()?);
+            // A lost child would give the ones after it the wrong number.
+            let child = self.add(raw_child(self.raw, row, at)?, &below)?;
+            self.widgets[place].children.push(child);
+        }
+        Some(place)
+    }
+
+    fn kind(&self, class: &str, row: &Map<String, Value>) -> Kind {
+        let raw = self.raw;
+        let picture = |name: &str| Picture::at(raw, row.get(name)?, 0);
+        let extras = |name: &str| {
+            let list = row.get(name).and_then(Value::as_array);
+            let list = list.into_iter().flatten();
+            list.filter_map(|row| Extra::new(raw, row)).collect()
+        };
+        let names = raw.classes.get(class);
+        for name in names.into_iter().flatten() {
+            let short = name.rsplit('.').next().unwrap_or(name);
+            return match short {
+                "NumberInputWidget" | "SelectorWidget" => Kind::NamedGroup,
+                "EnumSelectorWidget" => Kind::CountedGroup,
+                "ConfiguratorPanel$Tab" => row
+                    .get("button")
+                    .and_then(|button| Extra::new(raw, button))
+                    .map_or(Kind::Unknown, Kind::Side),
+                "WidgetGroup" => Kind::Group,
+                "ProgressWidget" => Kind::Progress(picture("progressTexture")),
+                "LabelWidget" => Kind::Label {
+                    color: color(row, "color"),
+                    shadow: truth(row, "dropShadow"),
+                },
+                "ComponentPanelWidget" => Kind::Lines {
+                    limit: number(row, "maxWidthLimit").unwrap_or(0.0),
+                },
+                "TextFieldWidget" => Kind::Field {
+                    color: color(row, "textColor"),
+                },
+                "TankWidget" => Kind::Tank {
+                    fills: Fills::new(row.get("fillDirection")),
+                    amount: truth(row, "showAmount") && truth(row, "showAmountOverlay"),
+                    clicked: truth(row, "allowClickFilled") || truth(row, "allowClickDrained"),
+                },
+                "SwitchWidget" => Kind::Switch {
+                    base: picture("baseTexture"),
+                    pressed: picture("pressedTexture"),
+                },
+                "CycleButtonWidget" => Kind::Cycle,
+                "PredicatedImageWidget" => Kind::Shown { button: false },
+                "PredicatedButtonWidget" => Kind::Shown { button: true },
+                "ButtonWidget" => Kind::Button,
+                "SlotWidget" => {
+                    let index = row.get("slotReference").and_then(|slot| slot.get("index"));
+                    let index = index.and_then(Value::as_u64);
+                    let index = index.filter(|&index| index < MAX_SLOTS as u64);
+                    index.map_or(Kind::Plain, |index| Kind::Slot(index as u16))
+                }
+                "TabsWidget" => Kind::Tabs {
+                    tabs: extras("tabs"),
+                    tab: picture("tabTexture"),
+                    chosen: picture("tabPressedTexture"),
+                },
+                "TooltipsPanel" => Kind::Notes(extras("notes")),
+                "ImageWidget" => Kind::Plain,
+                "TextTextureWidget" | "SearchComponentWidget" | "HsbColorWidget" => Kind::Unknown,
+                _ => continue,
+            };
+        }
+        Kind::Plain
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(super) fn screen(root: &str) -> Screen {
+        let raw: Raw = serde_json::from_str(
+            r#"{"groups": [{"class": "ButtonWidget", "rect": [1, 2, 3, 4]}],
+                "usual": {"LabelWidget": {"color": -16711936}},
+                "classes": {
+                    "WidgetGroup": ["a.WidgetGroup"], "Own": ["b.Own", "a.WidgetGroup"],
+                    "ButtonWidget": ["a.ButtonWidget"], "LabelWidget": ["a.LabelWidget"],
+                    "ProgressWidget": ["a.ProgressWidget"], "SwitchWidget": ["a.SwitchWidget"],
+                    "SlotWidget": ["a.SlotWidget"], "TankWidget": ["a.TankWidget"],
+                    "SearchComponentWidget": ["a.SearchComponentWidget"]}}"#,
+        )
+        .unwrap();
+        Screen::new(&raw, &serde_json::from_str(root).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_tree_keeps_its_numbers_and_defaults() {
+        let screen = screen(
+            r#"{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {"class": "Own", "rect": [5, 5, 9, 9], "children": [0, {"class": "LabelWidget", "rect": [0, 0, 1, 1]}]},
+                {"class": "SlotWidget", "rect": [0, 0, 18, 18], "slotReference": {"index": 1, "place": 7},
+                 "isPlayerContainer": true}]}"#,
+        );
+        assert_eq!(screen.widgets.len(), 5);
+        assert!(matches!(screen.widgets[1].kind, Kind::Group));
+        assert!(matches!(screen.widgets[2].kind, Kind::Button));
+        assert_eq!(screen.widgets[2].path, [0, 0]);
+        let Kind::Label { color, .. } = screen.widgets[3].kind else {
+            panic!("no label");
+        };
+        assert_eq!(color, argb32(0xFF00_FF00));
+        assert_eq!(screen.menu.slot_count(), 2);
+        assert_eq!(screen.menu.slot_of_inventory(7), Some(1));
+    }
+
+    #[test]
+    fn bars_fill_their_own_way() {
+        assert_eq!(Fills::Up.part(0.25), [0.0, 0.75, 1.0, 0.25]);
+        assert_eq!(Fills::Left.part(7.0), [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn a_tree_too_deep_is_refused() {
+        let mut row = r#"{"class": "WidgetGroup", "rect": [0, 0, 1, 1]}"#.to_owned();
+        for _ in 0..MAX_DEPTH {
+            row =
+                format!(r#"{{"class": "WidgetGroup", "rect": [0, 0, 1, 1], "children": [{row}]}}"#);
+        }
+        let root = serde_json::from_str(&row).unwrap();
+        assert!(Screen::new(&Raw::default(), &root).is_none());
+    }
+}

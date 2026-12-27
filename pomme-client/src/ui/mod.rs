@@ -25,6 +25,7 @@ pub mod game_mode_switcher;
 pub mod hud;
 pub mod inventory;
 pub mod jade;
+pub mod ldlib_screen;
 pub mod menu;
 pub mod merchant;
 pub mod mod_map;
