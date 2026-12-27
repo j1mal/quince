@@ -486,6 +486,8 @@ final class ScreenSession {
 
     /** The number of the look the screen has now, noting it if it is new. */
     private int look() throws IllegalAccessException {
+        // Some set a button's picture after drawing it, for the next frame.
+        draw(AWAY, AWAY);
         Recorder recorder = draw(AWAY, AWAY);
         JsonArray slotRows = slots(screen);
         List<AbstractWidget> widgets = widgets();

@@ -964,6 +964,13 @@ impl View<'_> {
         for image in &button.hover {
             image.push(self.elements, self.panel);
         }
+        if !button.hover.is_empty() {
+            // What is written on it stays readable.
+            let [x, y, w, h] = button.rect;
+            let on = |text: &&Text| (x..x + w).contains(&text.x) && (y..y + h).contains(&text.y);
+            let texts: Vec<Text> = shown.texts.iter().filter(on).cloned().collect();
+            self.texts(&texts, state);
+        }
         if !button.tips.is_empty() {
             let line = |line: &String| {
                 let span = super::text::TextSpan::new(line.clone(), common::WHITE);
@@ -978,6 +985,11 @@ impl View<'_> {
             false => &ItemStack::Empty,
         }) else {
             self.pointer |= button.slot.is_none();
+            // A press that does nothing here may be for a list's own button.
+            let idle = button.send.is_empty() && button.to.is_none();
+            if idle && !button.closes && button.ghost.is_none() {
+                return;
+            }
             if self.input.left_pressed && self.press().is_some() {
                 let packets = self.fill(state, None, false).messages(&button.send);
                 state.outbox.extend(packets);
@@ -1022,7 +1034,9 @@ impl View<'_> {
                             .panel
                             .is_hovering(self.cursor, [slot.x, slot.y, 16.0, 16.0])
                 });
-                if over.is_some() && self.cursor_item.is_empty() && self.press().is_some() {
+                // The server has to hear of the click as well, so it stays one.
+                let pressed = !self.used && self.input.left_pressed;
+                if over.is_some() && self.cursor_item.is_empty() && pressed {
                     let taken = over.filter(|&at| slots.get(at).is_some_and(|s| !s.is_empty()));
                     state.choices.pointed = taken.or(state.choices.pointed);
                 }
