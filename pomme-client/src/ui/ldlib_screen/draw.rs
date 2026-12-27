@@ -4,9 +4,10 @@ use std::time::Instant;
 
 use pomme_item::ItemStack;
 use pomme_protocol::wire::write_varint;
+use serde_json::json;
 
 use super::wire::{Shows, State};
-use super::{Extra, Kind, Picture, Screen, Spans, WHITE, Widget};
+use super::{Extra, Fills, Kind, Picture, Screen, Spans, WHITE, Widget, fluids, spans};
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
 use crate::ui::common::{self, FONT_SIZE};
@@ -24,6 +25,10 @@ const TAB: f32 = 24.0;
 const TAB_START: f32 = 8.0;
 /// The icon in a tab or side button.
 const ICON: f32 = 16.0;
+
+const TILE: f32 = 16.0;
+/// The largest side of a tank's fluid, in GUI units.
+const MAX_TANK: f32 = 1024.0;
 
 /// What a click there is for.
 #[derive(Clone, Copy)]
@@ -104,9 +109,13 @@ pub fn build(
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
     let filled = hovered.and_then(|num| slots.get(usize::from(num)));
     let quiet = !cursor_item.is_empty() || filled.is_some_and(|item| !item.is_empty());
-    if let Some(spot) = spot.filter(|spot| !quiet && !spot.tips.is_empty()) {
-        let lines = spot.tips.iter().cloned().map(TooltipLine::from_spans);
-        common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines.collect());
+    if let Some(spot) = spot.filter(|_| !quiet) {
+        let mut lines = state.tank_tips(spot);
+        lines.extend(spot.tips.iter().cloned());
+        if !lines.is_empty() {
+            let lines = lines.into_iter().map(TooltipLine::from_spans).collect();
+            common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
+        }
     }
     // A press something took is not one on a slot, nor outside; nor is one on
     // the tabs and buttons beside the window.
@@ -132,6 +141,31 @@ pub fn build(
 }
 
 impl State {
+    /// What a tank says of its fluid. GregTech's own lines about temperature
+    /// and state aren't known here.
+    fn tank_tips(&self, spot: &Spot) -> Vec<Spans> {
+        let (Kind::Tank { shown, .. }, Some(shows)) = (&spot.widget.kind, self.shows.get(spot.at))
+        else {
+            return Vec::new();
+        };
+        let fluid = shows.fluid.as_ref();
+        let name = match fluid {
+            Some(fluid) => match fluids::look(&fluid.name) {
+                Some(look) => look.name.clone(),
+                None => vec![TextSpan::new(fluid.name.clone(), WHITE)],
+            },
+            None => spans(&json!({"translate": "gtceu.fluid.empty"}), WHITE),
+        };
+        let mut lines = vec![name];
+        if *shown {
+            let held = fluids::commas(fluid.map_or(0, |fluid| fluid.amount));
+            let with = [held, fluids::commas(shows.capacity)];
+            let amount = json!({"translate": "gtceu.fluid.amount", "with": with});
+            lines.push(spans(&amount, WHITE));
+        }
+        lines
+    }
+
     /// Does what a click on `spot` does; whether it was for that.
     fn press(&mut self, spot: &Spot, button: u32, shift: bool, around: &Around) -> bool {
         let mut data = Vec::new();
@@ -213,7 +247,17 @@ impl View<'_> {
                     self.text(x, y + ((h - LINE) / 2.0).max(0.0), line, true);
                 }
             }
-            Kind::Tank { clicked, .. } if *clicked => press = Press::Tank,
+            Kind::Tank {
+                fills,
+                amount,
+                clicked,
+                ..
+            } => {
+                self.tank(shows, *fills, *amount, rect);
+                if *clicked {
+                    press = Press::Tank;
+                }
+            }
             Kind::Switch { base, pressed } => {
                 let picture = if shows.on { pressed } else { base };
                 if let Some(picture) = picture {
@@ -233,7 +277,8 @@ impl View<'_> {
         if let Some(picture) = &widget.overlay {
             self.picture(picture, rect, WHOLE, full);
         }
-        let hovers = !matches!(press, Press::Nothing) || !widget.tips.is_empty();
+        let tank = matches!(widget.kind, Kind::Tank { .. });
+        let hovers = tank || !matches!(press, Press::Nothing) || !widget.tips.is_empty();
         if hovers && !widget.inactive {
             self.spots.push(Spot {
                 rect,
@@ -303,6 +348,62 @@ impl View<'_> {
                 at,
                 press: Press::Nothing,
                 tips: &extra.tips,
+            });
+        }
+    }
+
+    /// The fluid in a tank, in whole tiles from the bottom, and how much it is.
+    fn tank(&mut self, shows: &Shows, fills: Fills, amount: bool, [x, y, w, h]: [f32; 4]) {
+        let Some(fluid) = &shows.fluid else {
+            return;
+        };
+        let full = fluid.amount as f64 / fluid.amount.max(shows.capacity).max(1) as f64;
+        let [px, py, pw, ph] = fills.part(full as f32);
+        let (iw, ih) = ((w - 2.0).min(MAX_TANK), (h - 2.0).min(MAX_TANK));
+        let left = (x + 1.0 + px * iw).floor();
+        let top = (y + 1.0 + py * ih).floor();
+        let (wide, high) = ((iw * pw).floor(), (ih * ph).floor());
+        if let Some(look) = fluids::look(&fluid.name)
+            && let Some(sprite) = look.sprite
+        {
+            let mut bottom = high;
+            while bottom > 0.0 {
+                let tall = bottom.min(TILE);
+                let mut from = 0.0;
+                while from < wide {
+                    let broad = (wide - from).min(TILE);
+                    let tile = [left + from, top + bottom - tall, broad, tall];
+                    let [x, y, w, h] = self.panel.rect(tile);
+                    let above = (1.0 - tall / TILE) * look.frame;
+                    self.elements.push(MenuElement::SubImage {
+                        x,
+                        y,
+                        w,
+                        h,
+                        sprite,
+                        src_rect: [0.0, above, broad / TILE, look.frame],
+                        tint: look.color,
+                    });
+                    from += TILE;
+                }
+                bottom -= TILE;
+            }
+        }
+        if amount {
+            // In half size, placed as the mod does.
+            let text = format!("{}B", fluids::buckets(fluid.amount));
+            let size = FONT_SIZE * self.panel.scale;
+            let width = (self.around.width)(&text, size) / self.panel.scale;
+            let left = ((x + w / 3.0) * 2.0 - width + 21.0).trunc() / 2.0;
+            let top = ((y + h / 3.0 + 6.0) * 2.0).trunc() / 2.0;
+            let [x, y, ..] = self.panel.rect([left, top, 0.0, 0.0]);
+            self.elements.push(MenuElement::McText {
+                x,
+                y,
+                spans: vec![TextSpan::new(text, WHITE)],
+                scale: size / 2.0,
+                centered: false,
+                shadow: true,
             });
         }
     }

@@ -382,7 +382,8 @@ final class WidgetTable {
             return flag ? new com.google.gson.JsonPrimitive(true) : null;
         }
         if (of instanceof Number number) {
-            return number.doubleValue() == 0 ? null : new com.google.gson.JsonPrimitive(number);
+            // What JSON has no word for is left out too.
+            return number.doubleValue() == 0 || !Double.isFinite(number.doubleValue()) ? null : new com.google.gson.JsonPrimitive(number);
         }
         if (of instanceof String || of instanceof ResourceLocation || of instanceof Enum<?>) {
             return new com.google.gson.JsonPrimitive(of.toString());

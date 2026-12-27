@@ -5,6 +5,7 @@
 //! puts the two on the screen.
 
 mod draw;
+mod fluids;
 mod wire;
 
 use std::collections::HashMap;
@@ -68,14 +69,15 @@ static RAW: LazyLock<Raw> = LazyLock::new(|| {
 pub fn textures() -> Vec<ResourceId> {
     let names = RAW.pictures.iter();
     let names = names.filter_map(|picture| picture.get("imageLocation")?.as_str());
-    let names: std::collections::BTreeSet<&str> = names.collect();
+    let names = names.map(str::to_owned).chain(fluids::images());
+    let names: std::collections::BTreeSet<String> = names.collect();
     let parse = |name: &str| {
         let (namespace, path) = name.split_once(':')?;
         ResourceId::from_parts(namespace, path).ok()
     };
     names
-        .into_iter()
-        .filter_map(parse)
+        .iter()
+        .filter_map(|name| parse(name))
         .take(MAX_IMAGES)
         .collect()
 }
@@ -306,10 +308,11 @@ enum Kind {
     Field {
         color: [f32; 4],
     },
-    /// LDLib's own counts further than GregTech's.
     Tank {
         fills: Fills,
+        /// Whether it is written over the fluid, and in the tooltip.
         amount: bool,
+        shown: bool,
         clicked: bool,
     },
     Switch {
@@ -502,6 +505,7 @@ impl Maker<'_> {
                 "TankWidget" => Kind::Tank {
                     fills: Fills::new(row.get("fillDirection")),
                     amount: truth(row, "showAmount") && truth(row, "showAmountOverlay"),
+                    shown: truth(row, "showAmount"),
                     clicked: truth(row, "allowClickFilled") || truth(row, "allowClickDrained"),
                 },
                 "SwitchWidget" => Kind::Switch {

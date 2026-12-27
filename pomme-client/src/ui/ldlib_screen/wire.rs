@@ -141,7 +141,7 @@ impl State {
         }
         let shows = self.shows.get_mut(at)?;
         match &widget.kind {
-            Kind::Progress(_) => shows.progress = data.f64().ok()? as f32,
+            Kind::Progress(_) => shows.progress = progress(data)?,
             Kind::Label { color, .. } => {
                 shows.lines = match data.bool().ok()? {
                     true => vec![component(data, *color)?],
@@ -189,7 +189,7 @@ impl State {
         };
         let shows = self.shows.get_mut(at)?;
         match (&widget.kind, about) {
-            (Kind::Progress(_), 0) => shows.progress = data.f64().ok()? as f32,
+            (Kind::Progress(_), 0) => shows.progress = progress(&mut data)?,
             (Kind::Label { color, .. }, -1) => shows.lines = plain(&mut data, *color)?,
             (Kind::Label { color, .. }, -2) => {
                 shows.lines = vec![component(&mut data, *color)?];
@@ -243,6 +243,12 @@ impl Widget {
             Kind::Group | Kind::NamedGroup | Kind::CountedGroup | Kind::Side(_)
         )
     }
+}
+
+/// How far a bar is. A machine that holds nothing divides nothing by nothing.
+fn progress(data: &mut Reader) -> Option<f32> {
+    let progress = data.f64().ok()? as f32;
+    Some(if progress.is_finite() { progress } else { 0.0 })
 }
 
 fn component(data: &mut Reader, color: [f32; 4]) -> Option<Spans> {
