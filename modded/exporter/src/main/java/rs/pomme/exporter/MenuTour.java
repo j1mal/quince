@@ -52,6 +52,9 @@ final class MenuTour {
     /** The most slots {@link TourLink#FILL} fills. */
     private static final int MOST_FILLED = 64;
 
+    /** Nanoseconds in which a client hears of a new menu, or says itself that it did. */
+    private static final long HEARD = 5_000_000_000L;
+
     /** Something that may open a menu. */
     private interface Attempt {
         /** Opens it if it can. */
@@ -69,6 +72,7 @@ final class MenuTour {
     private Deque<Candidate> left;
     private Candidate open;
     private int wait = START;
+    private long opened;
     private Vec3 home;
 
     private MenuTour(String player) {
@@ -92,6 +96,13 @@ final class MenuTour {
             case NEXT -> {
                 open = null;
                 wait = 1;
+            }
+            case IDLE -> {
+                // It may have been sent before the menu got there, as opening some takes long.
+                if (System.nanoTime() - opened > HEARD) {
+                    open = null;
+                    wait = 1;
+                }
             }
             case AGAIN -> {
                 clean(from);
@@ -135,6 +146,7 @@ final class MenuTour {
             Candidate next = left.poll();
             if (open(visitor, next, false)) {
                 open = next;
+                opened = System.nanoTime();
                 wait = LONGEST;
                 ExporterMod.LOG.info("Menu of {}", next.name);
                 return;
@@ -201,12 +213,13 @@ final class MenuTour {
         return blocks;
     }
 
-    private static void use(ServerPlayer visitor, ServerLevel level, BlockPos spot, Block block) {
+    private static void use(ServerPlayer visitor, ServerLevel level, BlockPos spot, Block block)
+            throws ReflectiveOperationException {
         BlockState state = block.defaultBlockState();
         level.setBlock(spot, state, 2 | 16);
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(spot), Direction.UP, spot, false);
         MenuProvider provider = state.getMenuProvider(level, spot);
-        if (!state.hasBlockEntity() && provider == null) {
+        if (!state.hasBlockEntity() && provider == null && !Export.usesItself(block)) {
             return;
         }
         // The client's side of the menu may look for the block, which is otherwise sent later.
@@ -240,10 +253,29 @@ final class MenuTour {
                         visitor.setShiftKeyDown(true);
                         visitor.gameMode.useItem(visitor, level, stack, InteractionHand.MAIN_HAND);
                     }
+                    if (visitor.containerMenu == visitor.inventoryMenu) {
+                        openWorn(visitor, visitor.getMainHandItem());
+                    }
                 }));
             }
         }
         return items;
+    }
+
+    /** A bag that opens only while worn has a way to open it for a player and a stack. */
+    private static void openWorn(ServerPlayer visitor, ItemStack stack) throws ReflectiveOperationException {
+        for (Class<?> at = stack.getItem().getClass(); at != Item.class && at != null; at = at.getSuperclass()) {
+            for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+                Class<?>[] takes = method.getParameterTypes();
+                if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) && method.getReturnType() == void.class
+                        && method.getName().startsWith("open") && takes.length == 2 && takes[0].isInstance(visitor)
+                        && takes[1] == ItemStack.class) {
+                    method.setAccessible(true);
+                    method.invoke(null, visitor, stack);
+                    return;
+                }
+            }
+        }
     }
 
     /** Whether a class below {@link Item} says what using the item does. */

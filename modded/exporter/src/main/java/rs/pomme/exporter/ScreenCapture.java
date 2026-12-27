@@ -91,7 +91,7 @@ final class ScreenCapture {
         if (session == null) {
             // The server may have opened something that isn't recorded.
             if (++idle % PATIENCE == 0) {
-                next(game);
+                ask(game, TourLink.IDLE);
             }
             return;
         }
@@ -112,8 +112,12 @@ final class ScreenCapture {
     }
 
     private void next(Minecraft game) {
+        ask(game, TourLink.NEXT);
+    }
+
+    private static void ask(Minecraft game, TourLink what) {
         if (game.getConnection() != null) {
-            game.getConnection().send(TourLink.NEXT.packet());
+            game.getConnection().send(what.packet());
         }
     }
 

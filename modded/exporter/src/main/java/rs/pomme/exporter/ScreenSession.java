@@ -48,6 +48,10 @@ final class ScreenSession {
     /** How far apart a screen without a widget there is tried for something to press. */
     private static final int STEP = 9;
     private static final int AWAY = -4096;
+    /** Mods that write their own notes over any screen. */
+    private static final Set<String> OVERLAYS = Set.of("clientsort", "watut");
+    /** The number of a look too many. */
+    private static final int UNKNOWN = -1;
 
     private static final class Button {
         float x;
@@ -162,7 +166,8 @@ final class ScreenSession {
     }
 
     private Recorder draw(double x, double y) {
-        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
+        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla)
+                .without(ScreenSession::overlay);
         List<AbstractWidget> hidden = new ArrayList<>();
         for (GuiEventListener child : screen.children()) {
             child.setFocused(false); // an outline, or a cursor that blinks
@@ -184,6 +189,11 @@ final class ScreenSession {
     /** Whether a mod that the screen's own doesn't know put it there. */
     private boolean foreign(Object part) {
         return foreign(part.getClass().getModule().getName());
+    }
+
+    /** Whether it is the code of a mod that draws over others' screens. */
+    private static boolean overlay(Class<?> code) {
+        return OVERLAYS.contains(String.valueOf(code.getModule().getName()));
     }
 
     private boolean foreign(String from) {
@@ -236,10 +246,18 @@ final class ScreenSession {
         if (pressed != null) {
             pressed.send = sent;
             pressed.to = look;
-            if (pressedIn != look) {
+            if (pressedIn != look && look != UNKNOWN) {
                 looks.get(pressedIn).ways.putIfAbsent(look, pressed);
             }
             pressed = null;
+        }
+        if (look == UNKNOWN) {
+            // From the start again, for what is left there.
+            if (presses++ < MOST_PRESSES) {
+                reopen();
+                return false;
+            }
+            look = 0;
         }
         current = look;
         if (stage == 2) {
@@ -273,7 +291,9 @@ final class ScreenSession {
             draw(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
             press(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
             // Later messages are other mods' own: some send every tick.
-            sent = PacketTap.describe(game, tap.take(game), target(), ItemStack.EMPTY);
+            List<PacketTap.Sent> all = tap.take(game);
+            all.removeIf(message -> foreign(message.channel().split(":")[0]));
+            sent = PacketTap.describe(game, all, target(), ItemStack.EMPTY);
             wait = ANSWER;
             return false;
         }
@@ -435,7 +455,7 @@ final class ScreenSession {
         }
         Integer old = known.get(sign.toString());
         if (old == null && looks.size() >= MOST_LOOKS) {
-            old = 0;
+            return UNKNOWN;
         }
         if (old != null) {
             Look look = looks.get(old);
@@ -598,13 +618,15 @@ final class ScreenSession {
                 look.buttons.add(button);
             }
         }
+        String everywhere = everywhere(taken);
+        look.buttons.removeIf(button -> button.slot >= 0 && button.send.toString().equals(everywhere));
         for (int y = STEP / 2; y < screen.getYSize(); y += STEP) {
             for (int x = STEP / 2; x < screen.getXSize(); x += STEP) {
                 if (inside(taken, x, y) || look.buttons.size() >= MOST_BUTTONS) {
                     continue;
                 }
                 Button button = spot(left + x, top + y);
-                if (button == null) {
+                if (button == null || button.send.toString().equals(everywhere)) {
                     continue;
                 }
                 String what = button.send.toString();
@@ -629,6 +651,27 @@ final class ScreenSession {
                 look.buttons.add(button);
             }
         }
+    }
+
+    /** What a click sends at most of the places tried: some screens tell the server of each. Null for nothing. */
+    private String everywhere(List<float[]> taken) {
+        Map<String, Integer> all = new HashMap<>();
+        int places = 0;
+        for (int y = STEP / 2; y < screen.getYSize(); y += STEP) {
+            for (int x = STEP / 2; x < screen.getXSize(); x += STEP) {
+                if (!inside(taken, x, y)) {
+                    Button button = spot(screen.getGuiLeft() + x, screen.getGuiTop() + y);
+                    all.merge(button == null ? "" : button.send.toString(), 1, Integer::sum);
+                    places++;
+                }
+            }
+        }
+        for (Map.Entry<String, Integer> what : all.entrySet()) {
+            if (what.getValue() > places / 3 && !what.getKey().isEmpty()) {
+                return what.getKey();
+            }
+        }
+        return null;
     }
 
     /** Whether the messages are the game's or the screen's own mod's. */

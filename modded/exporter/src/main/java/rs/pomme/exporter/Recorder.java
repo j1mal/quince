@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -30,6 +31,8 @@ class Recorder extends GuiGraphics {
 
     private final VanillaTextures vanilla;
     private boolean jei;
+    /** Tells what mods add to a screen that isn't theirs. */
+    private Predicate<Class<?>> others = type -> false;
 
     Recorder(Minecraft game, int left, int top, VanillaTextures vanilla) {
         super(game, game.renderBuffers().bufferSource());
@@ -52,6 +55,12 @@ class Recorder extends GuiGraphics {
         }
     }
 
+    /** Leaves out what {@code others}' code draws. */
+    Recorder without(Predicate<Class<?>> others) {
+        this.others = others;
+        return this;
+    }
+
     record Drawn(ItemStack stack, float x, float y) {}
 
     /** For JEI's recipes, which it draws itself. */
@@ -62,7 +71,8 @@ class Recorder extends GuiGraphics {
 
     /** JEI draws its own list around every screen, which isn't the screen's. */
     private boolean foreign() {
-        return !jei && StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.")));
+        return !jei && StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames
+                .anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.") || others.test(frame.getDeclaringClass())));
     }
 
     private float[] place(float x, float y) {

@@ -17,7 +17,9 @@ enum TourLink {
     /** Open it anew, with its block as it was. */
     AGAIN,
     /** Put something in each of its slots. */
-    FILL;
+    FILL,
+    /** Nothing is being recorded: go on, unless something was only just opened. */
+    IDLE;
 
     private static final ResourceLocation NAME = new ResourceLocation("pommeexport", "tour");
 
