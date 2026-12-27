@@ -10,11 +10,13 @@ use serde_json::Value;
 
 use super::{
     BakedQuad, DisplayTransform, ModelFile, ModelInputs, ModelLoader, ResolvedModel, TextureId,
-    Tint, direction_from_positions, read_model_json, resolve_model, resolve_ref, rotate_positions,
-    texture_to_name,
+    Tint, bake_turned_model, direction_from_positions, model_turn, read_model_json, resolve_model,
+    resolve_ref, rotate_positions, texture_to_name,
 };
 use crate::assets::AssetId;
+use crate::world::block::condition::Condition;
 use crate::world::block::model::Direction;
+use crate::world::block::synced::{States, When};
 
 /// How deep models may nest inside each other.
 const MAX_DEPTH: u32 = 8;
@@ -45,6 +47,20 @@ pub(super) struct CustomGeometry {
     cauldron: Option<Value>,
     fluid: Option<Value>,
     model_parts: Option<Value>,
+    /// GregTech's machines, by look as in a blockstate file.
+    machine: Option<String>,
+    variants: Option<Value>,
+    multipart: Option<Value>,
+    /// Its pipes' covers of blocked sides, as `children` are their arms.
+    restrictors: Option<Value>,
+}
+
+/// A model drawn only when its block entity says so.
+pub(super) struct StatePart {
+    when: When,
+    model: ResolvedModel,
+    turn: Option<Mat3>,
+    uvlock: bool,
 }
 
 /// A mesh face as up to four corners, in blocks.
@@ -60,11 +76,13 @@ pub(super) struct MeshFace {
 pub(super) struct CustomParts {
     pub models: Vec<ResolvedModel>,
     pub mesh: Vec<MeshFace>,
+    /// The block it is for, if the block entity chooses the parts.
+    states: Option<(String, Vec<StatePart>)>,
 }
 
 impl CustomParts {
     pub fn is_empty(&self) -> bool {
-        self.mesh.is_empty() && self.models.iter().all(|m| !m.has_shape())
+        self.mesh.is_empty() && self.states.is_none() && self.models.iter().all(|m| !m.has_shape())
     }
 }
 
@@ -124,6 +142,31 @@ impl Chain {
             tracing::warn!("{id}: models nested too deep");
             return result;
         }
+        let by_look = geometry.loader.as_deref() == Some("gtceu:machine");
+        if by_look || geometry.loader.as_deref() == Some("gtceu:pipe") {
+            let parts = if by_look {
+                looks(&geometry)
+            } else {
+                arms(&geometry)
+            };
+            cache.depth += 1;
+            let parts = parts.into_iter().enumerate();
+            let parts = parts.map(|(at, (when, part))| {
+                let part_id = format!("{id}|{at}");
+                cache.models.insert(part_id.clone(), Some(part.model));
+                let mut model = resolve_model(&part_id, inputs, cache);
+                light_up(&mut model);
+                StatePart {
+                    when,
+                    model,
+                    turn: part.turn,
+                    uvlock: part.uvlock,
+                }
+            });
+            result.states = Some((geometry.machine.unwrap_or_default(), parts.collect()));
+            cache.depth -= 1;
+            return result;
+        }
         let mut parts: Vec<(String, ModelFile)> = inline_models(geometry.children.as_ref());
         for (name, value) in [
             ("model", geometry.model),
@@ -151,6 +194,73 @@ impl Chain {
         cache.depth -= 1;
         result
     }
+}
+
+/// Lets the elements glow that Forge's data gives light.
+fn light_up(model: &mut ResolvedModel) {
+    for element in &mut model.elements {
+        element.light_emission = element.light_emission.max(element.forge_light());
+    }
+    // As deep as models were read.
+    model.custom.models.iter_mut().for_each(light_up);
+}
+
+/// A model and how it is turned, as a blockstate file names one.
+struct Turned {
+    model: ModelFile,
+    turn: Option<Mat3>,
+    uvlock: bool,
+}
+
+impl Turned {
+    /// The first of a random list.
+    fn read(value: &Value) -> Option<Self> {
+        let value = value.as_array().map_or(Some(value), |list| list.first())?;
+        let turn = |axis| value.get(axis).and_then(Value::as_i64).unwrap_or(0) as i32;
+        Some(Self {
+            model: inline_model(value.get("model"))?,
+            turn: model_turn(turn("x"), turn("y"), turn("gtceu:z")),
+            uvlock: value.get("uvlock").and_then(Value::as_bool) == Some(true),
+        })
+    }
+}
+
+/// A machine's parts: one for each look, or those of every case that fits.
+fn looks(geometry: &CustomGeometry) -> Vec<(When, Turned)> {
+    let variants = geometry.variants.as_ref().and_then(Value::as_object);
+    let variants = variants.into_iter().flatten().filter_map(|(key, value)| {
+        let wanted = key.split(',').filter_map(|pair| pair.split_once('='));
+        let wanted: serde_json::Map<_, _> = wanted
+            .map(|(name, value)| (name.to_owned(), value.into()))
+            .collect();
+        let wanted = (!wanted.is_empty()).then_some(Value::Object(wanted));
+        let when = Condition::parse(wanted.as_ref()).ok()?;
+        Some((When::Look(when), Turned::read(value)?))
+    });
+    let cases = geometry.multipart.as_ref().and_then(Value::as_array);
+    let cases = cases.into_iter().flatten().filter_map(|case| {
+        let when = Condition::parse(case.get("when")).ok()?;
+        Some((When::Look(when), Turned::read(case.get("apply")?)?))
+    });
+    variants.chain(cases).collect()
+}
+
+/// A pipe's middle, its arms and what covers a blocked one.
+fn arms(geometry: &CustomGeometry) -> Vec<(When, Turned)> {
+    let all = |value: &Option<Value>, when: fn(Direction) -> When| {
+        let parts = value.as_ref().and_then(Value::as_object);
+        let parts = parts.into_iter().flatten().filter_map(|(name, value)| {
+            let when = match Direction::from_str(name) {
+                Some(side) => when(side),
+                None => When::Always,
+            };
+            Some((when, Turned::read(value)?))
+        });
+        parts.collect::<Vec<_>>()
+    };
+    let mut parts = all(&geometry.children, When::Joined);
+    parts.extend(all(&geometry.restrictors, When::Blocked));
+    parts
 }
 
 fn inline_model(value: Option<&Value>) -> Option<ModelFile> {
@@ -201,6 +311,32 @@ impl ResolvedModel {
             .into_iter()
             .find(|t| *t != DisplayTransform::IDENTITY)
     }
+}
+
+/// The parts its block entity chooses from, as terrain quads.
+pub(super) fn bake_states(
+    resolved: &ResolvedModel,
+    rotation: Option<Mat3>,
+    tint: Tint,
+) -> Option<States> {
+    let (block, parts) = resolved.custom.states.as_ref()?;
+    let bake = |part: &StatePart| {
+        // Turned once, by both: the corners' order carries the soft light.
+        let turn = match (rotation, part.turn) {
+            (Some(block), Some(part)) => Some(block * part),
+            (block, part) => block.or(part),
+        };
+        let baked = bake_turned_model(&part.model, turn, part.uvlock, tint);
+        let mut quads = baked.map(|model| model.quads).unwrap_or_default();
+        for quad in &mut quads {
+            quad.ambient_occlusion = resolved.ambient_occlusion;
+        }
+        (part.when.clone(), quads)
+    };
+    Some(States {
+        block: block.clone(),
+        parts: parts.iter().map(bake).collect(),
+    })
 }
 
 /// `mesh` as terrain quads.

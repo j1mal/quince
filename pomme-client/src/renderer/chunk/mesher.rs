@@ -18,7 +18,7 @@ use crate::world::block::model::{
 use crate::world::block::render_assets::{BlockRenderView, ModelSeed, OwnedBlockRenderView, Tint};
 use crate::world::block::{
     BlockStateData, BlockStateTable, BlockTags, FaceCover, FaceMask, FluidKind, FluidModel,
-    MeshKind, fluid_flow,
+    MeshKind, fluid_flow, synced,
 };
 use crate::world::chunk::{ChunkRing, ChunkStore, SectionBlocks};
 use crate::world::{chunk, mimics};
@@ -1221,6 +1221,7 @@ impl MeshDispatcher {
             light_levels: None,
             tint_biome: None,
             mimics: self.mimics_in(chunk_store, pos),
+            synced: synced::in_column(chunk_store, self.render_view.block_state_table(), pos),
         }
     }
 
@@ -1531,6 +1532,8 @@ struct ChunkStoreSnapshot {
     tint_biome: Option<u32>,
     /// The blocks that others show, in the meshed column.
     mimics: HashMap<[i32; 3], mimics::Shown>,
+    /// The looks block entities give their blocks, there too.
+    synced: HashMap<[i32; 3], synced::Placed>,
 }
 
 /// An axis-aligned box of grid cells, laid out X-major then Z, Y innermost
@@ -2171,6 +2174,22 @@ fn emit_block_model(
             patches::quads(spot.block, || seed.random()).or_else(|| joined::quads(snapshot, spot))
         })
         .flatten()
+    {
+        emit_quads(
+            sink,
+            model_pos,
+            state,
+            quads.iter(),
+            snapshot,
+            uv_map,
+            bx,
+            by,
+            bz,
+        );
+    } else if by_mod
+        && let Some(quads) = registry
+            .get_baked_model(state, seed)
+            .and_then(|model| synced::quads(model, snapshot.synced.get(&spot.pos)))
     {
         emit_quads(
             sink,

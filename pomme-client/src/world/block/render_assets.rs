@@ -556,7 +556,7 @@ impl BlockRenderAssets {
             })
             .chain(self.item_models.values());
         let quad_textures =
-            models.flat_map(|model| model.quads.iter().map(|quad| quad.texture.name()));
+            models.flat_map(|model| model.all_quads().map(|quad| quad.texture.name()));
         let pot_patterns = model::POT_PATTERN_TEXTURES.iter().map(String::as_str);
 
         let banners = super::banner_items::textures().iter().map(String::as_str);
@@ -1105,6 +1105,7 @@ mod tint_tests {
             BakedModel {
                 quads: Vec::new(),
                 is_full_cube: false,
+                states: None,
             },
         );
         let context = ItemContext::new(DisplayContext::FirstPersonRightHand, None);

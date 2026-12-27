@@ -138,6 +138,9 @@ struct ModelRef {
     x: i32,
     #[serde(default)]
     y: i32,
+    /// GregTech's third turn, for machines that look up or down.
+    #[serde(default, rename = "gtceu:z")]
+    z: i32,
     #[serde(default, deserialize_with = "gson_bool")]
     uvlock: bool,
     #[serde(default = "default_weight")]
@@ -320,6 +323,22 @@ struct ElementDef {
     shade_direction_override: Option<String>,
     #[serde(default)]
     light_emission: u8,
+    /// Forge's own fields, among them the light an element shows at least.
+    #[serde(default)]
+    forge_data: Option<serde_json::Value>,
+}
+
+impl ElementDef {
+    /// Forge's `block_light` of the element, 0..15.
+    fn forge_light(&self) -> u8 {
+        let light = self
+            .forge_data
+            .as_ref()
+            .and_then(|data| data.get("block_light"));
+        light
+            .and_then(serde_json::Value::as_u64)
+            .map_or(0, |light| light.min(15) as u8)
+    }
 }
 
 fn default_true() -> bool {
@@ -634,6 +653,17 @@ pub struct BakedQuad {
 pub struct BakedModel {
     pub quads: Vec<BakedQuad>,
     pub is_full_cube: bool,
+    /// Its parts, if a block entity decides which are drawn. `quads` are then
+    /// those of one alone.
+    pub states: Option<Arc<super::synced::States>>,
+}
+
+impl BakedModel {
+    /// Every quad it can show.
+    pub fn all_quads(&self) -> impl Iterator<Item = &BakedQuad> {
+        let states = self.states.iter().flat_map(|states| &states.parts);
+        self.quads.iter().chain(states.flat_map(|(_, quads)| quads))
+    }
 }
 
 /// Vanilla `WeightedVariants`: a state's models, one picked per block by
@@ -750,25 +780,19 @@ pub fn bake_all_models(
         let mut multipart_entries = Vec::new();
         // Variants (and multipart cases) naming the same model, rotation
         // and uvlock share one bake. Per block, since tints are.
-        let mut shared: HashMap<(String, i32, i32, bool), Arc<BakedModel>> = HashMap::new();
+        let mut shared: HashMap<(String, [i32; 3], bool), Arc<BakedModel>> = HashMap::new();
         let mut bake = |model_ref: &ModelRef| {
             let key = (
                 model_ref.model.clone(),
-                model_ref.x,
-                model_ref.y,
+                [model_ref.x, model_ref.y, model_ref.z],
                 model_ref.uvlock,
             );
             if let Some(baked) = shared.get(&key) {
                 return Some(Arc::clone(baked));
             }
             let resolved = resolve_model(&model_ref.model, inputs, &mut model_cache);
-            let mut baked = bake_resolved_model(
-                &resolved,
-                model_ref.x,
-                model_ref.y,
-                model_ref.uvlock,
-                Tint::None,
-            )?;
+            let rotation = model_turn(model_ref.x, model_ref.y, model_ref.z);
+            let mut baked = bake_turned_model(&resolved, rotation, model_ref.uvlock, Tint::None)?;
             apply_block_tints(&mut baked, block_name);
             super::tag_models::hide(&mut baked, block_name);
             let baked = Arc::new(baked);
@@ -1440,6 +1464,7 @@ fn bake_entity_item_model(
     BakedModel {
         quads,
         is_full_cube: false,
+        states: None,
     }
 }
 
@@ -1565,6 +1590,7 @@ fn bake_decorated_pot_item_model(gui: DisplayTransform, gui_light: GuiLight) -> 
     BakedModel {
         quads,
         is_full_cube: false,
+        states: None,
     }
 }
 
@@ -1647,6 +1673,7 @@ fn bake_chest_item_model(tex: &str, gui: DisplayTransform, gui_light: GuiLight) 
     BakedModel {
         quads,
         is_full_cube: false,
+        states: None,
     }
 }
 
@@ -2194,11 +2221,28 @@ fn bake_resolved_model(
     uvlock: bool,
     tint: super::render_assets::Tint,
 ) -> Option<BakedModel> {
-    let rotation = (rot_x != 0 || rot_y != 0).then(|| model_rotation(rot_x, rot_y));
+    bake_turned_model(resolved, model_turn(rot_x, rot_y, 0), uvlock, tint)
+}
+
+/// The rotation of a blockstate's angles; the third, a mod's own, turns first.
+fn model_turn(rot_x: i32, rot_y: i32, rot_z: i32) -> Option<Mat3> {
+    let first = Mat3::from_rotation_z(-FRAC_PI_2 * (rot_z.rem_euclid(360) / 90) as f32);
+    let first = Mat3::from_cols_array(&first.to_cols_array().map(f32::round));
+    (rot_x != 0 || rot_y != 0 || rot_z != 0).then(|| model_rotation(rot_x, rot_y) * first)
+}
+
+fn bake_turned_model(
+    resolved: &ResolvedModel,
+    rotation: Option<Mat3>,
+    uvlock: bool,
+    tint: super::render_assets::Tint,
+) -> Option<BakedModel> {
     let mut quads = Vec::new();
+    let states = custom::bake_states(resolved, rotation, tint).map(Arc::new);
+    quads.extend(states.iter().flat_map(|states| states.quads(None)));
     custom::bake_mesh(resolved, rotation, &mut quads);
     for part in &resolved.custom.models {
-        if let Some(mut part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
+        if let Some(mut part) = bake_turned_model(part, rotation, uvlock, tint) {
             // The game asks the whole model, not its parts.
             for quad in &mut part.quads {
                 quad.ambient_occlusion = resolved.ambient_occlusion;
@@ -2283,13 +2327,14 @@ fn bake_resolved_model(
         }
     }
 
-    if quads.is_empty() {
+    if quads.is_empty() && states.is_none() {
         return None;
     }
 
     Some(BakedModel {
         is_full_cube: check_full_cube(&quads),
         quads,
+        states,
     })
 }
 
@@ -2627,10 +2672,17 @@ fn face_textures_base(
 }
 
 fn apply_block_tints(model: &mut BakedModel, block_name: &str) {
-    for quad in &mut model.quads {
+    let states = model.states.as_mut().and_then(Arc::get_mut);
+    let parts = states.map(|states| states.parts.iter_mut());
+    let quads = parts.into_iter().flatten().flat_map(|(_, quads)| quads);
+    for quad in model.quads.iter_mut().chain(quads) {
         quad.tint = quad.tint_index.map_or(Tint::None, |index| {
             determine_tint(block_name, index, Some(quad.texture.name()))
         });
+    }
+    // One alone may have a colour of its own.
+    if let Some(states) = &model.states {
+        model.quads = states.quads(None);
     }
 }
 
@@ -2687,6 +2739,7 @@ mod tests {
             Arc::new(BakedModel {
                 quads: Vec::new(),
                 is_full_cube: true,
+                states: None,
             })
         };
         WeightedModels::new(weights.iter().map(|&weight| (model(), weight)).collect()).unwrap()
@@ -2927,6 +2980,7 @@ mod tests {
                 shade: true,
                 shade_direction_override: None,
                 light_emission: 0,
+                forge_data: None,
             }],
             ambient_occlusion: true,
             gui_transform: DisplayTransform::IDENTITY,
@@ -2962,6 +3016,7 @@ mod tests {
                 shade: true,
                 shade_direction_override: None,
                 light_emission: 0,
+                forge_data: None,
             }],
             ambient_occlusion: true,
             gui_transform: DisplayTransform::IDENTITY,
@@ -3035,6 +3090,7 @@ mod tests {
                 shade: true,
                 shade_direction_override: None,
                 light_emission: 0,
+                forge_data: None,
             }],
             ambient_occlusion: true,
             gui_transform: DisplayTransform::IDENTITY,
@@ -3297,6 +3353,35 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_turned_by_its_block_keeps_its_corners_in_order() {
+        let file = r##"{"loader": "gtceu:machine", "machine": "gtceu:m", "variants": {
+            "": {"model": {"textures": {"all": "block/stone"}, "elements": [{
+                "from": [0, 0, 0], "to": [16, 16, 16], "faces": {"up": {"texture": "#all"}}
+            }]}}}}"##;
+        let mut cache = ModelLoader::new(None);
+        let file = serde_json::from_str(file).unwrap();
+        cache.models.insert("gtceu:block/m".into(), Some(file));
+        let inputs = ModelInputs::prepare(&crate::test_util::test_resources(&[])).unwrap();
+        let model = resolve_model("gtceu:block/m", &inputs, &mut cache);
+        let machine = bake_resolved_model(&model, 90, 0, false, Tint::None).unwrap();
+        let quad = &machine.quads[0];
+        let facing = direction_from_positions(&quad.positions).unwrap();
+        let (from, to) = quad_bounds(&quad.positions);
+        assert_eq!(quad.positions, face_positions(facing, from, to));
+    }
+
+    #[test]
+    fn a_third_turn_comes_before_the_others() {
+        // GregTech's machine that faces up: x 270 and z 180.
+        let up = model_turn(270, 0, 180).unwrap();
+        assert_eq!(rotate_direction(Direction::North, up), Direction::Up);
+        // Not north, where x alone would put it.
+        assert_eq!(rotate_direction(Direction::Down, up), Direction::South);
+        assert_eq!(model_turn(90, 180, 0), Some(model_rotation(90, 180)));
+        assert_eq!(model_turn(0, 0, 0), None);
+    }
+
+    #[test]
     fn block_tint_is_applied_only_to_tintindexed_quads() {
         let mut model = BakedModel {
             quads: vec![
@@ -3326,6 +3411,7 @@ mod tests {
                 },
             ],
             is_full_cube: false,
+            states: None,
         };
 
         apply_block_tints(&mut model, "fern");

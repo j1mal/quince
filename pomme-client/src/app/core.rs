@@ -267,7 +267,9 @@ fn redraw_mimic(
 ) {
     let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
     let block = game.block_registry.block_state_data(state);
-    if crate::world::mimics::is_mimic(block.id()) {
+    if crate::world::mimics::is_mimic(block.id())
+        || crate::world::block::synced::is_synced(block.id())
+    {
         dirty_sections_for_block(
             priority_remesh,
             pos.x,
@@ -3569,6 +3571,17 @@ impl AppCore {
                         .load_over(game.chunk_store.block_entities.get(&pos));
                         game.chunk_store.block_entities.insert(pos, entity);
                         redraw_mimic(game, &mut priority_remesh, pos);
+                    }
+                }
+                NetworkEvent::SyncedFields(changes) => {
+                    let states = game.block_registry.block_state_table();
+                    if crate::world::block::synced::take(
+                        &mut game.chunk_store,
+                        states,
+                        &game.registries,
+                        &changes,
+                    ) {
+                        redraw_mimic(game, &mut priority_remesh, changes.pos);
                     }
                 }
                 NetworkEvent::BlockEvent {

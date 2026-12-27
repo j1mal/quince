@@ -5,6 +5,10 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 - **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).
   Four that count independently make more looks than a recording can hold, and the server tells nobody what they were set to:
   the client keeps it in its own copy of the block, as the mod's screen does.
+- **2026-12-27: LDLib's numbers are named by the exporter.** Its messages carry field, value kind and render state
+  numbers that follow from the order the mods' Java registered them in. Reading them from the running game (`synced.json`)
+  works for every version and add-on; a table in the client would break with each. A value of a kind the client can't
+  read ends that message, since its length is unknown.
 - **2026-12-26: PrismLauncher installs packs; Set Up only guides, checks and records.** The owner's choice. Prism covers every
   site and homemade packs, and its window already handles mods that must be downloaded by hand; its command line can't install
   silently. An installer of ours would need a CurseForge API key.

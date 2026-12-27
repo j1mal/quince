@@ -19,6 +19,7 @@ particles.json     optional: every particle type
 water.json         optional: blocks always full of water
 uses.json          optional: blocks that take a click
 tints.json         client: each block's tint colours
+synced.json        optional: what LDLib's block entities send of themselves
 entities/          client: recordings of the modded entities
 entity_data.json   client: the synced values mods add to vanilla's entities
 worn.json, .bin    client: modded armour and Curios items as worn
@@ -135,6 +136,11 @@ nothing). One that doesn't parse is logged and treated as missing.
 - `uses.json`: names of modded blocks whose class overrides `use`. The client
   ends a main-hand click on one there, as it would after the mod's own code; it
   doesn't know when that code would have passed the click on to the held item.
+- `synced.json`, only with LDLib (GregTech): what its messages number and never name. `fields`: lists of field names in
+  the order of a message's bits. `blocks`: `{name: index into fields}`. `payloads`: `{number: class}`, how a value is
+  written. With GregTech also `looks` (`[{property: value}]`, a machine's render states by network id), `first_looks`
+  (`{name: index into looks}`, a new machine's) and `colors`
+  (`{name: {tint index: colour}}`, a new machine's that aren't white).
 
 ## Everything in one start
 
