@@ -152,9 +152,19 @@ Not done or not checked:
 
 ## GregTech Modern
 
-Goal 2. Nothing tried yet as of 2026-12-27: no server, export or reference instance existed.
-A second Claude session on another account does this work, in the worktree `../lanes/d/pomme` (server port 25614). The lead session alone
-merges its branches, when the owner asks, and edits this file.
+Goal 2, worked on by a second Claude session in the worktree `../lanes/d/pomme` (gtceu 7.5.3 alone on Forge 1.20.1, port 25614, reference instance
+`Quince-GTM-reference`). The lead session merges its branches; `../lanes/mail/MERGING.md` says when the second session may.
+
+**Works:** joining; ores, metal blocks and frames; machines and pipes with their real models, colours, glow, working state and connections, changing live.
+Ten machines and five pipes were compared with the real client's pictures; painting, a machine starting to work and pipe ends were seen in Quince
+only. It needs an export with `synced.json`, which only a pack with LDLib gets; without it nothing changes (Better MC was tested after the merge).
+
+**The job is about eight tasks, by that session's rough guess 12 to 18 hours of its work:** 1. models with live changes (done); 2. screens, the biggest: the server never
+sends a layout, so the exporter must write down each machine's widgets (in progress); 3. covers, output overlays, frames round pipes, formed
+multiblocks; 4. contents of chests and tanks, boiler fire, fusion ring; 5. 829 machine items drawn by code, bars, tooltips; 6. wrench grid and
+connecting pipes by hand; 7. recipe pages of 58 types; 8. multiblock preview, ore veins, hazards.
+
+A pipe as an item (two ends) is a guess.
 
 ## Other mods, tried alone
 
