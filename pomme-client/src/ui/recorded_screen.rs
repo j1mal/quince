@@ -5,6 +5,7 @@
 //! they change is another of its looks ([`state`]).
 
 mod choices;
+mod offers;
 mod press;
 mod scroll;
 mod state;
@@ -17,6 +18,7 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use pomme_item::ItemStack;
 
+pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
 use super::common::{self, FONT_SIZE, SLOT_SIZE, SLOT_STRIDE};
@@ -117,7 +119,7 @@ struct RowBar {
     bit: Option<u32>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 struct RowImage {
     texture: String,
     rect: [f32; 4],
@@ -616,6 +618,11 @@ fn screens() -> &'static Screens {
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
+                for id in offers::textures() {
+                    if !all.textures.contains(&id) {
+                        all.textures.push(id);
+                    }
+                }
                 all
             })
             .unwrap_or_default()
@@ -728,6 +735,7 @@ pub fn build(
         tooltip: None,
     };
 
+    state.offers.read(slots);
     let made = view.list_of_choices(state, slots);
     match (&screen.choices, made.len()) {
         (Some(choices), 1..) => {
@@ -754,7 +762,10 @@ pub fn build(
             view.texts(&shown.texts, state);
         }
     }
-    view.bars();
+    match state.offers.list {
+        Some(list) => view.offers(state, list, slots),
+        None => view.bars(),
+    }
     state.preview = state.player.map(|rect| {
         view.elements.push(MenuElement::PictureInPicture);
         (panel.rect(rect), panel.scale)
@@ -890,6 +901,9 @@ impl View<'_> {
             if let Some(said) = said.filter(|_| text.centred) {
                 let width = |text| (self.around.width)(text, FONT_SIZE * self.panel.scale);
                 x += (width(&text.text) - width(said)) / 2.0;
+            }
+            if state.offers.hides(&text.text, [text.x, text.y]) {
+                continue;
             }
             let shown = match text.text.as_str() {
                 _ if said.is_some() => said.map_or("", String::as_str),

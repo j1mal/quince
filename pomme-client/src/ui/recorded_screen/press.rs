@@ -31,6 +31,11 @@ pub enum Message {
 #[serde(untagged)]
 pub enum Part {
     Hex(String),
+    /// Written with its length before it; `%index` is the choice's place in
+    /// the list and `%player` the player's UUID.
+    Text {
+        text: String,
+    },
     Gap {
         is: Is,
         r#as: As,
@@ -129,6 +134,7 @@ impl Fill<'_> {
                 for part in data.iter().take(MAX_PARTS) {
                     match part {
                         Part::Hex(text) => read_hex(text, &mut out)?,
+                        Part::Text { text } => write_utf(&mut out, &self.text(text)?),
                         Part::Gap { is, r#as } => self.gap(*is, *r#as, &mut out)?,
                         Part::Setting { setting, r#as } => {
                             number(*self.settings.get(setting)?, *r#as, &mut out)?;
@@ -141,6 +147,14 @@ impl Fill<'_> {
                 })
             }
         }
+    }
+
+    fn text(&self, text: &str) -> Option<String> {
+        let text = text.replace("%player", &self.player.0.to_string());
+        if !text.contains("%index") {
+            return Some(text);
+        }
+        Some(text.replace("%index", &self.choice?.0.to_string()))
     }
 
     fn gap(&self, is: Is, form: As, out: &mut Vec<u8>) -> Option<()> {
@@ -250,6 +264,36 @@ mod tests {
         // Nothing goes out half.
         fill.entity = None;
         assert!(fill.messages(&messages).is_empty());
+    }
+
+    #[test]
+    fn a_written_message_names_the_choice() {
+        let file: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../modded/compat/bountiful.json")).unwrap();
+        let choose = file["offer_lists"]["bountiful:board"]["choose"].clone();
+        let choose: Vec<Message> = serde_json::from_value(choose).unwrap();
+        let mut fill = Fill {
+            menu: 1,
+            block: None,
+            entity: None,
+            player: (uuid::Uuid::nil(), "Me"),
+            cursor: &ItemStack::Empty,
+            choice: Some((12, &ItemStack::Empty)),
+            right: false,
+            shift: false,
+            control: false,
+            settings: &HashMap::new(),
+        };
+        let sent = fill.messages(&choose);
+        let [GamePacket::CustomPayload { id, data }] = &sent[..] else {
+            panic!("{sent:?}");
+        };
+        assert_eq!(id, "bountiful:select_bounty");
+        let text = r#"{"index":12,"uuidString":"00000000-0000-0000-0000-000000000000"}"#;
+        assert_eq!(data[..2], [1, text.len() as u8]);
+        assert_eq!(&data[2..], text.as_bytes());
+        fill.choice = None;
+        assert!(fill.messages(&choose).is_empty());
     }
 
     #[test]

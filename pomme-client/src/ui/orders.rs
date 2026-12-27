@@ -6,18 +6,24 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, PoisonError, RwLock};
 
 use pomme_item::{ItemStack, ItemStackData};
+use pomme_registry::builtin::ItemKind;
 use pomme_registry::{Identifier, Registry as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use simdnbt::owned::NbtCompound;
 
+use super::common::WHITE;
 use super::pack_tooltips;
 use crate::chat_component::Component;
+use crate::net::old_items;
 use crate::recipe::ItemTags;
 use crate::renderer::pipelines::menu_overlay::TooltipLine;
 
 /// The longest tag read, and the entries shown of each list.
 const MAX_JSON: usize = 1 << 16;
 const MAX_ENTRIES: usize = 32;
+/// The most items shown in turn for one entry.
+const MAX_STACKS: usize = 256;
 
 #[derive(Deserialize)]
 struct Order {
@@ -34,6 +40,26 @@ struct Order {
     expired: String,
     /// By rarity; the first is an order's that has none.
     colors: Vec<(String, String)>,
+    /// The item drawn for an entry that is none, by its kind; `%s` is what it
+    /// names.
+    #[serde(default)]
+    icons: HashMap<String, String>,
+}
+
+/// Something an order asks for or gives, to be drawn.
+pub struct Thing {
+    /// One, or all that would do.
+    pub stacks: Vec<ItemStack>,
+    pub amount: i64,
+    pub color: [f32; 4],
+    /// Its tooltip, if that is not its item's.
+    pub says: Option<Vec<TooltipLine>>,
+}
+
+/// What an order asks for, and what it gives.
+pub struct Offer {
+    pub needs: Vec<Thing>,
+    pub gives: Vec<Thing>,
 }
 
 #[derive(Deserialize)]
@@ -115,6 +141,24 @@ pub fn stack_name(stack: &ItemStackData) -> Option<Component> {
     Component::from_value(&title).ok()
 }
 
+/// What the order `stack` asks for and gives; `None` if it is none, or asks
+/// for nothing.
+pub fn offer(stack: &ItemStack) -> Option<Offer> {
+    let stack = stack.as_present()?;
+    let order = ORDERS.get(stack.kind.to_str())?;
+    let data = parse(&super::tag_tooltips::tag_of(stack)?, &order.data)?;
+    let seen = SEEN.read().unwrap_or_else(PoisonError::into_inner);
+    let offer = order.offer(&data, &seen.tags);
+    (!offer.needs.is_empty()).then_some(offer)
+}
+
+/// Which of `stacks` is shown now: each for a second and a half.
+pub fn turn(stacks: &[ItemStack]) -> Option<&ItemStack> {
+    let time = SEEN.read().unwrap_or_else(PoisonError::into_inner).time;
+    let turn = usize::try_from(time / 30).unwrap_or(0);
+    stacks.get(turn.checked_rem(stacks.len())?)
+}
+
 fn title(id: &str, tag: impl FnOnce() -> Option<Value>) -> Option<Value> {
     if let Some(list) = LISTS.get(id) {
         let [key, color] = &list.title;
@@ -171,6 +215,74 @@ impl Order {
         lines
     }
 
+    fn offer(&self, data: &Value, tags: &ItemTags) -> Offer {
+        let part = |[list, _]: &[String; 2], needed: bool| {
+            let entries = data.get(list).and_then(Value::as_array);
+            let entries = entries.into_iter().flatten().take(MAX_ENTRIES);
+            entries
+                .map(|entry| self.thing(entry, needed, tags))
+                .collect()
+        };
+        Offer {
+            needs: part(&self.needs, true),
+            gives: part(&self.gives, false),
+        }
+    }
+
+    fn thing(&self, entry: &Value, needed: bool, tags: &ItemTags) -> Thing {
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
+        let content = text("content").unwrap_or_default();
+        let kind = text("logicId").unwrap_or_default();
+        let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
+        let stack = |name: &str, tag: Option<NbtCompound>| {
+            let mut whole = NbtCompound::new();
+            whole.insert("id", name);
+            if let Some(tag) = tag {
+                whole.insert("tag", tag);
+            }
+            old_items::of_tag(&whole)
+        };
+        let own = || match text("name") {
+            Some(name) => json!({"text": name}),
+            None => json!({"translate": self.entry.replace("%s", text("id").unwrap_or_default())}),
+        };
+        let mut says = None;
+        let mut stacks = match kind {
+            "item" => vec![stack(content, text("nbt").and_then(super::snbt::read))],
+            "item_tag" => {
+                let id = Identifier::new(content);
+                says = Some(vec![own(), json!({"text": content, "color": "dark_gray"})]);
+                let items = tags.ordered(&id.to_string()).unwrap_or_default();
+                let items = items.iter().take(MAX_STACKS);
+                items
+                    .filter_map(|&item| ItemKind::from_u32(item))
+                    .map(|item| ItemStackData::new(item, 1).into())
+                    .collect()
+            }
+            _ => {
+                says = Some(vec![match kind {
+                    "entity" => json!({"translate": entity_key(content)}),
+                    _ => own(),
+                }]);
+                let icon = self.icons.get(kind);
+                let icon = icon.map(|icon| stack(&icon.replace("%s", content), None));
+                icon.into_iter().collect()
+            }
+        };
+        if let Some(icon) = text("icon") {
+            stacks = vec![stack(icon, None)];
+        }
+        let color = if needed { "white" } else { self.color(entry).1 };
+        let color = pack_tooltips::read(&[json!({"text": "0", "color": color})]);
+        let color = color.first().and_then(|line| line.spans.first());
+        Thing {
+            stacks,
+            amount: entry.get("amount").and_then(Value::as_i64).unwrap_or(0),
+            color: color.map_or(WHITE, |span| span.color),
+            says: says.map(|lines| pack_tooltips::read(&lines)),
+        }
+    }
+
     fn entry(&self, entry: &Value, needed: bool, seen: &Seen) -> Value {
         let text = |key: &str| entry.get(key).and_then(Value::as_str);
         let number = |key: &str| entry.get(key).and_then(Value::as_i64).unwrap_or(0);
@@ -203,9 +315,7 @@ impl Order {
                 (own(), has)
             }
             "entity" => {
-                let id = Identifier::new(content);
-                let key = format!("entity.{}.{}", id.namespace(), id.path().replace('/', "."));
-                let extra = json!([{"translate": key}]);
+                let extra = json!([{"translate": entity_key(content)}]);
                 (json!({"text": "Kill ", "extra": extra}), number("current"))
             }
             "command" => return own(),
@@ -223,6 +333,11 @@ impl Order {
     }
 }
 
+fn entity_key(name: &str) -> String {
+    let id = Identifier::new(name);
+    format!("entity.{}.{}", id.namespace(), id.path().replace('/', "."))
+}
+
 impl Seen {
     fn count(&self, wanted: impl Fn(u32) -> bool) -> i64 {
         let held = self.items.iter().filter(|(item, _)| wanted(*item));
@@ -232,8 +347,6 @@ impl Seen {
 
 #[cfg(test)]
 mod tests {
-    use pomme_registry::builtin::ItemKind;
-
     use super::*;
 
     fn order() -> Order {
@@ -266,6 +379,38 @@ mod tests {
         assert_eq!(lines[2]["extra"][1]["text"], " (1/4)");
         assert_eq!(lines[4]["text"], "1x ");
         assert_eq!(lines[4]["extra"][0]["color"], "yellow");
+    }
+
+    #[test]
+    fn an_offer_has_a_picture_for_each_thing() {
+        let tags = ItemTags::from_entries([(
+            "minecraft:wool".to_owned(),
+            vec![ItemKind::RedWool.to_u32(), ItemKind::BlueWool.to_u32()],
+        )]);
+        let data = json!({
+            "objectives": [
+                {"id": "a", "logicId": "minecraft:item_tag", "content": "minecraft:wool", "amount": 4},
+                {"id": "b", "logicId": "minecraft:entity", "content": "minecraft:zombie", "amount": 2},
+                {"id": "c", "logicId": "minecraft:item", "content": "a:gone", "amount": 1},
+            ],
+            "rewards": [{"id": "d", "logicId": "minecraft:item", "content": "minecraft:shield", "amount": 1, "rarity": "GOLD"}],
+        });
+        let offer = order().offer(&data, &tags);
+        let kinds = |thing: &Thing| -> Vec<_> {
+            let stacks = thing.stacks.iter().filter_map(ItemStack::as_present);
+            stacks.map(|stack| stack.kind).collect()
+        };
+        assert_eq!(
+            kinds(&offer.needs[0]),
+            [ItemKind::RedWool, ItemKind::BlueWool]
+        );
+        assert_eq!(offer.needs[0].amount, 4);
+        assert_eq!(kinds(&offer.needs[1]), [ItemKind::ZombieSpawnEgg]);
+        assert!(kinds(&offer.needs[2]).is_empty());
+        assert_eq!(kinds(&offer.gives[0]), [ItemKind::Shield]);
+        assert!(offer.gives[0].says.is_none());
+        let broken = order().offer(&json!({"objectives": 3, "rewards": [[], null]}), &tags);
+        assert!(broken.needs.is_empty() && broken.gives.len() == 2);
     }
 
     #[test]
