@@ -243,17 +243,20 @@ final class Export {
         Files.writeString(out.resolve("water.json"), JSON.toJson(names));
     }
 
-    /** Blocks whose class does something of its own when clicked, so the click is theirs. */
-    private void writeUses(List<BlockEntry> blocks) throws IOException {
-        String use = ASMAPI.mapMethod("m_6227_");
+    /** Whether the block's class does something of its own when clicked. */
+    static boolean usesItself(Block block) throws ReflectiveOperationException {
         // A fence only takes leads, and stairs ask the block they are made of.
         List<Class<?>> passing = List.of(BlockBehaviour.class, FenceBlock.class, StairBlock.class);
+        return !passing.contains(block.getClass().getMethod(ASMAPI.mapMethod("m_6227_"), BlockState.class, Level.class,
+                BlockPos.class, Player.class, InteractionHand.class, BlockHitResult.class).getDeclaringClass());
+    }
+
+    /** Blocks whose class does something of its own when clicked, so the click is theirs. */
+    private void writeUses(List<BlockEntry> blocks) throws IOException {
         JsonArray names = new JsonArray();
         for (BlockEntry entry : blocks) {
             try {
-                if (entry.name().contains(":") && !passing.contains(entry.block().getClass()
-                        .getMethod(use, BlockState.class, Level.class, BlockPos.class, Player.class,
-                                InteractionHand.class, BlockHitResult.class).getDeclaringClass())) {
+                if (entry.name().contains(":") && usesItself(entry.block())) {
                     names.add(entry.name());
                 }
             } catch (Throwable e) {

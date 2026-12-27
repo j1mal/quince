@@ -52,6 +52,9 @@ final class MenuTour {
     /** The most slots {@link TourLink#FILL} fills. */
     private static final int MOST_FILLED = 64;
 
+    /** Nanoseconds in which a client hears of a new menu, or says itself that it did. */
+    private static final long HEARD = 5_000_000_000L;
+
     /** Something that may open a menu. */
     private interface Attempt {
         /** Opens it if it can. */
@@ -66,9 +69,12 @@ final class MenuTour {
 
     private final String player;
     private final Set<String> seen = new HashSet<>();
+    /** Classes of blocks without a block entity that opened a menu. */
+    private final Set<Class<?>> opening = new HashSet<>();
     private Deque<Candidate> left;
     private Candidate open;
     private int wait = START;
+    private long opened;
     private Vec3 home;
 
     private MenuTour(String player) {
@@ -92,6 +98,13 @@ final class MenuTour {
             case NEXT -> {
                 open = null;
                 wait = 1;
+            }
+            case IDLE -> {
+                // It may have been sent before the menu got there, as opening some takes long.
+                if (System.nanoTime() - opened > HEARD) {
+                    open = null;
+                    wait = 1;
+                }
             }
             case AGAIN -> {
                 clean(from);
@@ -135,6 +148,7 @@ final class MenuTour {
             Candidate next = left.poll();
             if (open(visitor, next, false)) {
                 open = next;
+                opened = System.nanoTime();
                 wait = LONGEST;
                 ExporterMod.LOG.info("Menu of {}", next.name);
                 return;
@@ -164,6 +178,7 @@ final class MenuTour {
             }
         }
         visitor.getInventory().clearContent();
+        visitor.removeAllEffects();
         visitor.setShiftKeyDown(false);
     }
 
@@ -185,8 +200,11 @@ final class MenuTour {
         return name != null && !name.getNamespace().equals("minecraft");
     }
 
-    /** Blocks with a block entity, one of each class: the others share its menu. */
-    private static List<Candidate> blocks() {
+    /**
+     * Blocks with a block entity, one of each class: the others share its menu. Without one, as
+     * workbenches, each may offer something of its own, so all are used once the first opened one.
+     */
+    private List<Candidate> blocks() {
         Set<Class<?>> classes = new HashSet<>();
         List<Candidate> blocks = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
@@ -196,17 +214,24 @@ final class MenuTour {
                     && classes.add(block.getClass())) {
                 blocks.add(new Candidate(BuiltInRegistries.BLOCK.getKey(block).toString(),
                         (visitor, level, spot) -> use(visitor, level, spot, block)));
+            } else if (classes.contains(block.getClass()) && !block.defaultBlockState().hasBlockEntity()) {
+                blocks.add(new Candidate(BuiltInRegistries.BLOCK.getKey(block).toString(), (visitor, level, spot) -> {
+                    if (opening.contains(block.getClass())) {
+                        use(visitor, level, spot, block);
+                    }
+                }));
             }
         }
         return blocks;
     }
 
-    private static void use(ServerPlayer visitor, ServerLevel level, BlockPos spot, Block block) {
+    private static void use(ServerPlayer visitor, ServerLevel level, BlockPos spot, Block block)
+            throws ReflectiveOperationException {
         BlockState state = block.defaultBlockState();
         level.setBlock(spot, state, 2 | 16);
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(spot), Direction.UP, spot, false);
         MenuProvider provider = state.getMenuProvider(level, spot);
-        if (!state.hasBlockEntity() && provider == null) {
+        if (!state.hasBlockEntity() && provider == null && !Export.usesItself(block)) {
             return;
         }
         // The client's side of the menu may look for the block, which is otherwise sent later.
@@ -240,10 +265,29 @@ final class MenuTour {
                         visitor.setShiftKeyDown(true);
                         visitor.gameMode.useItem(visitor, level, stack, InteractionHand.MAIN_HAND);
                     }
+                    if (visitor.containerMenu == visitor.inventoryMenu) {
+                        openWorn(visitor, visitor.getMainHandItem());
+                    }
                 }));
             }
         }
         return items;
+    }
+
+    /** A bag that opens only while worn has a way to open it for a player and a stack. */
+    private static void openWorn(ServerPlayer visitor, ItemStack stack) throws ReflectiveOperationException {
+        for (Class<?> at = stack.getItem().getClass(); at != Item.class && at != null; at = at.getSuperclass()) {
+            for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+                Class<?>[] takes = method.getParameterTypes();
+                if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) && method.getReturnType() == void.class
+                        && method.getName().startsWith("open") && takes.length == 2 && takes[0].isInstance(visitor)
+                        && takes[1] == ItemStack.class) {
+                    method.setAccessible(true);
+                    method.invoke(null, visitor, stack);
+                    return;
+                }
+            }
+        }
     }
 
     /** Whether a class below {@link Item} says what using the item does. */
@@ -307,7 +351,8 @@ final class MenuTour {
         boolean opens = entity instanceof net.minecraft.world.entity.Mob || entity instanceof MenuProvider
                 || entity instanceof net.minecraft.world.entity.vehicle.ContainerEntity
                 || entity.getType().getCategory() == MobCategory.MISC && entity.isPickable();
-        if (!opens) {
+        // A painting opens nothing, and one that was never given its picture ends the client's game.
+        if (!opens || entity instanceof net.minecraft.world.entity.decoration.HangingEntity) {
             remove(entity);
             return;
         }
@@ -325,6 +370,24 @@ final class MenuTour {
         if (!level.addFreshEntity(entity)) {
             return;
         }
+        greet(visitor, entity);
+        // Some only deal with who wears their own kind's mask.
+        String mod = EntityType.getKey(type).getNamespace();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (visitor.containerMenu != visitor.inventoryMenu) {
+                break;
+            }
+            if (BuiltInRegistries.ITEM.getKey(item).getNamespace().equals(mod)
+                    && item instanceof net.minecraft.world.item.ArmorItem armor
+                    && armor.getEquipmentSlot() == net.minecraft.world.entity.EquipmentSlot.HEAD) {
+                visitor.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(item));
+                greet(visitor, entity);
+            }
+        }
+    }
+
+    /** Clicks on it, then sneaking. */
+    private static void greet(ServerPlayer visitor, Entity entity) {
         for (boolean sneaking : new boolean[] {false, true}) {
             if (visitor.containerMenu == visitor.inventoryMenu && entity.isAlive()) {
                 visitor.stopRiding();
@@ -349,8 +412,15 @@ final class MenuTour {
             net.minecraft.resources.ResourceLocation type =
                     BuiltInRegistries.MENU.getKey(visitor.containerMenu.getType());
             // Some come in several sizes.
+            // Others offer something else at each block.
+            Block block = visitor.serverLevel().getBlockState(spot(visitor)).getBlock();
+            boolean own = !block.defaultBlockState().hasBlockEntity() && Export.usesItself(block);
+            if (own) {
+                opening.add(block.getClass());
+            }
             return modded(type) && WANTED.matcher(type.toString()).matches()
-                    && (seen.add(type + "/" + visitor.containerMenu.slots.size()) || again);
+                    && (seen.add(type + "/" + visitor.containerMenu.slots.size()
+                            + (own ? "/" + BuiltInRegistries.BLOCK.getKey(block) : "")) || again);
         } catch (Throwable e) {
             ExporterMod.LOG.warn("Menu of {}: {}", what.name, e.toString());
             return false;

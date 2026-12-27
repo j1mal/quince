@@ -21,7 +21,43 @@ pub struct Row {
     number: Option<usize>,
     #[serde(default)]
     take: Vec<Take>,
-    lists: HashMap<String, Vec<(String, i32)>>,
+    #[serde(flatten)]
+    lists: Lists,
+    /// Those of blocks that offer something else in the same menu.
+    #[serde(default)]
+    blocks: HashMap<String, Lists>,
+}
+
+type List = Vec<(String, i32)>;
+
+/// What each item can become.
+#[derive(serde::Deserialize, Default)]
+struct Lists {
+    #[serde(default)]
+    lists: HashMap<String, Listed>,
+    #[serde(default)]
+    families: Vec<List>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Listed {
+    /// The others of that family.
+    Family(usize),
+    Own(List),
+}
+
+impl Lists {
+    fn of(&self, item: &str) -> impl Iterator<Item = &(String, i32)> {
+        let (list, own) = match self.lists.get(item) {
+            Some(Listed::Own(list)) => (list.as_slice(), true),
+            Some(Listed::Family(at)) => {
+                (self.families.get(*at).map_or(&[][..], Vec::as_slice), false)
+            }
+            None => (&[][..], true),
+        };
+        list.iter().filter(move |(name, _)| own || name != item)
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -50,7 +86,8 @@ pub struct Choices {
     /// The menu's number that says which is chosen.
     pub number: Option<usize>,
     pub take: Vec<Take>,
-    lists: HashMap<String, Vec<(String, i32)>>,
+    lists: Lists,
+    blocks: HashMap<String, Lists>,
 }
 
 /// How a list is drawn from so many entries on.
@@ -70,6 +107,8 @@ pub struct State {
     pub chosen: Option<usize>,
     /// The inventory slot pointed at.
     pub pointed: Option<usize>,
+    /// The block the menu belongs to.
+    pub block: Option<String>,
     /// What the list is for, to start anew with another.
     of: Option<ItemStack>,
 }
@@ -90,6 +129,7 @@ impl Choices {
             number: row.number,
             take: row.take,
             lists: row.lists,
+            blocks: row.blocks,
         })
     }
 
@@ -98,14 +138,15 @@ impl Choices {
         fits.unwrap_or(&self.layouts[0])
     }
 
-    /// What `stack` can become.
-    pub fn of(&self, stack: &ItemStack) -> Vec<ItemStack> {
+    /// What `stack` can become at that block.
+    pub fn of(&self, stack: &ItemStack, block: Option<&str>) -> Vec<ItemStack> {
         let Some(data) = stack.as_present() else {
             return Vec::new();
         };
         let name = recipe_table::old_name(&data.kind.to_string());
         let short = name.strip_prefix("minecraft:").unwrap_or(&name);
-        let list = self.lists.get(short).map(Vec::as_slice).unwrap_or(&[]);
+        let lists = block.and_then(|block| self.blocks.get(block));
+        let list = lists.unwrap_or(&self.lists).of(short);
         let named = |(name, count): &(String, i32)| {
             let kind = recipe_table::item_named(name)?;
             Some(ItemStack::Present(ItemStackData::new(
@@ -113,8 +154,7 @@ impl Choices {
                 (*count).max(1),
             )))
         };
-        list.iter()
-            .take(MAX_LIST)
+        list.take(MAX_LIST)
             .map(|entry| named(entry).unwrap_or(ItemStack::Empty))
             .collect()
     }

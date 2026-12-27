@@ -217,6 +217,13 @@ fn sync_block_entities(
     if block_state_data.id() != "moving_piston" {
         game.block_entity_anim.pistons.remove(&pos);
     }
+    // Vanilla keeps the entity while the block stays the same one: the server
+    // repeats a block that was used, but not what its entity holds.
+    let before = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+    let before = game.block_registry.block_state_data(before);
+    if before.id() == block_state_data.id() && game.chunk_store.block_entities.get(&pos).is_some() {
+        return;
+    }
     crate::world::block_entity::sync_block_entity(
         &mut game.chunk_store.block_entities,
         pos,

@@ -32,13 +32,49 @@ pub struct Kind {
     pub ask: Vec<Message>,
     pub take: Vec<Message>,
     pub put: Vec<Message>,
-    /// The facts that say how it is sorted, whether the other way round, and
-    /// whether the search has the keys from the start.
-    sort: Vec<String>,
+    /// What the setting `sort` counts through. `reversed` has it the other way
+    /// round, and with `focus` the search has the keys from the start.
     sorts: Vec<Sort>,
-    reversed: Vec<String>,
-    focus: Vec<String>,
+    pub settings: Vec<Setting>,
+    /// What tells the server of the settings of a block, and of an item in
+    /// hand.
+    pub set: Vec<Message>,
+    pub set_held: Vec<Message>,
     menus: HashMap<String, Layout>,
+}
+
+/// A button that counts through some numbers, each with its own picture.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    pub name: String,
+    /// Where a block, and an item in hand, keep it: facts.
+    block: String,
+    held: String,
+    pub size: [f32; 2],
+    /// The image all its pictures are in, 256 pixels wide and high.
+    pub texture: String,
+    pub faces: Vec<Face>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Face {
+    pub at: [f32; 2],
+    /// A translation key.
+    pub tip: String,
+}
+
+impl Setting {
+    /// What of its image the picture `face` is.
+    pub fn uv(&self, face: &Face) -> [f32; 4] {
+        let ([x, y], [w, h]) = (face.at, self.size);
+        [x, y, x + w, y + h].map(|edge| edge / 256.0)
+    }
+
+    pub fn fact(&self, held: bool) -> &str {
+        if held { &self.held } else { &self.block }
+    }
 }
 
 #[derive(serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,6 +95,22 @@ pub struct Layout {
     pub search: [f32; 4],
     /// Where a click puts the cursor's stack in.
     pub put: [f32; 4],
+    /// Where the settings' buttons are, in their order.
+    pub settings: Vec<[f32; 2]>,
+    /// Its settings are those of the item in hand.
+    #[serde(default)]
+    pub held: bool,
+    /// A button that empties the crafting grid.
+    pub clear: Option<Clear>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clear {
+    pub rect: [f32; 4],
+    /// A translation key.
+    pub tip: String,
+    pub send: Vec<Message>,
 }
 
 static KINDS: LazyLock<Vec<Kind>> = LazyLock::new(|| {
@@ -108,17 +160,14 @@ fn read_list(data: &[u8]) -> Option<Vec<(ItemStack, i32)>> {
     let mut data = Cursor::new(data.get(8..)?);
     let mut list = Vec::new();
     for _ in 0..count {
-        let stack = old_items::read_tag(&mut data)?;
+        let stack = old_items::read_one(&mut data)?;
         let at = data.position() as usize;
         let many = data.get_ref().get(at..at + 4)?.try_into().ok()?;
         data.set_position(at as u64 + 4);
         let many = i32::from_be_bytes(many);
         // One this game has no item for can't be shown.
-        if let ItemStack::Present(mut one) = stack
-            && many > 0
-        {
-            one.count = 1;
-            list.push((ItemStack::Present(one), many));
+        if !stack.is_empty() && many > 0 {
+            list.push((stack, many));
         }
     }
     Some(list)
@@ -134,6 +183,13 @@ pub struct State {
     pub typing: bool,
     pub row: usize,
     pub asked: bool,
+    /// The settings, by name.
+    pub settings: HashMap<String, i32>,
+    /// The facts they were last read from.
+    told: Vec<String>,
+    /// Facts a press here changed, to be kept with the block: the server
+    /// tells nobody.
+    pub changed: Vec<(String, i32)>,
 }
 
 impl Default for State {
@@ -146,6 +202,9 @@ impl Default for State {
             typing: false,
             row: 0,
             asked: false,
+            settings: HashMap::new(),
+            told: Vec::new(),
+            changed: Vec::new(),
         }
     }
 }
@@ -162,28 +221,40 @@ impl State {
         self.made_for = None;
     }
 
-    /// Whether the look whose facts `fact` looks up has the keys go to the
-    /// search as it opens.
-    pub fn focused(kind: &Kind, fact: &dyn Fn(&str) -> Option<String>) -> bool {
-        let value = kind.focus.iter().find_map(|name| fact(name));
-        value.is_some_and(|value| value != "0" && !value.is_empty())
+    /// Takes the settings from `value`, which looks a fact up, when it says
+    /// something new.
+    pub fn hear_settings(&mut self, kind: &Kind, held: bool, value: impl Fn(&str) -> String) {
+        let told: Vec<String> = kind.settings.iter().map(|s| value(s.fact(held))).collect();
+        if self.told != told {
+            for (setting, value) in kind.settings.iter().zip(&told) {
+                let last = i32::try_from(setting.faces.len()).unwrap_or(1) - 1;
+                let value = value.parse().unwrap_or(0).clamp(0, last.max(0));
+                self.settings.insert(setting.name.clone(), value);
+            }
+            self.told = told;
+        }
+    }
+
+    pub fn setting(&self, name: &str) -> usize {
+        let value = self.settings.get(name).copied().unwrap_or(0);
+        usize::try_from(value).unwrap_or(0)
+    }
+
+    /// The button of `setting` was pressed.
+    pub fn turn(&mut self, setting: &Setting, held: bool) {
+        let next = (self.setting(&setting.name) + 1) % setting.faces.len().max(1);
+        let next = i32::try_from(next).unwrap_or(0);
+        self.settings.insert(setting.name.clone(), next);
+        if !held {
+            self.changed.push((setting.block.clone(), next));
+        }
     }
 
     /// Brings what is shown up to date.
-    pub fn arrange(
-        &mut self,
-        kind: &Kind,
-        layout: &Layout,
-        fact: &dyn Fn(&str) -> Option<String>,
-        words: &Words,
-    ) {
-        let value = |names: &[String]| {
-            let value = names.iter().find_map(|name| fact(name));
-            value.and_then(|value| value.parse::<usize>().ok())
-        };
-        let sort = value(&kind.sort).and_then(|at| kind.sorts.get(at));
+    pub fn arrange(&mut self, kind: &Kind, layout: &Layout, words: &Words) {
+        let sort = kind.sorts.get(self.setting("sort"));
         let sort = sort.copied().unwrap_or_default();
-        let reversed = value(&kind.reversed).unwrap_or(0) != 0;
+        let reversed = self.setting("reversed") != 0;
         let now = (sort, reversed, self.search.value().to_lowercase());
         if self.made_for.as_ref() != Some(&now) {
             self.shown = arranged(&self.all, sort, reversed, &now.2, words);
@@ -265,7 +336,8 @@ mod tests {
     fn a_list_is_read_searched_and_sorted() {
         let mut data = vec![0, 0, 0, 2, 0, 0, 0, 0];
         for (kind, count) in [(ItemKind::Stone, 1500), (ItemKind::Apple, 3)] {
-            old_items::write_tag(&ItemStack::new(kind, 64), &mut data);
+            // The mod writes the low byte of the whole count: here less than 0.
+            old_items::write_tag(&ItemStack::new(kind, 128), &mut data);
             data.extend(i32::to_be_bytes(count));
         }
         let list = read_list(&data).unwrap();
@@ -289,6 +361,35 @@ mod tests {
     fn list_id(stack: &ItemStack) -> u32 {
         use pomme_registry::Registry;
         stack.as_present().unwrap().kind.to_u32()
+    }
+
+    #[test]
+    fn settings_count_through_their_pictures() {
+        let (kind, layout) = KINDS
+            .iter()
+            .find_map(|kind| Some((kind, kind.menus.get("storagenetwork:request")?)))
+            .unwrap();
+        for layout in kind.menus.values() {
+            assert_eq!(layout.settings.len(), kind.settings.len());
+        }
+        let mut state = State::default();
+        let block = |sort: &str| {
+            let sort = sort.to_owned();
+            move |fact: &str| match fact {
+                "tag.storagenetworksort" => sort.clone(),
+                _ => String::new(),
+            }
+        };
+        state.hear_settings(kind, layout.held, block("2"));
+        assert_eq!(state.setting("sort"), 2);
+        let sort = kind.settings.iter().find(|s| s.name == "sort").unwrap();
+        state.turn(sort, false);
+        // What was heard before doesn't undo it.
+        state.hear_settings(kind, false, block("2"));
+        assert_eq!(state.setting("sort"), 0);
+        assert_eq!(state.changed, [("tag.storagenetworksort".to_owned(), 0)]);
+        state.hear_settings(kind, false, block("99"));
+        assert_eq!(state.setting("sort"), 2);
     }
 
     #[test]

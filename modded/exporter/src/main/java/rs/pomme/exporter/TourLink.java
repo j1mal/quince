@@ -17,7 +17,9 @@ enum TourLink {
     /** Open it anew, with its block as it was. */
     AGAIN,
     /** Put something in each of its slots. */
-    FILL;
+    FILL,
+    /** Nothing is being recorded: go on, unless something was only just opened. */
+    IDLE;
 
     private static final ResourceLocation NAME = new ResourceLocation("pommeexport", "tour");
 
@@ -27,8 +29,15 @@ enum TourLink {
             NetworkEvent.Context context = event.getSource().get();
             FriendlyByteBuf data = event.getPayload();
             int asked = data != null && data.isReadable() ? data.readUnsignedByte() : -1;
+            int menu = data != null && data.isReadable() ? data.readUnsignedByte() : 0;
             if (asked >= 0 && asked < values().length && context.getSender() != null) {
-                context.enqueueWork(() -> hear.accept(context.getSender(), values()[asked]));
+                context.enqueueWork(() -> {
+                    int open = context.getSender().containerMenu.containerId;
+                    // One about the menu before may come late.
+                    if (menu == 0 || open == 0 || menu == open) {
+                        hear.accept(context.getSender(), values()[asked]);
+                    }
+                });
             }
             context.setPacketHandled(true);
         });
@@ -36,7 +45,13 @@ enum TourLink {
 
     /** The message to send to the server. */
     ServerboundCustomPayloadPacket packet() {
-        return new ServerboundCustomPayloadPacket(NAME, new FriendlyByteBuf(Unpooled.buffer().writeByte(ordinal())));
+        return packet(0);
+    }
+
+    /** The message about the menu with the id {@code menu}. */
+    ServerboundCustomPayloadPacket packet(int menu) {
+        FriendlyByteBuf data = new FriendlyByteBuf(Unpooled.buffer().writeByte(ordinal()).writeByte(menu));
+        return new ServerboundCustomPayloadPacket(NAME, data);
     }
 
     static boolean is(ResourceLocation channel) {

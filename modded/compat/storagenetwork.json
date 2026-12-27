@@ -1,43 +1,183 @@
 {
-  "menu_keys": { "storage_remote": { "channel": "storagenetwork:main_channel", "data": [13] } },
+  "menu_keys": {"storage_remote": {"channel": "storagenetwork:main_channel", "data": [13]}},
   "item_list": {
     "channel": "storagenetwork:main_channel",
     "list": 2,
-    "ask": [
-      {
-        "channel": "storagenetwork:main_channel",
-        "data": ["0400000000", { "is": "nothing", "as": "tag" }, "0000"]
-      }
-    ],
+    "ask": [{"channel": "storagenetwork:main_channel", "data": ["0400000000", {"is": "nothing", "as": "tag"}, "0000"]}],
     "take": [
       {
         "channel": "storagenetwork:main_channel",
         "data": [
           "04",
-          { "is": "mouse", "as": "int" },
-          { "is": "choice", "as": "tag" },
-          { "is": "shift", "as": "byte" },
-          { "is": "control", "as": "byte" }
+          {"is": "mouse", "as": "int"},
+          {"is": "choice", "as": "tag"},
+          {"is": "shift", "as": "byte"},
+          {"is": "control", "as": "byte"}
         ]
       }
     ],
-    "put": [
+    "put": [{"channel": "storagenetwork:main_channel", "data": ["0300000000", {"is": "mouse", "as": "int"}]}],
+    "sorts": ["amount", "name", "mod"],
+    "menus": {
+      "storagenetwork:request": {
+        "at": [8, 10],
+        "columns": 9,
+        "rows": 4,
+        "search": [81, 96, 85, 9],
+        "put": [8, 8, 161, 82],
+        "settings": [[6, 92], [22, 92], [38, 92], [168, 94]],
+        "clear": {
+          "rect": [62, 109, 7, 7],
+          "tip": "gui.storagenetwork.req.tooltip_cleargrid",
+          "send": [
+            {"channel": "storagenetwork:main_channel", "data": ["05"]},
+            {"channel": "storagenetwork:main_channel", "data": ["0400000000", {"is": "nothing", "as": "tag"}, "0000"]}
+          ]
+        }
+      },
+      "storagenetwork:crafting_remote": {
+        "at": [8, 10],
+        "columns": 9,
+        "rows": 4,
+        "search": [81, 96, 85, 9],
+        "put": [8, 8, 161, 82],
+        "settings": [[6, 92], [22, 92], [38, 92], [168, 94]],
+        "held": true,
+        "clear": {
+          "rect": [62, 109, 7, 7],
+          "tip": "gui.storagenetwork.req.tooltip_cleargrid",
+          "send": [
+            {"channel": "storagenetwork:main_channel", "data": ["05"]},
+            {"channel": "storagenetwork:main_channel", "data": ["0400000000", {"is": "nothing", "as": "tag"}, "0000"]}
+          ]
+        }
+      },
+      "storagenetwork:inventory": {
+        "at": [8, 10],
+        "columns": 9,
+        "rows": 8,
+        "search": [81, 160, 85, 9],
+        "put": [8, 8, 161, 164],
+        "settings": [[6, 156], [22, 156], [38, 156], [168, 158]]
+      },
+      "storagenetwork:inventory_remote": {
+        "at": [8, 10],
+        "columns": 9,
+        "rows": 8,
+        "search": [81, 160, 85, 9],
+        "put": [8, 8, 161, 164],
+        "settings": [[6, 156], [22, 156], [38, 156], [168, 158]],
+        "held": true
+      },
+      "storagenetwork:request_expanded": {
+        "at": [10, 10],
+        "columns": 25,
+        "rows": 21,
+        "search": [161, 396, 85, 9],
+        "put": [8, 8, 457, 382],
+        "settings": [[161, 408], [177, 408], [193, 408], [248, 394]],
+        "clear": {
+          "rect": [62, 394, 7, 7],
+          "tip": "gui.storagenetwork.req.tooltip_cleargrid",
+          "send": [
+            {"channel": "storagenetwork:main_channel", "data": ["05"]},
+            {"channel": "storagenetwork:main_channel", "data": ["0400000000", {"is": "nothing", "as": "tag"}, "0000"]}
+          ]
+        }
+      },
+      "storagenetwork:expanded_remote": {
+        "at": [10, 10],
+        "columns": 25,
+        "rows": 21,
+        "search": [161, 396, 85, 9],
+        "put": [8, 8, 457, 382],
+        "settings": [[161, 408], [177, 408], [193, 408], [248, 394]],
+        "held": true,
+        "clear": {
+          "rect": [62, 394, 7, 7],
+          "tip": "gui.storagenetwork.req.tooltip_cleargrid",
+          "send": [
+            {"channel": "storagenetwork:main_channel", "data": ["05"]},
+            {"channel": "storagenetwork:main_channel", "data": ["0400000000", {"is": "nothing", "as": "tag"}, "0000"]}
+          ]
+        }
+      }
+    },
+    "settings": [
       {
-        "channel": "storagenetwork:main_channel",
-        "data": ["0300000000", { "is": "mouse", "as": "int" }]
+        "name": "reversed",
+        "block": "tag.storagenetworkdir",
+        "held": "held.down",
+        "size": [16, 16],
+        "texture": "storagenetwork:textures/gui/cable.png",
+        "faces": [{"at": [187, 127], "tip": "gui.storagenetwork.sort"}, {"at": [175, 127], "tip": "gui.storagenetwork.sort"}]
+      },
+      {
+        "name": "sort",
+        "block": "tag.storagenetworksort",
+        "held": "held.sort",
+        "size": [16, 16],
+        "texture": "storagenetwork:textures/gui/cable.png",
+        "faces": [
+          {"at": [209, 127], "tip": "gui.storagenetwork.req.tooltip_amount"},
+          {"at": [198, 127], "tip": "gui.storagenetwork.req.tooltip_name"},
+          {"at": [221, 127], "tip": "gui.storagenetwork.req.tooltip_mod"}
+        ]
+      },
+      {
+        "name": "viewer",
+        "block": "tag.storagenetworkjei",
+        "held": "held.storagenetworkjei",
+        "size": [16, 16],
+        "texture": "storagenetwork:textures/gui/cable.png",
+        "faces": [
+          {"at": [187, 140], "tip": "gui.storagenetwork.fil.tooltip_jei_off"},
+          {"at": [175, 140], "tip": "gui.storagenetwork.fil.tooltip_jei_on"}
+        ]
+      },
+      {
+        "name": "focus",
+        "block": "tag.autoFocus",
+        "held": "held.autoFocus",
+        "size": [6, 11],
+        "texture": "storagenetwork:textures/gui/cable.png",
+        "faces": [
+          {"at": [197, 82], "tip": "gui.storagenetwork.autofocus.tooltip.false"},
+          {"at": [179, 82], "tip": "gui.storagenetwork.autofocus.tooltip.true"}
+        ]
       }
     ],
-    "sort": ["tag.storagenetworksort", "held.sort"],
-    "sorts": ["amount", "name", "mod"],
-    "reversed": ["tag.storagenetworkdir", "held.down"],
-    "focus": ["tag.autoFocus", "held.autoFocus"],
-    "menus": {
-      "storagenetwork:request": { "at": [8, 10], "columns": 9, "rows": 4, "search": [81, 96, 85, 9], "put": [8, 8, 161, 82] },
-      "storagenetwork:crafting_remote": { "at": [8, 10], "columns": 9, "rows": 4, "search": [81, 96, 85, 9], "put": [8, 8, 161, 82] },
-      "storagenetwork:inventory": { "at": [8, 10], "columns": 9, "rows": 8, "search": [81, 160, 85, 9], "put": [8, 8, 161, 164] },
-      "storagenetwork:inventory_remote": { "at": [8, 10], "columns": 9, "rows": 8, "search": [81, 160, 85, 9], "put": [8, 8, 161, 164] },
-      "storagenetwork:request_expanded": { "at": [10, 10], "columns": 25, "rows": 21, "search": [161, 396, 85, 9], "put": [8, 8, 457, 382] },
-      "storagenetwork:expanded_remote": { "at": [10, 10], "columns": 25, "rows": 21, "search": [161, 396, 85, 9], "put": [8, 8, 457, 382] }
-    }
+    "set": [
+      {
+        "channel": "storagenetwork:main_channel",
+        "data": [
+          "06",
+          {"setting": "reversed", "as": "byte"},
+          {"setting": "sort", "as": "int"},
+          "01",
+          {"is": "block", "as": "long"},
+          {"setting": "viewer", "as": "byte"},
+          {"setting": "focus", "as": "byte"}
+        ]
+      }
+    ],
+    "set_held": [
+      {
+        "channel": "storagenetwork:main_channel",
+        "data": [
+          "06",
+          {"setting": "reversed", "as": "byte"},
+          {"setting": "sort", "as": "int"},
+          "000000000000000000",
+          {"setting": "viewer", "as": "byte"},
+          {"setting": "focus", "as": "byte"}
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "storagenetwork:crafting_remote": "storagenetwork:request",
+    "storagenetwork:inventory_remote": "storagenetwork:inventory",
+    "storagenetwork:expanded_remote": "storagenetwork:request_expanded"
   }
 }

@@ -64,7 +64,12 @@ final class ScreenCapture {
         JsonObject known = screens.get(name);
         boolean wanted = !"tooltips".equals(System.getProperty("pomme.export.only"));
         if (!wanted || known != null && sizes(known).contains(slots)) {
-            next(game);
+            if (wanted && known.has("choices")) {
+                new ChoiceCapture(game, screen, tap, MenuTour.spot(game.player), warn)
+                        .another(known.getAsJsonObject("choices"));
+                save.run();
+            }
+            ask(game, TourLink.NEXT, screen.getMenu().containerId);
             return;
         }
         tap.listen(game);
@@ -91,7 +96,7 @@ final class ScreenCapture {
         if (session == null) {
             // The server may have opened something that isn't recorded.
             if (++idle % PATIENCE == 0) {
-                next(game);
+                ask(game, TourLink.IDLE, 0);
             }
             return;
         }
@@ -106,14 +111,15 @@ final class ScreenCapture {
             done = true;
         }
         if (done) {
+            int menu = session.menu();
             finish();
-            next(game);
+            ask(game, TourLink.NEXT, menu);
         }
     }
 
-    private void next(Minecraft game) {
+    private static void ask(Minecraft game, TourLink what, int menu) {
         if (game.getConnection() != null) {
-            game.getConnection().send(TourLink.NEXT.packet());
+            game.getConnection().send(what.packet(menu));
         }
     }
 
