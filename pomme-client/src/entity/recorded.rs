@@ -3,6 +3,7 @@
 //! docs/modded/pack-format.md). Playing them back needs none of the mod's
 //! code, whichever animation library it uses.
 
+mod follow;
 pub mod painted;
 
 use std::collections::{BTreeMap, HashMap};
@@ -12,6 +13,7 @@ use std::sync::{LazyLock, OnceLock};
 
 use glam::{Mat3, Vec2, Vec3};
 
+use self::follow::Follow;
 use super::worn::AllWorn;
 use crate::resources::ResourceId;
 
@@ -29,6 +31,7 @@ const MAX_FRAMES: usize = 256;
 struct Row {
     width: f32,
     height: f32,
+    eye_height: Option<f32>,
     #[serde(default)]
     living: bool,
     file: Option<String>,
@@ -137,6 +140,8 @@ pub struct Recording {
     name: String,
     painted: Vec<painted::Layer>,
     pub living: bool,
+    /// In the plain look.
+    eye_height: Option<f32>,
     file: Option<String>,
     /// The plain look, then those some entity data gives.
     looks: Vec<Look>,
@@ -163,6 +168,8 @@ struct Action {
     cue: Cue,
     repeats: bool,
     look: Look,
+    /// How each of the recording's looks moves in it.
+    follows: Vec<OnceLock<Option<Follows>>>,
 }
 
 impl Action {
@@ -258,6 +265,50 @@ impl Walk {
     }
 }
 
+/// How a look moves in an action.
+struct Follows {
+    /// Whom each of its quads follows, part by part.
+    rows: Vec<Vec<Follow>>,
+    /// Its size beside the plain look the action was recorded in.
+    scale: f32,
+}
+
+/// An action being shown.
+struct Acting<'a> {
+    parts: &'a [Part],
+    follows: Option<&'a Follows>,
+    at: (usize, usize, f32),
+}
+
+impl Acting<'_> {
+    fn quad(&self, part: usize, quad: usize) -> [Vec3; 4] {
+        let quad = self.parts[part].quad(self.at, quad);
+        let scale = self.follows.map_or(1.0, |follows| follows.scale);
+        quad.map(|corner| corner * scale)
+    }
+
+    /// Where a quad of the look `parts`, standing as in `idle`, is in it;
+    /// `None` if it isn't drawn.
+    fn follow(
+        &self,
+        parts: &[Part],
+        idle: (usize, usize, f32),
+        part: usize,
+        quad: usize,
+    ) -> Option<[Vec3; 4]> {
+        let acted = match *self.follows?.rows.get(part)?.get(quad)? {
+            Follow::Hidden => return None,
+            Follow::Same(part, quad) => self.quad(part, quad),
+            Follow::With((anchor, at), (to, place)) => follow::carried(
+                parts[part].quad(idle, quad),
+                parts[anchor].quad(idle, at),
+                self.quad(to, place),
+            )?,
+        };
+        (!is_hidden(&acted)).then_some(acted)
+    }
+}
+
 /// A quad to draw, turned but still around the entity's feet.
 pub struct PosedQuad {
     pub texture: u16,
@@ -310,6 +361,18 @@ impl Recording {
     /// The width and height the entity has in `look`.
     pub fn size(&self, look: usize) -> (f32, f32) {
         self.looks.get(look).unwrap_or(&self.looks[0]).size
+    }
+
+    /// How high its eyes are in `look`, where the light on it is taken.
+    pub fn eye_height(&self, look: usize) -> f32 {
+        let height = self.size(look).1;
+        let plain = self.looks[0].size.1;
+        match self.eye_height {
+            Some(eyes) if eyes.is_finite() && plain > 0.0 => {
+                eyes.clamp(-64.0, 64.0) * height / plain
+            }
+            _ => height * 0.85,
+        }
     }
 
     /// The look entity data gives, the most particular if several match.
@@ -386,10 +449,24 @@ impl Recording {
         y_rot: f32,
         action: Option<(usize, f32)>,
     ) -> Vec<PosedQuad> {
-        let look = self.looks.get(look).unwrap_or(&self.looks[0]);
+        let index = if look < self.looks.len() { look } else { 0 };
+        let look = &self.looks[index];
         let action = action.and_then(|(action, at)| {
             let action = self.actions.get(action)?;
-            Some((&action.look, action.frames(at)?))
+            let at = action.frames(at)?;
+            let acting = self.parts(&action.look);
+            let follows = action.follows.get(index)?.get_or_init(|| {
+                let frames = look.motion.idle_frames.max(1);
+                let (parts, plain) = (self.parts(look), self.parts(&self.looks[0]));
+                let rows = follow::follow(parts, plain, acting, frames)?;
+                let scale = follow::scale(parts, acting, &rows);
+                Some(Follows { rows, scale })
+            });
+            Some(Acting {
+                parts: acting,
+                follows: follows.as_ref(),
+                at,
+            })
         });
         self.pose_look(look, age, walk, partial, y_rot, action)
     }
@@ -409,7 +486,7 @@ impl Recording {
         walk: &Walk,
         partial: f32,
         y_rot: f32,
-        action: Option<(&Look, (usize, usize, f32))>,
+        action: Option<Acting<'_>>,
     ) -> Vec<PosedQuad> {
         let motion = &look.motion;
         let turn = Mat3::from_rotation_y(-y_rot.to_radians());
@@ -420,46 +497,35 @@ impl Recording {
         let walk_base = motion.idle_frames.max(1);
         let walking = (walk_base + walking.0, walk_base + walking.1, walking.2);
         let parts = self.parts(look);
-        let acting = action.map(|(action, at)| (self.parts(action), at));
-        // An action was recorded in the plain look; another that draws the
-        // same quads keeps its own pictures.
-        let alike = acting.is_some_and(|(acting, _)| {
-            let sizes = |parts: &[Part]| parts.iter().map(|p| p.looks.len()).collect::<Vec<_>>();
-            sizes(acting) == sizes(parts)
-        });
-        let shown = match acting {
-            Some((acting, _)) if !alike => acting,
-            _ => parts,
-        };
+        // One with too little in common with the look shows as it was recorded.
+        let alone = action.as_ref().filter(|action| action.follows.is_none());
+        let shown = alone.map_or(parts, |action| action.parts);
         let mut quads = Vec::new();
         for (index, part) in shown.iter().enumerate() {
             for quad in 0..part.looks.len() / 4 {
-                let mut at = if acting.is_some() && !alike {
-                    [Vec3::ZERO; 4]
+                let at = if let Some(action) = alone {
+                    action.quad(index, quad)
                 } else {
                     let standing = part.quad(idle, quad);
                     let mut at = standing;
                     if blend_walk > 0.0 {
                         at = blend(at, part.quad(walking, quad), blend_walk);
                     }
-                    if acting.is_some() {
-                        // What walking adds, on top of the action below.
-                        at = if is_hidden(&at) || is_hidden(&standing) {
-                            [Vec3::ZERO; 4]
-                        } else {
-                            std::array::from_fn(|corner| at[corner] - standing[corner])
-                        };
+                    match &action {
+                        Some(action) => {
+                            let Some(acted) = action.follow(parts, idle, index, quad) else {
+                                continue;
+                            };
+                            // What walking adds goes on top of the action.
+                            if is_hidden(&at) || is_hidden(&standing) {
+                                acted
+                            } else {
+                                std::array::from_fn(|i| acted[i] + at[i] - standing[i])
+                            }
+                        }
+                        None => at,
                     }
-                    at
                 };
-                if let Some((acting, frames)) = acting {
-                    let acted = acting[index].quad(frames, quad);
-                    at = if is_hidden(&acted) {
-                        acted
-                    } else {
-                        std::array::from_fn(|corner| at[corner] + acted[corner])
-                    };
-                }
                 if is_hidden(&at) {
                     continue;
                 }
@@ -637,8 +703,10 @@ impl Recordings {
                 .into_iter()
                 .map_while(|piece| Look::new(Vec::new(), (0.0, 0.0), piece, &mut all.textures));
             let body: Vec<_> = body.collect();
+            let count = looks.len();
             let actions = row.actions.into_iter().filter_map(|action| {
                 Some(Action {
+                    follows: (0..count).map(|_| OnceLock::new()).collect(),
                     cue: action.cue()?,
                     repeats: action.repeats,
                     look: Look::new(Vec::new(), (0.0, 0.0), action.motion, &mut all.textures)?,
@@ -651,6 +719,7 @@ impl Recordings {
                     painted: painted::layers(&name, &mut all.textures),
                     name,
                     living: row.living,
+                    eye_height: row.eye_height,
                     file: row.file,
                     looks,
                     // For any other it only means it was hidden or asleep.

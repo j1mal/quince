@@ -130,6 +130,7 @@ pub fn name_tags(
             return None;
         }
         let height = f64::from(recording.size(e.look).1);
+        let eyes = f64::from(recording.eye_height(e.look));
         let position = *e.lerped_position(partial);
         Some(NameplateRenderInfo {
             position: position + DVec3::Y * (height + 0.5),
@@ -138,7 +139,7 @@ pub fn name_tags(
             light: entity_light(
                 world_light,
                 e.kind,
-                (position + DVec3::Y * height * 0.85).into(),
+                (position + DVec3::Y * eyes).into(),
                 e.is_on_fire(),
                 0,
             ),
@@ -176,7 +177,11 @@ fn push_entity(
     };
     let light = || {
         let lit_at = if live { position } else { e.position };
-        let eye = lit_at + DVec3::Y * f64::from(EntityDimensions::eye_height(e.kind));
+        let eyes = match e.recording {
+            Some(recording) => recording.eye_height(e.look),
+            None => EntityDimensions::eye_height(e.kind),
+        };
+        let eye = lit_at + DVec3::Y * f64::from(eyes);
         entity_light(frame.world_light, e.kind, eye, e.is_on_fire(), 0)
     };
     // `EntityRenderDispatcher.submit` draws the model and its flame at the
