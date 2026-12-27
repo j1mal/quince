@@ -2368,7 +2368,7 @@ fn quad_light(
         positions,
         direction: direction.unwrap_or(Direction::Up),
         shade_face,
-        emission,
+        emission: LightLevels(emission),
     };
     let shade = |face| snapshot.shade(face);
     if smooth {

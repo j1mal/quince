@@ -21,6 +21,7 @@ use crate::renderer::block_entity_model::{
     BANNER_FLAG, POT_BASE_PARTS, SkullKind, bake_banner_models, bake_conduit_models,
     bake_decorated_pot_model, bake_shield_model, bake_shulker_box_model, bake_skull_model,
 };
+use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::chunk::mesher::Colormap;
 use crate::renderer::entity_model::{
     ModelConvention, PartAnim, cube_face_positions, cube_face_uvs,
@@ -329,15 +330,18 @@ struct ElementDef {
 }
 
 impl ElementDef {
-    /// Forge's `block_light` of the element, 0..15.
-    fn forge_light(&self) -> u8 {
-        let light = self
-            .forge_data
-            .as_ref()
-            .and_then(|data| data.get("block_light"));
-        light
-            .and_then(serde_json::Value::as_u64)
-            .map_or(0, |light| light.min(15) as u8)
+    /// The least light a face shows: `light_emission` for both kinds, or
+    /// Forge's `block_light` and `sky_light`, the face's own before the
+    /// element's.
+    fn light(&self, face: &FaceDef) -> LightLevels {
+        let own = LightLevels::new(self.light_emission.min(15), self.light_emission.min(15));
+        let data = face.forge_data.as_ref().or(self.forge_data.as_ref());
+        let level = |name| {
+            let level = data.and_then(|data| data.get(name));
+            let level = level.and_then(serde_json::Value::as_u64);
+            level.map_or(0, |level| level.min(15) as u8)
+        };
+        own.max(LightLevels::new(level("sky_light"), level("block_light")))
     }
 }
 
@@ -363,6 +367,9 @@ struct FaceDef {
     rotation: Option<i32>,
     #[serde(rename = "tintindex")]
     tint_index: Option<i32>,
+    /// Forge's own fields; the element's count without them.
+    #[serde(default)]
+    forge_data: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -643,7 +650,8 @@ pub struct BakedQuad {
     pub shade_light: f32,
     /// The face terrain shades this quad as, `None` for `shade: false`.
     pub shade_face: Option<Direction>,
-    /// The element's `light_emission`, 0..15.
+    /// The least light it shows, as `LightLevels` packs sky and block light:
+    /// the element's `light_emission`, or what Forge's data says.
     pub emission: u8,
     /// The model's `ambientocclusion`, which smooth lighting needs.
     pub ambient_occlusion: bool,
@@ -2321,7 +2329,7 @@ fn bake_turned_model(
                     .and_then(|index| u32::try_from(index).ok()),
                 shade_light: shade_face.map_or(1.0, |face| face.shade_light()),
                 shade_face,
-                emission: element.light_emission,
+                emission: element.light(face_def).0,
                 ambient_occlusion: resolved.ambient_occlusion,
             });
         }
@@ -2969,6 +2977,7 @@ mod tests {
             cullface: None,
             rotation: None,
             tint_index: None,
+            forge_data: None,
         };
         let resolved = ResolvedModel {
             textures: HashMap::from([("side".to_string(), "block/piston_side".to_string())]),
@@ -3002,6 +3011,7 @@ mod tests {
             cullface: None,
             rotation: None,
             tint_index: None,
+            forge_data: None,
         };
         ResolvedModel {
             textures: HashMap::from([("all".to_string(), "block/birch_planks".to_string())]),
@@ -3079,6 +3089,7 @@ mod tests {
             cullface: None,
             rotation: None,
             tint_index: Some(1),
+            forge_data: None,
         };
         let resolved = ResolvedModel {
             textures: HashMap::from([("all".to_string(), "item/test".to_string())]),
@@ -3368,6 +3379,19 @@ mod tests {
         let facing = direction_from_positions(&quad.positions).unwrap();
         let (from, to) = quad_bounds(&quad.positions);
         assert_eq!(quad.positions, face_positions(facing, from, to));
+    }
+
+    #[test]
+    fn forges_light_is_the_faces_own_or_the_elements() {
+        let element: ElementDef = serde_json::from_str(
+            r##"{"from": [0, 0, 0], "to": [16, 16, 16], "forge_data": {"block_light": 10},
+            "faces": {"up": {"texture": "#a"}, "down": {"texture": "#a",
+            "forge_data": {"block_light": 99, "sky_light": 7, "color": "FFFFFFFF"}}}}"##,
+        )
+        .unwrap();
+        let light = |face| element.light(&element.faces[face]);
+        assert_eq!(light("up"), LightLevels::new(0, 10));
+        assert_eq!(light("down"), LightLevels::new(7, 15));
     }
 
     #[test]
