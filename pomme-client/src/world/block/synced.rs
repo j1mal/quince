@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use pomme_protocol::codec::Reader;
+use pomme_registry::builtin::BlockEntityKind;
 use serde::Deserialize;
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
@@ -23,7 +24,7 @@ const CHANNEL: &str = "ldlib:networking";
 const FIELDS: u8 = 2;
 /// The compound with the fields in a block entity's data.
 const TAG: &str = "sync";
-/// A pipe without a block entity shows north and south.
+/// A pipe that is no block in the world shows north and south.
 const PIPE_ALONE: u8 = 0b1100;
 const MAX_TEXT: usize = 1024;
 const MAX_STRING: usize = 32767;
@@ -144,7 +145,7 @@ pub struct States {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Placed {
     look: Option<Arc<PropMap>>,
-    joined: Option<u8>,
+    joined: u8,
     blocked: u8,
     /// The colour it was painted.
     paint: Option<u32>,
@@ -167,9 +168,7 @@ impl States {
     pub fn quads(&self, placed: Option<&Placed>) -> Vec<BakedQuad> {
         let first = TABLE.first_look(&self.block);
         let look = placed.and_then(|placed| placed.look.as_ref()).or(first);
-        let joined = placed
-            .and_then(|placed| placed.joined)
-            .unwrap_or(PIPE_ALONE);
+        let joined = placed.map_or(PIPE_ALONE, |placed| placed.joined);
         let blocked = placed.map_or(0, |placed| placed.blocked);
         let has = |mask: u8, side: Direction| mask & 1 << side as u8 != 0;
         let drawn = |when: &When| match when {
@@ -200,10 +199,16 @@ impl States {
     }
 }
 
-/// The quads of `model` with the block entity's `placed`; `None` for a model
-/// that is always the same.
+/// The quads of `model` in the world, with what its block entity says, if it
+/// said anything yet; `None` for a model that is always the same.
 pub fn quads(model: &BakedModel, placed: Option<&Placed>) -> Option<Vec<BakedQuad>> {
-    Some(model.states.as_ref()?.quads(placed))
+    let untold = Placed::default();
+    Some(
+        model
+            .states
+            .as_ref()?
+            .quads(Some(placed.unwrap_or(&untold))),
+    )
 }
 
 /// The looks of the blocks in `column`.
@@ -238,7 +243,7 @@ fn placed_by(table: &Table, block: &str, nbt: &NbtCompound) -> Option<Placed> {
     let sides = |name: &str| Some(value(name)?.int()? as u8 & 0x3F);
     Some(Placed {
         look: value("renderState").and_then(|tag| table.look(block, tag)),
-        joined: sides("connections"),
+        joined: sides("connections").unwrap_or(0),
         blocked: sides("blockedConnections").unwrap_or(0),
         paint: value("paintingColor")
             .and_then(NbtTag::int)
@@ -263,6 +268,8 @@ fn value_of(sync: &NbtCompound, field: usize) -> Option<&NbtTag> {
 #[derive(Debug)]
 pub struct Changes {
     pub pos: BlockPos,
+    /// The type of the block entity.
+    pub kind: Option<BlockEntityKind>,
     fields: Vec<(usize, NbtTag)>,
 }
 
@@ -280,7 +287,7 @@ fn changes(data: &mut Reader, kinds: &HashMap<u8, String>) -> Result<Changes, St
     let text = |error: pomme_protocol::codec::DecodeError| error.to_string();
     let (x, y, z) = data.block_pos().map_err(text)?;
     let pos = BlockPos { x, y, z };
-    data.utf(MAX_TEXT).map_err(text)?;
+    let kind = data.utf(MAX_TEXT).map_err(text)?.parse().ok();
     let length = data.varint().map_err(text)? as usize;
     let set = data.bytes(length).map_err(text)?.to_vec();
     let mut fields = Vec::new();
@@ -295,7 +302,7 @@ fn changes(data: &mut Reader, kinds: &HashMap<u8, String>) -> Result<Changes, St
             fields.push((field, value));
         }
     }
-    Ok(Changes { pos, fields })
+    Ok(Changes { pos, kind, fields })
 }
 
 /// One value: `None` if it can't be read, `Some(None)` for nothing.
@@ -566,10 +573,12 @@ mod tests {
             quads.iter().map(|quad| quad.positions[0][0]).collect()
         };
         assert_eq!(shown(None), [0.0, 1.0]);
+        // One in the world that said nothing yet has no ends.
+        assert_eq!(shown(Some(Placed::default())), [0.0]);
         let north = 1 << Direction::North as u8;
         let up = 1 << Direction::Up as u8;
         let placed = Placed {
-            joined: Some(up),
+            joined: up,
             blocked: north | up,
             ..Placed::default()
         };

@@ -3353,6 +3353,24 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_turned_by_its_block_keeps_its_corners_in_order() {
+        let file = r##"{"loader": "gtceu:machine", "machine": "gtceu:m", "variants": {
+            "": {"model": {"textures": {"all": "block/stone"}, "elements": [{
+                "from": [0, 0, 0], "to": [16, 16, 16], "faces": {"up": {"texture": "#all"}}
+            }]}}}}"##;
+        let mut cache = ModelLoader::new(None);
+        let file = serde_json::from_str(file).unwrap();
+        cache.models.insert("gtceu:block/m".into(), Some(file));
+        let inputs = ModelInputs::prepare(&crate::test_util::test_resources(&[])).unwrap();
+        let model = resolve_model("gtceu:block/m", &inputs, &mut cache);
+        let machine = bake_resolved_model(&model, 90, 0, false, Tint::None).unwrap();
+        let quad = &machine.quads[0];
+        let facing = direction_from_positions(&quad.positions).unwrap();
+        let (from, to) = quad_bounds(&quad.positions);
+        assert_eq!(quad.positions, face_positions(facing, from, to));
+    }
+
+    #[test]
     fn a_third_turn_comes_before_the_others() {
         // GregTech's machine that faces up: x 270 and z 180.
         let up = model_turn(270, 0, 180).unwrap();

@@ -10,8 +10,8 @@ use serde_json::Value;
 
 use super::{
     BakedQuad, DisplayTransform, ModelFile, ModelInputs, ModelLoader, ResolvedModel, TextureId,
-    Tint, bake_resolved_model, direction_from_positions, read_model_json, resolve_model,
-    resolve_ref, rotate_direction, rotate_positions, texture_to_name,
+    Tint, bake_turned_model, direction_from_positions, model_turn, read_model_json, resolve_model,
+    resolve_ref, rotate_positions, texture_to_name,
 };
 use crate::assets::AssetId;
 use crate::world::block::condition::Condition;
@@ -59,8 +59,8 @@ pub(super) struct CustomGeometry {
 pub(super) struct StatePart {
     when: When,
     model: ResolvedModel,
-    x: i32,
-    y: i32,
+    turn: Option<Mat3>,
+    uvlock: bool,
 }
 
 /// A mesh face as up to four corners, in blocks.
@@ -159,8 +159,8 @@ impl Chain {
                 StatePart {
                     when,
                     model,
-                    x: part.x,
-                    y: part.y,
+                    turn: part.turn,
+                    uvlock: part.uvlock,
                 }
             });
             result.states = Some((geometry.machine.unwrap_or_default(), parts.collect()));
@@ -208,8 +208,8 @@ fn light_up(model: &mut ResolvedModel) {
 /// A model and how it is turned, as a blockstate file names one.
 struct Turned {
     model: ModelFile,
-    x: i32,
-    y: i32,
+    turn: Option<Mat3>,
+    uvlock: bool,
 }
 
 impl Turned {
@@ -219,8 +219,8 @@ impl Turned {
         let turn = |axis| value.get(axis).and_then(Value::as_i64).unwrap_or(0) as i32;
         Some(Self {
             model: inline_model(value.get("model"))?,
-            x: turn("x"),
-            y: turn("y"),
+            turn: model_turn(turn("x"), turn("y"), turn("gtceu:z")),
+            uvlock: value.get("uvlock").and_then(Value::as_bool) == Some(true),
         })
     }
 }
@@ -321,18 +321,15 @@ pub(super) fn bake_states(
 ) -> Option<States> {
     let (block, parts) = resolved.custom.states.as_ref()?;
     let bake = |part: &StatePart| {
-        let baked = bake_resolved_model(&part.model, part.x, part.y, false, tint);
+        // Turned once, by both: the corners' order carries the soft light.
+        let turn = match (rotation, part.turn) {
+            (Some(block), Some(part)) => Some(block * part),
+            (block, part) => block.or(part),
+        };
+        let baked = bake_turned_model(&part.model, turn, part.uvlock, tint);
         let mut quads = baked.map(|model| model.quads).unwrap_or_default();
         for quad in &mut quads {
             quad.ambient_occlusion = resolved.ambient_occlusion;
-            let Some(rotation) = rotation else {
-                continue;
-            };
-            quad.positions = rotate_positions(quad.positions, rotation);
-            let turn = |side| rotate_direction(side, rotation);
-            quad.cullface = quad.cullface.map(turn);
-            quad.shade_face = quad.shade_face.map(turn);
-            quad.shade_light = quad.shade_face.map_or(1.0, |face| face.shade_light());
         }
         (part.when.clone(), quads)
     };
