@@ -103,8 +103,8 @@ final class SyncTable {
         field.setAccessible(true);
         Map<Integer, String> names = new TreeMap<>();
         for (Map.Entry<?, ?> entry : ((Map<?, ?>) field.get(null)).entrySet()) {
-            String name = ((Supplier<?>) entry.getValue()).get().getClass().getName();
-            names.put(((Number) entry.getKey()).intValue(), name.substring(name.lastIndexOf('.') + 1));
+            names.put(((Number) entry.getKey()).intValue(),
+                    ((Supplier<?>) entry.getValue()).get().getClass().getName());
         }
         JsonObject result = new JsonObject();
         names.forEach((id, name) -> result.addProperty(Integer.toString(id), name));

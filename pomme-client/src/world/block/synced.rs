@@ -26,6 +26,7 @@ const TAG: &str = "sync";
 /// A pipe without a block entity shows north and south.
 const PIPE_ALONE: u8 = 0b1100;
 const MAX_TEXT: usize = 1024;
+const MAX_STRING: usize = 32767;
 const MAX_DEPTH: u32 = 8;
 
 /// The export's `synced.json`.
@@ -299,24 +300,29 @@ fn changes(data: &mut Reader, kinds: &HashMap<u8, String>) -> Result<Changes, St
 
 /// One value: `None` if it can't be read, `Some(None)` for nothing.
 fn value(data: &mut Reader, kinds: &HashMap<u8, String>, depth: u32) -> Option<Option<NbtTag>> {
-    let kind = kinds.get(&data.u8().ok()?)?;
-    let tag = match kind.as_str() {
+    let (package, kind) = kinds.get(&data.u8().ok()?)?.rsplit_once('.')?;
+    let tag = match kind {
         "PrimitiveTypedPayload$NullPayload" => return Some(None),
         "PrimitiveTypedPayload$BooleanPayload" | "PrimitiveTypedPayload$BytePayload" => {
-            NbtTag::Int(i32::from(data.u8().ok()? as i8))
+            NbtTag::Int(i32::from(data.i8().ok()?))
         }
         "PrimitiveTypedPayload$ShortPayload" => NbtTag::Int(i32::from(data.i16().ok()?)),
-        "PrimitiveTypedPayload$IntPayload" => NbtTag::Int(data.i32().ok()?),
-        "PrimitiveTypedPayload$LongPayload" => NbtTag::Long(data.i64().ok()?),
+        "PrimitiveTypedPayload$CharPayload" => NbtTag::Int(i32::from(data.u16().ok()?)),
+        "PrimitiveTypedPayload$IntPayload" | "EnumValuePayload" | "MachineRenderStatePayload" => {
+            NbtTag::Int(data.var_i32().ok()?)
+        }
+        "PrimitiveTypedPayload$LongPayload" => NbtTag::Long(data.varlong().ok()? as i64),
         "PrimitiveTypedPayload$FloatPayload" => NbtTag::Float(data.f32().ok()?),
         "PrimitiveTypedPayload$DoublePayload" => NbtTag::Double(data.f64().ok()?),
-        "StringPayload" => NbtTag::String(data.utf(32767).ok()?.into()),
+        "StringPayload" | "MaterialPayload" => NbtTag::String(data.utf(MAX_STRING).ok()?.into()),
         "BlockPosPayload" => NbtTag::Long(data.i64().ok()?),
-        "EnumValuePayload" | "MachineRenderStatePayload" => {
-            NbtTag::Int(i32::try_from(data.varint().ok()?).ok()?)
-        }
         "UUIDPayload" => {
             data.bytes(16).ok()?;
+            return Some(None);
+        }
+        "FriendlyBufPayload" => {
+            let length = data.varint().ok()?;
+            data.bytes(length as usize).ok()?;
             return Some(None);
         }
         "ArrayPayload" => {
@@ -328,10 +334,27 @@ fn value(data: &mut Reader, kinds: &HashMap<u8, String>, depth: u32) -> Option<O
             }
             return Some(None);
         }
+        "ItemStackPayload" => {
+            if data.bool().ok()? {
+                data.varint().ok()?;
+                data.i8().ok()?;
+                named_nbt(data)?;
+            }
+            return Some(None);
+        }
+        // LDLib's own names the fluid, Forge's numbers it.
+        "FluidStackPayload" => {
+            data.utf(MAX_STRING).ok()?;
+            if !package.starts_with("com.lowdragmc") {
+                data.varint().ok()?;
+            }
+            data.varlong().ok()?;
+            named_nbt(data)?;
+            return Some(None);
+        }
         "NbtTagPayload" => {
-            let whole = data.u8().ok()? != 0;
-            let tag = simdnbt::owned::read(&mut std::io::Cursor::new(data.nbt().ok()?)).ok()?;
-            let compound = tag.unwrap().as_compound();
+            let whole = data.bool().ok()?;
+            let compound = named_nbt(data)??;
             if whole {
                 NbtTag::Compound(compound)
             } else {
@@ -341,6 +364,20 @@ fn value(data: &mut Reader, kinds: &HashMap<u8, String>, depth: u32) -> Option<O
         _ => return None,
     };
     Some(Some(tag))
+}
+
+/// A compound as 1.20.1 writes it, with a name; `Some(None)` for none.
+fn named_nbt(data: &mut Reader) -> Option<Option<NbtCompound>> {
+    let start = data.pos();
+    let kind = data.u8().ok()?;
+    if kind == 0 {
+        return Some(None);
+    }
+    let name = data.u16().ok()?;
+    data.bytes(usize::from(name)).ok()?;
+    data.skip_nbt_payload(kind, 0).ok()?;
+    let nbt = simdnbt::owned::read(&mut std::io::Cursor::new(data.since(start))).ok()?;
+    Some(Some(nbt.unwrap().as_compound()))
 }
 
 /// Writes `changes` into the data of `block`'s block entity, and says whether
@@ -392,8 +429,9 @@ mod tests {
     const TABLE_JSON: &str = r#"{
         "fields": [["progress", "paintingColor", "renderState"], ["connections", "blockedConnections"]],
         "blocks": {"a:machine": 0, "a:pipe": 1},
-        "payloads": {"1": "PrimitiveTypedPayload$IntPayload", "2": "MachineRenderStatePayload",
-            "3": "ArrayPayload", "4": "UnknownPayload"},
+        "payloads": {"1": "a.PrimitiveTypedPayload$IntPayload", "2": "a.MachineRenderStatePayload",
+            "3": "a.ArrayPayload", "4": "a.UnknownPayload", "5": "a.NbtTagPayload",
+            "6": "com.lowdragmc.FluidStackPayload", "7": "com.gregtechceu.FluidStackPayload"},
         "looks": [{"active": "false", "formed": "false"}, {"active": "true", "formed": "false"}],
         "first_looks": {"a:machine": 0}
     }"#;
@@ -421,7 +459,7 @@ mod tests {
     fn a_message_changes_only_the_fields_it_has() {
         let table = table();
         let mut nbt = NbtCompound::new();
-        let first = read(&table, &message(&[0b110], &[1, 0, 0x12, 0x34, 0x56, 2, 0])).unwrap();
+        let first = read(&table, &message(&[0b110], &[1, 0xD6, 0xE8, 0x48, 2, 0])).unwrap();
         assert_eq!((first.pos.x, first.pos.y, first.pos.z), (-8, -60, 10));
         merge(&mut nbt, &first);
         let working = read(&table, &message(&[0b100], &[2, 1])).unwrap();
@@ -429,6 +467,23 @@ mod tests {
         let placed = placed_by(&table, "a:machine", &nbt).unwrap();
         assert_eq!(placed.paint, Some(0x12_3456));
         assert_eq!(placed.look.unwrap().get("active"), Some("true"));
+    }
+
+    #[test]
+    fn values_before_the_look_are_passed_over() {
+        let table = table();
+        // `{d: 5b}` with an empty name, as a packed value; water, 1000, no tag.
+        let nbt = [5, 0, 10, 0, 0, 1, 0, 1, b'd', 5, 0, 2, 1];
+        let named = [6, 1, b'w', 0xE8, 7, 0, 2, 1];
+        let numbered = [7, 1, b'f', 3, 0xE8, 7, 0, 2, 1];
+        for values in [&nbt[..], &named, &numbered] {
+            let changes = read(&table, &message(&[0b101], values)).unwrap();
+            assert_eq!(changes.fields.last(), Some(&(2, NbtTag::Int(1))));
+        }
+        // Not painted is -1, in five bytes.
+        let bare = [1, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F];
+        let changes = read(&table, &message(&[0b10], &bare)).unwrap();
+        assert_eq!(changes.fields, [(1, NbtTag::Int(-1))]);
     }
 
     #[test]
