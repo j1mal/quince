@@ -351,7 +351,8 @@ final class MenuTour {
         boolean opens = entity instanceof net.minecraft.world.entity.Mob || entity instanceof MenuProvider
                 || entity instanceof net.minecraft.world.entity.vehicle.ContainerEntity
                 || entity.getType().getCategory() == MobCategory.MISC && entity.isPickable();
-        if (!opens) {
+        // A painting opens nothing, and one that was never given its picture ends the client's game.
+        if (!opens || entity instanceof net.minecraft.world.entity.decoration.HangingEntity) {
             remove(entity);
             return;
         }
