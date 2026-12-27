@@ -7,9 +7,13 @@ import com.mojang.authlib.GameProfile;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -34,12 +38,19 @@ final class WidgetTable {
     private static final String GUI = "com.lowdragmc.lowdraglib.gui.";
     /** Screens are shallower than this. */
     private static final int DEPTH = 24;
+    /** For recipe viewers and layout, or what the server sends anyway. */
+    private static final Set<String> UNUSED = Set.of("ingredientIO", "XEIChance", "allowXEIIngredientOverMouse", "lastItem", "layout");
+    /** What every widget row says for itself. */
+    private static final Set<String> OWN = Set.of("class", "rect", "children");
 
     private final Consumer<String> warn;
     private final ServerLevel level;
     /** Pictures are shared by many widgets. */
     private final Map<JsonElement, Integer> pictures = new LinkedHashMap<>();
     private final Map<JsonElement, Integer> trees = new LinkedHashMap<>();
+    /** Groups of widgets that appear more than once, such as the player's inventory. */
+    private final Map<JsonElement, Integer> groups = new HashMap<>();
+    private final JsonArray groupRows = new JsonArray();
     private Class<?> widget;
     private Class<?> group;
     private Class<?> picture;
@@ -53,9 +64,11 @@ final class WidgetTable {
     JsonObject write(List<Export.BlockEntry> blocks) {
         Class<?> holder;
         Class<?> screened;
+        Class<?> menu;
         try {
             holder = Class.forName("com.gregtechceu.gtceu.api.machine.IMachineBlockEntity");
             screened = Class.forName("com.gregtechceu.gtceu.api.machine.feature.IUIMachine");
+            menu = Class.forName(GUI + "modular.ModularUIContainer");
             widget = Class.forName(GUI + "widget.Widget");
             group = Class.forName(GUI + "widget.WidgetGroup");
             picture = Class.forName(GUI + "texture.IGuiTexture");
@@ -83,6 +96,8 @@ final class WidgetTable {
                     continue;
                 }
                 screen.getClass().getMethod("initWidgets").invoke(screen);
+                // The menu numbers the slots, in the order the widgets added them.
+                menu.getConstructor(screen.getClass(), int.class).newInstance(screen, 1);
                 JsonObject row = new JsonObject();
                 row.addProperty("width", (int) screen.getClass().getMethod("getWidth").invoke(screen));
                 row.addProperty("height", (int) screen.getClass().getMethod("getHeight").invoke(screen));
@@ -95,9 +110,99 @@ final class WidgetTable {
         }
         JsonObject table = new JsonObject();
         table.add("blocks", names);
-        table.add("screens", list(trees));
+        JsonObject usual = usual(trees.keySet());
+        Map<JsonElement, Integer> times = new HashMap<>();
+        trees.keySet().forEach(tree -> count(tree.getAsJsonObject().get("root"), times));
+        JsonArray screens = new JsonArray();
+        for (JsonElement tree : trees.keySet()) {
+            JsonObject row = tree.getAsJsonObject().deepCopy();
+            row.add("root", shorter(tree.getAsJsonObject().get("root"), usual, times));
+            screens.add(row);
+        }
+        table.add("usual", usual);
+        table.add("groups", groupRows);
+        table.add("screens", screens);
         table.add("pictures", list(pictures));
         return table;
+    }
+
+    /** For each class the fields all its widgets have, where most of them have the same value. */
+    private static JsonObject usual(Iterable<JsonElement> trees) {
+        Map<String, Integer> widgets = new TreeMap<>();
+        Map<String, Map<String, Map<JsonElement, Integer>>> values = new TreeMap<>();
+        for (JsonElement tree : trees) {
+            tally(tree.getAsJsonObject().getAsJsonObject("root"), widgets, values);
+        }
+        JsonObject usual = new JsonObject();
+        values.forEach((kind, fields) -> {
+            JsonObject row = new JsonObject();
+            fields.forEach((field, found) -> {
+                int all = found.values().stream().mapToInt(Integer::intValue).sum();
+                Map.Entry<JsonElement, Integer> most = Collections.max(found.entrySet(), Map.Entry.comparingByValue());
+                // A field some widget lacks can't be left out of another.
+                if (all == widgets.get(kind) && most.getValue() * 2 > all) {
+                    row.add(field, most.getKey());
+                }
+            });
+            if (row.size() > 0) {
+                usual.add(kind, row);
+            }
+        });
+        return usual;
+    }
+
+    private static void tally(JsonObject row, Map<String, Integer> widgets, Map<String, Map<String, Map<JsonElement, Integer>>> values) {
+        String kind = row.get("class").getAsString();
+        widgets.merge(kind, 1, Integer::sum);
+        for (Map.Entry<String, JsonElement> field : row.entrySet()) {
+            if (!OWN.contains(field.getKey())) {
+                values.computeIfAbsent(kind, key -> new TreeMap<>()).computeIfAbsent(field.getKey(), key -> new LinkedHashMap<>())
+                        .merge(field.getValue(), 1, Integer::sum);
+            }
+        }
+        for (JsonElement child : children(row)) {
+            tally(child.getAsJsonObject(), widgets, values);
+        }
+    }
+
+    private static JsonArray children(JsonObject row) {
+        return row.has("children") ? row.getAsJsonArray("children") : new JsonArray();
+    }
+
+    /** How often each group of widgets appears. */
+    private static void count(JsonElement tree, Map<JsonElement, Integer> times) {
+        JsonArray children = children(tree.getAsJsonObject());
+        if (!children.isEmpty()) {
+            times.merge(tree, 1, Integer::sum);
+            children.forEach(child -> count(child, times));
+        }
+    }
+
+    /** The tree without its classes' usual values, each group that appears again as its number in `groups`. */
+    private JsonElement shorter(JsonElement tree, JsonObject usual, Map<JsonElement, Integer> times) {
+        boolean again = times.getOrDefault(tree, 0) > 1;
+        if (again && groups.containsKey(tree)) {
+            return new com.google.gson.JsonPrimitive(groups.get(tree));
+        }
+        JsonObject from = tree.getAsJsonObject();
+        JsonObject known = usual.getAsJsonObject(from.get("class").getAsString());
+        JsonObject row = new JsonObject();
+        for (Map.Entry<String, JsonElement> field : from.entrySet()) {
+            if (known == null || !field.getValue().equals(known.get(field.getKey()))) {
+                row.add(field.getKey(), field.getValue());
+            }
+        }
+        if (row.has("children")) {
+            JsonArray children = new JsonArray();
+            children(from).forEach(child -> children.add(shorter(child, usual, times)));
+            row.add("children", children);
+        }
+        if (!again) {
+            return row;
+        }
+        groups.put(tree, groupRows.size());
+        groupRows.add(row);
+        return new com.google.gson.JsonPrimitive(groups.get(tree));
     }
 
     private static String at(Throwable e) {
@@ -137,7 +242,7 @@ final class WidgetTable {
                 if (Modifier.isStatic(field.getModifiers()) || at == widget && !picture.isAssignableFrom(field.getType())) {
                     continue;
                 }
-                JsonElement value = value(read(field, from), 0);
+                JsonElement value = UNUSED.contains(field.getName()) ? null : value(read(field, from), 0);
                 if (value != null && !row.has(field.getName())) {
                     row.add(field.getName(), value);
                 }
@@ -202,6 +307,7 @@ final class WidgetTable {
         if (of instanceof Slot slot) {
             JsonObject row = new JsonObject();
             row.addProperty("index", slot.index);
+            row.addProperty("place", slot.getSlotIndex());
             row.addProperty("x", slot.x);
             row.addProperty("y", slot.y);
             return row;
