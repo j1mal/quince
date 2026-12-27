@@ -99,7 +99,18 @@ class Recorder extends GuiGraphics {
         if (foreign()) {
             return;
         }
-        float[] at = place(x, y);
+        float[] uv = {u / tw, v / th, (u + uw) / tw, (v + vh) / th};
+        add(texture, place(x, y), w, h, uv);
+    }
+
+    /** A picture drawn past {@link GuiGraphics}, at its place in the window. */
+    void direct(ResourceLocation texture, float x, float y, float w, float h, float[] uv) {
+        if (!foreign()) {
+            add(texture, new float[] {x - left, y - top}, w, h, uv);
+        }
+    }
+
+    private void add(ResourceLocation texture, float[] at, float w, float h, float[] corners) {
         if (cut(at, w, h)) {
             return;
         }
@@ -111,7 +122,7 @@ class Recorder extends GuiGraphics {
         }
         image.add("rect", rect);
         JsonArray uv = new JsonArray();
-        for (float value : new float[] {u / tw, v / th, (u + uw) / tw, (v + vh) / th}) {
+        for (float value : corners) {
             uv.add(value);
         }
         image.add("uv", uv);

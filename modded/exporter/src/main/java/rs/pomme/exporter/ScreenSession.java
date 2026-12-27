@@ -180,10 +180,13 @@ final class ScreenSession {
                 hidden.add(widget);
             }
         }
+        DirectDraws.to = recorder;
         try {
             screen.renderWithTooltip(recorder, (int) x, (int) y, 0);
         } catch (RuntimeException e) {
             recorder.flush();
+        } finally {
+            DirectDraws.to = null;
         }
         hidden.forEach(widget -> widget.visible = true);
         recorder.once();
