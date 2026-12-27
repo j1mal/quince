@@ -123,6 +123,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/vanillabackport.json"),
     ),
     (
+        "visualworkbench",
+        include_str!("../../modded/compat/visualworkbench.json"),
+    ),
+    (
         "waybound",
         include_str!("../../modded/compat/waybound.json"),
     ),
