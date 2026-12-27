@@ -34,11 +34,18 @@ const BLOCK_ENTITY: &str = "BlockEntityTag";
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TagModels {
-    /// The way to the name in the item's tag.
+    /// The way to the name in the item's tag, and on into one that is JSON.
     tag: Vec<String>,
     /// The models, `%s` being the name without its namespace.
     models: String,
+    /// The name of a list there that isn't empty.
+    filled: Option<String>,
+    /// The name of a stack without one.
+    none: Option<String>,
 }
+
+/// The longest JSON read from a tag.
+const MAX_JSON: usize = 1 << 16;
 
 static ALL: LazyLock<HashMap<String, TagModels>> = LazyLock::new(|| {
     #[derive(serde::Deserialize)]
@@ -82,15 +89,37 @@ pub fn add(definition: &mut Value, item: &str, models: impl Iterator<Item = Stri
 
 /// The name at `path` in the stack's tag, without its namespace.
 pub fn name(stack: &ItemStackData, path: &[String]) -> Option<String> {
+    let rule = ALL.get(stack.kind.to_str());
+    let filled = rule.and_then(|rule| rule.filled.as_deref());
+    let none = || rule.and_then(|rule| rule.none.clone());
+    read(stack, path, filled).or_else(none)
+}
+
+fn read(stack: &ItemStackData, path: &[String], filled: Option<&str>) -> Option<String> {
     let data = stack.component::<CustomData>()?;
-    let (last, path) = path.split_last()?;
+    let (last, before) = path.split_last()?;
     let tag = data.nbt.compound()?;
     let mut tag: &NbtCompound = &tag;
-    for name in path {
+    for (i, name) in before.iter().enumerate() {
+        if let Some(json) = tag.string(name) {
+            return in_json(&json.to_str(), &path[i + 1..], filled);
+        }
         tag = tag.compound(name)?;
     }
     let name = tag.string(last)?.to_str();
     Some(Identifier::new(name).path().to_owned())
+}
+
+fn in_json(json: &str, path: &[String], filled: Option<&str>) -> Option<String> {
+    if json.len() > MAX_JSON {
+        return None;
+    }
+    let json: Value = serde_json::from_str(json).ok()?;
+    match path.iter().try_fold(&json, |at, name| at.get(name))? {
+        Value::String(name) => Some(name.to_lowercase()),
+        Value::Array(list) if !list.is_empty() => filled.map(str::to_owned),
+        _ => None,
+    }
 }
 
 /// Whether [`push`] draws `block`.
@@ -204,5 +233,15 @@ mod tests {
         assert_eq!(name(&stack, &ALL[EGG].tag).as_deref(), Some("ice"));
         assert_eq!(name(&stack, &["nope".to_owned()]), None);
         assert!(is_drawn(EGG) && !is_drawn("minecraft:dragon_egg"));
+    }
+
+    #[test]
+    fn the_name_may_be_in_json() {
+        let path = ["rarity".to_owned()];
+        let read = |json| in_json(json, &path, Some("known"));
+        assert_eq!(read(r#"{"rarity":"RARE"}"#).as_deref(), Some("rare"));
+        assert_eq!(read(r#"{"rarity":["a"]}"#).as_deref(), Some("known"));
+        assert_eq!(read(r#"{"rarity":[]}"#), None);
+        assert_eq!(read("{"), None);
     }
 }

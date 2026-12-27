@@ -1007,7 +1007,7 @@ fn decimal(value: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-fn read(lines: &[Value]) -> Vec<TooltipLine> {
+pub(super) fn read(lines: &[Value]) -> Vec<TooltipLine> {
     let texts = lines
         .iter()
         .filter_map(|line| Component::from_value(line).ok());

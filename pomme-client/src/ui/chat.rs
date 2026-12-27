@@ -2553,7 +2553,8 @@ fn item_tooltip_lines_with_bindings(
             bindings,
         ))
     } else {
-        vec![TooltipLine::new(default_name, common::rgb(rarity_rgb))]
+        let order = super::orders::name(id, component_value(components, "custom_data"));
+        order.unwrap_or_else(|| vec![TooltipLine::new(default_name, common::rgb(rarity_rgb))])
     };
 
     let icons = pack_tooltips::icon_row(id, components, |part| {

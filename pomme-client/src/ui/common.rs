@@ -44,6 +44,7 @@ fn item_hover_component(data: &ItemStackData) -> Option<Component> {
             .map(Component::text)
             .or_else(|| Some(Component::text(potion_name(data)?)))
             .or_else(|| Some(Component::text(super::tag_tooltips::stack_name(data)?)))
+            .or_else(|| super::orders::stack_name(data))
             .or_else(|| data.component::<ItemName>()?.name.component()),
     }
 }

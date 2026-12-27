@@ -1,0 +1,42 @@
+{
+  "orders": {
+    "bountiful:bounty": {
+      "data": "bountiful:bounty_data",
+      "info": "bountiful:bounty_info",
+      "needs": ["objectives", "bountiful.tooltip.required"],
+      "gives": ["rewards", "bountiful.tooltip.rewards"],
+      "entry": "bountiful.entry.%s",
+      "name": "bountiful.rarity.%s",
+      "expired": "bountiful.tooltip.expired",
+      "colors": [
+        ["COMMON", "white"],
+        ["UNCOMMON", "aqua"],
+        ["RARE", "yellow"],
+        ["EPIC", "light_purple"],
+        ["LEGENDARY", "gold"]
+      ]
+    }
+  },
+  "tag_lists": {
+    "bountiful:decree": {
+      "data": "bountiful:decree_data",
+      "list": "ids",
+      "key": "bountiful.decree.%s.name",
+      "color": "gold",
+      "title": ["bountiful.decree", "dark_purple"]
+    }
+  },
+  "tag_models": {
+    "bountiful:bounty": {
+      "tag": ["bountiful:bounty_info", "rarity"],
+      "models": "bountiful:item/bounty-%s",
+      "none": "common"
+    },
+    "bountiful:decree": {
+      "tag": ["bountiful:decree_data", "ids"],
+      "models": "bountiful:item/decree-%s",
+      "filled": "known",
+      "none": "unknown"
+    }
+  }
+}
