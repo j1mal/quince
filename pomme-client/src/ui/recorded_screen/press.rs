@@ -71,6 +71,8 @@ pub enum As {
     Tag,
     /// A 1.20.1 stack as the game's own messages have it.
     Item,
+    /// The number of its item, as a varint.
+    Kind,
 }
 
 /// What the gaps are filled with.
@@ -165,6 +167,7 @@ impl Fill<'_> {
                 match form {
                     As::Tag => old_items::write_tag(stack, out),
                     As::Item => old_items::write(stack, out)?,
+                    As::Kind => write_varint(out, old_items::number(stack)?),
                     _ => return None,
                 }
                 return Some(());

@@ -243,7 +243,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
     empty), `closes`, and `to`, the look it leads to: 0 is the recording itself, 1 its first `looks`.
   - A message is `{"button": n}`, vanilla's, or `{"channel", "data": [parts]}`. A part is bytes in hexadecimal or
     `{"is", "as"}`: a `block`, `entity`, `menu` (its number), `player`, the stack on the `cursor`, `choice` (the stack chosen),
-    as a `long`, three `ints`, `int`, `varint`, `byte`, `uuid`, `name`, `tag` or `item`.
+    as a `long`, three `ints`, `int`, `varint`, `byte`, `uuid`, `name`, `tag`, `item` or `kind` (the item's number).
   - `looks`: how else the screen can look, each a whole recording (without `slots` if they are the same). `when` in all of
     them tells them apart, by `number.N` (the menu's numbers), `block.<property>`, `tag.<path>` (what the server sent of the
     block entity), `held.<path>` (the tag of the item in hand) and `filled` (something is in one of the `filled` slots).

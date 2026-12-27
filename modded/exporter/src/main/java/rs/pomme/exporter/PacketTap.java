@@ -21,10 +21,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /** Listens to what the client sends, and writes it down so that another client can send the same. */
@@ -45,6 +48,18 @@ final class PacketTap extends ChannelDuplexHandler {
     /** What the server last told of each block entity. */
     final Map<BlockPos, CompoundTag> blocks = new ConcurrentHashMap<>();
 
+    private volatile boolean answered = true;
+
+    /** Has the server answer, which it does once it has dealt with all sent before. */
+    void ask(Minecraft game) {
+        answered = false;
+        game.getConnection().send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
+    }
+
+    boolean answered() {
+        return answered;
+    }
+
     /** Listens to the present connection, if it doesn't already. */
     void listen(Minecraft game) {
         Channel channel = game.getConnection().getConnection().channel();
@@ -64,6 +79,9 @@ final class PacketTap extends ChannelDuplexHandler {
             blocks.put(block.getPos(), block.getTag().copy());
         }
         super.channelRead(context, message);
+        if (message instanceof ClientboundAwardStatsPacket) {
+            answered = true;
+        }
     }
 
     @Override
@@ -125,6 +143,10 @@ final class PacketTap extends ChannelDuplexHandler {
                 String is = stack == carried ? "cursor" : "choice";
                 all.add(new Filler(is, "tag", bytes(buffer -> buffer.writeNbt(stack.save(new CompoundTag())))));
                 all.add(new Filler(is, "item", bytes(buffer -> buffer.writeItem(stack))));
+                byte[] kind = bytes(buffer -> buffer.writeVarInt(Item.getId(stack.getItem())));
+                if (kind.length > 1) {
+                    all.add(new Filler(is, "kind", kind));
+                }
             }
         }
         if (block != null) {

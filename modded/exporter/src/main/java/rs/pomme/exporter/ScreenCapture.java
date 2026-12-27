@@ -65,7 +65,7 @@ final class ScreenCapture {
         boolean wanted = !"tooltips".equals(System.getProperty("pomme.export.only"));
         if (!wanted || known != null && sizes(known).contains(slots)) {
             if (wanted && known.has("choices")) {
-                new ChoiceCapture(game, screen, tap, vanilla, MenuTour.spot(game.player), warn)
+                new ChoiceCapture(game, screen, tap, MenuTour.spot(game.player), warn)
                         .another(known.getAsJsonObject("choices"));
                 save.run();
             }

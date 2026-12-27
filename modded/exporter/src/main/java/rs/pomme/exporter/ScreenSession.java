@@ -41,6 +41,8 @@ import net.minecraft.world.level.block.state.properties.Property;
 final class ScreenSession {
     /** Ticks for the server's answer to a press. */
     private static final int ANSWER = 8;
+    /** The longest a busy server may take for it. */
+    private static final int LONGEST_ANSWER = 100;
     private static final int MOST_LOOKS = 32;
     private static final int MOST_PRESSES = 240;
     private static final int MOST_BUTTONS = 48;
@@ -120,6 +122,8 @@ final class ScreenSession {
     private JsonArray sent = new JsonArray();
     private final List<Count> counts = new ArrayList<>();
     private JsonObject choices;
+    /** For how long yet to wait for the server's answer. */
+    private int asked;
     private String before;
 
     ScreenSession(Minecraft game, String name, AbstractContainerScreen<?> screen, VanillaTextures vanilla, PacketTap tap,
@@ -165,7 +169,7 @@ final class ScreenSession {
         game.getConnection().send(TourLink.AGAIN.packet());
     }
 
-    private Recorder draw(double x, double y) {
+    Recorder draw(double x, double y) {
         Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla)
                 .without(ScreenSession::overlay);
         List<AbstractWidget> hidden = new ArrayList<>();
@@ -187,7 +191,7 @@ final class ScreenSession {
     }
 
     /** Whether a mod that the screen's own doesn't know put it there. */
-    private boolean foreign(Object part) {
+    boolean foreign(Object part) {
         return foreign(part.getClass().getModule().getName());
     }
 
@@ -199,7 +203,7 @@ final class ScreenSession {
                 || name.length > 2 && OVERLAYS.contains(name[2]);
     }
 
-    private boolean foreign(String from) {
+    boolean foreign(String from) {
         String own = screen.getClass().getModule().getName();
         if (from == null || own == null || from.equals(own) || from.equals("minecraft") || from.equals("forge")) {
             return false;
@@ -225,6 +229,12 @@ final class ScreenSession {
             return false;
         }
         if (--wait > 0) {
+            return false;
+        }
+        if (asked > 0) {
+            // What it changed comes with the answer, or at the end of that tick.
+            asked = tap.answered() ? 0 : asked - 1;
+            wait = asked > 0 ? 1 : 3;
             return false;
         }
         if (stage == 0) {
@@ -296,9 +306,11 @@ final class ScreenSession {
             press(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
             // Later messages are other mods' own: some send every tick.
             List<PacketTap.Sent> all = tap.take(game);
-            all.removeIf(message -> foreign(message.channel().split(":")[0]));
+            ownOnly(all);
             sent = PacketTap.describe(game, all, target(), ItemStack.EMPTY);
             wait = ANSWER;
+            tap.ask(game);
+            asked = LONGEST_ANSWER;
             return false;
         }
         if (stage == 3) {
@@ -316,8 +328,12 @@ final class ScreenSession {
             }
             return false;
         }
-        choices = new ChoiceCapture(game, screen, tap, vanilla, target(), warn).run();
+        choices = new ChoiceCapture(game, screen, tap, target(), warn).run(this);
         return true;
+    }
+
+    void ownOnly(List<PacketTap.Sent> messages) {
+        messages.removeIf(message -> foreign(message.channel().split(":")[0]));
     }
 
     /** Puts sticks in the second place that is no slot, or takes them out again. */

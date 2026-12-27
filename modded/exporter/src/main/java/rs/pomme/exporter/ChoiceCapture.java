@@ -38,25 +38,25 @@ final class ChoiceCapture {
     private final AbstractContainerScreen<?> screen;
     private final AbstractContainerMenu menu;
     private final PacketTap tap;
-    private final VanillaTextures vanilla;
+    private ScreenSession session;
     private final BlockPos block;
     private final Consumer<String> warn;
     private Slot input;
     /** Items are chosen in the player's inventory, not put in a slot. */
     private boolean pointed;
 
-    ChoiceCapture(Minecraft game, AbstractContainerScreen<?> screen, PacketTap tap, VanillaTextures vanilla, BlockPos block,
+    ChoiceCapture(Minecraft game, AbstractContainerScreen<?> screen, PacketTap tap, BlockPos block,
             Consumer<String> warn) {
         this.game = game;
         this.screen = screen;
         this.menu = screen.getMenu();
         this.tap = tap;
-        this.vanilla = vanilla;
         this.block = block;
         this.warn = warn;
     }
 
-    JsonObject run() {
+    JsonObject run(ScreenSession session) {
+        this.session = session;
         try {
             Field list = find();
             return list == null ? null : record(list);
@@ -294,17 +294,17 @@ final class ChoiceCapture {
     }
 
     private Recorder draw(double x, double y) {
-        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
-        screen.renderWithTooltip(recorder, (int) x, (int) y, 0);
-        recorder.once();
-        return recorder;
+        return session.draw(x, y);
     }
 
     /** Where a list of {@code size} is drawn, if that differs from a shorter one's. */
     private void layout(JsonObject all, int size, List<?> made) {
         Recorder look = draw(-4096, -4096);
         JsonArray cells = new JsonArray();
-        for (Recorder.Drawn item : look.items) {
+        // Some draw it by columns.
+        List<Recorder.Drawn> drawn = new ArrayList<>(look.items);
+        drawn.sort(java.util.Comparator.comparingDouble(Recorder.Drawn::y).thenComparingDouble(Recorder.Drawn::x));
+        for (Recorder.Drawn item : drawn) {
             if (menu.slots.stream().noneMatch(slot -> slot.x == item.x() && slot.y == item.y())
                     && cells.size() < Math.min(made.size(), 512)
                     && ItemStack.isSameItem(item.stack(), made(made.get(cells.size())))) {
@@ -362,7 +362,7 @@ final class ChoiceCapture {
         float y = cell.get(1).getAsFloat() + 8;
         tap.take(game);
         press(x, y);
-        JsonArray sent = PacketTap.describe(game, tap.take(game), block, made(made.get(1)));
+        JsonArray sent = own(made(made.get(1)));
         if (!sent.isEmpty()) {
             all.add("send", sent);
         }
@@ -377,7 +377,7 @@ final class ChoiceCapture {
         ItemStack chosen = made(made.get(1));
         for (net.minecraft.client.gui.components.events.GuiEventListener child : List.copyOf(screen.children())) {
             if (!sent.isEmpty() || !(child instanceof net.minecraft.client.gui.components.AbstractWidget widget)
-                    || !widget.active || !widget.visible || widget instanceof net.minecraft.client.gui.components.EditBox) {
+                    || session.foreign(widget) || !widget.active || !widget.visible || widget instanceof net.minecraft.client.gui.components.EditBox) {
                 continue;
             }
             JsonArray rect = new JsonArray();
@@ -388,7 +388,7 @@ final class ChoiceCapture {
             tap.take(game);
             press(widget.getX() - screen.getGuiLeft() + widget.getWidth() / 2f,
                     widget.getY() - screen.getGuiTop() + widget.getHeight() / 2f);
-            JsonArray packets = PacketTap.describe(game, tap.take(game), block, chosen);
+            JsonArray packets = own(chosen);
             if (!packets.isEmpty()) {
                 JsonObject button = new JsonObject();
                 button.add("rect", rect);
@@ -399,6 +399,13 @@ final class ChoiceCapture {
         if (!buttons.isEmpty()) {
             all.add("take", buttons);
         }
+    }
+
+    /** What the screen's own mod sent for that choice. */
+    private JsonArray own(ItemStack chosen) {
+        List<PacketTap.Sent> all = tap.take(game);
+        session.ownOnly(all);
+        return PacketTap.describe(game, all, block, chosen);
     }
 
     private static JsonArray changed(Recorder look, Set<String> usual) {

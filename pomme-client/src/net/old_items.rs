@@ -55,15 +55,20 @@ pub fn write_tag(stack: &ItemStack, out: &mut Vec<u8>) {
     out.push(0);
 }
 
+/// The server's number for the item; `None` for one it lacks.
+pub fn number(stack: &ItemStack) -> Option<u32> {
+    let name = old_name(stack);
+    let short = name.strip_prefix("minecraft:").unwrap_or(&name);
+    pomme_modpack::active()?.registries.id_of("item", short)
+}
+
 /// `FriendlyByteBuf.writeItem`; `None` for an item the server lacks.
 pub fn write(stack: &ItemStack, out: &mut Vec<u8>) -> Option<()> {
     if stack.is_empty() {
         out.push(0);
         return Some(());
     }
-    let name = old_name(stack);
-    let short = name.strip_prefix("minecraft:").unwrap_or(&name);
-    let id = pomme_modpack::active()?.registries.id_of("item", short)?;
+    let id = number(stack)?;
     out.push(1);
     write_varint(out, id);
     out.push(count(stack));

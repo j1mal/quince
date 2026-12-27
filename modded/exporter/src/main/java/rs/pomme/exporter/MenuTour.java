@@ -178,6 +178,7 @@ final class MenuTour {
             }
         }
         visitor.getInventory().clearContent();
+        visitor.removeAllEffects();
         visitor.setShiftKeyDown(false);
     }
 

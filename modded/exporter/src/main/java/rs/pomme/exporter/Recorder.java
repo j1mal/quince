@@ -2,6 +2,7 @@ package rs.pomme.exporter;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
 
 /** Notes images and text instead of drawing them. */
 class Recorder extends GuiGraphics {
@@ -80,11 +82,27 @@ class Recorder extends GuiGraphics {
         return new float[] {pose.m00() * x + pose.m30() - left, pose.m11() * y + pose.m31() - top};
     }
 
+    /** Whether the middle is outside the part of the window that is drawn on. */
+    private boolean cut(float[] at, float w, float h) {
+        if (!GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
+            return false;
+        }
+        int[] box = new int[4];
+        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, box);
+        Window window = Minecraft.getInstance().getWindow();
+        double x = (at[0] + left + w / 2) * window.getGuiScale();
+        double y = window.getHeight() - (at[1] + top + h / 2) * window.getGuiScale();
+        return x < box[0] || y < box[1] || x > box[0] + box[2] || y > box[1] + box[3];
+    }
+
     private void image(ResourceLocation texture, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th) {
         if (foreign()) {
             return;
         }
         float[] at = place(x, y);
+        if (cut(at, w, h)) {
+            return;
+        }
         JsonObject image = new JsonObject();
         image.addProperty("texture", vanilla.name(texture));
         JsonArray rect = new JsonArray();
@@ -154,7 +172,9 @@ class Recorder extends GuiGraphics {
     private void item(ItemStack stack, int x, int y) {
         if (!stack.isEmpty() && !foreign()) {
             float[] at = place(x, y);
-            items.add(new Drawn(stack, at[0], at[1]));
+            if (!cut(at, 16, 16)) {
+                items.add(new Drawn(stack, at[0], at[1]));
+            }
         }
     }
 
