@@ -133,18 +133,17 @@ mod tests {
     }
 
     fn tags() -> ItemTags {
-        use ItemKind::{BirchPlanks, CherryPlanks, Dirt, OakPlanks};
         let ids = |kinds: &[ItemKind]| kinds.iter().map(|k| k.to_u32()).collect::<Vec<_>>();
+        let planks = [
+            ItemKind::OakPlanks,
+            ItemKind::BirchPlanks,
+            ItemKind::CherryPlanks,
+        ];
+        let more = [&planks[..], &[ItemKind::Dirt]].concat();
         ItemTags::from_entries([
-            (
-                "all".into(),
-                ids(&[OakPlanks, BirchPlanks, CherryPlanks, Dirt]),
-            ),
-            (
-                "planks".into(),
-                ids(&[OakPlanks, BirchPlanks, CherryPlanks]),
-            ),
-            ("oak".into(), ids(&[OakPlanks])),
+            ("all".into(), ids(&more)),
+            ("planks".into(), ids(&planks)),
+            ("oak".into(), ids(&planks[..1])),
         ])
     }
 

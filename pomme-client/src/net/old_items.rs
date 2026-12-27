@@ -55,15 +55,20 @@ pub fn write_tag(stack: &ItemStack, out: &mut Vec<u8>) {
     out.push(0);
 }
 
+/// The server's number for the item; `None` for one it lacks.
+pub fn number(stack: &ItemStack) -> Option<u32> {
+    let name = old_name(stack);
+    let short = name.strip_prefix("minecraft:").unwrap_or(&name);
+    pomme_modpack::active()?.registries.id_of("item", short)
+}
+
 /// `FriendlyByteBuf.writeItem`; `None` for an item the server lacks.
 pub fn write(stack: &ItemStack, out: &mut Vec<u8>) -> Option<()> {
     if stack.is_empty() {
         out.push(0);
         return Some(());
     }
-    let name = old_name(stack);
-    let short = name.strip_prefix("minecraft:").unwrap_or(&name);
-    let id = pomme_modpack::active()?.registries.id_of("item", short)?;
+    let id = number(stack)?;
     out.push(1);
     write_varint(out, id);
     out.push(count(stack));
@@ -77,15 +82,21 @@ pub fn write(stack: &ItemStack, out: &mut Vec<u8>) -> Option<()> {
     Some(())
 }
 
-/// Reads a stack's tag at `from`; an unknown item is an empty stack.
-pub fn read_tag(from: &mut Cursor<&[u8]>) -> Option<ItemStack> {
+/// Reads a stack's tag at `from` as one of the item, for who writes the count
+/// elsewhere: the tag's is a byte, in which 128 is less than nothing. An
+/// unknown item is an empty stack.
+pub fn read_one(from: &mut Cursor<&[u8]>) -> Option<ItemStack> {
     match simdnbt::owned::read(from).ok()? {
-        Nbt::Some(tag) => Some(of_tag(&tag)),
+        Nbt::Some(tag) => Some(some_of_tag(&tag, 1)),
         Nbt::None => Some(ItemStack::Empty),
     }
 }
 
 pub fn of_tag(tag: &NbtCompound) -> ItemStack {
+    some_of_tag(tag, tag.byte("Count").unwrap_or(1).into())
+}
+
+fn some_of_tag(tag: &NbtCompound, count: i32) -> ItemStack {
     let name = tag.string("id").map(|name| name.to_string());
     let Some(name) = name else {
         return ItemStack::Empty;
@@ -99,7 +110,7 @@ pub fn of_tag(tag: &NbtCompound) -> ItemStack {
     };
     ItemStack::from_wire(&wire::ItemStack {
         item: kind.to_u32(),
-        count: tag.byte("Count").unwrap_or(1).into(),
+        count,
         patch,
     })
 }
@@ -116,11 +127,15 @@ mod tests {
         write_tag(&ItemStack::new(ItemKind::ShortGrass, 5), &mut out);
         assert_eq!(&out[..5], [10, 0, 0, 8, 0]);
         assert!(out.windows(15).any(|part| part == b"minecraft:grass"));
-        let back = read_tag(&mut Cursor::new(&out)).unwrap();
-        assert_eq!(back, ItemStack::new(ItemKind::ShortGrass, 5));
+        let back = read_one(&mut Cursor::new(&out)).unwrap();
+        assert_eq!(back, ItemStack::new(ItemKind::ShortGrass, 1));
+        let Ok(Nbt::Some(tag)) = simdnbt::owned::read(&mut Cursor::new(&out[..])) else {
+            panic!("not a tag");
+        };
+        assert_eq!(of_tag(&tag), ItemStack::new(ItemKind::ShortGrass, 5));
         out.clear();
         write_tag(&ItemStack::Empty, &mut out);
-        assert_eq!(read_tag(&mut Cursor::new(&out)), Some(ItemStack::Empty));
-        assert_eq!(read_tag(&mut Cursor::new(&out[..9])), None);
+        assert_eq!(read_one(&mut Cursor::new(&out)), Some(ItemStack::Empty));
+        assert_eq!(read_one(&mut Cursor::new(&out[..9])), None);
     }
 }

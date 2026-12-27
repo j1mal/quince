@@ -33,6 +33,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),
     (
+        "bountiful",
+        include_str!("../../modded/compat/bountiful.json"),
+    ),
+    (
         "betterend",
         include_str!("../../modded/compat/betterend.json"),
     ),
@@ -132,7 +136,8 @@ pub const FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// Mods' menus that work as one of the game's own does.
+/// Mods' menus that work as one of the game's own does, or as another of
+/// theirs.
 static MENUS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     #[derive(serde::Deserialize)]
     struct File {
@@ -355,10 +360,12 @@ pub fn steady_view_speed(player: &LocalPlayer) -> f32 {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn menus_are_like_one_of_the_games() {
+    fn menus_are_like_one_of_the_games_or_the_same_mods() {
         assert!(!super::MENUS.is_empty());
-        for like in super::MENUS.values() {
-            assert!(like.parse::<super::MenuKind>().is_ok(), "{like}");
+        let of = |id: &str| id.split(':').next().unwrap_or_default().to_owned();
+        for (menu, like) in super::MENUS.iter() {
+            let known = like.parse::<super::MenuKind>().is_ok();
+            assert!(known || of(menu) == of(like), "{menu} {like}");
         }
     }
 

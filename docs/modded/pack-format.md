@@ -243,7 +243,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
     empty), `closes`, and `to`, the look it leads to: 0 is the recording itself, 1 its first `looks`.
   - A message is `{"button": n}`, vanilla's, or `{"channel", "data": [parts]}`. A part is bytes in hexadecimal or
     `{"is", "as"}`: a `block`, `entity`, `menu` (its number), `player`, the stack on the `cursor`, `choice` (the stack chosen),
-    as a `long`, three `ints`, `int`, `varint`, `byte`, `uuid`, `name`, `tag` or `item`.
+    as a `long`, three `ints`, `int`, `varint`, `byte`, `uuid`, `name`, `tag`, `item` or `kind` (the item's number).
   - `looks`: how else the screen can look, each a whole recording (without `slots` if they are the same). `when` in all of
     them tells them apart, by `number.N` (the menu's numbers), `block.<property>`, `tag.<path>` (what the server sent of the
     block entity), `held.<path>` (the tag of the item in hand) and `filled` (something is in one of the `filled` slots).
@@ -255,7 +255,9 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   - `choices`: a list to choose from. `lists` has what each item can become, `slot` where that item goes (-1 for one clicked
     in the inventory), `layouts` how a list from so many entries (`from`) is drawn: its `cells`, `images`, `texts`, and what
     differs with the second cell pointed at (`hover`) or `chosen`. Choosing sends `send`; `number` is the menu's number
-    that says which is chosen; `take` are buttons that take the choice.
+    that says which is chosen; `take` are buttons that take the choice. An item with a number in `lists` becomes the
+    others of that one of the `families`. A menu whose blocks each offer something else (Chipped's workbenches) has
+    `lists` and `families` for each block, in `blocks`.
 - `idle.json`: `{"recordings": [{"chance", "ticks"}], "blocks": {name: [states]}}`. The exporter lets every block tick in
   an empty level. A recording has the share of ticks on which something came of it and some of those ticks, each a list of
   particles `[options as in a command, x, y, z, vx, vy, vz]` and sounds `[id, source, x, y, z, volume, pitch]`, from the

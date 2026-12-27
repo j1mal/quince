@@ -55,7 +55,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Quests | The quest book (Waybound), opened with J or by using the item, shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
 | Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search follows JEI's rules, as in the real client of this pack (`@mod`, `-not`, `a \| b`; tested in code, not seen in game yet), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
-| Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Potions and tags have no names there; no stonecutter recipes |
+| Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Filling works at the pack's own crafting table and with any wood (seen in game); lists an older export cut at 64 items are completed from the server's item tags, while their pictures still turn through the first 64. Potions and tags have no names there; no stonecutter recipes |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. Their attacks are animated: Ignis, Frostmaw and Maledictus seen in game, not compared side by side with the real client |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
 | Server settings | The configs a server sends are kept and read by our screens: the anvil's level limit and Easy Magic's reroll button, both seen working |
@@ -71,8 +71,9 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Items | Durability bars, enchantments, custom names, lore, dyes, trims and potions from the 1.20.1 tag. Tooltips add what mods write there: a plain stack's own lines from the export, Quark's icon rows, enchantment descriptions, the mod's name. Enchanted books have the picture of their enchantment (CIT Resewn). About 25 kinds of item matched the real client but for the order of icons, among them filled shulker boxes (Quark's picture), banners, books, horns, fireworks, mining speed and "Right-Click to Equip"; banner patterns, armour trims and dragon eggs also matched as pictures |
 | Seasons | Serene Seasons' grass, leaf and birch colours, and snow instead of rain in winter; early spring, mid autumn and mid winter matched the real client side by side. The colours are the pack's own settings, in our compat file; a server that changed them isn't followed |
 | Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
-| Screens | 47 of 80 menu types recorded, the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
-| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists show as they were recorded and do nothing until the pack is exported again: the code that presses them is written and unit tested, but **never seen in game** |
+| Screens | 68 of 80 menu types recorded in the newest recording (2026-12-27, `../lanes/a/export-bmc4-official`: `screens.json`, `resources.zip`), 47 in the owner's pack until it gets those files; the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
+| Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists work with the newest recording. Pressed in game and checked on the server: Storage Network's request table and import cable, the elevator's "Directional", the sawmill, Chipped's mason table. Only opened and looked at: Storage Network's remotes, Inmis backpacks, Curios, the bounty board, the crab trap. Recorded but not tried: Chipped's other workbenches, export and filter cables, Quark's crafter and crate, the ships, argonauts, red merchant, painting selector |
+| Bounties (Bountiful) | Tooltips say what is asked, how much you have, the reward and the time left; bounties and decrees have their icons. A bounty of items handed in for its reward was seen in game. Only unit tested: expired ones. From the mod's code, never seen: criteria, command and mystery entries; a legendary bounty gets the common icon. The decree's name was corrected and not looked at again |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End, getting everything back from the grave after a death |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 
@@ -166,12 +167,10 @@ Sophisticated Storage (barrels only).
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
-3. **Buttons and lists of mods' screens.** The code is in `ui/recorded_screen/`, but no button or list was ever seen working in
-   Quince, only in tests. Seen on 2026-12-26: G opens Curios, as a plain window until it is recorded; B still sets a waypoint
-   when no backpack is worn; Storage Network's request table opens with its recorded look, but its item list stayed empty beside
-   a chest with items on a cable (one try: the network placed by commands may not have connected). Next: a full recording (the
-   exporter's last fixes never ran to the end), then Storage Network, Inmis backpacks, Curios, cables, the sawmill and Chipped's
-   workbenches in game, then the menu types not recorded.
+3. **Mods' screens**, what is left (a second session has these tasks): the bounty board's left list isn't drawn and says "Empty!" though bounties can be
+   taken from the slots at the right; Inmis' settings wrench; Chipped's search, preview and shift "craft all"; some of Curios' eye buttons show the
+   wrong state; the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
+   `blue_skies:mount_inventory`, `amendments:lectern_edit`. The exporter's last fix (messages name their menu) is built, never run.
    About 15,400 creative items, mostly Every Compat's, also show names made from their ids: the exporter's text export
    (`LangCapture`) was fixed but never completed a run.
 4. The owner's request: client-side features (minimap, block info, bars, recipe viewer, quest book, ...) must follow each

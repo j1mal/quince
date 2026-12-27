@@ -2,9 +2,11 @@ package rs.pomme.exporter;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,6 +18,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
 
 /** Notes images and text instead of drawing them. */
 class Recorder extends GuiGraphics {
@@ -30,6 +33,8 @@ class Recorder extends GuiGraphics {
 
     private final VanillaTextures vanilla;
     private boolean jei;
+    /** Tells what mods add to a screen that isn't theirs. */
+    private Predicate<StackWalker.StackFrame> others = frame -> false;
 
     Recorder(Minecraft game, int left, int top, VanillaTextures vanilla) {
         super(game, game.renderBuffers().bufferSource());
@@ -52,6 +57,12 @@ class Recorder extends GuiGraphics {
         }
     }
 
+    /** Leaves out what {@code others}' code draws. */
+    Recorder without(Predicate<StackWalker.StackFrame> others) {
+        this.others = others;
+        return this;
+    }
+
     record Drawn(ItemStack stack, float x, float y) {}
 
     /** For JEI's recipes, which it draws itself. */
@@ -62,7 +73,8 @@ class Recorder extends GuiGraphics {
 
     /** JEI draws its own list around every screen, which isn't the screen's. */
     private boolean foreign() {
-        return !jei && StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.")));
+        return !jei && StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames
+                .anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.") || others.test(frame)));
     }
 
     private float[] place(float x, float y) {
@@ -70,11 +82,38 @@ class Recorder extends GuiGraphics {
         return new float[] {pose.m00() * x + pose.m30() - left, pose.m11() * y + pose.m31() - top};
     }
 
+    /** Whether the middle is outside the part of the window that is drawn on. */
+    private boolean cut(float[] at, float w, float h) {
+        if (!GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
+            return false;
+        }
+        int[] box = new int[4];
+        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, box);
+        Window window = Minecraft.getInstance().getWindow();
+        double x = (at[0] + left + w / 2) * window.getGuiScale();
+        double y = window.getHeight() - (at[1] + top + h / 2) * window.getGuiScale();
+        return x < box[0] || y < box[1] || x > box[0] + box[2] || y > box[1] + box[3];
+    }
+
     private void image(ResourceLocation texture, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th) {
         if (foreign()) {
             return;
         }
-        float[] at = place(x, y);
+        float[] uv = {u / tw, v / th, (u + uw) / tw, (v + vh) / th};
+        add(texture, place(x, y), w, h, uv);
+    }
+
+    /** A picture drawn past {@link GuiGraphics}, at its place in the window. */
+    void direct(ResourceLocation texture, float x, float y, float w, float h, float[] uv) {
+        if (!foreign()) {
+            add(texture, new float[] {x - left, y - top}, w, h, uv);
+        }
+    }
+
+    private void add(ResourceLocation texture, float[] at, float w, float h, float[] corners) {
+        if (cut(at, w, h)) {
+            return;
+        }
         JsonObject image = new JsonObject();
         image.addProperty("texture", vanilla.name(texture));
         JsonArray rect = new JsonArray();
@@ -83,7 +122,7 @@ class Recorder extends GuiGraphics {
         }
         image.add("rect", rect);
         JsonArray uv = new JsonArray();
-        for (float value : new float[] {u / tw, v / th, (u + uw) / tw, (v + vh) / th}) {
+        for (float value : corners) {
             uv.add(value);
         }
         image.add("uv", uv);
@@ -144,7 +183,9 @@ class Recorder extends GuiGraphics {
     private void item(ItemStack stack, int x, int y) {
         if (!stack.isEmpty() && !foreign()) {
             float[] at = place(x, y);
-            items.add(new Drawn(stack, at[0], at[1]));
+            if (!cut(at, 16, 16)) {
+                items.add(new Drawn(stack, at[0], at[1]));
+            }
         }
     }
 

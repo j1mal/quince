@@ -4214,6 +4214,12 @@ pub fn update_game(
     let tab = core.input.tab_pressed();
     let keys = core.input.key_mods();
     crate::ui::pack_tooltips::hold_keys([keys.shift, keys.ctrl, keys.alt]);
+    let inventory = &game.player.inventory;
+    let held = inventory
+        .main_slots()
+        .iter()
+        .chain(inventory.hotbar_slots());
+    crate::ui::orders::see(held, game.sky_state.game_time);
     let shift = core.input.shift_held();
     let up = core.input.up_pressed();
     let down = core.input.down_pressed();

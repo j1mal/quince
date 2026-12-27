@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).
+  Four that count independently make more looks than a recording can hold, and the server tells nobody what they were set to:
+  the client keeps it in its own copy of the block, as the mod's screen does.
 - **2026-12-26: PrismLauncher installs packs; Set Up only guides, checks and records.** The owner's choice. Prism covers every
   site and homemade packs, and its window already handles mods that must be downloaded by hand; its command line can't install
   silently. An installer of ours would need a CurseForge API key.

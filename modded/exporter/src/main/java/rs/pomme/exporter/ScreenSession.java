@@ -41,6 +41,8 @@ import net.minecraft.world.level.block.state.properties.Property;
 final class ScreenSession {
     /** Ticks for the server's answer to a press. */
     private static final int ANSWER = 8;
+    /** The longest a busy server may take for it. */
+    private static final int LONGEST_ANSWER = 100;
     private static final int MOST_LOOKS = 32;
     private static final int MOST_PRESSES = 240;
     private static final int MOST_BUTTONS = 48;
@@ -48,6 +50,10 @@ final class ScreenSession {
     /** How far apart a screen without a widget there is tried for something to press. */
     private static final int STEP = 9;
     private static final int AWAY = -4096;
+    /** Mods that write their own notes over any screen. */
+    private static final Set<String> OVERLAYS = Set.of("clientsort", "watut");
+    /** The number of a look too many. */
+    private static final int UNKNOWN = -1;
 
     private static final class Button {
         float x;
@@ -116,6 +122,8 @@ final class ScreenSession {
     private JsonArray sent = new JsonArray();
     private final List<Count> counts = new ArrayList<>();
     private JsonObject choices;
+    /** For how long yet to wait for the server's answer. */
+    private int asked;
     private String before;
 
     ScreenSession(Minecraft game, String name, AbstractContainerScreen<?> screen, VanillaTextures vanilla, PacketTap tap,
@@ -161,8 +169,14 @@ final class ScreenSession {
         game.getConnection().send(TourLink.AGAIN.packet());
     }
 
-    private Recorder draw(double x, double y) {
-        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla);
+    /** The number the server gave the menu, a byte's worth. */
+    int menu() {
+        return screen.getMenu().containerId;
+    }
+
+    Recorder draw(double x, double y) {
+        Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla)
+                .without(ScreenSession::overlay);
         List<AbstractWidget> hidden = new ArrayList<>();
         for (GuiEventListener child : screen.children()) {
             child.setFocused(false); // an outline, or a cursor that blinks
@@ -171,10 +185,13 @@ final class ScreenSession {
                 hidden.add(widget);
             }
         }
+        DirectDraws.to = recorder;
         try {
             screen.renderWithTooltip(recorder, (int) x, (int) y, 0);
         } catch (RuntimeException e) {
             recorder.flush();
+        } finally {
+            DirectDraws.to = null;
         }
         hidden.forEach(widget -> widget.visible = true);
         recorder.once();
@@ -182,11 +199,19 @@ final class ScreenSession {
     }
 
     /** Whether a mod that the screen's own doesn't know put it there. */
-    private boolean foreign(Object part) {
+    boolean foreign(Object part) {
         return foreign(part.getClass().getModule().getName());
     }
 
-    private boolean foreign(String from) {
+    /** Whether it is the code of a mod that draws over others' screens. */
+    private static boolean overlay(StackWalker.StackFrame code) {
+        // A mixin's code is in the game's own class, under a name like handler$abc000$mod$method.
+        String[] name = code.getMethodName().split("\\$");
+        return OVERLAYS.contains(String.valueOf(code.getDeclaringClass().getModule().getName()))
+                || name.length > 2 && OVERLAYS.contains(name[2]);
+    }
+
+    boolean foreign(String from) {
         String own = screen.getClass().getModule().getName();
         if (from == null || own == null || from.equals(own) || from.equals("minecraft") || from.equals("forge")) {
             return false;
@@ -214,6 +239,12 @@ final class ScreenSession {
         if (--wait > 0) {
             return false;
         }
+        if (asked > 0) {
+            // What it changed comes with the answer, or at the end of that tick.
+            asked = tap.answered() ? 0 : asked - 1;
+            wait = asked > 0 ? 1 : 3;
+            return false;
+        }
         if (stage == 0) {
             before = picture(draw(AWAY, AWAY)).toString();
             stage = 1;
@@ -236,10 +267,18 @@ final class ScreenSession {
         if (pressed != null) {
             pressed.send = sent;
             pressed.to = look;
-            if (pressedIn != look) {
+            if (pressedIn != look && look != UNKNOWN) {
                 looks.get(pressedIn).ways.putIfAbsent(look, pressed);
             }
             pressed = null;
+        }
+        if (look == UNKNOWN) {
+            // From the start again, for what is left there.
+            if (presses++ < MOST_PRESSES) {
+                reopen();
+                return false;
+            }
+            look = 0;
         }
         current = look;
         if (stage == 2) {
@@ -254,6 +293,7 @@ final class ScreenSession {
             } else {
                 CompoundTag tag = tap.blocks.get(target());
                 String list = tag == null ? null : findGhost("tag", tag, 0);
+                lateGhosts();
                 ghosts = list == null ? "" : list;
                 putSecondGhost();
             }
@@ -273,8 +313,12 @@ final class ScreenSession {
             draw(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
             press(screen.getGuiLeft() + next.x + next.w / 2, screen.getGuiTop() + next.y + next.h / 2);
             // Later messages are other mods' own: some send every tick.
-            sent = PacketTap.describe(game, tap.take(game), target(), ItemStack.EMPTY);
+            List<PacketTap.Sent> all = tap.take(game);
+            ownOnly(all);
+            sent = PacketTap.describe(game, all, target(), ItemStack.EMPTY);
             wait = ANSWER;
+            tap.ask(game);
+            asked = LONGEST_ANSWER;
             return false;
         }
         if (stage == 3) {
@@ -292,13 +336,17 @@ final class ScreenSession {
             }
             return false;
         }
-        choices = new ChoiceCapture(game, screen, tap, vanilla, target(), warn).run();
+        choices = new ChoiceCapture(game, screen, tap, target(), warn).run(this);
         return true;
+    }
+
+    void ownOnly(List<PacketTap.Sent> messages) {
+        messages.removeIf(message -> foreign(message.channel().split(":")[0]));
     }
 
     /** Puts sticks in the second place that is no slot, or takes them out again. */
     private boolean putSecondGhost() {
-        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.ghost > 0).toList();
+        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.put != null).toList();
         if (all.size() < 2) {
             return false;
         }
@@ -307,6 +355,34 @@ final class ScreenSession {
         spot(screen.getGuiLeft() + second.x + second.w / 2, screen.getGuiTop() + second.y + second.h / 2);
         screen.getMenu().setCarried(ItemStack.EMPTY);
         return true;
+    }
+
+    /** Those of a screen that shows what was put there only once the server says so, told by the second. */
+    private void lateGhosts() {
+        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.put != null).toList();
+        if (all.size() < 2) {
+            return;
+        }
+        Button second = all.get(1);
+        float w = second.w;
+        float h = second.h;
+        for (Recorder.Drawn item : draw(AWAY, AWAY).items) {
+            float dx = item.x() - second.x;
+            float dy = item.y() - second.y;
+            if (!item.stack().is(Items.STICK) || dx < -1 || dy < -1 || dx > w - 15 || dy > h - 15) {
+                continue;
+            }
+            for (Button button : all) {
+                if (button.w == w && button.h == h) {
+                    button.x += dx;
+                    button.y += dy;
+                    button.w = 16;
+                    button.h = 16;
+                    button.ghost = Math.max(button.ghost, item.stack().getCount());
+                }
+            }
+            return;
+        }
     }
 
     /** The path of the list in which the block keeps them, by their number. */
@@ -418,6 +494,8 @@ final class ScreenSession {
 
     /** The number of the look the screen has now, noting it if it is new. */
     private int look() throws IllegalAccessException {
+        // Some set a button's picture after drawing it, for the next frame.
+        draw(AWAY, AWAY);
         Recorder recorder = draw(AWAY, AWAY);
         JsonArray slotRows = slots(screen);
         List<AbstractWidget> widgets = widgets();
@@ -435,7 +513,7 @@ final class ScreenSession {
         }
         Integer old = known.get(sign.toString());
         if (old == null && looks.size() >= MOST_LOOKS) {
-            old = 0;
+            return UNKNOWN;
         }
         if (old != null) {
             Look look = looks.get(old);
@@ -598,13 +676,15 @@ final class ScreenSession {
                 look.buttons.add(button);
             }
         }
+        String everywhere = everywhere(taken);
+        look.buttons.removeIf(button -> button.slot >= 0 && button.send.toString().equals(everywhere));
         for (int y = STEP / 2; y < screen.getYSize(); y += STEP) {
             for (int x = STEP / 2; x < screen.getXSize(); x += STEP) {
                 if (inside(taken, x, y) || look.buttons.size() >= MOST_BUTTONS) {
                     continue;
                 }
                 Button button = spot(left + x, top + y);
-                if (button == null) {
+                if (button == null || button.send.toString().equals(everywhere)) {
                     continue;
                 }
                 String what = button.send.toString();
@@ -629,6 +709,27 @@ final class ScreenSession {
                 look.buttons.add(button);
             }
         }
+    }
+
+    /** What a click sends at most of the places tried: some screens tell the server of each. Null for nothing. */
+    private String everywhere(List<float[]> taken) {
+        Map<String, Integer> all = new HashMap<>();
+        int places = 0;
+        for (int y = STEP / 2; y < screen.getYSize(); y += STEP) {
+            for (int x = STEP / 2; x < screen.getXSize(); x += STEP) {
+                if (!inside(taken, x, y)) {
+                    Button button = spot(screen.getGuiLeft() + x, screen.getGuiTop() + y);
+                    all.merge(button == null ? "" : button.send.toString(), 1, Integer::sum);
+                    places++;
+                }
+            }
+        }
+        for (Map.Entry<String, Integer> what : all.entrySet()) {
+            if (what.getValue() > places / 3 && !what.getKey().isEmpty()) {
+                return what.getKey();
+            }
+        }
+        return null;
     }
 
     /** Whether the messages are the game's or the screen's own mod's. */
@@ -825,6 +926,9 @@ final class ScreenSession {
             }
             JsonArray buttons = new JsonArray();
             for (Button button : look.buttons) {
+                if (button.send == null && button.put == null && ofChoices(button)) {
+                    continue;
+                }
                 buttons.add(describe(button, looks.indexOf(look)));
             }
             if (!buttons.isEmpty()) {
@@ -853,6 +957,25 @@ final class ScreenSession {
             first.row.add("choices", choices);
         }
         return first.row;
+    }
+
+    /** Whether the list to choose from has it: a cell, or what takes the choice. */
+    private boolean ofChoices(Button button) {
+        if (choices == null) {
+            return false;
+        }
+        float x = button.x + button.w / 2;
+        float y = button.y + button.h / 2;
+        for (JsonElement layout : choices.getAsJsonArray("layouts")) {
+            for (JsonElement cell : layout.getAsJsonObject().getAsJsonArray("cells")) {
+                float dx = x - cell.getAsJsonArray().get(0).getAsFloat();
+                float dy = y - cell.getAsJsonArray().get(1).getAsFloat();
+                if (dx >= 0 && dy >= 0 && dx <= 16 && dy <= 16) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static JsonArray without(JsonArray images, Set<String> left) {

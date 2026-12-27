@@ -124,7 +124,7 @@ struct RowImage {
     uv: [f32; 4],
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 struct Text {
     text: String,
     x: f32,
@@ -152,6 +152,11 @@ impl Image {
             rect: row.rect,
             uv: row.uv,
         })
+    }
+
+    /// Whether it is that part of that texture.
+    fn is(&self, (texture, uv): &(u16, [f32; 4])) -> bool {
+        self.texture == *texture && self.uv.iter().zip(uv).all(|(a, b)| (a - b).abs() < 1e-3)
     }
 
     fn moved(&self, x: f32, y: f32) -> Self {
@@ -266,7 +271,6 @@ pub struct RecordedScreen {
     looks: Vec<RecordedScreen>,
     /// What tells the looks apart, and what each has for that.
     telling: Vec<Fact>,
-    names: Vec<String>,
     /// The facts its texts show.
     said: Vec<(String, Fact)>,
     when: Vec<String>,
@@ -343,7 +347,6 @@ impl RecordedScreen {
         if screen.telling.len() != names.len() {
             screen.telling.clear();
         }
-        screen.names = names;
         let looks = std::iter::once(&screen).chain(&screen.looks);
         let said = looks.flat_map(|look| look.texts.iter().filter_map(|text| text.fact.as_deref()));
         let said: std::collections::BTreeSet<&str> = said.collect();
@@ -429,7 +432,6 @@ impl RecordedScreen {
             buttons,
             looks: Vec::new(),
             telling: Vec::new(),
-            names: Vec::new(),
             said: Vec::new(),
             when,
             filled: row.filled,
@@ -447,16 +449,63 @@ impl RecordedScreen {
             return None;
         }
         let size = self.sizes.iter().find(|size| size.slots.len() == slots);
-        size.or_else(|| plain(slots))
+        size.or_else(|| self.shortened(slots))
+            .or_else(|| plain(slots))
     }
 
-    /// What the look `at` has for the fact `name`.
-    fn told(&self, at: usize, name: &str) -> Option<&str> {
-        let place = self.names.iter().position(|known| known == name)?;
-        let look = at
-            .checked_sub(1)
-            .map_or(Some(self), |at| self.looks.get(at));
-        look?.when.get(place).map(String::as_str)
+    /// The smallest recording with more slots, without its last ones, if those
+    /// are the menu's own. What the player wears changes how many some have.
+    /// Each is made once and kept.
+    fn shortened(&'static self, slots: usize) -> Option<&'static Self> {
+        type Made = HashMap<(usize, usize), &'static RecordedScreen>;
+        static MADE: LazyLock<Mutex<Made>> = LazyLock::new(Default::default);
+        let fits = |screen: &&'static Self| {
+            let left = screen.slots.get(slots..).unwrap_or_default();
+            slots > 0 && !left.is_empty() && left.iter().all(|slot| slot.inventory.is_none())
+        };
+        let all = std::iter::once(self).chain(&self.sizes);
+        let of = all.filter(fits).min_by_key(|screen| screen.slots.len())?;
+        // The player's inventory comes before what may be missing.
+        of.slot_of_inventory(0).filter(|&at| at < slots)?;
+        let mut made = MADE.lock();
+        let key = (std::ptr::from_ref(of) as usize, slots);
+        Some(made.entry(key).or_insert_with(|| {
+            let (kept, left) = of.slots.split_at(slots);
+            // What is drawn on a missing slot goes with it, but not the window.
+            let on = |image: &Image| {
+                let [x, y, w, h] = image.rect;
+                let (x, y) = (x + w / 2.0, y + h / 2.0);
+                let near = |slot: &Slot| {
+                    (slot.x - 2.0..slot.x + 18.0).contains(&x)
+                        && (slot.y - 4.0..slot.y + 18.0).contains(&y)
+                };
+                w <= SLOT_STRIDE && h <= SLOT_STRIDE && left.iter().any(near)
+            };
+            Box::leak(Box::new(Self {
+                width: of.width,
+                height: of.height,
+                title: of.title.clone(),
+                slots: kept.to_vec(),
+                images: of
+                    .images
+                    .iter()
+                    .filter(|image| !on(image))
+                    .cloned()
+                    .collect(),
+                bars: Vec::new(),
+                texts: of.texts.clone(),
+                buttons: Vec::new(),
+                looks: Vec::new(),
+                telling: Vec::new(),
+                said: Vec::new(),
+                when: Vec::new(),
+                filled: Vec::new(),
+                ghosts: None,
+                scroll: None,
+                choices: None,
+                sizes: Vec::new(),
+            }))
+        }))
     }
 
     /// Whether anything about it follows the world, and whether that takes
@@ -523,7 +572,6 @@ impl RecordedScreen {
             buttons: Vec::new(),
             looks: Vec::new(),
             telling: Vec::new(),
-            names: Vec::new(),
             said: Vec::new(),
             when: Vec::new(),
             filled: Vec::new(),
@@ -597,6 +645,28 @@ pub fn plain(slots: usize) -> Option<&'static RecordedScreen> {
     Some(screen)
 }
 
+/// The place of the image `name` in [`textures`], if a recording has it.
+fn place_of(name: &str) -> Option<u16> {
+    let (namespace, path) = name.split_once(':')?;
+    let id = ResourceId::from_parts(namespace, path).ok()?;
+    let place = textures().iter().position(|known| *known == id)?;
+    u16::try_from(place).ok()
+}
+
+/// The pictures of a list's settings.
+fn own_pictures(kind: &stock::Kind) -> Vec<(u16, [f32; 4])> {
+    let settings = kind.settings.iter().filter_map(|setting| {
+        let texture = place_of(&setting.texture)?;
+        Some(
+            setting
+                .faces
+                .iter()
+                .map(move |face| (texture, setting.uv(face))),
+        )
+    });
+    settings.flatten().collect()
+}
+
 /// The sprite of an image that is among [`textures`].
 pub fn texture(name: &str) -> Option<SpriteId> {
     let mut known = textures().iter();
@@ -667,11 +737,20 @@ pub fn build(
         }
         _ => {
             let scroll = screen.scroll.as_ref();
-            view.images(
-                &shown.images,
-                scroll.map(|scroll| (scroll, state.scroll)),
-                slots,
-            );
+            // A setting's picture is drawn as the setting is now.
+            let own = state.list.map(|(kind, _)| own_pictures(kind));
+            let own = own.unwrap_or_default();
+            let kept: Vec<Image>;
+            let images = match own.is_empty() {
+                true => &shown.images,
+                false => {
+                    let images = shown.images.iter();
+                    let images = images.filter(|image| !own.iter().any(|own| image.is(own)));
+                    kept = images.cloned().collect();
+                    &kept
+                }
+            };
+            view.images(images, scroll.map(|scroll| (scroll, state.scroll)), slots);
             view.texts(&shown.texts, state);
         }
     }
@@ -680,7 +759,10 @@ pub fn build(
         view.elements.push(MenuElement::PictureInPicture);
         (panel.rect(rect), panel.scale)
     });
-    view.buttons(state, slots);
+    // Those over a list are described, with what they do, in the mod's file.
+    if state.list.is_none() {
+        view.buttons(state, slots);
+    }
     for (&[x, y], stack) in &state.ghosts {
         view.item(x as f32, y as f32, stack);
     }
@@ -856,7 +938,7 @@ impl View<'_> {
 
     fn fill<'a>(
         &'a self,
-        state: &State,
+        state: &'a State,
         choice: Option<(usize, &'a ItemStack)>,
         right: bool,
     ) -> Fill<'a> {
@@ -870,6 +952,7 @@ impl View<'_> {
             right,
             shift: self.input.shift,
             control: self.around.control,
+            settings: &state.stock.settings,
         }
     }
 
@@ -887,6 +970,13 @@ impl View<'_> {
         for image in &button.hover {
             image.push(self.elements, self.panel);
         }
+        if !button.hover.is_empty() {
+            // What is written on it stays readable.
+            let [x, y, w, h] = button.rect;
+            let on = |text: &&Text| (x..x + w).contains(&text.x) && (y..y + h).contains(&text.y);
+            let texts: Vec<Text> = shown.texts.iter().filter(on).cloned().collect();
+            self.texts(&texts, state);
+        }
         if !button.tips.is_empty() {
             let line = |line: &String| {
                 let span = super::text::TextSpan::new(line.clone(), common::WHITE);
@@ -901,6 +991,11 @@ impl View<'_> {
             false => &ItemStack::Empty,
         }) else {
             self.pointer |= button.slot.is_none();
+            // A press that does nothing here may be for a list's own button.
+            let idle = button.send.is_empty() && button.to.is_none();
+            if idle && !button.closes && button.ghost.is_none() {
+                return;
+            }
             if self.input.left_pressed && self.press().is_some() {
                 let packets = self.fill(state, None, false).messages(&button.send);
                 state.outbox.extend(packets);
@@ -945,7 +1040,9 @@ impl View<'_> {
                             .panel
                             .is_hovering(self.cursor, [slot.x, slot.y, 16.0, 16.0])
                 });
-                if over.is_some() && self.cursor_item.is_empty() && self.press().is_some() {
+                // The server has to hear of the click as well, so it stays one.
+                let pressed = !self.used && self.input.left_pressed;
+                if over.is_some() && self.cursor_item.is_empty() && pressed {
                     let taken = over.filter(|&at| slots.get(at).is_some_and(|s| !s.is_empty()));
                     state.choices.pointed = taken.or(state.choices.pointed);
                 }
@@ -955,7 +1052,7 @@ impl View<'_> {
         let stack = slot.and_then(|slot| slots.get(slot));
         let stack = stack.unwrap_or(&ItemStack::Empty);
         state.choices.show(stack);
-        choices.of(stack)
+        choices.of(stack, state.choices.block.as_deref())
     }
 
     fn choices(&mut self, state: &mut State, made: &[ItemStack]) {
@@ -999,6 +1096,8 @@ impl View<'_> {
                     state.pressed = true;
                     let packets = self.fill(state, Some((at, stack)), false);
                     state.outbox.extend(packets.messages(&take.send));
+                    // The server forgets what was pointed at.
+                    state.choices.pointed = None;
                 }
             }
         }
@@ -1009,13 +1108,12 @@ impl View<'_> {
         let Some((kind, layout)) = state.list else {
             return;
         };
-        let look = state.look;
-        let fact = |name: &str| self.screen.told(look, name).map(str::to_owned);
         if !std::mem::replace(&mut state.stock.asked, true) {
-            state.stock.typing = stock::State::focused(kind, &fact);
+            state.stock.typing = state.stock.setting("focus") != 0;
             let ask = self.fill(state, None, false).messages(&kind.ask);
             state.outbox.extend(ask);
         }
+        self.settings(state, kind, layout);
         self.search(state, kind, layout);
         let (registries, advanced) = (self.around.registries, self.around.advanced);
         let tooltip = |stack: &ItemStack| {
@@ -1035,7 +1133,7 @@ impl View<'_> {
             // `arrange` keeps it within the list.
             state.stock.row = turned(state.stock.row, wheel, usize::MAX);
         }
-        state.stock.arrange(kind, layout, &fact, &words);
+        state.stock.arrange(kind, layout, &words);
         let mut taken = None;
         let scale = self.panel.scale;
         for (at, (stack, count)) in state.stock.window(layout).enumerate() {
@@ -1080,6 +1178,62 @@ impl View<'_> {
         {
             let put = self.fill(state, None, right).messages(&kind.put);
             state.outbox.extend(put);
+        }
+    }
+
+    /// A mod's button with a picture of ours; whether it was pressed.
+    fn own_button(&mut self, rect: [f32; 4], tip: &str, image: Option<Image>) -> bool {
+        let over = self.panel.holds(self.cursor, rect);
+        let screen = self.screen;
+        let recorded = screen.buttons.iter().find(|button| button.rect == rect);
+        if let Some(recorded) = recorded.filter(|_| over) {
+            for image in &recorded.hover {
+                image.push(self.elements, self.panel);
+            }
+        }
+        if let Some(image) = image {
+            image.push(self.elements, self.panel);
+        }
+        if !over {
+            return false;
+        }
+        let tip = crate::lang::translate(tip).unwrap_or(tip).to_owned();
+        let span = super::text::TextSpan::new(tip, common::WHITE);
+        self.tooltip = Some(vec![TooltipLine::from_spans(vec![span])]);
+        self.pointer = true;
+        self.input.left_pressed && self.press().is_some()
+    }
+
+    /// The buttons over the list.
+    fn settings(&mut self, state: &mut State, kind: &stock::Kind, layout: &stock::Layout) {
+        for (setting, &[x, y]) in kind.settings.iter().zip(&layout.settings) {
+            let [w, h] = setting.size;
+            let Some(face) = setting.faces.get(state.stock.setting(&setting.name)) else {
+                continue;
+            };
+            let image = place_of(&setting.texture).map(|texture| Image {
+                texture,
+                rect: [x, y, w, h],
+                uv: setting.uv(face),
+            });
+            if self.own_button([x, y, w, h], &face.tip, image) {
+                state.stock.turn(setting, layout.held);
+                state.pressed = true;
+                let set = if layout.held {
+                    &kind.set_held
+                } else {
+                    &kind.set
+                };
+                let set = self.fill(state, None, false).messages(set);
+                state.outbox.extend(set);
+            }
+        }
+        if let Some(clear) = &layout.clear
+            && self.own_button(clear.rect, &clear.tip, None)
+        {
+            state.pressed = true;
+            let send = self.fill(state, None, false).messages(&clear.send);
+            state.outbox.extend(send);
         }
     }
 
@@ -1248,8 +1402,6 @@ mod tests {
         assert_eq!(follow(&mut state, 0), 1);
         // One no look is for changes nothing.
         assert_eq!(follow(&mut state, 7), 1);
-        assert_eq!(screen.told(1, "number.0"), Some("1"));
-        assert_eq!(screen.told(1, "number.1"), None);
     }
 
     #[test]
@@ -1307,9 +1459,9 @@ mod tests {
         assert_eq!(layout.cell[1][0].uv[1], 0.1);
         assert_eq!([2, 5].map(|count| layout.rows_below(count)), [0, 1]);
         let stone = ItemStack::new(pomme_registry::builtin::ItemKind::Stone, 3);
-        let made = choices.of(&stone);
+        let made = choices.of(&stone, None);
         assert_eq!((made.len(), made[1].count()), (2, 2));
-        assert!(choices.of(&ItemStack::Empty).is_empty());
+        assert!(choices.of(&ItemStack::Empty, None).is_empty());
     }
 
     #[test]
@@ -1320,6 +1472,24 @@ mod tests {
         )));
         assert!(screen.sized_for(1).is_none());
         assert_eq!(screen.sized_for(2).map(RecordedScreen::width), Some(20.0));
+    }
+
+    #[test]
+    fn a_menu_with_fewer_slots_of_its_own_leaves_the_last_out() {
+        let screen: &'static _ = Box::leak(Box::new(read(
+            r#"{"width":50,"height":10,"slots":[[0,0,0,true],[-20,0,-1,true],[-20,18,-1,true]],"texts":[],
+              "images":[{"texture":"a:b","rect":[0,0,50,10],"uv":[0,0,1,1]},
+                        {"texture":"a:b","rect":[-9,15,8,8],"uv":[0,0,1,1]},
+                        {"texture":"a:b","rect":[-9,-3,8,8],"uv":[0,0,1,1]}]}"#,
+        )));
+        let fewer = screen.sized_for(2).unwrap();
+        assert_eq!(
+            (fewer.slot_count(), fewer.width(), fewer.images.len()),
+            (2, 50.0, 2)
+        );
+        assert!(screen.sized_for(2) == Some(fewer));
+        // The last one left would be the inventory's.
+        assert!(screen.shortened(0).is_none());
     }
 
     #[test]
