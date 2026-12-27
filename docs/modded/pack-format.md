@@ -153,6 +153,10 @@ nothing). One that doesn't parse is logged and treated as missing.
   - A widget is `{"class", "rect": [x, y, width, height], "children": [widget]}`, `x` and `y` within its parent, and
     `hidden`, `inactive`, `client` (no counterpart on the server) and `tips` (texts) where they apply. All else is the
     Java class's own fields by their names; one that is absent is false, 0 or empty.
+  - `classes`: `{class: [its full name, its parent's, ...]}`, which decides how it reads its messages.
+  - GregTech's frame also has `button` on a side button (`icon`, `tips`; a switch has the pictures `base` and `pressed`),
+    `tabs` on the row of tabs, the main one first, and `notes` on the panel of icons beside the window, each
+    `{"class", "icon", "tips"}`.
   - `usual`: `{class: {field: value}}`. A widget without one of these fields has the value given there.
   - `groups`: widgets with children that appear more than once. A number in place of a widget is an index into it.
   - A field that holds a picture has an index into `pictures`: `[{"class", ...}]`, again with the Java fields.

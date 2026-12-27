@@ -51,6 +51,7 @@ final class WidgetTable {
     /** Groups of widgets that appear more than once, such as the player's inventory. */
     private final Map<JsonElement, Integer> groups = new HashMap<>();
     private final JsonArray groupRows = new JsonArray();
+    private final JsonObject parents = new JsonObject();
     private Class<?> widget;
     private Class<?> group;
     private Class<?> picture;
@@ -119,6 +120,7 @@ final class WidgetTable {
             row.add("root", shorter(tree.getAsJsonObject().get("root"), usual, times));
             screens.add(row);
         }
+        table.add("classes", parents);
         table.add("usual", usual);
         table.add("groups", groupRows);
         table.add("screens", screens);
@@ -218,6 +220,7 @@ final class WidgetTable {
     private JsonObject widget(Object from, int depth) throws ReflectiveOperationException {
         JsonObject row = new JsonObject();
         row.addProperty("class", kind(from.getClass()));
+        remember(from.getClass());
         Object place = widget.getMethod("getSelfPosition").invoke(from);
         Object size = widget.getMethod("getSize").invoke(from);
         JsonArray rect = new JsonArray();
@@ -248,6 +251,7 @@ final class WidgetTable {
                 }
             }
         }
+        fancy(row, from);
         if (group.isInstance(from) && depth < DEPTH) {
             JsonArray children = new JsonArray();
             for (Object child : (List<?>) group.getField("widgets").get(from)) {
@@ -256,6 +260,91 @@ final class WidgetTable {
             row.add("children", children);
         }
         return row;
+    }
+
+    /** What GregTech's own frame draws from things that are no widgets: tabs, side buttons and notes. */
+    private void fancy(JsonObject row, Object from) throws ReflectiveOperationException {
+        Object button = held(from, "configurator");
+        if (button != null) {
+            JsonObject side = shown(button, "getIcon", "getTooltips");
+            // A switch has a picture for each state.
+            for (String picture : List.of("base", "pressed")) {
+                JsonElement value = value(held(button, picture), 0);
+                if (value != null) {
+                    side.add(picture, value);
+                }
+            }
+            row.add("button", side);
+        }
+        JsonArray tabs = new JsonArray();
+        Object main = held(from, "mainTab");
+        if (main != null) {
+            tabs.add(shown(main, "getTabIcon", "getTabTooltips"));
+            for (Object tab : (List<?>) held(from, "subTabs")) {
+                tabs.add(shown(tab, "getTabIcon", "getTabTooltips"));
+            }
+            row.add("tabs", tabs);
+        }
+        if (held(from, "tooltips") instanceof List<?> notes && !notes.isEmpty() && !group.isInstance(from)) {
+            JsonArray all = new JsonArray();
+            for (Object note : notes) {
+                JsonObject one = shown(note, "getFancyTooltipIcon", "getFancyTooltip");
+                flag(one, "hidden", !(boolean) call(note, "showFancyTooltip"));
+                all.add(one);
+            }
+            row.add("notes", all);
+        }
+    }
+
+    private JsonObject shown(Object of, String icon, String lines) throws ReflectiveOperationException {
+        JsonObject row = new JsonObject();
+        row.addProperty("class", kind(of.getClass()));
+        JsonElement picture = value(call(of, icon), 0);
+        if (picture != null) {
+            row.add("icon", picture);
+        }
+        JsonArray tips = new JsonArray();
+        for (Object line : (List<?>) call(of, lines)) {
+            tips.add(Component.Serializer.toJsonTree((Component) line));
+        }
+        if (!tips.isEmpty()) {
+            row.add("tips", tips);
+        }
+        return row;
+    }
+
+    /** The result of a method without parameters, wherever it is declared. */
+    private static Object call(Object of, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Method method = of.getClass().getMethod(name);
+        // The class itself may be hidden, such as a lambda's.
+        method.setAccessible(true);
+        return method.invoke(of);
+    }
+
+    /** What the field `name` holds; null if there is none. */
+    private static Object held(Object of, String name) {
+        for (Class<?> at = of.getClass(); at != null && at != Object.class; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                if (field.getName().equals(name) && !Modifier.isStatic(field.getModifiers())) {
+                    return read(field, of);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** What the class is made from, nearest first: how it reads its messages. */
+    private void remember(Class<?> of) {
+        String name = kind(of);
+        if (!parents.has(name)) {
+            JsonArray all = new JsonArray();
+            for (Class<?> at = of; at != null && at != widget; at = at.getSuperclass()) {
+                if (!at.isAnonymousClass() && !at.isSynthetic()) {
+                    all.add(at.getName());
+                }
+            }
+            parents.add(name, all);
+        }
     }
 
     /** The class's name; of one without a name its parent's. */
