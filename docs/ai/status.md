@@ -1,8 +1,12 @@
 # Status
 
-Updated 2026-12-26. Keep this short and true: it is what the next session starts from.
+Updated 2026-12-27. Keep this short and true: it is what the next session starts from.
 
-**Goal:** play the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server, properly.
+**Goal 1, main priority (owner, 2026-12-27):** finish the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server:
+completable first, then comfort and looks.
+**Goal 2, on the side (owner, 2026-12-27):** GregTech Modern on Forge 1.20.1. Start with a small test (join, place a few machines and
+pipes, open their screens, compare with the real client), report to the owner how big the job is, then keep going. BMC4 goes
+first for usage, the reference client and pack recording, and GregTech changes must not break it. See [GregTech Modern](#gregtech-modern).
 **Now:** it joins, looks right beside the real client, and the basics of survival work in scripted tests: crafting,
 sleeping, fighting, modded tools and armour, structures and their loot. All 144 quests were completed on the pack's
 official server files by test players using commands to skip travel and grinding ([quest list](../modded/bmc4-quests.md)).
@@ -144,6 +148,10 @@ Not done or not checked:
 - The boat seat is 0.0375 too high. Turning a boat and second passengers weren't tried.
 - Emissive blocks at night, slowdown in flesh and webbing, the huge lily pad and cattail.
 - `/fillbiome` on an old server needs a chunk reload to show.
+
+## GregTech Modern
+
+Goal 2. Nothing tried yet as of 2026-12-27: no server, export or reference instance existed.
 
 ## Other mods, tried alone
 
