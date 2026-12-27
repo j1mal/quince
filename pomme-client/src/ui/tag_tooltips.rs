@@ -85,7 +85,7 @@ fn is_lodestone_compass(item: &str, tag: &Value) -> bool {
 }
 
 /// The tag of a stack with a pack on.
-fn tag_of(stack: &ItemStackData) -> Option<Value> {
+pub(super) fn tag_of(stack: &ItemStackData) -> Option<Value> {
     pomme_modpack::active()?;
     let data = stack.component::<CustomData>()?;
     Some(data.value(&pomme_item::hash::Unnamed)?.to_json())
@@ -154,7 +154,7 @@ pub fn lines(id: &str, tag: Option<&Value>) -> Option<Vec<TooltipLine>> {
             }
             contents(stored)
         }
-        _ => return None,
+        _ => return super::orders::lines(id, tag),
     };
     Some(lines)
 }

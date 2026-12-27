@@ -3092,6 +3092,7 @@ impl AppCore {
                     game.dialog_registry = registry;
                 }
                 NetworkEvent::ItemTags(tags) => {
+                    crate::ui::orders::set_tags(&tags);
                     game.recipe_book.set_item_tags(tags);
                 }
                 NetworkEvent::PlaceablePaintings(paintings) => {
