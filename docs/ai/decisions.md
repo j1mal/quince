@@ -2,6 +2,8 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-27: Bountiful's list of bounties is described, not recorded** (`offer_lists`). The exporter's board is empty, and the
+  rows come from the slots' own tags. Bounties to kill something show the creature's spawn egg where the mod draws the creature.
 - **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).
   Four that count independently make more looks than a recording can hold, and the server tells nobody what they were set to:
   the client keeps it in its own copy of the block, as the mod's screen does.
