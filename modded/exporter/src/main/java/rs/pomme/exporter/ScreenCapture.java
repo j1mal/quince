@@ -69,7 +69,7 @@ final class ScreenCapture {
                         .another(known.getAsJsonObject("choices"));
                 save.run();
             }
-            next(game);
+            ask(game, TourLink.NEXT, screen.getMenu().containerId);
             return;
         }
         tap.listen(game);
@@ -96,7 +96,7 @@ final class ScreenCapture {
         if (session == null) {
             // The server may have opened something that isn't recorded.
             if (++idle % PATIENCE == 0) {
-                ask(game, TourLink.IDLE);
+                ask(game, TourLink.IDLE, 0);
             }
             return;
         }
@@ -111,18 +111,15 @@ final class ScreenCapture {
             done = true;
         }
         if (done) {
+            int menu = session.menu();
             finish();
-            next(game);
+            ask(game, TourLink.NEXT, menu);
         }
     }
 
-    private void next(Minecraft game) {
-        ask(game, TourLink.NEXT);
-    }
-
-    private static void ask(Minecraft game, TourLink what) {
+    private static void ask(Minecraft game, TourLink what, int menu) {
         if (game.getConnection() != null) {
-            game.getConnection().send(what.packet());
+            game.getConnection().send(what.packet(menu));
         }
     }
 

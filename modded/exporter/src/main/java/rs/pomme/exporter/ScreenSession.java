@@ -169,6 +169,11 @@ final class ScreenSession {
         game.getConnection().send(TourLink.AGAIN.packet());
     }
 
+    /** The number the server gave the menu, a byte's worth. */
+    int menu() {
+        return screen.getMenu().containerId;
+    }
+
     Recorder draw(double x, double y) {
         Recorder recorder = new Recorder(game, screen.getGuiLeft(), screen.getGuiTop(), vanilla)
                 .without(ScreenSession::overlay);
