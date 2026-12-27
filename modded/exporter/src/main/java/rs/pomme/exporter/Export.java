@@ -70,6 +70,10 @@ final class Export {
         writeUses(blocks);
         writeRows("items.json", properties.items());
         writeRows("particles.json", properties.particles());
+        JsonObject synced = new SyncTable(this::warn).write(blocks);
+        if (synced != null) {
+            Files.writeString(out.resolve("synced.json"), JSON.toJson(synced));
+        }
         writeRegistries();
         ExporterMod.LOG.info("Exported {} blocks, {} states", blocks.size(), states);
     }
