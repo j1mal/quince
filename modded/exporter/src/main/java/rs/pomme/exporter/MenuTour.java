@@ -69,6 +69,8 @@ final class MenuTour {
 
     private final String player;
     private final Set<String> seen = new HashSet<>();
+    /** Classes of blocks without a block entity that opened a menu. */
+    private final Set<Class<?>> opening = new HashSet<>();
     private Deque<Candidate> left;
     private Candidate open;
     private int wait = START;
@@ -197,8 +199,11 @@ final class MenuTour {
         return name != null && !name.getNamespace().equals("minecraft");
     }
 
-    /** Blocks with a block entity, one of each class: the others share its menu. */
-    private static List<Candidate> blocks() {
+    /**
+     * Blocks with a block entity, one of each class: the others share its menu. Without one, as
+     * workbenches, each may offer something of its own, so all are used once the first opened one.
+     */
+    private List<Candidate> blocks() {
         Set<Class<?>> classes = new HashSet<>();
         List<Candidate> blocks = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
@@ -208,6 +213,12 @@ final class MenuTour {
                     && classes.add(block.getClass())) {
                 blocks.add(new Candidate(BuiltInRegistries.BLOCK.getKey(block).toString(),
                         (visitor, level, spot) -> use(visitor, level, spot, block)));
+            } else if (classes.contains(block.getClass()) && !block.defaultBlockState().hasBlockEntity()) {
+                blocks.add(new Candidate(BuiltInRegistries.BLOCK.getKey(block).toString(), (visitor, level, spot) -> {
+                    if (opening.contains(block.getClass())) {
+                        use(visitor, level, spot, block);
+                    }
+                }));
             }
         }
         return blocks;
@@ -402,6 +413,9 @@ final class MenuTour {
             // Others offer something else at each block.
             Block block = visitor.serverLevel().getBlockState(spot(visitor)).getBlock();
             boolean own = !block.defaultBlockState().hasBlockEntity() && Export.usesItself(block);
+            if (own) {
+                opening.add(block.getClass());
+            }
             return modded(type) && WANTED.matcher(type.toString()).matches()
                     && (seen.add(type + "/" + visitor.containerMenu.slots.size()
                             + (own ? "/" + BuiltInRegistries.BLOCK.getKey(block) : "")) || again);

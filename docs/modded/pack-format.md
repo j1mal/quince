@@ -255,7 +255,9 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   - `choices`: a list to choose from. `lists` has what each item can become, `slot` where that item goes (-1 for one clicked
     in the inventory), `layouts` how a list from so many entries (`from`) is drawn: its `cells`, `images`, `texts`, and what
     differs with the second cell pointed at (`hover`) or `chosen`. Choosing sends `send`; `number` is the menu's number
-    that says which is chosen; `take` are buttons that take the choice.
+    that says which is chosen; `take` are buttons that take the choice. An item with a number in `lists` becomes the
+    others of that one of the `families`. A menu whose blocks each offer something else (Chipped's workbenches) has
+    `lists` and `families` for each block, in `blocks`.
 - `idle.json`: `{"recordings": [{"chance", "ticks"}], "blocks": {name: [states]}}`. The exporter lets every block tick in
   an empty level. A recording has the share of ticks on which something came of it and some of those ticks, each a list of
   particles `[options as in a command, x, y, z, vx, vy, vz]` and sounds `[id, source, x, y, z, volume, pitch]`, from the

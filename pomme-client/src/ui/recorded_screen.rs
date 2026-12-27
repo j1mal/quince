@@ -124,7 +124,7 @@ struct RowImage {
     uv: [f32; 4],
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 struct Text {
     text: String,
     x: f32,
@@ -449,7 +449,58 @@ impl RecordedScreen {
             return None;
         }
         let size = self.sizes.iter().find(|size| size.slots.len() == slots);
-        size.or_else(|| plain(slots))
+        size.or_else(|| self.shortened(slots))
+            .or_else(|| plain(slots))
+    }
+
+    /// The smallest recording with more slots, without its last ones, if those
+    /// are the menu's own. What the player wears changes how many some have.
+    /// Each is made once and kept.
+    fn shortened(&'static self, slots: usize) -> Option<&'static Self> {
+        type Made = HashMap<(usize, usize), &'static RecordedScreen>;
+        static MADE: LazyLock<Mutex<Made>> = LazyLock::new(Default::default);
+        let fits = |screen: &&'static Self| {
+            let left = screen.slots.get(slots..).unwrap_or_default();
+            slots > 0 && !left.is_empty() && left.iter().all(|slot| slot.inventory.is_none())
+        };
+        let all = std::iter::once(self).chain(&self.sizes);
+        let of = all.filter(fits).min_by_key(|screen| screen.slots.len())?;
+        // The player's inventory comes before what may be missing.
+        of.slot_of_inventory(0).filter(|&at| at < slots)?;
+        let mut made = MADE.lock();
+        let key = (std::ptr::from_ref(of) as usize, slots);
+        Some(made.entry(key).or_insert_with(|| {
+            let (kept, left) = of.slots.split_at(slots);
+            // What is drawn on a missing slot goes with it, but not the window.
+            let on = |image: &Image| {
+                let [x, y, w, h] = image.rect;
+                let (x, y) = (x + w / 2.0, y + h / 2.0);
+                let near = |slot: &Slot| {
+                    (slot.x - 2.0..slot.x + 18.0).contains(&x)
+                        && (slot.y - 4.0..slot.y + 18.0).contains(&y)
+                };
+                w <= SLOT_STRIDE && h <= SLOT_STRIDE && left.iter().any(near)
+            };
+            Box::leak(Box::new(Self {
+                width: of.width,
+                height: of.height,
+                title: of.title.clone(),
+                slots: kept.to_vec(),
+                images: of.images.iter().filter(|image| !on(image)).cloned().collect(),
+                bars: Vec::new(),
+                texts: of.texts.clone(),
+                buttons: Vec::new(),
+                looks: Vec::new(),
+                telling: Vec::new(),
+                said: Vec::new(),
+                when: Vec::new(),
+                filled: Vec::new(),
+                ghosts: None,
+                scroll: None,
+                choices: None,
+                sizes: Vec::new(),
+            }))
+        }))
     }
 
     /// Whether anything about it follows the world, and whether that takes
@@ -1397,6 +1448,21 @@ mod tests {
         )));
         assert!(screen.sized_for(1).is_none());
         assert_eq!(screen.sized_for(2).map(RecordedScreen::width), Some(20.0));
+    }
+
+    #[test]
+    fn a_menu_with_fewer_slots_of_its_own_leaves_the_last_out() {
+        let screen: &'static _ = Box::leak(Box::new(read(
+            r#"{"width":50,"height":10,"slots":[[0,0,0,true],[-20,0,-1,true],[-20,18,-1,true]],"texts":[],
+              "images":[{"texture":"a:b","rect":[0,0,50,10],"uv":[0,0,1,1]},
+                        {"texture":"a:b","rect":[-9,15,8,8],"uv":[0,0,1,1]},
+                        {"texture":"a:b","rect":[-9,-3,8,8],"uv":[0,0,1,1]}]}"#,
+        )));
+        let fewer = screen.sized_for(2).unwrap();
+        assert_eq!((fewer.slot_count(), fewer.width(), fewer.images.len()), (2, 50.0, 2));
+        assert!(screen.sized_for(2) == Some(fewer));
+        // The last one left would be the inventory's.
+        assert!(screen.shortened(0).is_none());
     }
 
     #[test]
