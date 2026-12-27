@@ -1,6 +1,8 @@
 //! What a mod's button sends, as the exporter overheard it: messages with
 //! gaps for what belongs to one menu or player, which are filled in here.
 
+use std::collections::HashMap;
+
 use pomme_item::ItemStack;
 use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::{write_block_pos, write_utf, write_varint};
@@ -30,6 +32,8 @@ pub enum Message {
 pub enum Part {
     Hex(String),
     Gap { is: Is, r#as: As },
+    /// What the screen's setting of that name has.
+    Setting { setting: String, r#as: As },
 }
 
 #[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +84,7 @@ pub struct Fill<'a> {
     pub right: bool,
     pub shift: bool,
     pub control: bool,
+    pub settings: &'a HashMap<String, i32>,
 }
 
 impl Fill<'_> {
@@ -117,6 +122,9 @@ impl Fill<'_> {
                     match part {
                         Part::Hex(text) => read_hex(text, &mut out)?,
                         Part::Gap { is, r#as } => self.gap(*is, *r#as, &mut out)?,
+                        Part::Setting { setting, r#as } => {
+                            number(*self.settings.get(setting)?, *r#as, &mut out)?;
+                        }
                     }
                 }
                 Some(GamePacket::CustomPayload {
@@ -168,14 +176,18 @@ impl Fill<'_> {
             Is::Shift => self.shift.into(),
             Is::Control => self.control.into(),
         };
-        match form {
-            As::Int => out.extend(number.to_be_bytes()),
-            As::Varint => write_varint(out, number as u32),
-            As::Byte => out.push(number as u8),
-            _ => return None,
-        }
-        Some(())
+        self::number(number, form, out)
     }
+}
+
+fn number(number: i32, form: As, out: &mut Vec<u8>) -> Option<()> {
+    match form {
+        As::Int => out.extend(number.to_be_bytes()),
+        As::Varint => write_varint(out, number as u32),
+        As::Byte => out.push(number as u8),
+        _ => return None,
+    }
+    Some(())
 }
 
 fn read_hex(text: &str, out: &mut Vec<u8>) -> Option<()> {
@@ -198,7 +210,7 @@ mod tests {
     fn a_buttons_message_is_filled_in() {
         let messages: Vec<Message> = serde_json::from_str(
             r#"[{"channel":"a:b","data":["0501",{"is":"block","as":"long"},{"is":"menu","as":"byte"},
-                  {"is":"entity","as":"varint"},"ff"]},{"button":3}]"#,
+                  {"is":"entity","as":"varint"},"ff",{"setting":"down","as":"byte"}]},{"button":3}]"#,
         )
         .unwrap();
         let at = BlockPos::new(1, 2, 3);
@@ -212,6 +224,7 @@ mod tests {
             right: false,
             shift: false,
             control: false,
+            settings: &HashMap::from([("down".to_owned(), 1)]),
         };
         let sent = fill.messages(&messages);
         let [
@@ -223,7 +236,7 @@ mod tests {
         };
         let mut expected = vec![5, 1];
         write_block_pos(&mut expected, (1, 2, 3));
-        expected.extend([7, 0xAC, 2, 0xFF]);
+        expected.extend([7, 0xAC, 2, 0xFF, 1]);
         assert_eq!((id.as_str(), data), ("a:b", &expected));
         // Nothing goes out half.
         fill.entity = None;

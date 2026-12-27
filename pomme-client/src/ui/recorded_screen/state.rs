@@ -54,7 +54,7 @@ pub struct Place<'a> {
 
 impl Place<'_> {
     /// The fact's value as the exporter writes it; empty if there is none.
-    fn value(&self, fact: &Fact, numbers: &[i16], filled: bool) -> String {
+    pub fn value(&self, fact: &Fact, numbers: &[i16], filled: bool) -> String {
         match fact {
             Fact::Number(at) => numbers.get(*at).map(i16::to_string),
             Fact::Block(property) => self.properties.get(property.as_str()).map(|v| (*v).into()),

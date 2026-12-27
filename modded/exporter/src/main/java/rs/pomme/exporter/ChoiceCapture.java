@@ -58,23 +58,44 @@ final class ChoiceCapture {
 
     JsonObject run() {
         try {
-            for (Slot slot : menu.slots) {
-                if (slot.container instanceof Inventory) {
-                    break;
-                }
-                slot.set(ItemStack.EMPTY);
-            }
-            input = menu.slots.isEmpty() ? null : menu.getSlot(0);
-            Field list = input == null ? null : list();
-            if (list == null) {
-                return null;
-            }
-            pointed = input.container instanceof Inventory;
-            return record(list);
+            Field list = find();
+            return list == null ? null : record(list);
         } catch (Throwable e) {
             warn.accept("choices of " + screen.getClass().getName() + ": " + e);
             return null;
         }
+    }
+
+    /** Adds what this block's menu offers to what is {@code known} of the same menu at another. */
+    void another(JsonObject known) {
+        JsonObject blocks = known.getAsJsonObject("blocks");
+        if (blocks == null || blocks.has(blockName())) {
+            return;
+        }
+        try {
+            Field list = find();
+            if (list != null) {
+                blocks.add(blockName(), lists(list, new TreeMap<>()));
+            }
+        } catch (Throwable e) {
+            warn.accept("choices at " + blockName() + ": " + e);
+        }
+    }
+
+    private String blockName() {
+        return Export.name(BuiltInRegistries.BLOCK.getKey(game.level.getBlockState(block).getBlock()));
+    }
+
+    private Field find() throws IllegalAccessException {
+        for (Slot slot : menu.slots) {
+            if (slot.container instanceof Inventory) {
+                break;
+            }
+            slot.set(ItemStack.EMPTY);
+        }
+        input = menu.slots.isEmpty() ? null : menu.getSlot(0);
+        pointed = input != null && input.container instanceof Inventory;
+        return input == null ? null : list();
     }
 
     private void give(ItemStack stack) {
@@ -100,7 +121,13 @@ final class ChoiceCapture {
         if (fields.isEmpty()) {
             return null;
         }
-        for (Item item : List.of(Items.OAK_LOG, Items.STONE, Items.GLASS, Items.WHITE_WOOL, Items.OAK_PLANKS, Items.COBBLESTONE)) {
+        List<Item> tried = new ArrayList<>(
+                List.of(Items.OAK_LOG, Items.STONE, Items.GLASS, Items.WHITE_WOOL, Items.OAK_PLANKS, Items.COBBLESTONE));
+        if (pointed) {
+            BuiltInRegistries.ITEM.forEach(tried::add);
+            tried.remove(Items.AIR);
+        }
+        for (Item item : tried) {
             give(new ItemStack(item, 16));
             for (Field field : fields) {
                 List<?> list = (List<?>) field.get(menu);
@@ -138,9 +165,9 @@ final class ChoiceCapture {
         return member.canAccess(of) || member.trySetAccessible();
     }
 
-    private JsonObject record(Field list) throws IllegalAccessException {
+    /** What each item can become; {@code sizes} gets an item for each length of list. */
+    private JsonObject lists(Field list, TreeMap<Integer, Item> sizes) throws IllegalAccessException {
         Map<String, JsonArray> lists = new TreeMap<>();
-        TreeMap<Integer, Item> sizes = new TreeMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
             if (item == Items.AIR) {
                 continue;
@@ -166,6 +193,68 @@ final class ChoiceCapture {
             lists.put(Export.name(BuiltInRegistries.ITEM.getKey(item)), row);
             sizes.putIfAbsent(made.size(), item);
         }
+        return families(lists);
+    }
+
+    /** Lists of the same items, each without the one it is for, are kept as one. */
+    private static JsonObject families(Map<String, JsonArray> lists) {
+        JsonArray families = new JsonArray();
+        JsonObject rows = new JsonObject();
+        for (Map.Entry<String, JsonArray> entry : lists.entrySet()) {
+            if (rows.has(entry.getKey())) {
+                continue;
+            }
+            JsonArray family = family(entry.getKey(), entry.getValue(), lists);
+            if (family == null) {
+                rows.add(entry.getKey(), entry.getValue());
+                continue;
+            }
+            for (JsonElement member : family) {
+                rows.addProperty(member.getAsJsonArray().get(0).getAsString(), families.size());
+            }
+            families.add(family);
+        }
+        JsonObject all = new JsonObject();
+        all.add("lists", rows);
+        if (!families.isEmpty()) {
+            all.add("families", families);
+        }
+        return all;
+    }
+
+    /** The family {@code item} belongs to, if each member's list is the others in the same order. */
+    private static JsonArray family(String item, JsonArray list, Map<String, JsonArray> lists) {
+        for (int at = 0; at <= list.size(); at++) {
+            JsonArray family = new JsonArray();
+            for (int i = 0; i <= list.size(); i++) {
+                if (i == at) {
+                    JsonArray self = new JsonArray();
+                    self.add(item);
+                    self.add(1);
+                    family.add(self);
+                }
+                if (i < list.size()) {
+                    family.add(list.get(i));
+                }
+            }
+            boolean all = true;
+            for (int i = 0; all && i < family.size(); i++) {
+                JsonArray others = lists.get(family.get(i).getAsJsonArray().get(0).getAsString());
+                all = others != null && others.size() == list.size();
+                for (int j = 0; all && j < family.size(); j++) {
+                    all = i == j || others.get(j < i ? j : j - 1).equals(family.get(j));
+                }
+            }
+            if (all) {
+                return family;
+            }
+        }
+        return null;
+    }
+
+    private JsonObject record(Field list) throws IllegalAccessException {
+        TreeMap<Integer, Item> sizes = new TreeMap<>();
+        JsonObject lists = lists(list, sizes);
         if (sizes.isEmpty()) {
             return null;
         }
@@ -178,7 +267,13 @@ final class ChoiceCapture {
             layout(all, size.getKey(), (List<?>) list.get(menu));
         }
         send(all, (List<?>) list.get(menu));
-        all.add("lists", ClientExport.JSON.toJsonTree(lists));
+        if (pointed) {
+            JsonObject blocks = new JsonObject();
+            blocks.add(blockName(), lists);
+            all.add("blocks", blocks);
+        } else {
+            lists.entrySet().forEach(entry -> all.add(entry.getKey(), entry.getValue()));
+        }
         return all;
     }
 

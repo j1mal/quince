@@ -3,14 +3,14 @@
 
 use pomme_item::components::CustomData;
 use pomme_protocol::codec::Reader;
-use simdnbt::owned::NbtCompound;
+use simdnbt::owned::{NbtCompound, NbtTag};
 
 use crate::app::phases::in_game::{ContainerScreen, GameState, OpenContainer};
 use crate::audio::AudioEngine;
 use crate::net::sender::PacketSender;
 use crate::player::interaction::HitResult;
 use crate::position::BlockPos;
-use crate::ui::recorded_screen::{Place, State, stock};
+use crate::ui::recorded_screen::{Fact, Place, State, stock};
 
 /// How far from the player a menu's block may be.
 const REACH: f64 = 32.0;
@@ -35,6 +35,10 @@ pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
         Some(HitResult::Entity(hit)) => state.entity = Some(hit.entity_id),
         None => {}
     }
+    state.choices.block = state.block.map(|at| {
+        let block = game.chunk_store.get_block_state(at.x, at.y, at.z);
+        game.block_registry.block_state_data(block).id().to_owned()
+    });
     state
 }
 
@@ -51,8 +55,16 @@ pub fn follow(game: &mut GameState, selected: u8) {
         return;
     };
     let (follows, held) = screen.follows();
-    if !follows {
+    if !follows && state.list.is_none() {
         return;
+    }
+    let held = held || state.list.is_some_and(|(_, layout)| layout.held);
+    for (fact, value) in state.stock.changed.drain(..) {
+        if let Some(at) = state.block
+            && let Some(entity) = game.chunk_store.block_entities.get_mut(&at)
+        {
+            keep(&mut entity.nbt, &fact, value);
+        }
     }
     let mut place = Place {
         held: held.then(|| held_tag(&game.player, selected)).flatten(),
@@ -65,7 +77,26 @@ pub fn follow(game: &mut GameState, selected: u8) {
         let entity = game.chunk_store.block_entities.get(&at);
         place.tag = entity.map(|entity| &entity.nbt);
     }
-    state.follow(screen, &place, data, slots);
+    if let Some((kind, layout)) = state.list {
+        let value = |fact: &str| Fact::parse(fact).map(|fact| place.value(&fact, data, false));
+        let value = |fact: &str| value(fact).unwrap_or_default();
+        state.stock.hear_settings(kind, layout.held, value);
+    }
+    if follows {
+        state.follow(screen, &place, data, slots);
+    }
+}
+
+/// Has the block entity's own tag say what the player just set.
+fn keep(tag: &mut NbtCompound, fact: &str, value: i32) {
+    let Some(name) = fact.strip_prefix("tag.") else {
+        return;
+    };
+    match tag.get_mut(name) {
+        Some(NbtTag::Byte(old)) => *old = value as i8,
+        Some(NbtTag::Int(old)) => *old = value,
+        _ => {}
+    }
 }
 
 fn held_tag(player: &crate::player::LocalPlayer, selected: u8) -> Option<NbtCompound> {

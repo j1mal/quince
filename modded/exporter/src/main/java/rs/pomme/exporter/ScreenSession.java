@@ -192,8 +192,11 @@ final class ScreenSession {
     }
 
     /** Whether it is the code of a mod that draws over others' screens. */
-    private static boolean overlay(Class<?> code) {
-        return OVERLAYS.contains(String.valueOf(code.getModule().getName()));
+    private static boolean overlay(StackWalker.StackFrame code) {
+        // A mixin's code is in the game's own class, under a name like handler$abc000$mod$method.
+        String[] name = code.getMethodName().split("\\$");
+        return OVERLAYS.contains(String.valueOf(code.getDeclaringClass().getModule().getName()))
+                || name.length > 2 && OVERLAYS.contains(name[2]);
     }
 
     private boolean foreign(String from) {
@@ -272,6 +275,7 @@ final class ScreenSession {
             } else {
                 CompoundTag tag = tap.blocks.get(target());
                 String list = tag == null ? null : findGhost("tag", tag, 0);
+                lateGhosts();
                 ghosts = list == null ? "" : list;
                 putSecondGhost();
             }
@@ -318,7 +322,7 @@ final class ScreenSession {
 
     /** Puts sticks in the second place that is no slot, or takes them out again. */
     private boolean putSecondGhost() {
-        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.ghost > 0).toList();
+        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.put != null).toList();
         if (all.size() < 2) {
             return false;
         }
@@ -327,6 +331,34 @@ final class ScreenSession {
         spot(screen.getGuiLeft() + second.x + second.w / 2, screen.getGuiTop() + second.y + second.h / 2);
         screen.getMenu().setCarried(ItemStack.EMPTY);
         return true;
+    }
+
+    /** Those of a screen that shows what was put there only once the server says so, told by the second. */
+    private void lateGhosts() {
+        List<Button> all = looks.get(0).buttons.stream().filter(button -> button.put != null).toList();
+        if (all.size() < 2) {
+            return;
+        }
+        Button second = all.get(1);
+        float w = second.w;
+        float h = second.h;
+        for (Recorder.Drawn item : draw(AWAY, AWAY).items) {
+            float dx = item.x() - second.x;
+            float dy = item.y() - second.y;
+            if (!item.stack().is(Items.STICK) || dx < -1 || dy < -1 || dx > w - 15 || dy > h - 15) {
+                continue;
+            }
+            for (Button button : all) {
+                if (button.w == w && button.h == h) {
+                    button.x += dx;
+                    button.y += dy;
+                    button.w = 16;
+                    button.h = 16;
+                    button.ghost = Math.max(button.ghost, item.stack().getCount());
+                }
+            }
+            return;
+        }
     }
 
     /** The path of the list in which the block keeps them, by their number. */
@@ -868,6 +900,9 @@ final class ScreenSession {
             }
             JsonArray buttons = new JsonArray();
             for (Button button : look.buttons) {
+                if (button.send == null && button.put == null && ofChoices(button)) {
+                    continue;
+                }
                 buttons.add(describe(button, looks.indexOf(look)));
             }
             if (!buttons.isEmpty()) {
@@ -896,6 +931,25 @@ final class ScreenSession {
             first.row.add("choices", choices);
         }
         return first.row;
+    }
+
+    /** Whether the list to choose from has it: a cell, or what takes the choice. */
+    private boolean ofChoices(Button button) {
+        if (choices == null) {
+            return false;
+        }
+        float x = button.x + button.w / 2;
+        float y = button.y + button.h / 2;
+        for (JsonElement layout : choices.getAsJsonArray("layouts")) {
+            for (JsonElement cell : layout.getAsJsonObject().getAsJsonArray("cells")) {
+                float dx = x - cell.getAsJsonArray().get(0).getAsFloat();
+                float dy = y - cell.getAsJsonArray().get(1).getAsFloat();
+                if (dx >= 0 && dy >= 0 && dx <= 16 && dy <= 16) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static JsonArray without(JsonArray images, Set<String> left) {

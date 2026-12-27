@@ -32,7 +32,7 @@ class Recorder extends GuiGraphics {
     private final VanillaTextures vanilla;
     private boolean jei;
     /** Tells what mods add to a screen that isn't theirs. */
-    private Predicate<Class<?>> others = type -> false;
+    private Predicate<StackWalker.StackFrame> others = frame -> false;
 
     Recorder(Minecraft game, int left, int top, VanillaTextures vanilla) {
         super(game, game.renderBuffers().bufferSource());
@@ -56,7 +56,7 @@ class Recorder extends GuiGraphics {
     }
 
     /** Leaves out what {@code others}' code draws. */
-    Recorder without(Predicate<Class<?>> others) {
+    Recorder without(Predicate<StackWalker.StackFrame> others) {
         this.others = others;
         return this;
     }
@@ -72,7 +72,7 @@ class Recorder extends GuiGraphics {
     /** JEI draws its own list around every screen, which isn't the screen's. */
     private boolean foreign() {
         return !jei && StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames
-                .anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.") || others.test(frame.getDeclaringClass())));
+                .anyMatch(frame -> frame.getClassName().startsWith("mezz.jei.") || others.test(frame)));
     }
 
     private float[] place(float x, float y) {

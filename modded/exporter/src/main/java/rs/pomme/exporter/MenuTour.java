@@ -357,6 +357,24 @@ final class MenuTour {
         if (!level.addFreshEntity(entity)) {
             return;
         }
+        greet(visitor, entity);
+        // Some only deal with who wears their own kind's mask.
+        String mod = EntityType.getKey(type).getNamespace();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (visitor.containerMenu != visitor.inventoryMenu) {
+                break;
+            }
+            if (BuiltInRegistries.ITEM.getKey(item).getNamespace().equals(mod)
+                    && item instanceof net.minecraft.world.item.ArmorItem armor
+                    && armor.getEquipmentSlot() == net.minecraft.world.entity.EquipmentSlot.HEAD) {
+                visitor.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(item));
+                greet(visitor, entity);
+            }
+        }
+    }
+
+    /** Clicks on it, then sneaking. */
+    private static void greet(ServerPlayer visitor, Entity entity) {
         for (boolean sneaking : new boolean[] {false, true}) {
             if (visitor.containerMenu == visitor.inventoryMenu && entity.isAlive()) {
                 visitor.stopRiding();
@@ -381,8 +399,12 @@ final class MenuTour {
             net.minecraft.resources.ResourceLocation type =
                     BuiltInRegistries.MENU.getKey(visitor.containerMenu.getType());
             // Some come in several sizes.
+            // Others offer something else at each block.
+            Block block = visitor.serverLevel().getBlockState(spot(visitor)).getBlock();
+            boolean own = !block.defaultBlockState().hasBlockEntity() && Export.usesItself(block);
             return modded(type) && WANTED.matcher(type.toString()).matches()
-                    && (seen.add(type + "/" + visitor.containerMenu.slots.size()) || again);
+                    && (seen.add(type + "/" + visitor.containerMenu.slots.size()
+                            + (own ? "/" + BuiltInRegistries.BLOCK.getKey(block) : "")) || again);
         } catch (Throwable e) {
             ExporterMod.LOG.warn("Menu of {}: {}", what.name, e.toString());
             return false;
