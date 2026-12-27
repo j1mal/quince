@@ -38,6 +38,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.coremod.api.ASMAPI;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLLoader;
+import net.minecraftforge.server.ServerLifecycleHooks;
 
 /** One run of the export: every file in docs/modded/pack-format.md. */
 final class Export {
@@ -75,6 +76,10 @@ final class Export {
         JsonObject synced = new SyncTable(this::warn).write(blocks);
         if (synced != null) {
             Files.writeString(out.resolve("synced.json"), JSON.toJson(synced));
+        }
+        JsonObject widgets = new WidgetTable(ServerLifecycleHooks.getCurrentServer().overworld(), this::warn).write(blocks);
+        if (widgets != null) {
+            Files.writeString(out.resolve("widgets.json"), JSON.toJson(widgets));
         }
         writeRegistries();
         ExporterMod.LOG.info("Exported {} blocks, {} states", blocks.size(), states);
