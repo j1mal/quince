@@ -1548,7 +1548,11 @@ impl MainMenu {
         self.set_chunk_fade((secs * 1000.0 / chunk_fade_ms(1) as f32).round() as u8);
     }
 
+    /// None with a mod pack: 1.20.1 shows chunks at once.
     pub fn chunk_fade_ms(&self) -> u32 {
+        if pomme_modpack::active().is_some() {
+            return 0;
+        }
         chunk_fade_ms(self.chunk_fade)
     }
 
