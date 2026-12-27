@@ -12,12 +12,15 @@ use pomme_registry::builtin::BlockEntityKind;
 use serde::Deserialize;
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
-use super::PropMap;
 use super::condition::Condition;
 use super::model::{BakedModel, BakedQuad, Direction};
 use super::render_assets::Tint;
+use super::{BlockStateTable, PropMap};
 use crate::net::NetworkEvent;
+use crate::net::registry_holder::RegistryHolder;
 use crate::position::BlockPos;
+use crate::world::block_entity::StoredBlockEntity;
+use crate::world::chunk::ChunkStore;
 
 const CHANNEL: &str = "ldlib:networking";
 /// `SPacketManagedPayload`'s number in [`CHANNEL`].
@@ -213,8 +216,8 @@ pub fn quads(model: &BakedModel, placed: Option<&Placed>) -> Option<Vec<BakedQua
 
 /// The looks of the blocks in `column`.
 pub fn in_column(
-    chunks: &crate::world::chunk::ChunkStore,
-    states: super::BlockStateTable,
+    chunks: &ChunkStore,
+    states: BlockStateTable,
     column: crate::position::ChunkPos,
 ) -> HashMap<[i32; 3], Placed> {
     if TABLE.raw.blocks.is_empty() {
@@ -384,12 +387,41 @@ fn named_nbt(data: &mut Reader) -> Option<Option<NbtCompound>> {
     data.bytes(usize::from(name)).ok()?;
     data.skip_nbt_payload(kind, 0).ok()?;
     let nbt = simdnbt::owned::read(&mut std::io::Cursor::new(data.since(start))).ok()?;
-    Some(Some(nbt.unwrap().as_compound()))
+    match nbt {
+        simdnbt::owned::Nbt::Some(nbt) => Some(Some(nbt.as_compound())),
+        simdnbt::owned::Nbt::None => Some(None),
+    }
+}
+
+/// Takes `changes` in, and says whether the block must be drawn again. Like
+/// the game, drops those of a block that isn't there.
+pub fn take(
+    chunks: &mut ChunkStore,
+    states: BlockStateTable,
+    registries: &RegistryHolder,
+    changes: &Changes,
+) -> bool {
+    let at = changes.pos;
+    let state = chunks.get_block_state(at.x, at.y, at.z);
+    let block = states.block_state_data(state).id();
+    if !is_synced(block) {
+        return false;
+    }
+    // One just placed tells of itself before the server sends its data.
+    let known = chunks.block_entities.get(&at);
+    if let Some(kind) = changes.kind
+        && known.is_none_or(|known| known.kind != kind)
+    {
+        let entity = StoredBlockEntity::loaded(kind, NbtCompound::new(), registries);
+        chunks.block_entities.insert(at, entity);
+    }
+    let entity = chunks.block_entities.get_mut(&at);
+    entity.is_some_and(|entity| apply(block, &mut entity.nbt, changes))
 }
 
 /// Writes `changes` into the data of `block`'s block entity, and says whether
 /// the block looks different now.
-pub fn apply(block: &str, nbt: &mut NbtCompound, changes: &Changes) -> bool {
+fn apply(block: &str, nbt: &mut NbtCompound, changes: &Changes) -> bool {
     let before = placed(block, nbt);
     merge(nbt, changes);
     placed(block, nbt) != before

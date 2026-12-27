@@ -3565,31 +3565,13 @@ impl AppCore {
                     }
                 }
                 NetworkEvent::SyncedFields(changes) => {
-                    let at = changes.pos;
-                    let state = game.chunk_store.get_block_state(at.x, at.y, at.z);
-                    let block = game.block_registry.block_state_data(state).id();
-                    // One just placed tells of itself before the server's own
-                    // data.
-                    let loaded = game
-                        .chunk_store
-                        .get_chunk(&crate::position::ChunkPos::containing(at));
-                    if loaded.is_some()
-                        && crate::world::block::synced::is_synced(block)
-                        && (game.chunk_store.block_entities.get(&at))
-                            .is_none_or(|old| Some(old.kind) != changes.kind)
-                        && let Some(kind) = changes.kind
-                    {
-                        let entity = crate::world::block_entity::StoredBlockEntity::loaded(
-                            kind,
-                            simdnbt::owned::NbtCompound::new(),
-                            &game.registries,
-                        );
-                        game.chunk_store.block_entities.insert(at, entity);
-                    }
-                    let entity = game.chunk_store.block_entities.get_mut(&at);
-                    if entity.is_some_and(|entity| {
-                        crate::world::block::synced::apply(block, &mut entity.nbt, &changes)
-                    }) {
+                    let states = game.block_registry.block_state_table();
+                    if crate::world::block::synced::take(
+                        &mut game.chunk_store,
+                        states,
+                        &game.registries,
+                        &changes,
+                    ) {
                         redraw_mimic(game, &mut priority_remesh, changes.pos);
                     }
                 }
