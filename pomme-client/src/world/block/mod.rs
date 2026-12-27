@@ -26,6 +26,7 @@ pub(crate) mod pictures;
 pub mod render_assets;
 mod render_props;
 pub mod sound;
+pub mod synced;
 pub mod tag_models;
 mod trim_models;
 

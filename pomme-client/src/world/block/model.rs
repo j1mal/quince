@@ -634,6 +634,17 @@ pub struct BakedQuad {
 pub struct BakedModel {
     pub quads: Vec<BakedQuad>,
     pub is_full_cube: bool,
+    /// Its parts, if a block entity decides which are drawn. `quads` are then
+    /// those of one alone.
+    pub states: Option<Arc<super::synced::States>>,
+}
+
+impl BakedModel {
+    /// Every quad it can show.
+    pub fn all_quads(&self) -> impl Iterator<Item = &BakedQuad> {
+        let states = self.states.iter().flat_map(|states| &states.parts);
+        self.quads.iter().chain(states.flat_map(|(_, quads)| quads))
+    }
 }
 
 /// Vanilla `WeightedVariants`: a state's models, one picked per block by
@@ -1440,6 +1451,7 @@ fn bake_entity_item_model(
     BakedModel {
         quads,
         is_full_cube: false,
+        states: None,
     }
 }
 
@@ -1565,6 +1577,7 @@ fn bake_decorated_pot_item_model(gui: DisplayTransform, gui_light: GuiLight) -> 
     BakedModel {
         quads,
         is_full_cube: false,
+        states: None,
     }
 }
 
@@ -1647,6 +1660,7 @@ fn bake_chest_item_model(tex: &str, gui: DisplayTransform, gui_light: GuiLight) 
     BakedModel {
         quads,
         is_full_cube: false,
+        states: None,
     }
 }
 
@@ -2196,6 +2210,8 @@ fn bake_resolved_model(
 ) -> Option<BakedModel> {
     let rotation = (rot_x != 0 || rot_y != 0).then(|| model_rotation(rot_x, rot_y));
     let mut quads = Vec::new();
+    let states = custom::bake_states(resolved, rotation, tint).map(Arc::new);
+    quads.extend(states.iter().flat_map(|states| states.quads(None)));
     custom::bake_mesh(resolved, rotation, &mut quads);
     for part in &resolved.custom.models {
         if let Some(mut part) = bake_resolved_model(part, rot_x, rot_y, uvlock, tint) {
@@ -2283,13 +2299,14 @@ fn bake_resolved_model(
         }
     }
 
-    if quads.is_empty() {
+    if quads.is_empty() && states.is_none() {
         return None;
     }
 
     Some(BakedModel {
         is_full_cube: check_full_cube(&quads),
         quads,
+        states,
     })
 }
 
@@ -2627,10 +2644,17 @@ fn face_textures_base(
 }
 
 fn apply_block_tints(model: &mut BakedModel, block_name: &str) {
-    for quad in &mut model.quads {
+    let states = model.states.as_mut().and_then(Arc::get_mut);
+    let parts = states.map(|states| states.parts.iter_mut());
+    let quads = parts.into_iter().flatten().flat_map(|(_, quads)| quads);
+    for quad in model.quads.iter_mut().chain(quads) {
         quad.tint = quad.tint_index.map_or(Tint::None, |index| {
             determine_tint(block_name, index, Some(quad.texture.name()))
         });
+    }
+    // One alone may have a colour of its own.
+    if let Some(states) = &model.states {
+        model.quads = states.quads(None);
     }
 }
 
@@ -2687,6 +2711,7 @@ mod tests {
             Arc::new(BakedModel {
                 quads: Vec::new(),
                 is_full_cube: true,
+                states: None,
             })
         };
         WeightedModels::new(weights.iter().map(|&weight| (model(), weight)).collect()).unwrap()
@@ -3326,6 +3351,7 @@ mod tests {
                 },
             ],
             is_full_cube: false,
+            states: None,
         };
 
         apply_block_tints(&mut model, "fern");

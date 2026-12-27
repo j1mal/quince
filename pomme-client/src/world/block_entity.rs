@@ -467,6 +467,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         || crate::world::cauldrons::is_cauldron(name)
         || crate::world::paintings::is_painting(name)
         || crate::world::mimics::is_mimic(name)
+        || crate::world::block::synced::is_synced(name)
         || crate::world::block::tag_models::is_drawn(name)
         || matches!(
         name,

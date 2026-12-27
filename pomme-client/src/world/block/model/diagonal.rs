@@ -162,6 +162,7 @@ mod tests {
         let model = BakedModel {
             quads: vec![quad],
             is_full_cube: false,
+            states: None,
         };
         MultipartEntry {
             when: Condition::parse(Some(&when)).unwrap(),

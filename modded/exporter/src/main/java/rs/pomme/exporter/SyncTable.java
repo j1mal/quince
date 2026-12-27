@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.IdMap;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.StateHolder;
@@ -27,6 +28,9 @@ import net.minecraft.world.level.block.state.properties.Property;
 final class SyncTable {
     private static final String LIBRARY = "com.lowdragmc.lowdraglib.syncdata.";
     private static final String MACHINE = "com.gregtechceu.gtceu.api.machine.MachineDefinition";
+
+    /** More than any machine's model uses. */
+    private static final int TINTS = 16;
 
     private final Consumer<String> warn;
 
@@ -70,6 +74,8 @@ final class SyncTable {
         }
         try {
             table.add("looks", looks());
+            machines(blocks, table);
+            table.add("colors", colors(blocks));
         } catch (ClassNotFoundException e) {
             // LDLib without GregTech.
         } catch (Throwable e) {
@@ -108,13 +114,66 @@ final class SyncTable {
     /** By number, the properties a machine's model is chosen by. */
     private static JsonArray looks() throws ReflectiveOperationException {
         JsonArray result = new JsonArray();
-        for (Object look : (Iterable<?>) Class.forName(MACHINE).getField("RENDER_STATE_REGISTRY").get(null)) {
+        for (Object look : looksById(Class.forName(MACHINE))) {
             JsonObject row = new JsonObject();
             ((StateHolder<?, ?>) look).getValues().forEach((property, value) -> row.add(property.getName(),
                     new JsonPrimitive(text(property, value))));
             result.add(row);
         }
         return result;
+    }
+
+    /** By block, the look of a new machine. */
+    private static void machines(List<Export.BlockEntry> blocks, JsonObject table) throws ReflectiveOperationException {
+        Class<?> machine = Class.forName("com.gregtechceu.gtceu.api.block.IMachineBlock");
+        Class<?> type = Class.forName(MACHINE);
+        IdMap<Object> numbers = looksById(type);
+        JsonObject first = new JsonObject();
+        for (Export.BlockEntry entry : blocks) {
+            if (!machine.isInstance(entry.block())) {
+                continue;
+            }
+            Object definition = machine.getMethod("getDefinition").invoke(entry.block());
+            first.addProperty(entry.name(), numbers.getId(type.getMethod("defaultRenderState").invoke(definition)));
+        }
+        table.add("first_looks", first);
+    }
+
+    /** By block, then tint index, the colours of a new machine that aren't white. */
+    private JsonObject colors(List<Export.BlockEntry> blocks) throws ReflectiveOperationException {
+        Class<?> holder = Class.forName("com.gregtechceu.gtceu.api.machine.IMachineBlockEntity");
+        Method machine = holder.getMethod("getMetaMachine");
+        Method tint = Class.forName("com.gregtechceu.gtceu.api.machine.MetaMachine").getMethod("tintColor", int.class);
+        JsonObject result = new JsonObject();
+        for (Export.BlockEntry entry : blocks) {
+            if (!(entry.block() instanceof EntityBlock maker)) {
+                continue;
+            }
+            try {
+                BlockEntity made = maker.newBlockEntity(BlockPos.ZERO, entry.states().get(0));
+                if (!holder.isInstance(made)) {
+                    continue;
+                }
+                JsonObject row = new JsonObject();
+                for (int index = 0; index < TINTS; index++) {
+                    int color = (int) tint.invoke(machine.invoke(made), index) & 0xFFFFFF;
+                    if (color != 0xFFFFFF) {
+                        row.addProperty(Integer.toString(index), color);
+                    }
+                }
+                if (row.size() > 0) {
+                    result.add(entry.name(), row);
+                }
+            } catch (Throwable e) {
+                warn.accept(entry.name() + ": colours of a machine: " + e);
+            }
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static IdMap<Object> looksById(Class<?> type) throws ReflectiveOperationException {
+        return (IdMap<Object>) type.getField("RENDER_STATE_REGISTRY").get(null);
     }
 
     @SuppressWarnings("unchecked")
