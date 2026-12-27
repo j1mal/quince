@@ -51,7 +51,9 @@ impl Lists {
     fn of(&self, item: &str) -> impl Iterator<Item = &(String, i32)> {
         let (list, own) = match self.lists.get(item) {
             Some(Listed::Own(list)) => (list.as_slice(), true),
-            Some(Listed::Family(at)) => (self.families.get(*at).map_or(&[][..], Vec::as_slice), false),
+            Some(Listed::Family(at)) => {
+                (self.families.get(*at).map_or(&[][..], Vec::as_slice), false)
+            }
             None => (&[][..], true),
         };
         list.iter().filter(move |(name, _)| own || name != item)

@@ -31,9 +31,15 @@ pub enum Message {
 #[serde(untagged)]
 pub enum Part {
     Hex(String),
-    Gap { is: Is, r#as: As },
+    Gap {
+        is: Is,
+        r#as: As,
+    },
     /// What the screen's setting of that name has.
-    Setting { setting: String, r#as: As },
+    Setting {
+        setting: String,
+        r#as: As,
+    },
 }
 
 #[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

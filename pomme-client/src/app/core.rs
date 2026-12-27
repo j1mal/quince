@@ -221,9 +221,7 @@ fn sync_block_entities(
     // repeats a block that was used, but not what its entity holds.
     let before = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
     let before = game.block_registry.block_state_data(before);
-    if before.id() == block_state_data.id()
-        && game.chunk_store.block_entities.get(&pos).is_some()
-    {
+    if before.id() == block_state_data.id() && game.chunk_store.block_entities.get(&pos).is_some() {
         return;
     }
     crate::world::block_entity::sync_block_entity(

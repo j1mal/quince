@@ -486,7 +486,12 @@ impl RecordedScreen {
                 height: of.height,
                 title: of.title.clone(),
                 slots: kept.to_vec(),
-                images: of.images.iter().filter(|image| !on(image)).cloned().collect(),
+                images: of
+                    .images
+                    .iter()
+                    .filter(|image| !on(image))
+                    .cloned()
+                    .collect(),
                 bars: Vec::new(),
                 texts: of.texts.clone(),
                 buttons: Vec::new(),
@@ -652,7 +657,12 @@ fn place_of(name: &str) -> Option<u16> {
 fn own_pictures(kind: &stock::Kind) -> Vec<(u16, [f32; 4])> {
     let settings = kind.settings.iter().filter_map(|setting| {
         let texture = place_of(&setting.texture)?;
-        Some(setting.faces.iter().map(move |face| (texture, setting.uv(face))))
+        Some(
+            setting
+                .faces
+                .iter()
+                .map(move |face| (texture, setting.uv(face))),
+        )
     });
     settings.flatten().collect()
 }
@@ -740,11 +750,7 @@ pub fn build(
                     &kept
                 }
             };
-            view.images(
-                images,
-                scroll.map(|scroll| (scroll, state.scroll)),
-                slots,
-            );
+            view.images(images, scroll.map(|scroll| (scroll, state.scroll)), slots);
             view.texts(&shown.texts, state);
         }
     }
@@ -1213,7 +1219,11 @@ impl View<'_> {
             if self.own_button([x, y, w, h], &face.tip, image) {
                 state.stock.turn(setting, layout.held);
                 state.pressed = true;
-                let set = if layout.held { &kind.set_held } else { &kind.set };
+                let set = if layout.held {
+                    &kind.set_held
+                } else {
+                    &kind.set
+                };
                 let set = self.fill(state, None, false).messages(set);
                 state.outbox.extend(set);
             }
@@ -1473,7 +1483,10 @@ mod tests {
                         {"texture":"a:b","rect":[-9,-3,8,8],"uv":[0,0,1,1]}]}"#,
         )));
         let fewer = screen.sized_for(2).unwrap();
-        assert_eq!((fewer.slot_count(), fewer.width(), fewer.images.len()), (2, 50.0, 2));
+        assert_eq!(
+            (fewer.slot_count(), fewer.width(), fewer.images.len()),
+            (2, 50.0, 2)
+        );
         assert!(screen.sized_for(2) == Some(fewer));
         // The last one left would be the inventory's.
         assert!(screen.shortened(0).is_none());
