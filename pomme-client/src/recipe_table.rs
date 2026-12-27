@@ -9,6 +9,10 @@ use pomme_registry::Registry;
 use pomme_registry::builtin::ItemKind;
 use serde::Deserialize;
 
+mod capped;
+
+pub use capped::learn_tags;
+
 static TABLE: OnceLock<RecipeTable> = OnceLock::new();
 static LOADING: OnceLock<()> = OnceLock::new();
 
@@ -51,6 +55,8 @@ pub fn get() -> Option<&'static RecipeTable> {
 pub struct RecipeTable {
     pub categories: Vec<Category>,
     ingredients: Vec<Vec<Ingredient>>,
+    /// The lists of `ingredients` the export cut short.
+    capped: Vec<u32>,
     drawings: Vec<Drawing>,
     /// Each recipe's category and place in it.
     places: Vec<(u32, u32)>,
@@ -180,6 +186,9 @@ fn ingredient(raw: RawIngredient) -> Option<Ingredient> {
 
 impl RecipeTable {
     fn new<'a>(raw: Raw, items: impl Iterator<Item = &'a str>) -> Self {
+        let lists = (0..).zip(&raw.ingredients);
+        let capped = lists.filter(|(_, list)| list.len() == capped::CAP);
+        let capped = capped.map(|(number, _)| number).collect();
         let ingredients = raw.ingredients.into_iter();
         let ingredients: Vec<Vec<Ingredient>> = ingredients
             .map(|list| list.into_iter().filter_map(ingredient).collect())
@@ -187,6 +196,7 @@ impl RecipeTable {
         let mut table = Self {
             categories: Vec::new(),
             ingredients,
+            capped,
             drawings: raw.drawings,
             places: Vec::new(),
             made_by: HashMap::new(),
@@ -270,7 +280,13 @@ impl RecipeTable {
     pub fn about(&self, kind: ItemKind, uses: bool) -> Vec<(usize, Vec<u32>)> {
         let by = if uses { &self.used_by } else { &self.made_by };
         let mut found: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
-        for &place in by.get(&kind).into_iter().flatten() {
+        let mut places = by.get(&kind).cloned().unwrap_or_default();
+        if uses {
+            places.extend(capped::rest(self).used_by(kind));
+            places.sort_unstable();
+            places.dedup();
+        }
+        for place in places {
             let (category, _) = self.places[place as usize];
             found.entry(category as usize).or_default().push(place);
         }
@@ -329,6 +345,7 @@ impl RecipeTable {
 /// What a crafting recipe wants in each place of its grid, row by row, three
 /// to a row; an empty list for nothing.
 pub fn crafting_grid(table: &RecipeTable, recipe: &Recipe) -> [Vec<ItemKind>; 9] {
+    let rest = capped::rest(table);
     let mut grid: [Vec<ItemKind>; 9] = Default::default();
     for slot in recipe.slots.iter().filter(|slot| slot.role == Role::Input) {
         let (column, row) = ((slot.x / 18.0) as usize, (slot.y / 18.0) as usize);
@@ -339,6 +356,7 @@ pub fn crafting_grid(table: &RecipeTable, recipe: &Recipe) -> [Vec<ItemKind>; 9]
                     Ingredient::Item { stack, .. } => Some(stack.kind),
                     Ingredient::Other(_) => None,
                 })
+                .chain(rest.more(slot.ingredients).iter().copied())
                 .collect();
         }
     }

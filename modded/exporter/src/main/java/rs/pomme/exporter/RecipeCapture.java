@@ -34,8 +34,8 @@ import net.minecraft.world.item.ItemStack;
  */
 @JeiPlugin
 public final class RecipeCapture implements IModPlugin {
-    /** Ingredients kept per slot: a tag of every plank is of no use whole. */
-    private static final int ALTERNATIVES = 64;
+    /** Ingredients kept per slot. Big packs have hundreds of planks, and any of them must fit. */
+    private static final int ALTERNATIVES = 4096;
 
     private static IJeiRuntime runtime;
 
