@@ -282,6 +282,8 @@ impl Click {
 pub struct StackInfo {
     pub item: String,
     pub count: i32,
+    /// A tool's wear and what breaks it, none for other items.
+    pub durability: Option<(i32, i32)>,
     /// The component types the stack's patch adds.
     pub components: Vec<String>,
 }
@@ -292,6 +294,7 @@ impl StackInfo {
         Some(Self {
             item: crate::player::inventory::item_resource_name(data.kind),
             count: data.count,
+            durability: data.durability(),
             components: data
                 .component_patch
                 .iter()
@@ -413,6 +416,7 @@ pub struct ItemEntityInfo {
     pub id: i32,
     pub item: String,
     pub count: i32,
+    pub position: [f64; 3],
 }
 
 #[derive(Debug, Serialize)]
@@ -497,6 +501,7 @@ pub fn entities(game: &GameState) -> EntitiesInfo {
             id,
             item: item.item_name.clone(),
             count: item.count,
+            position: item.position.to_array(),
         })
         .collect();
     EntitiesInfo { living, items }
@@ -517,6 +522,8 @@ pub struct PlayerInfo {
     pub hand: bool,
     /// The dimension, e.g. `overworld`.
     pub dimension: String,
+    /// The biome the player is in, e.g. `swamp`.
+    pub biome: String,
     pub day_time: u64,
     pub position: [f64; 3],
     /// Yaw and pitch, in degrees.
@@ -548,6 +555,10 @@ pub fn player(game: &GameState) -> PlayerInfo {
         sky_flash: game.sky_flashing(),
         hand: crate::app::phases::in_game::renders_first_person_hand(game),
         dimension: bare(&game.dimension),
+        biome: biome(
+            game,
+            [player.position.x, player.position.y, player.position.z].map(|v| v.floor() as i32),
+        ),
         day_time: game.sky_state.day_time,
         position: [player.position.x, player.position.y, player.position.z],
         rotation: [player.look_dir.y_rot_deg(), player.look_dir.x_rot_deg()],
