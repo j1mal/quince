@@ -152,6 +152,8 @@ Not done or not checked:
 ## GregTech Modern
 
 Goal 2. Nothing tried yet as of 2026-12-27: no server, export or reference instance existed.
+A second Claude session on another account does this work, in the worktree `../lanes/d/pomme` (server port 25614). The lead session alone
+merges its branches, when the owner asks, and edits this file.
 
 ## Other mods, tried alone
 
