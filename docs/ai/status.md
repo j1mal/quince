@@ -134,8 +134,10 @@ Known problems:
   renderer draws (about 370: chests, trophies, signs) are lit without corner shadows (five compared in the open, in a corner and in the dark). Blocks that glow by themselves (Cataclysm's altars and
   egg, ender residue, the transmutation table, fiery blocks and more) are drawn at full light; Blue Skies' ores stay dark, as they mostly do in the real client, where their glow comes and goes.
   The record lies on a jukebox and turns while it plays.
-  **Being done,** the missing parts: notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, plants in hanging pots
-  and flower boxes, ceiling banners. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, Cataclysm's altar of
+  Clock hands, blackboards' drawings,
+  banners under ceilings, and jars and cages (liquids, fish, vanilla's mobs) show too; most of the 82 liquids and clocks outside the overworld were only tested in code. Open: mods' mobs in jars and
+  cages (nothing is drawn), caught mobs' hopping and floating, their held items and armour, a rabbit is too big; still missing: notice board, wind vane, hourglass, bubble block,
+  plants in hanging pots and flower boxes. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, Cataclysm's altar of
   fire and heads. The foot end of Comforts' sleeping bags is missing. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
 - A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
