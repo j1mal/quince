@@ -87,6 +87,15 @@ pub(super) fn holds_water(block: &str) -> bool {
     is_modded(block) && WATER.contains(block)
 }
 
+/// The sides a mod's block doesn't draw against its own kind, a bit for each
+/// `Direction`: `None` for one that draws them all, or if an older export says
+/// nothing of it.
+pub(super) fn culls_same(block: &str) -> Option<u8> {
+    static CULLS: LazyLock<HashMap<String, u8>> =
+        LazyLock::new(|| pack_table("culls_same").unwrap_or_default());
+    CULLS.get(block).copied().filter(|_| is_modded(block))
+}
+
 /// Whether a click on a mod's block is the block's to take. What it does with
 /// it is known only to the mod; without this the off hand would click it too,
 /// and switch a switch straight back.

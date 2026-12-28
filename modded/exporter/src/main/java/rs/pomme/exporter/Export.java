@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -68,6 +69,7 @@ final class Export {
         writeRows("movement.json", properties.movement(blocks));
         writeWater(blocks);
         writeUses(blocks);
+        writeCulls(blocks);
         writeRows("items.json", properties.items());
         writeRows("particles.json", properties.particles());
         JsonObject synced = new SyncTable(this::warn).write(blocks);
@@ -268,6 +270,38 @@ final class Export {
             }
         }
         Files.writeString(out.resolve("uses.json"), JSON.toJson(names));
+    }
+
+    /**
+     * Blocks that don't draw their sides against another of their kind, as glass and ice, by a bit for each
+     * {@link Direction}. Left out if it depends on the state, as with panes.
+     */
+    private void writeCulls(List<BlockEntry> blocks) throws IOException {
+        JsonObject rows = new JsonObject();
+        for (BlockEntry entry : blocks) {
+            if (!entry.name().contains(":")) {
+                continue;
+            }
+            try {
+                int sides = culls(entry.states().get(0));
+                if (sides != 0 && entry.states().stream().allMatch(state -> culls(state) == sides)) {
+                    rows.addProperty(entry.name(), sides);
+                }
+            } catch (Throwable e) {
+                warn(entry.name() + ": sides against its own kind: " + e);
+            }
+        }
+        Files.writeString(out.resolve("culls_same.json"), JSON.toJson(rows));
+    }
+
+    private static int culls(BlockState state) {
+        int sides = 0;
+        for (Direction side : Direction.values()) {
+            if (state.skipRendering(state, side)) {
+                sides |= 1 << side.ordinal();
+            }
+        }
+        return sides;
     }
 
     private void writeRows(String file, Map<String, JsonObject> rows) throws IOException {

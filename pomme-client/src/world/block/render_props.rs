@@ -152,6 +152,9 @@ fn shades(data: &BlockStateData) -> bool {
 /// snow on every side, mangrove roots only above and below, panes and bars
 /// (`IronBarsBlock`) also where they join.
 fn culls_same(data: &BlockStateData, direction: Direction) -> bool {
+    if let Some(sides) = super::modded::culls_same(data.id()) {
+        return sides & 1 << direction as u8 != 0;
+    }
     match data.id() {
         "mangrove_roots" => matches!(direction, Direction::Up | Direction::Down),
         id if id.ends_with("_pane") || id.ends_with("_bars") => {
