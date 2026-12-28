@@ -3,6 +3,7 @@
 //! biome is there, after vanilla's part of `map_item_data`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use simdnbt::owned::{NbtCompound, NbtTag};
 
@@ -121,6 +122,15 @@ impl Tints {
         }
     }
 
+    /// Asks for all colours again.
+    pub fn recolor(&mut self, color: impl Fn(&str, &str) -> [f32; 3]) {
+        for (&texel, made) in &mut self.colors {
+            if let Some((block, biome)) = parts(texel) {
+                *made = color(&self.blocks[block], &self.biomes[biome]);
+            }
+        }
+    }
+
     /// Colours a map's picture; `packed` are its colours, `plain` turns one
     /// into RGBA.
     pub fn apply(&self, packed: &[u8], picture: &mut [u8], plain: impl Fn(u8) -> [u8; 4]) {
@@ -157,8 +167,17 @@ fn is_low_plant(block: &str) -> bool {
     block == "minecraft:grass"
 }
 
+/// The colour of a block in a biome, by `climates` and the grass's, leaves'
+/// and dry leaves' colour maps.
+pub fn colors(
+    climates: Arc<HashMap<u32, BiomeClimate>>,
+    (grass, foliage, dry): (Arc<Colormap>, Arc<Colormap>, Arc<Colormap>),
+) -> impl Fn(&str, &str) -> [f32; 3] {
+    move |block, biome| color_of(block, biome, &climates, (&grass, &foliage, &dry))
+}
+
 /// `BlockColors.getColor` of a 1.20.1 block in a biome.
-pub fn color_of(
+fn color_of(
     block: &str,
     biome: &str,
     climates: &HashMap<u32, BiomeClimate>,
@@ -317,6 +336,8 @@ mod tests {
         });
         assert_eq!(tints.colors.len(), 1);
         assert_eq!(tints.texels[126 * SIDE + 5], 0x12);
+        tints.recolor(|_, _| [0.25; 3]);
+        assert_eq!(tints.colors[&0x12], [0.25; 3]);
     }
 
     #[test]

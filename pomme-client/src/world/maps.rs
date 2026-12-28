@@ -181,6 +181,19 @@ impl Maps {
     }
 }
 
+impl Maps {
+    /// The biomes have other colours, as with a season.
+    pub fn recolor(&mut self, tint: impl Fn(&str, &str) -> [f32; 3]) {
+        for map in self.maps.values_mut() {
+            if let Some(tints) = &mut map.tints {
+                tints.recolor(&tint);
+                self.clock += 1;
+                map.version = self.clock;
+            }
+        }
+    }
+}
+
 /// `MapItem.getMapId`, of a filled map alone.
 pub fn id_of(stack: &ItemStackData) -> Option<i32> {
     if stack.kind != pomme_registry::builtin::ItemKind::FilledMap {
