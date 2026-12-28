@@ -1,4 +1,32 @@
 {
   "menus": { "easyanvils:repair": "minecraft:anvil" },
-  "settings": { "anvil_limit": { "file": "easyanvils-server.toml", "key": "too_expensive_limit" } }
+  "settings": { "anvil_limit": { "file": "easyanvils-server.toml", "key": "too_expensive_limit" } },
+  "shown_items": [
+    {
+      "entities": ["easyanvils:anvil"],
+      "items": "Items",
+      "slots": [0],
+      "steps": [
+        { "move": [0.5, 1.0375, 0.5] },
+        { "face": "facing" },
+        { "move": [0, 0, -0.25] },
+        { "turn_x": -90 },
+        { "turn_z": -90 },
+        { "scale": 0.375 }
+      ]
+    },
+    {
+      "entities": ["easyanvils:anvil"],
+      "items": "Items",
+      "slots": [1],
+      "steps": [
+        { "move": [0.5, 1.0375, 0.5] },
+        { "face": "facing" },
+        { "move": [0, 0, 0.25] },
+        { "turn_x": -90 },
+        { "turn_z": 90 },
+        { "scale": 0.375 }
+      ]
+    }
+  ]
 }

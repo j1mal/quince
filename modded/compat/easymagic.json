@@ -5,5 +5,35 @@
     "reroll_lapis": { "file": "easymagic-server.toml", "key": "reroll_catalyst_cost" },
     "reroll_experience": { "file": "easymagic-server.toml", "key": "reroll_experience_points_cost" },
     "reroll_own_item": { "file": "easymagic-server.toml", "key": "dedicated_reroll_catalyst" }
-  }
+  },
+  "shown_items": [
+    {
+      "entities": ["minecraft:enchanting_table"],
+      "items": "Items",
+      "slots": [0],
+      "when_near": true,
+      "display": "ground",
+      "steps": [
+        { "move": [0.5, 1.1, 0.5] },
+        { "float": { "far": 0.1, "ticks": 10 } },
+        "grow",
+        { "spin_smoothly": 2.864789 }
+      ]
+    },
+    {
+      "entities": ["minecraft:enchanting_table"],
+      "items": "Items",
+      "slots": [1, 2],
+      "by_threes": true,
+      "display": "ground",
+      "steps": [
+        { "move": [0.5, 1, 0.5] },
+        "around",
+        { "spin_smoothly": 1 },
+        { "move": [0.75, 0, 0.25] },
+        { "spin_smoothly": 1 },
+        { "float": { "far": 0.075, "ticks": 5, "apart": 10 } }
+      ]
+    }
+  ]
 }

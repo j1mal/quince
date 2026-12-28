@@ -1,3 +1,10 @@
 {
-  "dig_speeds": [{ "fixed": { "budding_amethyst": 2 } }]
+  "dig_speeds": [{ "fixed": { "budding_amethyst": 2 } }],
+  "shown_items": [
+    {
+      "entities": ["galosphere:echo_altar"],
+      "items": "Items",
+      "steps": [{ "move": [0.5, 1.3, 0.5] }, { "scale": 0.5 }, "with_book", { "turn_y": -93.6 }]
+    }
+  ]
 }

@@ -1,0 +1,10 @@
+{
+  "shown_items": [
+    {
+      "entities": ["barteringstation:bartering_station"],
+      "light_above": true,
+      "item": "minecraft:gold_ingot",
+      "steps": [{ "move": [0.5, 1.03125, 0.5] }, { "scale": 0.8 }, { "stand_up": 1 }]
+    }
+  ]
+}

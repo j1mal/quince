@@ -28,5 +28,27 @@
       "moonlight:slime": { "texture": "minecraft:block/slime_block" },
       "moonlight:suspicious_stew": { "texture": "amendments:block/suspicious_stew_cauldron", "color": "bae85f" }
     }
-  }
+  },
+  "shown_items": [
+    {
+      "entities": ["amendments:tool_hook"],
+      "items": "Items",
+      "display": "gui",
+      "steps": [
+        { "move": [0.5, 0.5, 0.5] },
+        { "face": "facing" },
+        { "turn_z": 225 },
+        { "scale": 0.75 },
+        { "move_by_item": {
+          "of": [
+            ["#minecraft:pickaxes", [-0.0625, 0, 0.1166667]],
+            ["#minecraft:axes", [-0.0625, 0, 0.1166667]],
+            ["#minecraft:shovels", [-0.0625, 0, 0.1166667]],
+            ["#minecraft:hoes", [-0.0625, 0, 0.1166667]]
+          ],
+          "other": [0, 0, 0.1166667]
+        } }
+      ]
+    }
+  ]
 }

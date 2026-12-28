@@ -13,5 +13,45 @@
         {"shape": {"scatter": {"seed": 35151, "count": 2000, "size": [0.1, 0.35]}}, "color": [0.95, 0.64, 0.93, 0.6], "turns": [{"axis": [0.463468, 0.120698, 0.877855], "speed": 0.002, "daytime": true}]}
       ]
     }
-  }
+  },
+  "shown_items": [
+    {
+      "entities": ["betterend:pedestal", "betterend:eternal_pedestal"],
+      "items": "active_item",
+      "display": "ground",
+      "steps": [
+        "move_as_displayed",
+        { "move": [0.5, 1, 0.5] },
+        { "move_if": { "property": "state", "is": "pedestal_top", "by": [0, -0.2, 0] } },
+        { "scale": 1.25 },
+        { "spin_smoothly": 2.291831 }
+      ],
+      "solid": { "steps": [
+        "move_as_displayed",
+        { "move": [0.5, 1, 0.5] },
+        { "move_if": { "property": "state", "is": "pedestal_top", "by": [0, -0.2, 0] } },
+        { "scale": 1.5 },
+        { "spin_smoothly": 2.291831 }
+      ] }
+    },
+    {
+      "entities": ["betterend:infusion_pedestal"],
+      "items": "active_item",
+      "display": "ground",
+      "steps": [
+        "move_as_displayed",
+        { "move": [0.5, 1.08, 0.5] },
+        { "move_if": { "property": "state", "is": "pedestal_top", "by": [0, -0.2, 0] } },
+        { "scale": 1.25 },
+        { "spin_smoothly": 2.291831 }
+      ],
+      "solid": { "steps": [
+        "move_as_displayed",
+        { "move": [0.5, 1.08, 0.5] },
+        { "move_if": { "property": "state", "is": "pedestal_top", "by": [0, -0.2, 0] } },
+        { "scale": 1.5 },
+        { "spin_smoothly": 2.291831 }
+      ] }
+    }
+  ]
 }

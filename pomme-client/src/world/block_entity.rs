@@ -36,7 +36,7 @@ pub struct StoredBlockEntity {
     /// A skull's owner, whose skin a player head draws.
     pub owner: Option<HeadProfile>,
     pub conduit: Option<ConduitState>,
-    /// The book over an enchanting table.
+    /// The book over an enchanting table, or what else follows the player.
     pub book: Option<EnchantingBook>,
     /// A mob spawner's spin and delay.
     pub spawner: Option<Spawner>,
@@ -73,6 +73,9 @@ impl StoredBlockEntity {
             (kind == BlockEntityKind::Vault).then(|| VaultDisplay::from_nbt(&nbt, registries));
         let framed = super::framed_items::held(&nbt).map(Box::new);
         let shown = super::shown_items::held(kind, &nbt);
+        let follows = super::shown_items::follows_players(kind);
+        let kind = super::shown_items::vanilla_kind(kind);
+        let follows = follows || kind == BlockEntityKind::EnchantingTable;
         Self {
             kind,
             nbt,
@@ -81,7 +84,7 @@ impl StoredBlockEntity {
             skull,
             owner,
             conduit,
-            book: (kind == BlockEntityKind::EnchantingTable).then(EnchantingBook::default),
+            book: follows.then(EnchantingBook::default),
             spawner,
             pot_wobble: None,
             ring: None,
@@ -424,6 +427,11 @@ impl BlockEntities {
                 vault.tick();
             }
         }
+    }
+
+    pub fn books(&mut self) -> impl Iterator<Item = (&BlockPos, &mut EnchantingBook)> {
+        let entities = self.columns.values_mut().flatten();
+        entities.filter_map(|(pos, entity)| Some((pos, entity.book.as_mut()?)))
     }
 
     pub fn positions(&self, kind: BlockEntityKind) -> Vec<BlockPos> {

@@ -1,3 +1,51 @@
 {
-  "menus": { "visualworkbench:crafting": "minecraft:crafting" }
+  "menus": { "visualworkbench:crafting": "minecraft:crafting" },
+  "shown_items": [
+    {
+      "entities": ["visualworkbench:crafting_table"],
+      "items": "Items",
+      "light_above": true,
+      "steps": [
+        { "move": [0.5, 0, 0.5] },
+        { "hover": { "far": 0.0125, "ticks": 100, "apart": 20 } },
+        "to_player",
+        { "move_by_slot": [
+          [-0.1875, 1.09375, -0.1875], [0, 1.09375, -0.1875], [0.1875, 1.09375, -0.1875],
+          [-0.1875, 1.09375, 0], [0, 1.09375, 0], [0.1875, 1.09375, 0],
+          [-0.1875, 1.09375, 0.1875], [0, 1.09375, 0.1875], [0.1875, 1.09375, 0.1875]
+        ] },
+        { "scale": 0.18 }
+      ],
+      "solid": { "steps": [
+        { "move": [0.5, 0, 0.5] },
+        { "hover": { "far": 0.0125, "ticks": 100, "apart": 20 } },
+        "to_player",
+        { "move_by_slot": [
+          [-0.1875, 1.09375, -0.1875], [0, 1.09375, -0.1875], [0.1875, 1.09375, -0.1875],
+          [-0.1875, 1.09375, 0], [0, 1.09375, 0], [0.1875, 1.09375, 0],
+          [-0.1875, 1.09375, 0.1875], [0, 1.09375, 0.1875], [0.1875, 1.09375, 0.1875]
+        ] },
+        { "scale": 0.24 }
+      ] }
+    },
+    {
+      "entities": ["visualworkbench:crafting_table"],
+      "items": "LastRecipe",
+      "display": "ground",
+      "light_above": true,
+      "steps": [
+        { "move": [0.5, 1.25, 0.5] },
+        { "float": { "far": 0.04, "ticks": 10 } },
+        { "rise_by_size": 0.25 },
+        { "spin_smoothly": 2.864789 },
+        { "scale": 0.75 }
+      ],
+      "solid": { "steps": [
+        { "move": [0.5, 1.25, 0.5] },
+        { "float": { "far": 0.04, "ticks": 10 } },
+        { "rise_by_size": 0.25 },
+        { "spin_smoothly": 2.864789 }
+      ] }
+    }
+  ]
 }

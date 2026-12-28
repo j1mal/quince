@@ -10,7 +10,6 @@ use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
 use crate::renderer::pipelines::custom_geometry::CustomQuad;
 use crate::renderer::pipelines::entity_renderer::NO_OVERLAY;
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
-use crate::world::block::item_model::DisplayContext;
 use crate::world::block::model::Direction;
 use crate::world::framed_items::hung;
 use crate::world::shown_items::{Around, Shown};
@@ -46,13 +45,9 @@ pub fn renders(
         let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
         let block = game.block_registry.block_state_data(state);
         let around = Around {
-            properties: block.properties(),
-            nbt: &be.nbt,
             time: game.sky_state.game_time as i64,
             partial_tick,
-            pos: *pos,
-            tags: game.recipe_book.item_tags(),
-            solid: false,
+            ..Around::new(be, block.properties(), *pos, game.recipe_book.item_tags())
         };
         for shown in shown.iter().filter(|it| it.is_on(around.properties)) {
             let corner = Mat4::from_translation((pos.corner() - anchor).as_vec3());
@@ -74,7 +69,8 @@ pub fn renders(
     items
 }
 
-/// `ItemRenderer.renderStatic` with the display of a frame, for each copy.
+/// `ItemRenderer.renderStatic` with the display its rule asks for, for each
+/// copy.
 fn push_item(
     items: &mut Vec<ItemRenderInfo>,
     renderer: &mut Renderer,
@@ -83,18 +79,23 @@ fn push_item(
     corner: Mat4,
     light: LightLevels,
 ) {
-    let drawn = renderer.item_context_draw(&shown.stack, DisplayContext::Fixed);
-    let Some((model, tints, fixed)) = drawn else {
+    let drawn = renderer.item_context_draw(&shown.stack, shown.display());
+    let Some((model, tints, displayed)) = drawn else {
         return;
     };
     let mesh = renderer.item_mesh_info(&model);
     let solid = mesh.is_some_and(|mesh| mesh.is_block_model);
-    let poses = shown.poses(&Around { solid, ..*around });
+    let poses = shown.poses(&Around {
+        solid,
+        displayed,
+        bounds: mesh.map(|mesh| [mesh.bounds_min, mesh.bounds_max]),
+        ..*around
+    });
     items.extend(poses.into_iter().map(|pose| ItemRenderInfo {
         item_name: model.clone(),
         outline_color: None,
         tints: tints.clone(),
-        model_matrix: corner * pose * fixed,
+        model_matrix: corner * pose * displayed,
         light,
         overlay: NO_OVERLAY,
     }));
