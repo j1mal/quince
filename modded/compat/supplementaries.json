@@ -1,6 +1,10 @@
 {
+  "flags": {"blocks": "supplementaries:flag_", "textures": "supplementaries:textures/entity/banner/flags/"},
+  "globes": {"blocks": {"supplementaries:globe": {"palette": "supplementaries:textures/entity/globes/palettes/overworld.png", "sheared": "supplementaries:textures/entity/globes/globe_sheared.png"}, "supplementaries:globe_sepia": {"palette": "supplementaries:textures/entity/globes/palettes/sepia.png", "sheared": "supplementaries:textures/entity/globes/globe_sheared_sepia.png"}}, "named": {"moon": {"texture": "supplementaries:textures/entity/globes/globe_moon.png"}, "luna": {"texture": "supplementaries:textures/entity/globes/globe_moon.png"}, "selene": {"texture": "supplementaries:textures/entity/globes/globe_moon.png"}, "cynthia": {"texture": "supplementaries:textures/entity/globes/globe_moon.png"}, "earth": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "terra": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "gaia": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "gaea": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "tierra": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "tellus": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "terre": {"texture": "supplementaries:textures/entity/globes/globe_the_world.png"}, "sun": {"texture": "supplementaries:textures/entity/globes/globe_sun.png"}, "sol": {"texture": "supplementaries:textures/entity/globes/globe_sun.png"}, "helios": {"texture": "supplementaries:textures/entity/globes/globe_sun.png"}, "flat": {"texture": "supplementaries:textures/entity/globes/globe_flat.png", "flat": true}, "flat earth": {"texture": "supplementaries:textures/entity/globes/globe_flat.png", "flat": true}}},
+  "statues": {"supplementaries:statue": {"texture": "supplementaries:textures/entity/statue.png", "swords": ["minecraft:wooden_sword", "#minecraft:swords"], "tools": ["supplementaries:wrench", "create:wrench", "minecraft:trident", "#minecraft:pickaxes", "#minecraft:axes", "#minecraft:shovels", "#minecraft:hoes"], "globes": ["supplementaries:globe", "supplementaries:globe_sepia"]}},
   "glowing": { "supplementaries:entity/enderman_head_eyes": "supplementaries:entity/enderman_head" },
   "shown_items": [
+    {"entities": ["supplementaries:statue"], "items": "Items", "when": {"lit": "false"}, "except": ["supplementaries:globe", "supplementaries:globe_sepia"], "steps": [{"move": [0.5, 0.5, 0.5]}, {"face": "facing"}, {"turn_y": 180}, {"move": [0, 0.25, 0]}, {"scale": 0.5}, {"move_by_item": {"of": [["minecraft:wooden_sword", [-0.35, -1.0625, 0]], ["#minecraft:swords", [-0.35, -1.0625, 0]], ["supplementaries:wrench", [-0.4, -1.25, 0]], ["create:wrench", [-0.4, -1.25, 0]], ["minecraft:trident", [-0.4, -1.25, 0]], ["#minecraft:pickaxes", [-0.4, -1.25, 0]], ["#minecraft:axes", [-0.4, -1.25, 0]], ["#minecraft:shovels", [-0.4, -1.25, 0]], ["#minecraft:hoes", [-0.4, -1.25, 0]]], "other": [0, 0, 0]}}, {"turn_z_by_item": {"of": [["minecraft:wooden_sword", 135], ["#minecraft:swords", 135], ["supplementaries:wrench", 135], ["create:wrench", 135], ["minecraft:trident", 135], ["#minecraft:pickaxes", 135], ["#minecraft:axes", 135], ["#minecraft:shovels", 135], ["#minecraft:hoes", 135]], "other": 0}}, {"move": [0, -0.5, -0.5]}]},
     {
       "entities": ["supplementaries:pedestal"],
       "items": "Items",
@@ -77,6 +81,7 @@
     }
   ],
   "mimics": {
+    "supplementaries:statue": {"shows": [{"slot": 0, "when": {"lit": "true"}, "with": {"lit": "true"}, "at": [0, 1, -3]}]},
     "supplementaries:flower_box": {
       "shows": [
         { "slot": 0, "at": [-5, 0, 5], "size": 0.39 },

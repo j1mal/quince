@@ -44,6 +44,11 @@ pub fn pattern(code: &str) -> Option<&'static Identifier> {
     CODES.get(code)
 }
 
+/// Every pattern a banner may have.
+pub fn patterns() -> impl Iterator<Item = &'static Identifier> {
+    CODES.values()
+}
+
 /// The `Patterns` of a banner's own data, in the present form.
 pub fn layers(banner: &NbtCompound) -> Vec<BannerLayer> {
     let patterns = banner.list("Patterns").and_then(|list| list.compounds());

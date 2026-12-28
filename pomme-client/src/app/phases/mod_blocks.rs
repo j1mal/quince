@@ -4,6 +4,8 @@ use std::f32::consts::PI;
 
 use glam::{DVec3, Mat4, Vec3, vec3};
 
+use crate::position::BlockPos;
+use crate::recipe::ItemTags;
 use crate::renderer::chunk::atlas::AtlasUVMap;
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::entity_model::pack_normal;
@@ -11,12 +13,13 @@ use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
 };
 use crate::renderer::pipelines::entity_renderer::dye_color_tint;
-use crate::world::bell;
+use crate::world::bell::{self, Face};
 use crate::world::block::BlockStateData;
-use crate::world::block_entity::DYE_COLOR_NAMES;
+use crate::world::block_entity::{DYE_COLOR_NAMES, StoredBlockEntity};
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
 use crate::world::shown_items::y_rot;
+use crate::world::{flags, globes, statues};
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -73,6 +76,100 @@ pub fn push_bell(
                 light: light.lane(),
             }),
         });
+    }
+}
+
+/// Every texture that [`push_figures`] may use.
+pub fn figure_textures() -> impl Iterator<Item = String> {
+    let named = globes::textures().chain(statues::textures());
+    named.map(str::to_owned).chain(flags::textures())
+}
+
+/// What a flag, a globe or a statue depends on besides itself.
+pub struct Surroundings<'a> {
+    pub globe: Option<&'a globes::Map>,
+    pub tags: &'a ItemTags,
+    pub time: i64,
+    pub partial_tick: f32,
+}
+
+/// The cloth of a flag, the ball of a globe, or the figure of a statue, if
+/// the block is one that is `near` enough to be drawn.
+pub fn push_figures(
+    quads: &mut Vec<CustomQuad>,
+    (block, pos, entity): (&BlockStateData, BlockPos, &StoredBlockEntity),
+    around: &Surroundings,
+    origin: Vec3,
+    light: LightLevels,
+    near: impl Fn(f64) -> bool,
+) {
+    let now = (around.time, around.partial_tick);
+    let mut push = |texture: Option<&str>, faces: &[Face], render, color: [u8; 3]| {
+        let texture = match texture {
+            Some(name) => crate::entity::recorded::texture_index(name).map(CustomTexture::Recorded),
+            None => Some(CustomTexture::White),
+        };
+        let Some(texture) = texture else {
+            return;
+        };
+        let [r, g, b] = color;
+        quads.extend(faces.iter().map(|face| CustomQuad {
+            texture: texture.clone(),
+            render,
+            corners: face.corners.map(|(at, uv)| CustomVertex {
+                position: (origin + at).into(),
+                uv,
+                color: [r, g, b, 255],
+                normal: pack_normal(face.normal),
+                light: light.lane(),
+            }),
+        }));
+    };
+    let mut push_look = |look: globes::Look| match look {
+        globes::Look::Texture(name, faces) => {
+            push(Some(name), &faces, CustomRender::Cutout, [255; 3]);
+        }
+        globes::Look::Map(texels) => {
+            for (face, color) in texels {
+                push(None, &[face], CustomRender::Cutout, color);
+            }
+        }
+    };
+    let nbt = &entity.nbt;
+    if let Some(look) = globes::globe(block, nbt, around.globe, entity.spin, now) {
+        if near(VIEW_DISTANCE) {
+            push_look(look);
+        }
+    } else if let Some(shown) =
+        statues::figure((block.id(), block.properties()), nbt, around.tags, now)
+    {
+        if !near(statues::VIEW_DISTANCE) {
+            return;
+        }
+        if let Some((name, data, pose)) = shown.globe
+            && let Some(look) = globes::ball(&name, &data, around.globe, pose)
+        {
+            push_look(look);
+        }
+        let render = CustomRender::CutoutNoCull;
+        push(Some(shown.texture), &shown.faces, render, [255; 3]);
+    } else if let Some(layers) = flags::layers(block.id(), nbt)
+        && near(flags::VIEW_DISTANCE)
+    {
+        let cloth = flags::cloth(block.properties().get("facing"), pos, now.0, now.1);
+        for (at, (texture, dye)) in layers.into_iter().enumerate() {
+            let color = dye_color_tint(dye).map(|part| (part * 255.0) as u8);
+            let render = match at {
+                0 => CustomRender::Cutout,
+                _ => CustomRender::Translucent,
+            };
+            push(
+                Some(&texture),
+                &cloth,
+                render,
+                [color[0], color[1], color[2]],
+            );
+        }
     }
 }
 

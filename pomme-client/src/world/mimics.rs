@@ -76,6 +76,9 @@ struct Part {
     block: Option<String>,
     #[serde(default)]
     with: HashMap<String, String>,
+    /// Only while the block it is in has these.
+    #[serde(default)]
+    when: HashMap<String, String>,
     /// Where its centre goes from the block's, in sixteenths, for one that
     /// faces north, and how large it is. Without it, it fills the block. A
     /// `block` isn't turned: its properties do that.
@@ -271,7 +274,12 @@ pub fn shown(
             * Mat4::from_scale(Vec3::splat(size))
             * Mat4::from_translation(Vec3::splat(-0.5))
     };
+    let own = data.properties();
     for part in &mimic.shows {
+        let mut when = part.when.iter();
+        if !when.all(|(name, value)| own.get(name) == Some(value)) {
+            continue;
+        }
         let shown = if let Some(key) = &part.key {
             state_at(key)
         } else if let Some(slot) = part.slot {
@@ -289,9 +297,11 @@ pub fn shown(
                 });
                 continue;
             }
-            block_named(blocks, &item)
+            let with = |shown, (name, value): (&String, &String)| {
+                blocks.with_property(shown, name, value).unwrap_or(shown)
+            };
+            block_named(blocks, &item).map(|shown| part.with.iter().fold(shown, with))
         } else {
-            let own = data.properties();
             part.block
                 .as_deref()
                 .and_then(|name| block_named(blocks, name))
