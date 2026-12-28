@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-28: Curios' eyes are drawn from what the server says, not from the recording** (`slot_eyes`). Twelve that count
+  independently make more looks than a recording can hold, and which kind of slot is where differs between servers. Only the
+  first page (48 slots) and the newer of Curios' two screens are done.
 - **2026-12-28: with a pack, chunks don't fade in.** The fade is the newest game's option (0.75 s). 1.20.1 has none, and at night
   the sections coming out of the fog colour one by one looked like a bright patch with straight edges on the sea. The option
   stays in the menu but does nothing in a pack.
