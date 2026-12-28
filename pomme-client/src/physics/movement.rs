@@ -14,7 +14,7 @@ use super::movement_sound;
 use crate::app::input::{self, InputState};
 use crate::attribute::AttributeKind;
 use crate::entity::components::Velocity;
-use crate::mob_effect::JUMP_BOOST;
+use crate::mob_effect::{JUMP_BOOST, LEVITATION};
 use crate::player::{CROUCH_HEIGHT, LocalPlayer, PLAYER_HALF_WIDTH, STANDING_HEIGHT, is_spectator};
 use crate::position::BlockPos;
 use crate::world::block::model::Direction;
@@ -100,8 +100,8 @@ pub fn tick(
     player.update_water_state(world.chunks, world.block_state_table, tags, is_passenger);
     player.movement_sounds.first_tick = false;
 
-    if player.flying {
-        // Vanilla `Player.aiStep`.
+    // Vanilla `Player.aiStep` and `LivingEntity.aiStep`.
+    if player.flying || player.effects.has("slow_falling") || player.effects.has("levitation") {
         player.fall_distance = 0.0;
     }
 
@@ -395,7 +395,7 @@ fn fall_flying_movement(player: &LocalPlayer, mut movement: DVec3) -> DVec3 {
     // `Mth.square(Math.cos(leanAngle))`.
     let lean_cos = f64::from(lean_angle).cos();
     let lift_force = lean_cos * lean_cos;
-    movement.y += gravity(player) * (-1.0 + lift_force * 0.75);
+    movement.y += effective_gravity(player) * (-1.0 + lift_force * 0.75);
     if movement.y < 0.0 && look_hor_length > 0.0 {
         let convert = movement.y * -0.1 * lift_force;
         movement += DVec3::new(
@@ -696,6 +696,7 @@ fn tick_land(
         cos_y_rot,
     );
 
+    let gravity = effective_gravity(player);
     // TODO: `wasInPowderSnow && canEntityWalkOnPowderSnow` also takes the
     // impulse.
     if (player.horizontal_collision || input.performing_action(input::Action::Jump))
@@ -710,7 +711,12 @@ fn tick_land(
     player.velocity.z *= f64::from(speed_factor);
 
     // TODO: over an unloaded chunk vanilla sets vy to -0.1 instead.
-    player.velocity.y -= gravity(player);
+    if let Some(amplifier) = player.effects.amplifier(LEVITATION) {
+        let rise = 0.05 * (f64::from(amplifier) + 1.0);
+        player.velocity.y += (rise - player.velocity.y) * 0.2;
+    } else {
+        player.velocity.y -= gravity;
+    }
     player.velocity.y *= f64::from(air_drag(player, VERTICAL_DRAG));
 
     let h_friction = block_friction * air_drag(player, HORIZONTAL_DRAG);
@@ -773,6 +779,7 @@ fn tick_water(
     }
 
     let is_falling = player.velocity.y <= 0.0;
+    let gravity = effective_gravity(player);
     let old_y = player.position.y;
     let saved_vy = player.velocity.y;
 
@@ -818,12 +825,8 @@ fn tick_water(
     player.velocity.z *= f64::from(slow_down);
 
     // `LivingEntity.getFluidFallingAdjustedMovement`.
-    player.velocity.y = water_falling_adjusted_y(
-        player.velocity.y,
-        gravity(player),
-        is_falling,
-        player.sprinting,
-    );
+    player.velocity.y =
+        water_falling_adjusted_y(player.velocity.y, gravity, is_falling, player.sprinting);
 
     // `LivingEntity.jumpOutOfFluid`.
     if player.horizontal_collision {
@@ -1439,9 +1442,17 @@ fn air_drag(player: &LocalPlayer, drag: f32) -> f32 {
 }
 
 /// `LivingEntity.getDefaultGravity`.
-// TODO: `getEffectiveGravity` caps it at 0.01 while falling with slow falling.
 fn gravity(player: &LocalPlayer) -> f64 {
     player.attribute(AttributeKind::Gravity)
+}
+
+/// `LivingEntity.getEffectiveGravity`: slow falling's, on the way down.
+fn effective_gravity(player: &LocalPlayer) -> f64 {
+    if player.velocity.y <= 0.0 && player.effects.has("slow_falling") {
+        gravity(player).min(0.01)
+    } else {
+        gravity(player)
+    }
 }
 
 /// `LivingEntity.maxUpStep`.
@@ -3652,6 +3663,47 @@ mod tests {
             1.0,
         );
         player.velocity.y
+    }
+
+    /// The vertical speed and height above the start after `ticks` in the air
+    /// under an effect.
+    fn fall(effect: &str, amplifier: i32, up: f64, ticks: usize) -> (f64, f64) {
+        let mut player = LocalPlayer::new();
+        player.position.y = 100.0;
+        player.velocity.y = up;
+        let effect_id = crate::mob_effect::MOB_EFFECTS
+            .iter()
+            .position(|info| info.name == effect);
+        if let Some(id) = effect_id {
+            player.effects.update(crate::mob_effect::MobEffectInstance {
+                effect_id: id as u32,
+                amplifier,
+                duration: 600,
+                ambient: false,
+                show_icon: true,
+            });
+        }
+        let chunks = ChunkStore::new(2);
+        for _ in 0..ticks {
+            tick_in(&mut player, &chunks, &BlockTags::default(), false);
+        }
+        (player.velocity.y, player.position.y - 100.0)
+    }
+
+    #[test]
+    fn slow_falling_slows_only_the_way_down() {
+        let (speed, _) = fall("slow_falling", 0, 0.0, 400);
+        assert!((speed + 0.49).abs() < 0.01, "{speed}");
+        assert!(fall("", 0, 0.0, 400).0 < -3.8);
+        assert_eq!(fall("slow_falling", 0, 0.42, 5), fall("", 0, 0.42, 5));
+    }
+
+    #[test]
+    fn levitation_lifts_by_its_level() {
+        let (one, height) = fall("levitation", 0, 0.0, 100);
+        let (two, _) = fall("levitation", 1, 0.0, 100);
+        assert!(height > 3.5, "{height}");
+        assert!((two / one - 2.0).abs() < 0.01, "{one} {two}");
     }
 
     #[test]
