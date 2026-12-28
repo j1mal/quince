@@ -23,10 +23,10 @@
     ],
     "tropical_looks": [
       {"name": "early_dry", "birch": "80a755"},
-      {"name": "mid_dry", "grass": "a58668", "grass_saturation": 0.8, "foliage": "b7867c", "foliage_saturation": 0.95, "birch": "98a54b"},
+      {"name": "mid_dry", "grass": "a58668", "grass_saturation": 0.8, "foliage": "b7867c", "foliage_saturation": 0.95, "birch": "98a54b", "rain": false},
       {"name": "late_dry", "grass": "8e7b6d", "grass_saturation": 0.9, "foliage": "a08b86", "foliage_saturation": 0.975, "birch": "80a755"},
       {"name": "early_wet", "grass": "758c8a", "foliage": "728c91", "birch": "80a755"},
-      {"name": "mid_wet", "grass": "548384", "foliage": "2498ae", "birch": "76ac6c"},
+      {"name": "mid_wet", "grass": "548384", "foliage": "2498ae", "birch": "76ac6c", "rain": true},
       {"name": "late_wet", "grass": "658989", "foliage": "4e8893", "birch": "80a755"}
     ]
   }

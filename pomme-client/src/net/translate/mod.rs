@@ -154,8 +154,7 @@
 //!   (`PalettedContainer.Data.getSerializedSize`), so it ends in zero padding,
 //!   which is dropped
 //! - `chunks_biomes` carries the same biome containers, length-prefixed before
-//!   1.21.5 and padded on it; the packet is dropped (TODO), so a `/fillbiome`
-//!   shows only once its chunks are sent again
+//!   1.21.5 and padded on it; both are dropped
 //! - 1.21.6 gave `HangingEntity` a synched `direction` at index 8, so an item
 //!   frame's item/rotation sit at 8/9 here and a painting's variant at 8 (9/10
 //!   and 9 on 26.2); the metadata rewrite lifts them, for the entities
@@ -696,7 +695,7 @@ struct Ids769 {
 
 /// Dispatch ids for the outbound rewrites protocol 770 needs (see
 /// [`translate_player_command`] and [`Translation::sneak_frame`]), and the
-/// `chunks_biomes` it drops.
+/// biomes one.
 struct Ids770 {
     player_input_id: u32,
     player_command_id: u32,

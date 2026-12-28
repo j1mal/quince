@@ -178,17 +178,19 @@ impl Translation {
         _state: &mut SessionState,
     ) -> Option<Vec<u8>> {
         let ids = self.game_ids.as_ref()?;
-        let v769 = self.game_ids.as_ref().is_some_and(|g| g.v769.is_some());
-        let named_nbt = ids.v763.is_some();
+        let v769 = ids.v769.is_some();
+        translate_chunk(id, payload, v769, ids.v763.is_some(), ids.section_padding())
+    }
 
-        let padding = if named_nbt {
-            SectionPadding::EntrySized
-        } else if ids.v770.is_some() && !v769 {
-            SectionPadding::UnwrittenLength
-        } else {
-            SectionPadding::None
-        };
-        translate_chunk(id, payload, v769, named_nbt, padding)
+    /// Rewrites the biomes 770 payload into the native layout.
+    pub(super) fn rewrite_biomes_770(
+        &self,
+        id: u32,
+        payload: &[u8],
+        _state: &mut SessionState,
+    ) -> Option<Vec<u8>> {
+        let ids = self.game_ids.as_ref()?;
+        translate_chunks_biomes(id, payload, ids.v769.is_some(), ids.section_padding())
     }
 
     /// Rewrites the time 774 payload into the native layout.
@@ -536,13 +538,6 @@ impl Translation {
         }
         if v765.is_some_and(|v| id == v.update_advancements_id) {
             tracing::debug!("Dropping update_advancements with old-form icons");
-            return None;
-        }
-        let v770 = self.game_ids.as_ref().and_then(|g| g.v770.as_ref());
-        if v770.is_some_and(|v| id == v.chunks_biomes_id) {
-            // TODO: translate `chunks_biomes`: copy each biome container like
-            // [`translate_chunk`], dropping its length prefix and padding.
-            tracing::debug!("Dropping chunks_biomes with pre-1.21.6 biome containers");
             return None;
         }
         let v764 = self.game_ids.as_ref().and_then(|g| g.v764.as_ref());

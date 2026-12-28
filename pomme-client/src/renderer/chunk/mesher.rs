@@ -402,6 +402,8 @@ pub enum GrassColorModifier {
     None,
     DarkForest,
     Swamp,
+    /// This colour where a swamp has its second green.
+    SwampPatches([f32; 3]),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -613,26 +615,30 @@ fn apply_grass_modifier(modifier: GrassColorModifier, base: [f32; 3], x: i32, z:
                 b.min(255) as f32 / 255.0,
             ]
         }
-        GrassColorModifier::Swamp => {
-            use std::sync::LazyLock;
-            static BIOME_NOISE: LazyLock<SimplexNoise> =
-                LazyLock::new(SimplexNoise::new_biome_info);
-            let noise = BIOME_NOISE.value_2d(x as f64 * 0.0225, z as f64 * 0.0225);
-            if noise < -0.1 {
-                [
-                    0x4C as f32 / 255.0,
-                    0x76 as f32 / 255.0,
-                    0x3C as f32 / 255.0,
-                ]
-            } else {
-                [
-                    0x6A as f32 / 255.0,
-                    0x70 as f32 / 255.0,
-                    0x39 as f32 / 255.0,
-                ]
-            }
-        }
+        GrassColorModifier::Swamp => SWAMP_GRASS[usize::from(in_swamp_patch(x, z))],
+        GrassColorModifier::SwampPatches(patch) if in_swamp_patch(x, z) => patch,
+        GrassColorModifier::SwampPatches(_) => base,
     }
+}
+
+/// A swamp's grass, and its second green.
+pub const SWAMP_GRASS: [[f32; 3]; 2] = [
+    [
+        0x6A as f32 / 255.0,
+        0x70 as f32 / 255.0,
+        0x39 as f32 / 255.0,
+    ],
+    [
+        0x4C as f32 / 255.0,
+        0x76 as f32 / 255.0,
+        0x3C as f32 / 255.0,
+    ],
+];
+
+fn in_swamp_patch(x: i32, z: i32) -> bool {
+    use std::sync::LazyLock;
+    static BIOME_NOISE: LazyLock<SimplexNoise> = LazyLock::new(SimplexNoise::new_biome_info);
+    BIOME_NOISE.value_2d(x as f64 * 0.0225, z as f64 * 0.0225) < -0.1
 }
 
 /// `(f * 255.0).round() as u8`, without the libm call `round` compiles to.

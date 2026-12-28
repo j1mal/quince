@@ -71,6 +71,40 @@ pub(super) fn translate_chunk(
     Some(out)
 }
 
+/// Rewrites `chunks_biomes`, whose columns hold a biome container a section,
+/// as [`translate_chunk`] does a chunk's.
+pub(super) fn translate_chunks_biomes(
+    id: u32,
+    payload: &[u8],
+    v769: bool,
+    padding: SectionPadding,
+) -> Option<Vec<u8>> {
+    let mut cur = Cursor::new(payload);
+    let mut out = Vec::with_capacity(payload.len() + 1);
+    wire::write_varint(&mut out, id);
+    let columns = copy_varint(&mut cur, &mut out)?;
+    for _ in 0..columns {
+        copy_bytes(&mut cur, &mut out, 8)?; // chunk x/z ints
+        let len = var_u32(&mut cur)? as usize;
+        let end = (cur.position() as usize).checked_add(len)?;
+        let mut column = Cursor::new(payload.get(..end)?);
+        column.set_position(cur.position());
+        let mut buffer = Vec::new();
+        let mut padded = 0;
+        while (column.position() as usize) + padded < end {
+            let (longs, direct) = copy_paletted_container(&mut column, &mut buffer, 64, 3, v769)?;
+            padded += padding.bytes(64, longs, direct);
+        }
+        if column.position() as usize + padded != end {
+            return None;
+        }
+        cur.set_position(end as u64);
+        wire::write_varint(&mut out, buffer.len() as u32);
+        out.extend_from_slice(&buffer);
+    }
+    Some(out)
+}
+
 /// Advances past a chunk's packed heightmap list (type id, long array).
 pub(super) fn skip_heightmaps(cur: &mut Cursor<&[u8]>) -> Option<()> {
     let heightmaps = var_u32(cur)?;
@@ -208,6 +242,19 @@ pub(super) fn copy_paletted_container(
     advance(cur, longs.checked_mul(8)?)?;
     out.extend_from_slice(&cur.get_ref()[longs_at..cur.position() as usize]);
     Some((longs, bits > max_indirect_bits))
+}
+
+impl GameIds {
+    /// What the wire version's section buffers end in.
+    pub(super) fn section_padding(&self) -> SectionPadding {
+        if self.v763.is_some() {
+            SectionPadding::EntrySized
+        } else if self.v770.is_some() && self.v769.is_none() {
+            SectionPadding::UnwrittenLength
+        } else {
+            SectionPadding::None
+        }
+    }
 }
 
 impl SectionPadding {

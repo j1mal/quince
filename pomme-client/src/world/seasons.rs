@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::block::render_assets::Tint;
 use crate::net::NetworkEvent;
 use crate::renderer::chunk::mesher::{
-    BiomeClimate, Colormap, GrassColorModifier, foliage_color, grass_color, int_to_rgb,
+    BiomeClimate, Colormap, GrassColorModifier, SWAMP_GRASS, foliage_color, grass_color, int_to_rgb,
 };
 
 /// `FoliageColor.getBirchColor`.
@@ -56,6 +56,9 @@ struct Look {
     birch: Option<u32>,
     #[serde(default)]
     temperature: f32,
+    /// Whether it rains, whatever the biome says.
+    #[serde(default)]
+    rain: Option<bool>,
 }
 
 fn one() -> f32 {
@@ -215,7 +218,7 @@ impl Seasons {
         let climates = self.base.iter().map(|(&biome, climate)| {
             let mut climate = *climate;
             climate.dry_foliage_color_override = Some(int_to_rgb(BIRCH as i32));
-            let Some(part) = part.filter(|_| !self.unchanged.contains(&biome)) else {
+            let Some(part) = part else {
                 return (biome, climate);
             };
             let tropical = self.tropical.contains(&biome);
@@ -225,16 +228,22 @@ impl Seasons {
             } else {
                 &year.looks[part % year.looks.len()]
             };
-            let lesser = self.lesser.contains(&biome);
-            // A swamp's second green is lost here: it goes by position.
-            if matches!(climate.grass_color_modifier, GrassColorModifier::Swamp) {
-                climate.grass_color_override = Some(int_to_rgb(0x6A_7039));
-                climate.grass_color_modifier = GrassColorModifier::None;
+            // Of a biome that keeps its colours too.
+            climate.has_precipitation = look.rain.unwrap_or(climate.has_precipitation);
+            if self.unchanged.contains(&biome) {
+                return (biome, climate);
             }
-            let own_grass = grass_color(&climate, grass, 0, 0);
-            climate.grass_color_modifier = GrassColorModifier::None;
-            climate.grass_color_override =
-                Some(blend(own_grass, look.grass, look.grass_saturation, lesser));
+            let lesser = self.lesser.contains(&biome);
+            let on_grass = |own| blend(own, look.grass, look.grass_saturation, lesser);
+            let (own_grass, modifier) = match climate.grass_color_modifier {
+                GrassColorModifier::Swamp => {
+                    let [own, patch] = SWAMP_GRASS;
+                    (own, GrassColorModifier::SwampPatches(on_grass(patch)))
+                }
+                _ => (grass_color(&climate, grass, 0, 0), GrassColorModifier::None),
+            };
+            climate.grass_color_modifier = modifier;
+            climate.grass_color_override = Some(on_grass(own_grass));
             climate.foliage_color_override = Some(blend(
                 foliage_color(&climate, foliage),
                 look.foliage,
@@ -353,5 +362,59 @@ mod tests {
         assert!(winter[&3].grass_color_override.is_none());
         let elsewhere = seasons.climates(&year, None, &map, &map);
         assert!(elsewhere[&1].grass_color_override.is_none());
+    }
+
+    #[test]
+    fn a_swamp_keeps_its_two_greens() {
+        let swamp = BiomeClimate {
+            grass_color_modifier: GrassColorModifier::Swamp,
+            ..BiomeClimate::default()
+        };
+        let seasons = Seasons {
+            base: HashMap::from([(1, swamp)]),
+            lesser: HashSet::from([1]),
+            ..Seasons::default()
+        };
+        let map = Colormap::fallback();
+        let shown = seasons.climates(&year(), Some(7), &map, &map)[&1];
+        let mut greens: Vec<[u8; 3]> = (0..200)
+            .map(|x| grass_color(&shown, &map, x, 0).map(|c| (c * 255.0).round() as u8))
+            .collect();
+        greens.sort();
+        greens.dedup();
+        assert_eq!(greens.len(), 2);
+        assert!(!greens.contains(&[0x6A, 0x70, 0x39]));
+    }
+
+    #[test]
+    fn the_tropics_have_a_month_without_rain_and_one_of_rain() {
+        let dry = BiomeClimate {
+            has_precipitation: false,
+            ..BiomeClimate::default()
+        };
+        let seasons = Seasons {
+            // Jungle, desert, warm ocean, plains.
+            base: HashMap::from([
+                (1, BiomeClimate::default()),
+                (2, dry),
+                (3, BiomeClimate::default()),
+                (4, BiomeClimate::default()),
+            ]),
+            tropical: HashSet::from([1, 2, 3]),
+            unchanged: HashSet::from([3]),
+            ..Seasons::default()
+        };
+        let map = Colormap::fallback();
+        let rains = |part| {
+            let shown = seasons.climates(&year(), part, &map, &map);
+            [1, 2, 3, 4].map(|biome| shown[&biome].has_precipitation)
+        };
+        // Late summer and early autumn; late winter and early spring.
+        assert_eq!(rains(Some(5)), [false, false, false, true]);
+        assert_eq!(rains(Some(6)), [false, false, false, true]);
+        assert_eq!(rains(Some(11)), [true; 4]);
+        assert_eq!(rains(Some(0)), [true; 4]);
+        assert_eq!(rains(Some(3)), [true, false, true, true]);
+        assert_eq!(rains(None), [true, false, true, true]);
     }
 }
