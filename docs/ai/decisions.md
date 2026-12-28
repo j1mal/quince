@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-28: what a recording misses is added from the mods' data files** (`recorded_screens`), such as which number a
+  text follows. The exporter only finds a block's filter list when its first place is the list's first item, and it can't tell
+  a counter from a fixed text. Teaching it both would mean recording every pack again; a line per screen works with any export.
 - **2026-12-28: Curios' eyes are drawn from what the server says, not from the recording** (`slot_eyes`). Twelve that count
   independently make more looks than a recording can hold, and which kind of slot is where differs between servers. Only the
   first page (48 slots) and the newer of Curios' two screens are done.
