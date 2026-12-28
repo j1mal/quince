@@ -29,6 +29,8 @@ pub struct ModSky {
     hides: Vec<Part>,
     /// The sunrise's colour in place of the game's.
     glow: Option<[f32; 3]>,
+    /// The height of its clouds.
+    pub clouds: Option<f32>,
     /// How much brighter the world's fog is than the sky behind it.
     #[serde(default = "one")]
     pub fog: f32,

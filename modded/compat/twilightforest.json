@@ -29,6 +29,7 @@
     "twilightforest:twilight_forest": {
       "hides": ["glow", "sun", "moon", "stars"],
       "horizon": 0,
+      "clouds": 128,
       "corners": false,
       "thick_fog": {"twilightforest:spooky_forest": null, "twilightforest:dark_forest": 20, "twilightforest:dark_forest_center": 20},
       "layers": [

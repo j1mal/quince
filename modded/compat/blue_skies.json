@@ -1,6 +1,7 @@
 {
   "skies": {
     "blue_skies:everbright": {
+      "clouds": 185,
       "brightness": 0.5,
       "hides": ["moon", "stars"],
       "layers": [
