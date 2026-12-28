@@ -48,6 +48,8 @@ pub struct StoredBlockEntity {
     pub vault: Option<VaultDisplay>,
     /// What an item frame holds that a mod makes a block of.
     pub framed: Option<Box<super::framed_items::Framed>>,
+    /// The items its renderer shows.
+    pub shown: Vec<super::shown_items::Shown>,
 }
 
 impl StoredBlockEntity {
@@ -70,6 +72,7 @@ impl StoredBlockEntity {
         let vault =
             (kind == BlockEntityKind::Vault).then(|| VaultDisplay::from_nbt(&nbt, registries));
         let framed = super::framed_items::held(&nbt).map(Box::new);
+        let shown = super::shown_items::held(kind, &nbt);
         Self {
             kind,
             nbt,
@@ -84,6 +87,7 @@ impl StoredBlockEntity {
             ring: None,
             vault,
             framed,
+            shown,
         }
     }
 
@@ -315,14 +319,7 @@ fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
     rendered_kind(name)
         .or_else(|| modded_signs::block_kind(name))
         .or_else(|| addition_kind(name))
-        .or_else(|| shown_kind(name))
-}
-
-/// A mod's block that shows an item whatever its entity holds. Not every mod
-/// names the entity as its block, and then any that draws nothing will do.
-fn shown_kind(name: &str) -> Option<BlockEntityKind> {
-    let shows = super::shown_items::shows(name);
-    shows.then(|| name.parse().unwrap_or(BlockEntityKind::Jukebox))
+        .or_else(|| super::shown_items::entity_of(name))
 }
 
 /// The blocks with a book or a bell drawn over their model.
@@ -481,7 +478,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         || crate::world::mimics::is_mimic(name)
         || crate::world::block::synced::is_synced(name)
         || crate::world::block::tag_models::is_drawn(name)
-        || super::shown_items::shows(name)
+        || super::shown_items::entity_of(name).is_some()
         || matches!(
         name,
         // Signs
