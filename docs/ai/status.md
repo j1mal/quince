@@ -127,7 +127,9 @@ Known problems:
   shelf; fish and liquids in jars weren't looked at.
 - **Blocks that show something only in the real client** (2026-12-28: about 110 blocks placed in both; claude-2 is working through them in this order). Done and the same in both: items on
   crafting tables, enchanting tables, anvils, trading posts, shelves, tool hooks, pedestals, altars and capsids (the Altar of Abyss and Better End's infusion pedestal only from code);
-  still missing there: crystals and beams on Better End's pedestals, the altars' beam and sigil. Look like another block: Supplementaries' book piles and enderman head, candles on skulls, the copper golem's statue, the Aether's chest mimic (Christmas paper). Missing
+  still missing there: crystals and beams on Better End's pedestals, the altars' beam and sigil. Also the same now: book piles, candles on
+  skulls, enderman heads, copper golem statues, and the Aether's and Blue Skies' chests (Christmas paper only on 24-26 December; that date only tested in code). An enderman head's mouth
+  stays shut, a pile without items is empty, Umbral Skies' slider trophy is too dark. Being done, missing
   parts: flags, globes, statue, notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, the jukebox's record, plants in hanging pots
   and flower boxes, ceiling banners. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, the slider trophy, Cataclysm's altar of
   fire and heads. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
