@@ -448,6 +448,7 @@ mod tests {
         let playing = Playing {
             recording,
             run: &recording.runs[0],
+            color: None,
             sprites: vec![AtlasRegion::UNIT],
             prev_roll: 0.0,
             roll: 0.0,
