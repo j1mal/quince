@@ -663,8 +663,9 @@ struct Ids764 {
     reset_score_id: u32,
     resource_pack_push_id: u32,
     /// Dropped quietly: component-bearing packets pomme never consumes
-    /// (`server_data`, `map_item_data`).
-    drops: [u32; 2],
+    /// (`server_data`).
+    drops: [u32; 1],
+    map_item_data_id: u32,
     /// Serverbound: native + wire ids for the resource_pack reply rewrite.
     resource_pack_response_id: u32,
     resource_pack_response_old_id: u32,

@@ -201,6 +201,20 @@ pub(super) fn transcode_player_info(cur: &mut Cursor<&[u8]>, out: &mut Vec<u8>) 
 }
 
 /// `command_suggestions`: nullable tooltip component per suggestion.
+pub(super) fn transcode_map(cur: &mut Cursor<&[u8]>, out: &mut Vec<u8>) -> Option<()> {
+    copy_varint(cur, out)?;
+    copy_bytes(cur, out, 2)?; // scale, locked
+    copy_optional(cur, out, |cur, out| {
+        let markers = copy_varint(cur, out)?;
+        for _ in 0..markers {
+            copy_varint(cur, out)?;
+            copy_bytes(cur, out, 3)?; // x, y, rotation
+            copy_optional(cur, out, transcode_component)?;
+        }
+        Some(())
+    })
+}
+
 pub(super) fn transcode_suggestions(cur: &mut Cursor<&[u8]>, out: &mut Vec<u8>) -> Option<()> {
     for _ in 0..3 {
         copy_varint(cur, out)?; // id, range start, range length

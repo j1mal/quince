@@ -398,6 +398,8 @@ pub struct Renderer {
     /// The next frame's custom geometry and `GameTime`
     /// (`set_custom_geometry`).
     custom_quads: (Vec<pipelines::custom_geometry::CustomQuad>, f32),
+    /// Those the player holds.
+    hand_maps: pipelines::hand::HandMaps,
     /// The text displays the next world frame draws.
     text_displays: Vec<pipelines::text_display::TextDisplayRenderInfo>,
     particle_pipeline: ParticlePipeline,
@@ -780,6 +782,7 @@ impl Renderer {
             world_border_pipeline,
             custom_geometry_pipeline,
             custom_quads: (Vec::new(), 0.0),
+            hand_maps: Default::default(),
             text_displays: Vec::new(),
             particle_pipeline,
             cloud_pipeline,
@@ -2461,6 +2464,17 @@ impl Renderer {
         self.custom_quads = (quads, game_time);
     }
 
+    /// The maps in the player's hands from now on.
+    pub fn set_hand_maps(&mut self, maps: pipelines::hand::HandMaps) {
+        self.hand_maps = maps;
+    }
+
+    /// Where map `id` is on the sheet of maps, for this frame.
+    pub fn map_region(&mut self, id: i32, map: &crate::world::maps::Map) -> Option<[f32; 4]> {
+        self.custom_geometry_pipeline
+            .map_region(&self.ctx.device, id, map)
+    }
+
     /// Hands the next world frame its text displays.
     pub fn set_text_displays(
         &mut self,
@@ -2558,10 +2572,13 @@ impl Renderer {
     }
 
     /// `BlockModelResolver.updateForItemFrame`: the frame's model, from its
-    /// fake block state's `map=false` variant.
-    // TODO: `map=true` once the client keeps maps.
-    pub fn item_frame_model(&mut self, glow: bool) -> pipelines::item_entity::BlockModel {
-        let mesh = crate::world::block::model::item_frame_model_key(glow);
+    /// fake block state's variant.
+    pub fn item_frame_model(
+        &mut self,
+        glow: bool,
+        map: bool,
+    ) -> pipelines::item_entity::BlockModel {
+        let mesh = crate::world::block::model::item_frame_model_key(glow, map);
         self.ensure_item_mesh(mesh);
         pipelines::item_entity::BlockModel {
             mesh: mesh.into(),
@@ -2936,6 +2953,7 @@ impl Renderer {
                 frame,
                 camera,
                 &custom,
+                &self.hand_maps.quads,
                 game_time,
             );
             let mut text = WorldTextVertices::default();
@@ -2969,6 +2987,8 @@ impl Renderer {
             below,
             above,
         } = PreparedMenu::new(&mut self.menu_pipeline, menu_elements, &item_atlas_uvs);
+        self.custom_geometry_pipeline
+            .flush_maps(&self.ctx.device, &encoder, frame);
         if self
             .menu_pipeline
             .flush_glyph_uploads(&self.ctx.device, &encoder, frame)
@@ -3271,32 +3291,41 @@ impl Renderer {
                     // empty main hand; held items render alone, and an empty
                     // offhand draws nothing. The main arm is the options' one,
                     // which the server echoes back as `getMainArm`.
-                    // TODO: map (`renderOneHandedMap`/`renderTwoHandedMap`)
-                    // and the crossbow loading pose, once crossbow use is
+                    // TODO: the crossbow loading pose, once crossbow use is
                     // tracked.
-                    if shown_hands.main && !hands_held[0] {
-                        self.hand_pipeline.update_and_draw(
-                            &mut pass,
-                            frame,
-                            aspect,
-                            hud_fov,
-                            swing_progress[0],
-                            *main_hand_right,
-                            // `FirstPersonHandsAndItemsRenderer`: the sleeve of
-                            // the arm drawn.
-                            if *main_hand_right {
-                                PlayerModelPart::RightSleeve
-                            } else {
-                                PlayerModelPart::LeftSleeve
-                            }
-                            .shown_in(self.skin_parts),
-                            view_effect,
-                            hand_pose,
-                            *hand_light,
-                            sky.cardinal_light,
-                        );
+                    let arm_view = pipelines::hand::ArmView {
+                        view_proj: pipelines::hand::projection(aspect, hud_fov) * view_effect,
+                        hand_pose,
+                        light: *hand_light,
+                        cardinal_light: sky.cardinal_light,
+                    };
+                    let bare = (shown_hands.main && !hands_held[0]).then(|| {
+                        let right = *main_hand_right;
+                        (
+                            pipelines::hand::one_handed_arm(swing_progress[0], right),
+                            right,
+                        )
+                    });
+                    let arms = bare.iter().chain(&self.hand_maps.arms).take(2);
+                    for (slot, &(arm, right)) in arms.enumerate() {
+                        // `FirstPersonHandsAndItemsRenderer`: the sleeve of
+                        // the arm drawn.
+                        let sleeve = if right {
+                            PlayerModelPart::RightSleeve
+                        } else {
+                            PlayerModelPart::LeftSleeve
+                        }
+                        .shown_in(self.skin_parts);
+                        self.hand_pipeline
+                            .draw_arm(&mut pass, frame, slot, arm_view, arm, right, sleeve);
                     }
-                    let shown = [shown_hands.main, shown_hands.off];
+                    self.custom_geometry_pipeline.draw_held(
+                        &mut pass,
+                        frame,
+                        &camera::CameraUniform::with_view_proj(arm_view.view_proj),
+                    );
+                    let maps = self.hand_maps.hands;
+                    let shown = [shown_hands.main && !maps[0], shown_hands.off && !maps[1]];
                     let hands: Vec<_> = (0..2)
                         .filter(|&i| shown[i])
                         .filter_map(|i| {

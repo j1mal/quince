@@ -31,14 +31,36 @@ struct HandUniform {
     light: [f32; 4],
 }
 
+/// The filled maps in the player's hands.
+#[derive(Default)]
+pub struct HandMaps {
+    /// In the hands' space.
+    pub quads: Vec<super::custom_geometry::CustomQuad>,
+    /// The arms that hold them, and whether each is the right one.
+    pub arms: Vec<(Mat4, bool)>,
+    /// Which hands hold one, the main one first.
+    pub hands: [bool; 2],
+}
+
+/// Everything the arms of a frame share.
+#[derive(Clone, Copy)]
+pub struct ArmView {
+    /// The projection, moved with the view.
+    pub view_proj: Mat4,
+    pub hand_pose: Mat4,
+    pub light: LightLevels,
+    pub cardinal_light: CardinalLightType,
+}
+
 pub struct HandPipeline {
     pipeline: rhi::backend::RenderPipeline,
     pipeline_layout: rhi::backend::PipelineLayout,
     mvp_layout: rhi::backend::BindGroupLayout,
     skin_layout: rhi::backend::BindGroupLayout,
-    mvp_sets: Vec<rhi::backend::BindGroup>,
+    /// The bare arm's or the first of a map's, then those of the second.
+    mvp_sets: [Vec<rhi::backend::BindGroup>; 2],
     skin_set: rhi::backend::BindGroup,
-    mvp_buffers: Vec<rhi::backend::Buffer>,
+    mvp_buffers: [Vec<rhi::backend::Buffer>; 2],
     /// The shared [`Lightmap`]'s group, set 2.
     lightmap_set: rhi::backend::BindGroup,
     vertex_buffer: rhi::backend::Buffer,
@@ -66,12 +88,10 @@ impl HandPipeline {
 
         let pipeline = create_pipeline(device, targets, pipeline_layout);
 
-        let (mvp_sets, mvp_buffers) = util::create_uniform_sets(
-            device,
-            mvp_layout,
-            size_of::<HandUniform>() as u64,
-            "hand_uniform",
-        );
+        let size = size_of::<HandUniform>() as u64;
+        let [first, second] = ["hand_uniform", "second_hand_uniform"]
+            .map(|name| util::create_uniform_sets(device, mvp_layout, size, name));
+        let (mvp_sets, mvp_buffers) = ([first.0, second.0], [first.1, second.1]);
 
         let (skin, skin_w, skin_h) = load_skin_texture(device, resources);
 
@@ -103,25 +123,25 @@ impl HandPipeline {
         }
     }
 
+    /// Draws an arm at `model`, `slot` being the first or second of the frame.
     #[allow(clippy::too_many_arguments)]
-    pub fn update_and_draw(
+    pub fn draw_arm(
         &mut self,
         pass: &mut rhi::backend::RenderPassEncoder,
         frame: usize,
-        aspect: f32,
-        hud_fov: f32,
-        swing_progress: f32,
+        slot: usize,
+        view: ArmView,
+        model: Mat4,
         right_arm: bool,
         sleeve: bool,
-        bob: Mat4,
-        hand_pose: Mat4,
-        light: LightLevels,
-        cardinal_light: CardinalLightType,
     ) {
-        let proj = projection(aspect, hud_fov);
-        let model = arm_matrix(swing_progress, arm_invert(right_arm));
-
-        let mvp = proj * bob * model;
+        let ArmView {
+            view_proj,
+            hand_pose,
+            light,
+            cardinal_light,
+        } = view;
+        let mvp = view_proj * model;
         let normal_matrix = Mat3::from_mat4(hand_pose * model).inverse().transpose();
         let uniform = HandUniform {
             mvp: mvp.to_cols_array_2d(),
@@ -134,10 +154,13 @@ impl HandPipeline {
             ],
         };
         let bytes = bytemuck::bytes_of(&uniform);
-        self.mvp_buffers[frame].write(bytes);
+        self.mvp_buffers[slot][frame].write(bytes);
 
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_groups(0, &[self.mvp_sets[frame], self.skin_set, self.lightmap_set]);
+        pass.set_bind_groups(
+            0,
+            &[self.mvp_sets[slot][frame], self.skin_set, self.lightmap_set],
+        );
         pass.set_vertex_buffer(0, self.vertex_buffer.handle());
         let first_vertex = if right_arm { 0 } else { self.vertex_count };
         // The arm's box, then its sleeve's.
@@ -220,7 +243,9 @@ impl HandPipeline {
     }
 
     pub fn destroy(&mut self, device: &rhi::backend::Device) {
-        util::destroy_buffers(device, &mut self.mvp_buffers);
+        for buffers in &mut self.mvp_buffers {
+            util::destroy_buffers(device, buffers);
+        }
         std::mem::take(&mut self.vertex_buffer).destroy(device);
 
         self.skin_sampler.destroy(device);
@@ -228,7 +253,9 @@ impl HandPipeline {
 
         self.pipeline.destroy(device);
         self.pipeline_layout.destroy(device);
-        util::destroy_bind_groups(device, self.mvp_sets.drain(..));
+        for sets in &mut self.mvp_sets {
+            util::destroy_bind_groups(device, sets.drain(..));
+        }
         self.skin_set.destroy(device);
         self.mvp_layout.destroy(device);
         self.skin_layout.destroy(device);
@@ -254,11 +281,6 @@ fn arm_matrix(swing_progress: f32, invert: f32) -> Mat4 {
     let swing_y = invert * (sqrt_sp * pi).sin() * 70.0_f32.to_radians();
     let swing_z = invert * (sp * sp * pi).sin() * (-20.0_f32).to_radians();
 
-    // `PlayerModel`'s arm pivots at (-5, 2, 0) on the right and (5, 2, 0)
-    // on the left; `renderHand` sets their zRot to 0.1 and -0.1.
-    let pivot = Vec3::new(invert * -5.0 / 16.0, 2.0 / 16.0, 0.0);
-    let arm_local_rot = Mat4::from_translation(pivot) * Mat4::from_rotation_z(invert * 0.1);
-
     Mat4::from_translation(Vec3::new(
         invert * (x_off + 0.64),
         y_off - 0.6,
@@ -271,10 +293,32 @@ fn arm_matrix(swing_progress: f32, invert: f32) -> Mat4 {
         * Mat4::from_rotation_x(200.0_f32.to_radians())
         * Mat4::from_rotation_y((invert * -135.0_f32).to_radians())
         * Mat4::from_translation(Vec3::new(invert * 5.6, 0.0, 0.0))
-        * arm_local_rot
+        * arm_part(invert)
 }
 
-pub(super) fn projection(aspect: f32, hud_fov: f32) -> Mat4 {
+/// `PlayerModel`'s arm pivots at (-5, 2, 0) on the right and (5, 2, 0) on the
+/// left; `renderHand` sets their zRot to 0.1 and -0.1.
+fn arm_part(invert: f32) -> Mat4 {
+    let pivot = Vec3::new(invert * -5.0 / 16.0, 2.0 / 16.0, 0.0);
+    Mat4::from_translation(pivot) * Mat4::from_rotation_z(invert * 0.1)
+}
+
+/// The bare arm, which also holds a map alone.
+pub fn one_handed_arm(swing_progress: f32, right_arm: bool) -> Mat4 {
+    arm_matrix(swing_progress, arm_invert(right_arm))
+}
+
+/// `ItemInHandRenderer.renderMapHand`: an arm on a map that both hold.
+pub fn map_arm(right_arm: bool) -> Mat4 {
+    let invert = arm_invert(right_arm);
+    Mat4::from_rotation_y(92.0_f32.to_radians())
+        * Mat4::from_rotation_x(45.0_f32.to_radians())
+        * Mat4::from_rotation_z((invert * -41.0_f32).to_radians())
+        * Mat4::from_translation(Vec3::new(invert * 0.3, -1.1, 0.45))
+        * arm_part(invert)
+}
+
+pub fn projection(aspect: f32, hud_fov: f32) -> Mat4 {
     let mut proj = proj::directx::perspective(hud_fov, aspect, NEAR, FAR);
     proj.y_axis.y *= -1.0;
     proj

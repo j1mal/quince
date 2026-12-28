@@ -17,7 +17,7 @@ use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::atlas::TextureAtlas;
 use crate::renderer::pipelines::lightmap::Lightmap;
 use crate::renderer::{rhi, shader, util};
-use crate::resources::{ResourceManager, resource_id};
+use crate::resources::{ResourceId, ResourceManager, resource_id};
 
 /// The textures the geometry samples. Paintings key theirs by sprite id
 /// (`minecraft:kebab`), as `AtlasIds.PAINTINGS` does.
@@ -47,6 +47,15 @@ pub enum CustomTexture {
     White,
     /// A mod's entity's, by its index in `entity::recorded::textures`.
     Recorded(u16),
+    /// `ItemInHandRenderer.MAP_BACKGROUND`, or its `_CHECKERBOARD`, for a map
+    /// that is known but may be empty.
+    MapBackground {
+        empty: bool,
+    },
+    /// The sheet of all maps' pictures.
+    Maps,
+    /// By its number in `world::maps::MARKERS`.
+    MapMarker(u8),
 }
 
 /// Which render type a quad draws with.
@@ -169,6 +178,11 @@ pub struct CustomGeometryPipeline {
     atlas_set: rhi::backend::BindGroup,
     vertices: super::item_entity::FrameArena<CustomVertex>,
     runs: Vec<Run>,
+    /// What the player holds, in the space of `hand_sets`' camera.
+    hand_runs: Vec<Run>,
+    hand_sets: Vec<rhi::backend::BindGroup>,
+    hand_buffers: Vec<rhi::backend::Buffer>,
+    maps: super::map_pictures::MapPictures,
 }
 
 impl CustomGeometryPipeline {
@@ -200,6 +214,12 @@ impl CustomGeometryPipeline {
             std::mem::size_of::<CameraUniform>() as u64,
             "custom_geometry_camera",
         );
+        let (hand_sets, hand_buffers) = util::create_uniform_sets(
+            device,
+            camera_layout,
+            std::mem::size_of::<CameraUniform>() as u64,
+            "custom_geometry_hand",
+        );
         let vertices = super::item_entity::FrameArena::new(
             device,
             rhi::BufferUsages::VERTEX,
@@ -227,6 +247,10 @@ impl CustomGeometryPipeline {
             atlas_set: rhi::backend::BindGroup::default(),
             vertices,
             runs: Vec::new(),
+            hand_runs: Vec::new(),
+            hand_sets,
+            hand_buffers,
+            maps: super::map_pictures::MapPictures::new(),
         };
         pipeline.reload_textures(device, resources);
         pipeline.rebind_atlas(device, atlas);
@@ -241,6 +265,7 @@ impl CustomGeometryPipeline {
         resources: &dyn ResourceManager,
     ) {
         self.destroy_textures(device);
+        self.maps.forget_sheet();
         // The orb's texture moved into `experience/` after 1.21.11.
         let mut sources = vec![
             (
@@ -257,6 +282,23 @@ impl CustomGeometryPipeline {
                 )],
             ),
         ];
+        for (empty, name) in [
+            (false, "map_background"),
+            (true, "map_background_checkerboard"),
+        ] {
+            let Ok(id) = ResourceId::from_parts("minecraft", &format!("textures/map/{name}.png"))
+            else {
+                continue;
+            };
+            sources.push((CustomTexture::MapBackground { empty }, vec![id]));
+        }
+        for (kind, (name, _)) in crate::world::maps::MARKERS.iter().enumerate() {
+            let path = format!("textures/map/decorations/{name}.png");
+            let Ok(id) = ResourceId::from_parts("minecraft", &path) else {
+                continue;
+            };
+            sources.push((CustomTexture::MapMarker(kind as u8), vec![id]));
+        }
         match resources.list_resources("textures/painting", &|id| id.path().ends_with(".png")) {
             Ok(entries) => sources.extend(entries.into_keys().filter_map(|id| {
                 let name = id
@@ -382,18 +424,41 @@ impl CustomGeometryPipeline {
         self.camera_buffers[frame].write(bytemuck::bytes_of(uniform));
     }
 
+    /// Where map `id` is on [`CustomTexture::Maps`]; none past as many as fit.
+    pub fn map_region(
+        &mut self,
+        device: &rhi::backend::Device,
+        id: i32,
+        map: &crate::world::maps::Map,
+    ) -> Option<[f32; 4]> {
+        if let Some(sheet) = self.maps.make_sheet(device) {
+            self.insert_texture(device, CustomTexture::Maps, sheet);
+        }
+        self.maps.region(id, map)
+    }
+
+    /// Copies the maps that changed, outside a render pass.
+    pub fn flush_maps(
+        &mut self,
+        device: &rhi::backend::Device,
+        encoder: &rhi::backend::CommandEncoder,
+        frame: usize,
+    ) {
+        self.maps.flush(device, encoder, frame);
+    }
+
     /// Uploads `quads` by render type, the sorted ones far to near from the
     /// camera, as `sortOnUpload` orders them. `game_time` is
-    /// `Globals.GameTime`, which the portals scroll by.
+    /// `Globals.GameTime`, which the portals scroll by. `held` stay in order.
     pub fn prepare(
         &mut self,
         device: &rhi::backend::Device,
         frame: usize,
         camera: glam::Vec3,
         quads: &[CustomQuad],
+        held: &[CustomQuad],
         game_time: f32,
     ) {
-        self.runs.clear();
         self.game_time = game_time;
         let center = |quad: &CustomQuad| {
             quad.corners
@@ -416,8 +481,20 @@ impl CustomGeometryPipeline {
                 }
             })
         });
-        let mut vertices = Vec::with_capacity(order.len() * 6);
-        for quad in order {
+        let mut vertices = Vec::with_capacity((order.len() + held.len()) * 6);
+        self.runs = self.runs_of(order, &mut vertices);
+        self.hand_runs = self.runs_of(held, &mut vertices);
+        self.vertices.begin_frame(device, frame, vertices.len());
+        self.vertices.push(frame, &vertices);
+    }
+
+    fn runs_of<'a>(
+        &self,
+        quads: impl IntoIterator<Item = &'a CustomQuad>,
+        vertices: &mut Vec<CustomVertex>,
+    ) -> Vec<Run> {
+        let mut runs: Vec<Run> = Vec::new();
+        for quad in quads {
             let start = vertices.len() as u32;
             for i in [0, 1, 2, 0, 2, 3] {
                 vertices.push(quad.corners[i]);
@@ -425,33 +502,53 @@ impl CustomGeometryPipeline {
             let Some(texture) = self.texture_set(&quad.texture) else {
                 continue;
             };
-            match self.runs.last_mut() {
+            match runs.last_mut() {
                 Some(run) if run.texture == texture && run.render == quad.render => {
                     run.vertices.end = vertices.len() as u32;
                 }
-                _ => self.runs.push(Run {
+                _ => runs.push(Run {
                     texture,
                     render: quad.render,
                     vertices: start..vertices.len() as u32,
                 }),
             }
         }
-        self.vertices.begin_frame(device, frame, vertices.len());
-        self.vertices.push(frame, &vertices);
+        runs
     }
 
     pub fn draw(&self, pass: &mut rhi::backend::RenderPassEncoder, frame: usize) {
-        if self.runs.is_empty() {
+        self.draw_runs(pass, frame, &self.runs, self.camera_sets[frame]);
+    }
+
+    /// Draws what is held, under `uniform`'s camera.
+    pub fn draw_held(
+        &mut self,
+        pass: &mut rhi::backend::RenderPassEncoder,
+        frame: usize,
+        uniform: &CameraUniform,
+    ) {
+        self.hand_buffers[frame].write(bytemuck::bytes_of(uniform));
+        self.draw_runs(pass, frame, &self.hand_runs, self.hand_sets[frame]);
+    }
+
+    fn draw_runs(
+        &self,
+        pass: &mut rhi::backend::RenderPassEncoder,
+        frame: usize,
+        runs: &[Run],
+        camera: rhi::backend::BindGroup,
+    ) {
+        if runs.is_empty() {
             return;
         }
         pass.set_vertex_buffer(0, self.vertices.buffer(frame).handle());
         let mut bound = None;
-        for run in &self.runs {
+        for run in runs {
             if bound != Some(run.render) {
                 pass.set_pipeline(&self.pipelines[run.render as usize]);
                 // Bound after the pipeline, whose layout they're checked
                 // against.
-                pass.set_bind_group(0, self.camera_sets[frame]);
+                pass.set_bind_group(0, camera);
                 if run.render.is_portal() {
                     let Some(end_portal) = &self.end_portal else {
                         continue;
@@ -516,7 +613,10 @@ impl CustomGeometryPipeline {
 
     pub fn destroy(&mut self, device: &rhi::backend::Device) {
         self.destroy_textures(device);
+        self.maps.destroy(device);
         util::destroy_buffers(device, &mut self.camera_buffers);
+        util::destroy_buffers(device, &mut self.hand_buffers);
+        util::destroy_bind_groups(device, self.hand_sets.drain(..));
         self.vertices.destroy(device);
         self.sampler.destroy(device);
         self.repeat_sampler.destroy(device);
