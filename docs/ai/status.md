@@ -123,7 +123,7 @@ Known problems:
 - Portstones and sharestones have their runes and warp stones, and the warp plate's screen its own name (2026-12-28; compared with the real client: portstones, lime and red
   sharestones, one plate; the plate's arrows filling not watched). **Open, being done: blocks that show items show none**: campfire, Farmer's Delight's cutting board, stove and
   skillet, Supplementaries' pedestal, item shelf and jar.
-- Not drawn yet: a cauldron with mixed potions
+- A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
 - Jade's box names invisible helpers of a mod's attack ("Axe Attack", "Camera Shake") for a moment.
