@@ -443,6 +443,7 @@ fn dialogue(payload: &[u8]) -> Option<crate::ui::dialogue::Conversation> {
     let mut reader = Reader::new(payload);
     let channel = reader.utf(32767).ok()?;
     let (&kind, body) = payload.get(reader.pos()..)?.split_first()?;
+    crate::player::interaction::dig_speed::hear(channel, kind, body);
     crate::ui::dialogue::opened(channel, kind, body)
 }
 
