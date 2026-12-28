@@ -40,6 +40,23 @@ This is Forge's default `FluidType`. A mod that overrides movement needs more.
 Pomme picks the layer from each sprite's alpha. For BoP this agrees with what it
 registers.
 
+## Digging speed
+
+Mods may change how fast a block breaks (Forge's `BreakSpeed` event). The server
+counts with the changed speed, so a client that breaks the block sooner gets it
+back every time. `dig_speeds` in `modded/compat/<mod>.json` lists the rules, in the
+order the server runs them; only those of mods in the pack count.
+
+| Rule | Meaning |
+|---|---|
+| `worn` | `tools` dig at 0.5 to 2.5 times their speed as they wear; with `slower`, divided by that |
+| `blunt` | on `blocks` or those in `tag` (not `but_tag`), correct tools other than `tools` dig at speed 1. Only once `message` on `channel` has switched it on |
+| `hardness` | the block counts as this hard |
+| `fixed` | the block has this speed with any tool |
+
+A name ending in `:` or `_` stands for all that start so. Not done: rings and
+pendants that dig faster (the server is then ahead of us, so nothing comes back).
+
 ## Checking by eye
 
 - `node modded/gallery.mjs <export> <mod> <out> [ground block...]` writes server
