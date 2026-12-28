@@ -326,7 +326,7 @@ fn item_arm_matrix(invert: f32) -> Mat4 {
 }
 
 // Vanilla ItemInHandRenderer: applyItemArmTransform + swingArm.
-fn first_person_item_matrix(swing_progress: f32, invert: f32) -> Mat4 {
+pub fn first_person_item_matrix(swing_progress: f32, invert: f32) -> Mat4 {
     let a = swing_progress;
     let sq = a.sqrt();
     let pi = std::f32::consts::PI;

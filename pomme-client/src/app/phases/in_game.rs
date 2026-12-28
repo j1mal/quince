@@ -6580,6 +6580,13 @@ pub fn update_game(
         anchor,
         &mut entity_renders,
     );
+    super::held_blocks::in_third_person(
+        &mut gfx.renderer,
+        game.block_registry.render_view(),
+        &mut item_renders,
+        anchor,
+        &mut entity_renders,
+    );
     if !benchmark_running {
         let eye = gfx.renderer.camera_render_position();
         entity_renders.extend(spawner_renders(game, &world_light, partial_tick, eye));
@@ -7211,7 +7218,7 @@ pub fn update_game(
     };
     let (held_items, shown_hands, use_anim) =
         super::carried::in_hands(game, held_items, shown_hands, use_anim);
-    let hand_maps = super::maps::in_hands(
+    let mut hand_maps = super::maps::in_hands(
         &mut gfx.renderer,
         &game.maps,
         held_items.each_ref().map(Option::as_ref),
@@ -7219,6 +7226,15 @@ pub fn update_game(
         swing_progress,
         core.menu.main_hand_right(),
         player_light,
+    );
+    super::held_blocks::in_first_person(
+        &mut gfx.renderer,
+        game.block_registry.render_view(),
+        &mut hand_maps,
+        held_items.each_ref().map(Option::as_ref),
+        shown_hands,
+        swing_progress,
+        core.menu.main_hand_right(),
     );
     gfx.renderer.set_hand_maps(hand_maps);
     let use_anim = super::carried::act(game, use_anim, !core.menu.main_hand_right(), partial_tick);

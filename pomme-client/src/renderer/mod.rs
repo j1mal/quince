@@ -1567,6 +1567,17 @@ impl Renderer {
         self.entity_renderer.arm_frames(info, anchor)
     }
 
+    /// [`EntityRenderer::body_frame`], and [`EntityRenderer::arm_frames`] in
+    /// the same space.
+    pub fn body_and_arm_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<(glam::Mat4, [glam::Mat4; 2])> {
+        let arms = self.entity_renderer.arm_frames(info, anchor)?;
+        Some((EntityRenderer::body_frame(info, anchor), arms))
+    }
+
     /// See [`EntityRenderer::limb_frames`].
     pub fn limb_frames(
         &self,
@@ -1900,7 +1911,7 @@ impl Renderer {
         hide_cursor: bool,
         overlay: Vec<MenuElement>,
         swing_progress: [f32; 2],
-        use_anim: [Option<UseAnim>; 2],
+        mut use_anim: [Option<UseAnim>; 2],
         held_items: [Option<pomme_item::ItemStackData>; 2],
         item_uses: [Option<ItemUse>; 2],
         main_hand_right: bool,
@@ -1942,7 +1953,8 @@ impl Renderer {
         let preview_items = player_preview
             .is_some()
             .then(|| self.player_hand_items(&hands, false));
-        let held_items = self.player_hand_items(&hands, true);
+        let mut held_items = self.player_hand_items(&hands, true);
+        self.hand_maps.place_blocks(&mut held_items, &mut use_anim);
         let item_entities = &*self.with_mob_layers(block_render, item_entities, entities);
         let entity_preview = entity_preview.map(|preview| self.with_preview_hands(preview));
         sky.fog_color = fog::fog_color(&sky, self.camera.forward(), render_distance);

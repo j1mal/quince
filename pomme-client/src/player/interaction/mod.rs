@@ -2552,6 +2552,20 @@ pub(crate) fn is_charged_crossbow(stack: &ItemStackData) -> bool {
             .is_some_and(|c| !c.items.is_empty())
 }
 
+/// Whether someone who has eaten `stack` for `ticks` drops crumbs now. It goes
+/// on past the first bite: a second one right after isn't told to others.
+pub(crate) fn drops_crumbs(stack: &ItemStackData, ticks: u32) -> bool {
+    let Some(consumable) = stack.component::<Consumable>() else {
+        return false;
+    };
+    let duration = (consumable.consume_seconds * 20.0) as i32;
+    let ticks = ticks.min(i32::MAX as u32) as i32;
+    let wait = (duration as f32 * CONSUME_EFFECTS_START_FRACTION) as i32;
+    consumable.has_consume_particles
+        && ticks > wait
+        && duration.saturating_sub(ticks) % CONSUME_EFFECTS_INTERVAL == 0
+}
+
 /// Vanilla `Consumable.emitParticlesAndSounds`: the shared bite / final-gulp
 /// burst of item crumbs plus the consume sound. The sound plays locally here
 /// and again from the server's broadcast, doubling up for the eater exactly
@@ -4304,6 +4318,24 @@ mod tests {
                 .expect("standard tool has a native tool component");
             assert_eq!(tool.mining_speed(block_name, &tags), expected, "{item:?}");
         }
+    }
+
+    #[test]
+    fn who_eats_drops_crumbs_every_fourth_tick_and_a_drinker_none() {
+        let crumbs = |kind, ticks: std::ops::Range<u32>| {
+            let stack = ItemStackData::new(kind, 1);
+            ticks
+                .filter(|&t| drops_crumbs(&stack, t))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(crumbs(ItemKind::Apple, 0..17), [8, 12, 16]);
+        assert_eq!(crumbs(ItemKind::Apple, 60..70), [60, 64, 68]);
+        assert!(crumbs(ItemKind::HoneyBottle, 0..40).is_empty());
+        assert!(crumbs(ItemKind::Bow, 0..40).is_empty());
+        assert!(!drops_crumbs(
+            &ItemStackData::new(ItemKind::Apple, 1),
+            u32::MAX
+        ));
     }
 
     #[test]
