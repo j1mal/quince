@@ -1,4 +1,10 @@
 {
+  "records": {
+    "blocks": ["jukebox"],
+    "textures": "amendments:block/music_discs",
+    "default": "amendments:block/music_discs/music_disc_template",
+    "height": 15.25
+  },
   "mimics": {
     "amendments:carpet_slab": {
       "shows": [{ "key": "Mimic" }],

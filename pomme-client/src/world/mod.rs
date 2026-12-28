@@ -23,6 +23,7 @@ pub mod old_light;
 pub mod open_book;
 pub mod paintings;
 pub mod piston;
+pub mod records;
 pub mod seasons;
 pub mod shown_items;
 pub mod spawner;

@@ -19,7 +19,7 @@ use crate::world::block_entity::{DYE_COLOR_NAMES, StoredBlockEntity};
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
 use crate::world::shown_items::y_rot;
-use crate::world::{flags, globes, statues};
+use crate::world::{flags, globes, records, statues};
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -91,27 +91,29 @@ pub struct Surroundings<'a> {
     pub tags: &'a ItemTags,
     pub time: i64,
     pub partial_tick: f32,
+    pub has_texture: &'a dyn Fn(&CustomTexture) -> bool,
 }
 
-/// The cloth of a flag, the ball of a globe, or the figure of a statue, if
-/// the block is one that is `near` enough to be drawn.
+/// The cloth of a flag, the ball of a globe, the figure of a statue or the
+/// record on a jukebox, if the block is one that is `near` enough to be drawn.
 pub fn push_figures(
     quads: &mut Vec<CustomQuad>,
     (block, pos, entity): (&BlockStateData, BlockPos, &StoredBlockEntity),
     around: &Surroundings,
     origin: Vec3,
-    light: LightLevels,
+    light: impl Fn([i32; 3]) -> LightLevels,
     near: impl Fn(f64) -> bool,
 ) {
+    let record = records::record(
+        block,
+        &entity.nbt,
+        around.has_texture,
+        (around.time, around.partial_tick),
+    );
+    // A record lies on its block, and is lit as what is above it.
+    let light = light([pos.x, pos.y + i32::from(record.is_some()), pos.z]);
     let now = (around.time, around.partial_tick);
-    let mut push = |texture: Option<&str>, faces: &[Face], render, color: [u8; 3]| {
-        let texture = match texture {
-            Some(name) => crate::entity::recorded::texture_index(name).map(CustomTexture::Recorded),
-            None => Some(CustomTexture::White),
-        };
-        let Some(texture) = texture else {
-            return;
-        };
+    let mut push_as = |texture: CustomTexture, faces: &[Face], render, color: [u8; 3]| {
         let [r, g, b] = color;
         quads.extend(faces.iter().map(|face| CustomQuad {
             texture: texture.clone(),
@@ -124,6 +126,21 @@ pub fn push_figures(
                 light: light.lane(),
             }),
         }));
+    };
+    if let Some((texture, face)) = record {
+        if near(records::VIEW_DISTANCE) {
+            push_as(texture, &[face], CustomRender::Cutout, [255; 3]);
+        }
+        return;
+    }
+    let mut push = |texture: Option<&str>, faces: &[Face], render, color| {
+        let texture = match texture {
+            Some(name) => crate::entity::recorded::texture_index(name).map(CustomTexture::Recorded),
+            None => Some(CustomTexture::White),
+        };
+        if let Some(texture) = texture {
+            push_as(texture, faces, render, color);
+        }
     };
     let mut push_look = |look: globes::Look| match look {
         globes::Look::Texture(name, faces) => {

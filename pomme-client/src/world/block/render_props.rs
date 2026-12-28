@@ -172,7 +172,9 @@ fn culls_same(data: &BlockStateData, direction: Direction) -> bool {
 }
 
 fn face_cover(data: &BlockStateData, direction: Direction) -> FaceCover {
-    let covers = data.light_props().can_occlude && !crate::world::mimics::is_mimic(data.id());
+    let covers = data.light_props().can_occlude
+        && !crate::world::mimics::is_mimic(data.id())
+        && !crate::world::records::is_open(data.id());
     if data.is_air() || !covers {
         return FaceCover::Empty;
     }
