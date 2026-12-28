@@ -335,15 +335,24 @@ impl ElementDef {
     /// element's.
     fn light(&self, face: &FaceDef) -> LightLevels {
         let own = LightLevels::new(self.light_emission.min(15), self.light_emission.min(15));
-        let data = face.forge_data.as_ref().or(self.forge_data.as_ref());
-        let level = |name| {
-            let level = data.and_then(|data| data.get(name));
-            let level = level.and_then(serde_json::Value::as_u64);
-            level.map_or(0, |level| level.min(15) as u8)
-        };
-        own.max(LightLevels::new(level("sky_light"), level("block_light")))
+        own.max(forge_light(
+            face.forge_data.as_ref().or(self.forge_data.as_ref()),
+        ))
     }
 }
+
+/// `block_light` and `sky_light` of Forge's data.
+fn forge_light(data: Option<&serde_json::Value>) -> LightLevels {
+    let level = |name| {
+        let level = data.and_then(|data| data.get(name));
+        let level = level.and_then(serde_json::Value::as_u64);
+        level.map_or(0, |level| level.min(15) as u8)
+    };
+    LightLevels::new(level("sky_light"), level("block_light"))
+}
+
+/// `ItemModelGenerator.LAYERS`.
+const MAX_LAYERS: usize = 5;
 
 fn default_true() -> bool {
     true
@@ -879,6 +888,8 @@ pub struct BakedItemModels {
     pub models: HashMap<String, BakedModel>,
     pub generated_textures: HashSet<String>,
     pub flat_texture_keys: HashMap<String, Vec<Option<String>>>,
+    /// The least light their layers show, of those that glow.
+    pub flat_lights: HashMap<String, Vec<LightLevels>>,
     pub(crate) gui_transforms: HashMap<String, DisplayTransform>,
     pub ground_transforms: HashMap<String, Mat4>,
     pub tint_sources: HashMap<String, Vec<ItemTintSource>>,
@@ -1035,6 +1046,7 @@ pub fn bake_item_models(
     let mut item_models: HashMap<String, BakedModel> = HashMap::new();
     let mut flat_item_textures: HashSet<String> = HashSet::new();
     let mut flat_keys: HashMap<String, Vec<Option<String>>> = HashMap::new();
+    let mut flat_lights = HashMap::new();
     let mut gui_transforms: HashMap<String, DisplayTransform> = HashMap::new();
     let mut ground_transforms: HashMap<String, Mat4> = HashMap::new();
     let mut tint_sources: HashMap<String, Vec<ItemTintSource>> = HashMap::new();
@@ -1098,7 +1110,7 @@ pub fn bake_item_models(
             // collapsing the item to layer0.
             if parts.len() == 1 && !resolved.has_shape() {
                 let mut keys = Vec::new();
-                for layer in 0..5 {
+                for layer in 0..MAX_LAYERS {
                     let Some(value) = resolved.textures.get(&format!("layer{layer}")) else {
                         break;
                     };
@@ -1110,6 +1122,9 @@ pub fn bake_item_models(
                 }
                 if keys.iter().any(Option::is_some) {
                     flat_keys.insert(name.to_string(), keys);
+                    if !resolved.layer_lights.is_empty() {
+                        flat_lights.insert(name.to_string(), resolved.layer_lights);
+                    }
                 }
                 item_tints.extend(part_tints);
                 break;
@@ -1411,6 +1426,7 @@ pub fn bake_item_models(
         models: item_models,
         generated_textures: flat_item_textures,
         flat_texture_keys: flat_keys,
+        flat_lights,
         gui_transforms,
         ground_transforms,
         tint_sources,
@@ -2022,6 +2038,8 @@ struct ResolvedModel {
     gui_transform: DisplayTransform,
     gui_light: GuiLight,
     ground_transform: Mat4,
+    /// The least light of a flat item's layers; empty for none.
+    layer_lights: Vec<LightLevels>,
     custom: CustomParts,
 }
 
@@ -2037,6 +2055,7 @@ fn resolve_model(
     let mut ground_transform: Option<Mat4> = None;
     let mut ambient_occlusion: Option<bool> = None;
     let mut current_id = model_id.to_string();
+    let mut layer_lights: Option<Vec<LightLevels>> = None;
     let mut custom = Chain::default();
 
     for _ in 0..20 {
@@ -2067,6 +2086,9 @@ fn resolve_model(
         if ambient_occlusion.is_none() {
             ambient_occlusion = model.ambientocclusion;
         }
+        if layer_lights.is_none() {
+            layer_lights = model.custom.layer_lights();
+        }
         if ground_transform.is_none()
             && let Some(transform) = model
                 .display
@@ -2095,6 +2117,7 @@ fn resolve_model(
         gui_transform: gui_transform.unwrap_or(DisplayTransform::IDENTITY),
         gui_light: gui_light.unwrap_or_default(),
         ground_transform: ground_transform.unwrap_or(Mat4::IDENTITY),
+        layer_lights: layer_lights.unwrap_or_default(),
         custom,
     };
     if gui_transform.is_none()
@@ -2995,6 +3018,7 @@ mod tests {
             gui_transform: DisplayTransform::IDENTITY,
             gui_light: GuiLight::Side,
             ground_transform: Mat4::IDENTITY,
+            layer_lights: Vec::new(),
             custom: CustomParts::default(),
         };
 
@@ -3032,6 +3056,7 @@ mod tests {
             gui_transform: DisplayTransform::IDENTITY,
             gui_light: GuiLight::default(),
             ground_transform: Mat4::IDENTITY,
+            layer_lights: Vec::new(),
             custom: CustomParts::default(),
         }
     }
@@ -3107,6 +3132,7 @@ mod tests {
             gui_transform: DisplayTransform::IDENTITY,
             gui_light: GuiLight::default(),
             ground_transform: Mat4::IDENTITY,
+            layer_lights: Vec::new(),
             custom: CustomParts::default(),
         };
         let baked = bake_resolved_model(&resolved, 0, 0, false, Tint::None).unwrap();
@@ -3763,6 +3789,43 @@ mod tests {
         assert!(baked.trees.contains_key("pack:good"));
         assert!(baked.trees.contains_key("pack:nothing"));
         assert!(!baked.trees.contains_key("pack:bad_tint"));
+    }
+
+    /// Forge's `item_layers` tell each layer's light, also to a model whose
+    /// parent has the loader; another loader's data isn't theirs.
+    #[test]
+    fn flat_layers_have_the_light_forges_loader_tells() {
+        let root = test_temp_dir("layer_lights");
+        let pack = root.join("jar/assets/pack");
+        std::fs::create_dir_all(pack.join("items")).unwrap();
+        std::fs::create_dir_all(pack.join("models/item")).unwrap();
+        let light =
+            r#""forge_data":{"layers":{"1":{"block_light":15,"sky_light":7},"x":3,"99":{}}}"#;
+        let textures = r#""textures":{"layer0":"pack:item/a","layer1":"pack:item/b"}"#;
+        let flat = r#""parent":"minecraft:item/generated""#;
+        for (name, model) in [
+            (
+                "lit",
+                format!(r#"{{{flat},"loader":"forge:item_layers",{light},{textures}}}"#),
+            ),
+            ("child", r#"{"parent":"pack:item/lit"}"#.to_owned()),
+            ("plain", format!("{{{flat},{light},{textures}}}")),
+        ] {
+            std::fs::write(pack.join(format!("models/item/{name}.json")), model).unwrap();
+            let item =
+                format!(r#"{{"model":{{"type":"minecraft:model","model":"pack:item/{name}"}}}}"#);
+            std::fs::write(pack.join(format!("items/{name}.json")), item).unwrap();
+        }
+        let resources = crate::test_util::test_resources(&[root.join("jar")]);
+        let inputs = ModelInputs::prepare(&resources).unwrap();
+        let baked = bake_item_models(&inputs, None, None);
+        let none = LightLevels::new(0, 0);
+        for name in ["pack:lit", "pack:child"] {
+            let lights = &baked.flat_lights[name];
+            assert_eq!(lights[..3], [none, LightLevels::new(7, 15), none], "{name}");
+        }
+        assert!(!baked.flat_lights.contains_key("pack:plain"));
+        assert!(baked.flat_texture_keys.contains_key("pack:plain"));
     }
 
     /// The missing model bakes as a full cube.

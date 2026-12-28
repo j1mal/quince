@@ -39,7 +39,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Registry ids | `modded.rs` in `pomme-protocol/src/registries`, `pomme-registry/src`, `pomme-item/src` | `registries.rs`, `macros.rs`, `defaults.rs` |
 | Packets | `net/translate/modded.rs` | `net/translate/*` |
 | Block tables | `world/block/modded.rs` | `world/block/mod.rs`, `block_state_table.rs`, `json_bundle.rs` |
-| Forge model loaders (`forge:obj`, `forge:composite`, part lists), and the light `forge_data` gives an element or face | `world/block/model/custom.rs`, `ElementDef::light` in `world/block/model.rs` | `world/block/model.rs` |
+| Forge model loaders (`forge:obj`, `forge:composite`, part lists), and the light `forge_data` gives an element, a face or a flat item's layer | `world/block/model/custom.rs`, `ElementDef::light` in `world/block/model.rs` | `world/block/model.rs` |
 | Per-mod data, embedded | `modded/compat/*.json`, listed in `compat.rs` | none |
 | Items held in use | `pomme-item/src/modded.rs`, `player/interaction/modded.rs` ([items](../modded/sounds-items-particles.md)) | `interaction/mod.rs`, `entity_model/player.rs`, `core.rs` |
 | Tints, emissive blocks, mod fluids | `world/block/compat.rs` ([blocks](../modded/blocks.md)) | `model.rs`, `render_assets.rs`, `mesher.rs`, `fog.rs` |

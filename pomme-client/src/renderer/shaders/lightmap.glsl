@@ -27,6 +27,15 @@ vec4 light_lane_color(float lane) {
     return sample_lightmap(vec2(mod(lane, 256.0), floor(lane / 256.0)));
 }
 
+// `lane` with its block and sky light at least `least`'s, each 0..1: a quad's
+// own light, which Forge's items keep by layer.
+float least_light(float lane, vec2 least) {
+    if (lane < 0.0) return lane;
+    float own = mod(lane, NO_CARDINAL_LIGHTING);
+    vec2 light = max(vec2(mod(own, 256.0), floor(own / 256.0)), round(least * 15.0) * 16.0);
+    return lane - own + light.x + light.y * 256.0;
+}
+
 // Vanilla `terrain.vsh`'s `Color * sample_lightmap(Sampler2, UV2)` for a
 // packed terrain vertex: block light in `light_tint.r`, sky light in the top
 // byte of `uv`.

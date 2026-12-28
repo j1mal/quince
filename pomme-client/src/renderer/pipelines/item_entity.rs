@@ -667,6 +667,7 @@ impl ItemEntityPipeline {
         device: &rhi::backend::Device,
         name: &str,
         layers: &[Option<String>],
+        lights: &[LightLevels],
         uv_map: &AtlasUVMap,
     ) {
         if self.meshes.contains_key(name) {
@@ -687,10 +688,14 @@ impl ItemEntityPipeline {
             // layerN is tintindex N; the shader leaves ones past the palette
             // untinted.
             let tint_index = Some(layer as u32);
+            let least = lights.get(layer).copied().unwrap_or(NO_LIGHT);
             let mut layer_vertices = uv_map
                 .sprite_alpha_mask(texture_key)
                 .map(|mask| build_extruded_item_mask(mask, region, tint_index))
                 .unwrap_or_else(|| build_flat_quad(region, tint_index));
+            for vertex in &mut layer_vertices {
+                vertex.light_tint = with_least(vertex.light_tint, least);
+            }
             vertices.append(&mut layer_vertices);
         }
         if !vertices.is_empty() {
@@ -826,6 +831,22 @@ fn cardinal_normal(positions: &[[f32; 3]; 4]) -> glam::Vec3 {
 
 const NO_ITEM_TINT: u32 = u32::MAX;
 
+const NO_LIGHT: LightLevels = LightLevels::new(0, 0);
+
+/// A vertex's baked shade, and the least block and sky light it shows
+/// (`least_light`).
+fn pack_shade(shade: f32, least: LightLevels) -> u32 {
+    with_least(
+        crate::renderer::chunk::mesher::pack_light_tint(shade, 0),
+        least,
+    )
+}
+
+fn with_least(packed: u32, least: LightLevels) -> u32 {
+    let [shade, ..] = packed.to_le_bytes();
+    u32::from_le_bytes([shade, least.block() * 17, least.sky() * 17, 255])
+}
+
 fn tint_index_or_none(index: Option<u32>) -> u32 {
     index.unwrap_or(NO_ITEM_TINT)
 }
@@ -854,10 +875,7 @@ fn build_item_mesh<'q>(
                 // Held/GUI item rendering still consumes the baked shade byte.
                 // The dropped-item world shader ignores it and instead uses
                 // the baked cardinal normal, matching vanilla's item shader.
-                light_tint: crate::renderer::chunk::mesher::pack_light_tint(
-                    quad.shade_light,
-                    crate::renderer::chunk::mesher::PACKED_WHITE_SHIFTED,
-                ),
+                light_tint: pack_shade(quad.shade_light, LightLevels(quad.emission)),
                 normal,
                 tint_index,
             });
@@ -915,10 +933,7 @@ fn build_extruded_item_mask(
         vertices.push(ItemVertex {
             position: front[i],
             tex_coords: front_uvs[i],
-            light_tint: crate::renderer::chunk::mesher::pack_light_tint(
-                1.0,
-                crate::renderer::chunk::mesher::PACKED_WHITE_SHIFTED,
-            ),
+            light_tint: pack_shade(1.0, NO_LIGHT),
             normal: pack_normal(glam::Vec3::Z),
             tint_index,
         });
@@ -949,10 +964,7 @@ fn build_extruded_item_mask(
         vertices.push(ItemVertex {
             position: back[i],
             tex_coords: back_uvs[i],
-            light_tint: crate::renderer::chunk::mesher::pack_light_tint(
-                1.0,
-                crate::renderer::chunk::mesher::PACKED_WHITE_SHIFTED,
-            ),
+            light_tint: pack_shade(1.0, NO_LIGHT),
             normal: pack_normal(glam::Vec3::NEG_Z),
             tint_index,
         });
@@ -1059,10 +1071,7 @@ fn push_side_quad(
         vertices.push(ItemVertex {
             position: positions[i],
             tex_coords: uvs[i],
-            light_tint: crate::renderer::chunk::mesher::pack_light_tint(
-                light,
-                crate::renderer::chunk::mesher::PACKED_WHITE_SHIFTED,
-            ),
+            light_tint: pack_shade(light, NO_LIGHT),
             normal,
             tint_index,
         });
@@ -1094,10 +1103,7 @@ fn build_flat_quad(region: AtlasRegion, tint_index: Option<u32>) -> Vec<ItemVert
         .map(|(p, uv)| ItemVertex {
             position: *p,
             tex_coords: *uv,
-            light_tint: crate::renderer::chunk::mesher::pack_light_tint(
-                1.0,
-                crate::renderer::chunk::mesher::PACKED_WHITE_SHIFTED,
-            ),
+            light_tint: pack_shade(1.0, NO_LIGHT),
             normal: pack_normal(glam::Vec3::Z),
             tint_index,
         })
@@ -1339,7 +1345,7 @@ mod tests {
         assert!(
             vertices
                 .iter()
-                .all(|vertex| { vertex.light_tint.to_le_bytes()[1..] == [255, 255, 255] })
+                .all(|vertex| { vertex.light_tint.to_le_bytes()[1..] == [0, 0, 255] })
         );
     }
 
@@ -1462,5 +1468,11 @@ mod tests {
         ];
 
         assert_uvs_near(&vertices[12..], &expected);
+    }
+
+    #[test]
+    fn a_vertex_keeps_its_shade_beside_its_own_light() {
+        let packed = with_least(pack_shade(0.8, NO_LIGHT), LightLevels::new(15, 7));
+        assert_eq!(packed.to_le_bytes(), [204, 119, 255, 255]);
     }
 }

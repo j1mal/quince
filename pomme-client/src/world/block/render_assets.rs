@@ -14,6 +14,7 @@ use pomme_registry::builtin::{ItemKind, MobEffect, Potion};
 use serde::{Deserialize, Serialize};
 
 use super::item_model::{ItemContext, ItemModelTree, ResolvedItem};
+use crate::renderer::chunk::block_lighter::LightLevels;
 
 const BLOCK_CACHE_FILE: &str = "block_cache_v4.json";
 
@@ -108,6 +109,7 @@ pub struct BlockRenderAssets {
     item_models: HashMap<String, BakedModel>,
     flat_item_textures: std::collections::HashSet<String>,
     flat_item_texture_keys: HashMap<String, Vec<Option<String>>>,
+    flat_item_lights: HashMap<String, Vec<LightLevels>>,
     item_gui_transforms: HashMap<String, model::DisplayTransform>,
     item_ground_transforms: HashMap<String, glam::Mat4>,
     item_tint_sources: HashMap<String, Vec<model::ItemTintSource>>,
@@ -284,6 +286,7 @@ impl BlockRenderAssets {
         let item_models = baked_items.models;
         let flat_item_textures = baked_items.generated_textures;
         let flat_item_texture_keys = baked_items.flat_texture_keys;
+        let flat_item_lights = baked_items.flat_lights;
         let item_gui_transforms = baked_items.gui_transforms;
         let item_ground_transforms = baked_items.ground_transforms;
         let item_tint_sources = baked_items.tint_sources;
@@ -298,6 +301,7 @@ impl BlockRenderAssets {
             item_models,
             flat_item_textures,
             flat_item_texture_keys,
+            flat_item_lights,
             item_gui_transforms,
             item_ground_transforms,
             item_tint_sources,
@@ -413,6 +417,11 @@ impl BlockRenderAssets {
             .get(name)
             .cloned()
             .unwrap_or_else(|| vec![Some(format!("item/{name}"))])
+    }
+
+    /// The least light each of a flat item's layers shows; none past the end.
+    pub fn flat_item_lights(&self, name: &str) -> &[LightLevels] {
+        self.flat_item_lights.get(name).map_or(&[], Vec::as_slice)
     }
 
     /// Evaluate the selected item model's tint-source list for this stack.
@@ -1088,6 +1097,7 @@ mod tint_tests {
             item_models: HashMap::new(),
             flat_item_textures: Default::default(),
             flat_item_texture_keys: HashMap::new(),
+            flat_item_lights: HashMap::new(),
             item_gui_transforms: HashMap::new(),
             item_ground_transforms: HashMap::new(),
             item_tint_sources: HashMap::new(),

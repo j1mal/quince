@@ -9,9 +9,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
-    BakedQuad, DisplayTransform, ModelFile, ModelInputs, ModelLoader, ResolvedModel, TextureId,
-    Tint, bake_turned_model, direction_from_positions, model_turn, read_model_json, resolve_model,
-    resolve_ref, rotate_positions, texture_to_name,
+    BakedQuad, DisplayTransform, LightLevels, MAX_LAYERS, ModelFile, ModelInputs, ModelLoader,
+    ResolvedModel, TextureId, Tint, bake_turned_model, direction_from_positions, forge_light,
+    model_turn, read_model_json, resolve_model, resolve_ref, rotate_positions, texture_to_name,
 };
 use crate::assets::AssetId;
 use crate::world::block::condition::Condition;
@@ -53,6 +53,21 @@ pub(super) struct CustomGeometry {
     multipart: Option<Value>,
     /// Its pipes' covers of blocked sides, as `children` are their arms.
     restrictors: Option<Value>,
+    /// Forge's own fields: `forge:item_layers` has the layers' light there.
+    forge_data: Option<Value>,
+}
+
+impl CustomGeometry {
+    /// The least light each of a flat item's layers shows, if the loader is
+    /// the one that says so (`ItemLayerModel`).
+    pub(super) fn layer_lights(&self) -> Option<Vec<LightLevels>> {
+        if self.loader.as_deref() != Some("forge:item_layers") {
+            return None;
+        }
+        let layers = self.forge_data.as_ref().and_then(|data| data.get("layers"));
+        let light = |layer: usize| forge_light(layers.and_then(|all| all.get(layer.to_string())));
+        Some((0..MAX_LAYERS).map(light).collect())
+    }
 }
 
 /// A model drawn only when its block entity says so.
