@@ -95,8 +95,8 @@ Known problems:
   134 kinds turned into the plain adult while attacking or dying. Seen in game for the Wroughtnaut and four others. Recorded mobs are now lit at their eyes, not their feet.
 - Chunks of a modded world appear at once, as in 1.20.1 (2026-12-28). Before, they faded in, seen as a bright patch with straight edges on the sea at night.
 - Filled maps show their picture and markers in both hands, one hand and frames, also without a pack (2026-12-28; compared with the real client on Better MC, not tried on a
-  26.3 server). **Open:** Supplementaries' colours by biome (being done), mods' own markers, names under banner markers, a treasure map's icon colour, the open map another player holds; a
-  map in the offhand should hide while a bow is drawn.
+  26.3 server). They are coloured by biome and season as Supplementaries does (99.5% of 16,375 points
+  within 1 of 255); after a season change ours follow at once, the real client's keep old colours until a restart. **Open:** mods' own markers, names under banner markers, a treasure map's icon colour, the open map another player holds.
 - Items in item frames show in Better MC, whose Fast Item Frames makes frames blocks (2026-12-28; compared with the real client). **Open:** the name of a named item
   over its frame. Block states with an empty model draw nothing, as they should (open boss doorways, chairs' upper halves).
 - Mobs, held and dropped items and block entities are lit as in the real client with Moonlight Lib, whose setting lights them as blocks (2026-12-28; before, their sides were too
