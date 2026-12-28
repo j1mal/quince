@@ -196,8 +196,9 @@ Sophisticated Storage (barrels only).
    a villager, waystone travel, the stronghold, the End and its dragon, graves there, the way home. Not a clean run: the dragon fell on the third try, after its last 3 crystals were
    removed by command. The held slot was right after every change of dimension. Memory stayed between 6.7 and 7.0 GB for 83 minutes.
    The Aether on foot: its portal both ways, a death and its grave, logs and holystone. It also dug dirt,
-   logs, holystone, ambrosium and zanite there without commands, and made and used an altar. **Open: jumping off the Aether's edge**, the mod's parachute opens by itself
-   and our player hung in the air with an empty inventory while the server's glided on; whether the real client does the same is being looked at.
+   logs, holystone, ambrosium and zanite there without commands, and made and used an altar. Falling off the Aether's edge works. **With a golden parachute
+   the player ends up hanging in the air with an empty inventory; the real client does exactly the same**, as the server changes the dimension twice in one tick and
+   then fails by itself. Leaving and joining again brings everything back.
    **Still unplayed: the rest of the Aether, the Twilight Forest and other dimensions on foot, another mod's boss, long travel** (the second session's next task).
 2. Quest boards and parties.
 3. **Mods' screens**, what is left (a second session has these tasks): Inmis' settings wrench (its panel of ten upgrades isn't recorded); the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
