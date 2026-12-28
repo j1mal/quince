@@ -1113,16 +1113,15 @@ impl GameState {
     }
 
     /// Boxes the player collides with (`Level.getEntityCollisions`): boats
-    /// other than its own (`AbstractBoat.canBeCollidedWith`).
-    // TODO: shulkers and happy ghasts collide too.
+    /// other than its own (`AbstractBoat.canBeCollidedWith`), and living
+    /// shulkers.
+    // TODO: happy ghasts collide too.
     pub fn collidable_entity_boxes(&self) -> Vec<crate::physics::aabb::Aabb> {
         self.entity_store
             .living
             .iter()
-            .filter(|&(&id, e)| {
-                Some(id) != self.riding_vehicle_id && crate::entity::is_boat(e.entity_type)
-            })
-            .map(|(_, e)| crate::entity::boat::boat_aabb(e))
+            .filter(|&(&id, e)| Some(id) != self.riding_vehicle_id && crate::entity::is_solid(e))
+            .map(|(_, e)| crate::entity::solid_aabb(e))
             .collect()
     }
 
@@ -1156,12 +1155,12 @@ impl GameState {
             .filter(|&(&id, e)| {
                 id != boat_id
                     && !passengers.is_some_and(|p| p.contains(&id))
-                    && (crate::entity::is_boat(e.entity_type)
+                    && (crate::entity::is_solid(e)
                         || crate::entity::is_pushable(e, self.tab_list.is_spectator(e)))
             })
             .map(|(_, e)| {
-                if crate::entity::is_boat(e.entity_type) {
-                    crate::entity::boat::boat_aabb(e)
+                if crate::entity::is_solid(e) {
+                    crate::entity::solid_aabb(e)
                 } else {
                     e.type_size().make_bounding_box(*e.position)
                 }
@@ -6283,6 +6282,7 @@ pub fn update_game(
                     panda: extras.panda,
                     armadillo: extras.armadillo,
                     goat: extras.goat,
+                    shulker_peek: e.shulker.peek(partial_tick),
                     ender_dragon: extras.ender_dragon,
                     wither: extras.wither,
                     parrot: extras.parrot,
@@ -6325,7 +6325,9 @@ pub fn update_game(
                     // beam drawing off screen
                     // (`GuardianRenderer.shouldRender`).
                     skip_cull: e.entity_type == EntityKind::EnderDragon
-                        || e.guardian.attack_target != 0,
+                        || e.guardian.attack_target != 0
+                        // An open or sliding shulker is out of its bounds.
+                        || e.entity_type == EntityKind::Shulker,
                     shadow: ShadowCaster {
                         position: *interp_pos,
                         offset: extras.render_offset,
@@ -8564,6 +8566,16 @@ fn entity_extras(
             ..Default::default()
         },
         EntityKind::Wither => wither_extras(e, alpha),
+        // `ShulkerRenderer`.
+        EntityKind::Shulker => EntityExtras {
+            variant_index: e.shulker.color().into(),
+            render_offset: e.shulker.slid(alpha),
+            body_transform: Some(crate::renderer::entity_model::shulker_body_transform(
+                e.shulker.face(),
+            )),
+            body_y_rot_deg: Some(e.body_y_rot_deg + 180.0),
+            ..Default::default()
+        },
         // `GhastRenderer` and `VexRenderer.getTextureLocation`.
         EntityKind::Ghast | EntityKind::Vex => EntityExtras {
             variant_index: e.is_charging as u32,

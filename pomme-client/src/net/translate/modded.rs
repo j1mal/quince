@@ -238,7 +238,10 @@ pub fn recorded_entity(id: u32) -> Option<&'static entity::recorded::Recording> 
 pub fn is_recorded_vanilla(id: u32) -> bool {
     RegistryTable::native()
         .name_of(ClientRegistry::EntityType, id)
-        .is_some_and(|name| !name.contains(':') && entity::recorded::of_type(name).is_some())
+        // A recorded shulker never opens, and the native one is the same.
+        .is_some_and(|name| {
+            !name.contains(':') && name != "shulker" && entity::recorded::of_type(name).is_some()
+        })
 }
 
 /// Whether `value` is one whole varint.

@@ -24,6 +24,7 @@ pub mod player_action;
 pub mod ravager;
 pub mod recorded;
 pub mod shadow;
+pub mod shulker;
 pub mod swirls;
 pub mod vehicle;
 pub mod villager;
@@ -1065,6 +1066,7 @@ pub struct LivingEntity {
     pub axolotl: AxolotlSim,
     pub armadillo: ArmadilloSim,
     pub camel: camel::CamelSim,
+    pub shulker: shulker::ShulkerSim,
     pub mount: mount::MountSim,
     pub goat: GoatSim,
     pub ender_dragon: ender_dragon::EnderDragonSim,
@@ -1375,12 +1377,29 @@ pub(crate) fn living_entity_dimensions(entity: &LivingEntity) -> EntityDimension
 }
 
 pub(crate) fn living_entity_aabb(entity: &LivingEntity) -> Aabb {
+    if entity.entity_type == EntityKind::Shulker {
+        return entity.shulker.aabb(*entity.position);
+    }
     let dims = living_entity_dimensions(entity);
     Aabb::from_center(
         entity.position.into(),
         f64::from(dims.width) * 0.5,
         f64::from(dims.height) * 0.5,
     )
+}
+
+/// `Entity.canBeCollidedWith`: a boat, or a living shulker.
+pub(crate) fn is_solid(entity: &LivingEntity) -> bool {
+    is_boat(entity.entity_type) || entity.entity_type == EntityKind::Shulker && entity.health > 0.0
+}
+
+/// The box of one [`is_solid`] holds for.
+pub(crate) fn solid_aabb(entity: &LivingEntity) -> Aabb {
+    if is_boat(entity.entity_type) {
+        boat::boat_aabb(entity)
+    } else {
+        living_entity_aabb(entity)
+    }
 }
 
 /// Per-kind `pushEntities` / `doPush` overrides. Team rules, spectators and
@@ -1584,6 +1603,7 @@ impl LivingEntity {
             axolotl: AxolotlSim::default(),
             armadillo: ArmadilloSim::default(),
             camel: camel::CamelSim::default(),
+            shulker: shulker::ShulkerSim::default(),
             mount: mount::MountSim::default(),
             goat: GoatSim::default(),
             ender_dragon: ender_dragon::EnderDragonSim::default(),
@@ -1708,6 +1728,9 @@ impl LivingEntity {
     }
 
     fn interpolate_to_pos(&mut self, pos: Position) {
+        if self.entity_type == EntityKind::Shulker {
+            return self.move_shulker(pos);
+        }
         self.interp_target = pos;
         self.position_base = pos;
         self.interp_steps = INTERPOLATION_STEPS;
@@ -2303,6 +2326,7 @@ impl LivingEntity {
                 self.bat_anim_start = Some(self.age_in_ticks + 1);
             }
             k if is_equine(&k) => self.tick_equine_anims(),
+            EntityKind::Shulker => self.shulker.tick(),
             EntityKind::IronGolem => {
                 self.golem_attack_ticks = self.golem_attack_ticks.saturating_sub(1);
                 self.golem_offer_flower_ticks = self.golem_offer_flower_ticks.saturating_sub(1);
@@ -2340,6 +2364,12 @@ impl LivingEntity {
         }
         // A scared armadillo's control skips its client tick.
         if self.entity_type == EntityKind::Armadillo && self.armadillo.is_scared() {
+            return;
+        }
+        // `ShulkerBodyRotationControl.clientTick`; `Shulker.recreateFromPacket`
+        // starts it off at 0.
+        if self.entity_type == EntityKind::Shulker {
+            self.body_y_rot_deg = 0.0;
             return;
         }
         // `CamelBodyRotationControl.clientTick`.
@@ -3011,6 +3041,12 @@ impl EntityStore {
             (EntityKind::Pig, 19, Int(ticks)) | (EntityKind::Strider, 18, Int(ticks)) => {
                 entity.mount.boost(ticks)
             }
+            (EntityKind::Shulker, 16, MetaValue::Direction(face)) => {
+                let face = crate::world::block::model::Direction::from_3d(face as i32);
+                entity.shulker.set_face(face);
+            }
+            (EntityKind::Shulker, 17, Byte(open)) => entity.shulker.set_open(open as i8),
+            (EntityKind::Shulker, 18, Byte(color)) => entity.shulker.set_color(color as i8),
             (EntityKind::Goat, 19, Bool(b)) => entity.goat.has_left_horn = b,
             (EntityKind::Goat, 20, Bool(b)) => entity.goat.has_right_horn = b,
             (EntityKind::Turtle, 18, Bool(b)) => entity.has_egg = b,
@@ -3720,6 +3756,7 @@ pub fn is_living_mob(kind: &EntityKind) -> bool {
                 | EntityKind::Silverfish
                 | EntityKind::Ravager
                 | EntityKind::Endermite
+                | EntityKind::Shulker
                 | EntityKind::Tadpole
                 | EntityKind::Vex
                 | EntityKind::Villager
