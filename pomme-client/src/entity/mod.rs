@@ -1272,6 +1272,9 @@ fn saved_equipment(data: &NbtCompound, names: &dyn Names) -> Vec<(EquipmentSlot,
         .unwrap_or_default()
 }
 
+/// Vanilla `LivingEntity.SLEEPING_DIMENSIONS`, whatever the size.
+const SLEEPING_EYE_HEIGHT: f64 = 0.2;
+
 impl LivingEntity {
     // TODO: the rest of each type's `readAdditionalSaveData` that pomme draws
     // from: the wolf's and cat's collar colour, the villager's and zombie
@@ -1765,8 +1768,12 @@ impl LivingEntity {
     }
 
     /// Vanilla `getEyePosition(partialTick)`: a player's eye for its pose,
-    /// any other entity's standing one.
+    /// any other entity's standing one, or a sleeper's just above the bed.
     pub fn eye_position(&self, partial: f32) -> Position {
+        let at = self.prev_position.lerp(self.position, f64::from(partial));
+        if self.sleeping_pos.is_some() {
+            return at + DVec3::Y * SLEEPING_EYE_HEIGHT;
+        }
         let eye = if self.entity_type == EntityKind::Player {
             self.player_eye_height()
         } else if self.is_marker_stand() {
@@ -1783,8 +1790,7 @@ impl LivingEntity {
                 self.is_baby,
             )
         };
-        self.prev_position.lerp(self.position, f64::from(partial))
-            + DVec3::new(0.0, f64::from(eye * self.stand_height_scale()), 0.0)
+        at + DVec3::new(0.0, f64::from(eye * self.stand_height_scale()), 0.0)
     }
 
     /// The wolf / fox interested tilt between ticks, before its
@@ -4660,6 +4666,8 @@ mod tests {
         store.set_sleeping_pos(1, Some(bed));
         let entity = &store.living[&1];
         assert_eq!(entity.sleeping_pos, Some(bed));
+        let above = entity.eye_position(1.0).y - entity.position.y;
+        assert!((above - 0.2).abs() < 1e-6);
         assert_eq!(entity.position, Position::new(2.5, 64.6875, -4.5));
         // `setPos` leaves the previous position, so the sleeper lerps in.
         assert_eq!(entity.prev_position, Position::new(10.0, 70.0, 10.0));
