@@ -90,9 +90,9 @@ Known problems:
 - An export from before 2026-12-25 lacks the text shown while Shift is held and the axe's animation files (`animations`,
   `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, and
   with four of the real ones on 2026-12-25.
-- **The Ferrous Wroughtnaut gets lighter during its attacks** (owner; low priority). Its recorded colours are plain white
-  throughout, so the cause is elsewhere: perhaps its looks, since the plain look's action plays while the active look, with 12
-  more quads and glowing eyes, is showing.
+- **The Ferrous Wroughtnaut gets lighter during its attacks** (owner; low priority): not reproduced. Filmed beside the real client at noon, in a dark room and in
+  its own chamber, its body was as bright as there. What did differ is fixed: its red eyes went out in its attacks, and young, sheared, saddled or coloured mobs of
+  134 kinds turned into the plain adult while attacking or dying. Seen in game for the Wroughtnaut and four others. Recorded mobs are now lit at their eyes, not their feet.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
