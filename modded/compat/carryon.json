@@ -1,1 +1,4 @@
-{ "held_keys": [{ "channel": "carryon:carryonpackets", "message": 0, "key": "sneak" }] }
+{
+  "dig_speeds": ["not_carrying"],
+  "held_keys": [{ "channel": "carryon:carryonpackets", "message": 0, "key": "sneak" }]
+}

@@ -257,6 +257,9 @@ pub struct InteractionState {
     pub world_border: crate::world::border::WorldBorder,
     /// `Player.blockInteractionRange` as the last pick read it.
     block_range: f64,
+    /// The player carries a block or creature in both arms.
+    pub carrying: bool,
+    digger: dig_speed::Digger,
     seq: u32,
     carried_slot: u8,
     last_teleport_seq: u32,
@@ -298,6 +301,8 @@ impl InteractionState {
             last_used: None,
             world_border: Default::default(),
             block_range: 0.0,
+            carrying: false,
+            digger: dig_speed::Digger::default(),
             seq: 0,
             // Vanilla `MultiPlayerGameMode.carriedIndex` starts at 0, the slot
             // a fresh inventory selects, so a join sends nothing until it
@@ -603,6 +608,12 @@ impl InteractionState {
     ) -> Vec<BlockPos> {
         let mut dirty_chunks = Vec::new();
         let held_stack = hands[0].stack;
+        self.digger = dig_speed::Digger {
+            hands: hands.map(|hand| hand.stack.map(|stack| item_resource_name(stack.kind))),
+            eye: eye_pos,
+            reach: self.block_range,
+            carrying: self.carrying,
+        };
 
         // Vanilla `Minecraft.tick`: `rightClickDelay` first, then
         // `gameMode.tick` syncs the carried slot.
@@ -1822,6 +1833,8 @@ impl InteractionState {
             eyes_in_water,
             legacy_mining,
         );
+        let stopped = !creative && self.digger.is_stopped(hit.block_pos);
+        let progress = if stopped { 0.0 } else { progress };
 
         if !creative && !(self.is_destroying && self.same_destroy_target(hit.block_pos, held_stack))
         {
@@ -1948,7 +1961,7 @@ impl InteractionState {
             return;
         }
 
-        self.destroy_progress += destroy_progress(
+        let progress = destroy_progress(
             block_registry,
             state,
             on_ground,
@@ -1959,6 +1972,9 @@ impl InteractionState {
             eyes_in_water,
             legacy_mining,
         );
+        if creative || !self.digger.is_stopped(hit.block_pos) {
+            self.destroy_progress += progress;
+        }
         if self.destroy_ticks % 4.0 == 0.0 {
             play_hit_sound(
                 audio,
@@ -2044,15 +2060,22 @@ fn player_attribute(attributes: &AttributeMap, attribute: AttributeKind) -> f64 
 }
 
 fn interaction_ranges(attributes: &AttributeMap, creative: bool, protocol: i32) -> (f64, f64) {
-    if protocol <= 765 {
-        // Fixed block/entity pick ranges before the 1.20.5 range attributes.
-        if creative { (5.0, 6.0) } else { (4.5, 3.0) }
+    // Before the 1.20.5 range attributes creative added a fixed length. The
+    // rest was fixed too, but Forge had such attributes of its own.
+    let (block, entity) = if creative && protocol <= 765 {
+        (0.5, 3.0)
     } else {
-        (
-            player_attribute(attributes, AttributeKind::BlockInteractionRange),
-            player_attribute(attributes, AttributeKind::EntityInteractionRange),
-        )
-    }
+        (0.0, 0.0)
+    };
+    // `IForgePlayer.getBlockReach`: none at all stays none.
+    let range = |attribute, more| match player_attribute(attributes, attribute) {
+        0.0 => 0.0,
+        range => range + more,
+    };
+    (
+        range(AttributeKind::BlockInteractionRange, block),
+        range(AttributeKind::EntityInteractionRange, entity),
+    )
 }
 
 /// Vanilla `Player.isWithinBlockInteractionRange`.

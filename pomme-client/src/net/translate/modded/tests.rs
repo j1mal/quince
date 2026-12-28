@@ -337,6 +337,33 @@ fn what_only_a_mod_reads_is_left_out_alone() {
         );
         assert_eq!(health.base, 20.0);
 
+        // What Forge had before the game did.
+        let mut attributes = vec![3, 2];
+        for (name, base) in [
+            ("forge:block_reach", 6.5),
+            ("forge:step_height_addition", 0.4),
+        ] {
+            wire::write_utf(&mut attributes, name);
+            attributes.extend_from_slice(&f64::to_be_bytes(base));
+            attributes.push(0);
+        }
+        let (_, payload) = translate(session, "update_attributes", &attributes).unwrap();
+        let mut reader = Reader::new(&payload);
+        let Some(Ok(PlayerPacket::Attributes { snapshots, .. })) =
+            player::read("update_attributes", &mut reader)
+        else {
+            panic!("attributes");
+        };
+        let name = |id| RegistryTable::native().name_of(ClientRegistry::Attribute, id);
+        let read = snapshots.iter().map(|it| (name(it.attribute), it.base));
+        assert_eq!(
+            read.collect::<Vec<_>>(),
+            [
+                (Some("block_interaction_range"), 6.5),
+                (Some("step_height"), 1.0)
+            ]
+        );
+
         let effect = |id| translate(session, "remove_mob_effect", &[3, id]);
         let speed = MobEffect::Speed.to_u32() as u8;
         assert_eq!(effect(1).unwrap().1, [3, speed]);

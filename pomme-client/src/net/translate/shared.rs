@@ -384,12 +384,14 @@ pub(super) fn translate_update_attributes_uuid(
     let mut body = Vec::with_capacity(payload.len() + 64);
     for _ in 0..entries {
         let entry = body.len();
+        let mut forge = None;
         let attribute = match key_table {
             Some(table) => {
                 let len = var_u32(&mut cur)? as usize;
                 let key_at = cur.position() as usize;
                 advance(&mut cur, len)?;
                 let key = std::str::from_utf8(&payload[key_at..key_at + len]).ok()?;
+                forge = modded::forge_attribute(key);
                 let key = key.strip_prefix("minecraft:").unwrap_or(key);
                 table
                     .names(ClientRegistry::Attribute)
@@ -400,6 +402,7 @@ pub(super) fn translate_update_attributes_uuid(
             None => Some(var_u32(&mut cur)?),
         };
         let native = attribute.and_then(|id| remaps.remap(ClientRegistry::Attribute, id));
+        let native = native.or(forge.map(|(id, _)| id));
         if native.is_none() && !modded::skips_unknown_attributes() {
             return None;
         }
@@ -407,8 +410,12 @@ pub(super) fn translate_update_attributes_uuid(
 
         let body_at = cur.position() as usize;
         advance(&mut cur, 8)?; // base
+        let base_end = cur.position() as usize;
+        let base = f64::from_be_bytes(payload[body_at..base_end].try_into().ok()?);
+        let base = base + forge.map_or(0.0, |(_, more)| more);
+        body.extend_from_slice(&base.to_be_bytes());
         let modifiers = var_u32(&mut cur)?;
-        body.extend_from_slice(&payload[body_at..cur.position() as usize]);
+        body.extend_from_slice(&payload[base_end..cur.position() as usize]);
         for _ in 0..modifiers {
             translate_modifier_uuid(&mut cur, &mut body, payload)?;
         }

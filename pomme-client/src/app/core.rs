@@ -5129,6 +5129,7 @@ impl AppCore {
             biome_climate: &game.biome_climate,
         };
         game.interaction.world_border = game.world_border;
+        game.interaction.carrying = game.carried.get(game.player.entity_id).is_some();
         let dirty = game.interaction.tick_actions(
             &game.block_registry,
             input,

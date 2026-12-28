@@ -421,6 +421,23 @@ pub(super) fn is_opaque_particle(name: &str) -> bool {
     name.contains(':') && !TYPES.get(name).is_some_and(|row| row.simple)
 }
 
+/// The attribute the game itself has now for one Forge had first, and what to
+/// add to its base: Forge's step height comes on top of the entity's own, here
+/// the player's, as only theirs is used.
+// TODO: `forge:entity_gravity`. Forge's slow falling is a modifier of it that
+// the real client adds and removes by itself every tick.
+pub(super) fn forge_attribute(name: &str) -> Option<(u32, f64)> {
+    let (now, more) = match name {
+        "forge:block_reach" => ("block_interaction_range", 0.0),
+        "forge:entity_reach" => ("entity_interaction_range", 0.0),
+        "forge:step_height_addition" => ("step_height", 0.6),
+        _ => return None,
+    };
+    let names = RegistryTable::native().names(ClientRegistry::Attribute);
+    let id = names.iter().position(|name| *name == now)?;
+    Some((id as u32, more))
+}
+
 /// Whether an attribute the native version lacks is left out by itself.
 pub(super) fn skips_unknown_attributes() -> bool {
     has_pack()

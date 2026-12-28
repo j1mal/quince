@@ -147,6 +147,10 @@ pub const FILES: &[(&str, &str)] = &[
         "waybound",
         include_str!("../../modded/compat/waybound.json"),
     ),
+    (
+        "whatareyouvotingfor",
+        include_str!("../../modded/compat/whatareyouvotingfor.json"),
+    ),
 ];
 
 /// Mods' menus that work as one of the game's own does, or as another of
