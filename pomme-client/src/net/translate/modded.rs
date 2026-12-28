@@ -28,6 +28,7 @@ use pomme_registry::builtin::{EntityKind, MobEffect};
 use super::*;
 use crate::entity;
 use crate::entity::modded::{Look, ModdedEntity};
+use crate::entity::modded_mount::State;
 use crate::entity::recorded::Cue;
 
 /// Where `Entity`'s own data ends and a subclass's begins, on 1.20.1.
@@ -258,6 +259,8 @@ pub(super) struct Placeholder {
     action: Option<Option<usize>>,
     /// The painted layers' data that changed, by its native index.
     paint: Vec<(u8, Vec<u8>)>,
+    /// What its data says of it as a mount.
+    mount: State,
 }
 
 impl Placeholder {
@@ -274,6 +277,7 @@ impl Placeholder {
             health: None,
             action: None,
             paint: Vec::new(),
+            mount: State::default(),
         }
     }
 
@@ -331,6 +335,17 @@ impl Placeholder {
             out.extend_from_slice(&[entity::modded::HEALTH_INDEX, FLOAT_SERIALIZER]);
             out.extend_from_slice(&health);
         }
+        if let Some(spec) = entity::modded_mount::of_type(recording.name()) {
+            let added = AddedData::of("minecraft:pig");
+            let state = State::read(spec, |index| {
+                Some(self.data.get(&added.with_mods(index)?)?.as_slice())
+            });
+            if state != self.mount {
+                self.mount = state;
+                out.extend_from_slice(&[entity::modded_mount::STATE_INDEX, INT_SERIALIZER]);
+                wire::write_varint(out, state.pack() as u32);
+            }
+        }
         for (index, value) in self.paint.drain(..) {
             out.extend_from_slice(&[index, INT_SERIALIZER]);
             out.extend_from_slice(&value);
@@ -362,6 +377,11 @@ impl AddedData {
             Cow::Owned(format!("minecraft:{name}"))
         };
         Self(ALL.get_or_init(load).get(&*name).map_or(&[], Vec::as_slice))
+    }
+
+    /// The number the data that is `index` with no mods has with them.
+    fn with_mods(self, index: u8) -> Option<u8> {
+        (index..=u8::MAX).find(|&at| self.vanilla(at) == Some(index))
     }
 
     /// The number vanilla has for the data at `index`, `None` if a mod added

@@ -33,6 +33,8 @@ pub struct MountSim {
     /// `ItemBasedSteering`: the ticks a boost has run, and will.
     boost: Option<i32>,
     boost_total: i32,
+    /// The size of a mod's mount.
+    size: Option<EntityDimensions>,
     support: Option<BlockPos>,
     on_ground_no_blocks: bool,
     horizontal_collision: bool,
@@ -146,7 +148,9 @@ pub fn seat(mount: &LivingEntity, index: usize, riders: usize, animal: bool) -> 
 }
 
 fn bounds(mount: &LivingEntity) -> Aabb {
-    living_entity_dimensions(mount).make_bounding_box(*mount.position)
+    let size = mount.mount.size;
+    size.unwrap_or_else(|| living_entity_dimensions(mount))
+        .make_bounding_box(*mount.position)
 }
 
 /// An attribute, or what `kind` has of it until a server says otherwise.
@@ -221,17 +225,7 @@ pub fn tick_steered(
 ) {
     start_tick(mount);
 
-    let (chunks, table) = (world.chunks, world.block_state_table);
-    let water = crate::player::water_contact(chunks, table, tags, &bounds(mount));
-    mount.velocity += water.current_impulse(mount.velocity, false);
-    mount.is_in_water = water.height > 0.0;
-    let in_lava = crate::player::lava_height(chunks, table, tags, &bounds(mount)) > 0.0;
-    for speed in mount.velocity.as_mut() {
-        if speed.abs() < 0.003 {
-            *speed = 0.0;
-        }
-    }
-
+    let in_lava = feel_fluids(mount, world, tags);
     let input = ridden_input(mount, &rider);
     let refuses = mount.entity_type == EntityKind::Camel && mount.camel.refuses_to_move();
     if !refuses {
@@ -261,13 +255,68 @@ pub fn tick_steered(
         boxes.extend(lava_surfaces(mount, world));
     }
     let world = world.with_extra_boxes(&boxes);
-    travel(mount, input, speed, in_lava, world, tags);
+    travel(mount, input, [speed, speed * 0.1], in_lava, world, tags);
     if mount.entity_type == EntityKind::Strider {
         float_strider(mount, world, tags);
     }
     if !mount.is_standing {
         mount.mount.may_slide = false;
     }
+}
+
+/// What `LivingEntity.aiStep` leaves of a steered mob's speed: 1.20.1 slows
+/// every mob on the client, 26.3 only those it doesn't move itself. That
+/// 1.21.5 changed it, with its rework of who moves an entity, is a guess.
+fn client_drag(protocol: i32) -> f64 {
+    if protocol < 770 { 0.98 } else { 1.0 }
+}
+
+/// What the fluids it is in do to it; whether one is lava.
+fn feel_fluids(mount: &mut LivingEntity, world: CollisionWorld<'_>, tags: &BlockTags) -> bool {
+    let (chunks, table) = (world.chunks, world.block_state_table);
+    let water = crate::player::water_contact(chunks, table, tags, &bounds(mount));
+    mount.velocity += water.current_impulse(mount.velocity, false);
+    mount.is_in_water = water.height > 0.0;
+    let in_lava = crate::player::lava_height(chunks, table, tags, &bounds(mount)) > 0.0;
+    mount.velocity *= client_drag(crate::version::session_protocol());
+    for speed in mount.velocity.as_mut() {
+        if speed.abs() < 0.003 {
+            *speed = 0.0;
+        }
+    }
+    in_lava
+}
+
+/// How a mod's mount moves this tick.
+pub(super) struct Ride {
+    pub size: EntityDimensions,
+    pub input: [f32; 2],
+    /// Its speed on the ground and in the air.
+    pub speed: f32,
+    pub air: f32,
+    /// The speed upwards of a jump it begins.
+    pub jump: Option<f64>,
+}
+
+/// [`tick_steered`] for a mod's mount, `mount` being its stand-in.
+pub(super) fn tick_modded(
+    mount: &mut LivingEntity,
+    look: LookDirection,
+    ride: Ride,
+    colliders: &[Aabb],
+    world: CollisionWorld<'_>,
+    tags: &BlockTags,
+) {
+    mount.mount.size = Some(ride.size);
+    start_tick(mount);
+    let in_lava = feel_fluids(mount, world, tags);
+    turn(mount, look);
+    if let Some(strength) = ride.jump {
+        mount.velocity.y = strength * f64::from(jump_factor(mount, world, tags));
+    }
+    let world = world.with_extra_boxes(colliders);
+    let speeds = [ride.speed, ride.air];
+    travel(mount, ride.input, speeds, in_lava, world, tags);
 }
 
 /// `Entity.baseTick`'s old pose; this client's own moves end the server's.
@@ -289,6 +338,19 @@ fn turn(mount: &mut LivingEntity, look: LookDirection) {
     mount.head_y_rot_deg = yaw;
 }
 
+/// `Entity.getBlockJumpFactor`.
+fn jump_factor(mount: &LivingEntity, world: CollisionWorld<'_>, tags: &BlockTags) -> f32 {
+    let position = *mount.position;
+    let here = world.block_data(BlockPos::containing(position));
+    match here.movement_jump_factor() {
+        1.0 => {
+            let below = on_pos_of(position, mount.mount.support, world, tags, 0.500_001);
+            world.block_data(below).movement_jump_factor()
+        }
+        factor => factor,
+    }
+}
+
 /// `executeRidersJump`.
 fn jump(
     mount: &mut LivingEntity,
@@ -298,14 +360,7 @@ fn jump(
     tags: &BlockTags,
 ) {
     let position = *mount.position;
-    let here = world.block_data(BlockPos::containing(position));
-    let factor = match here.movement_jump_factor() {
-        1.0 => {
-            let below = on_pos_of(position, mount.mount.support, world, tags, 0.500_001);
-            world.block_data(below).movement_jump_factor()
-        }
-        factor => factor,
-    };
+    let factor = jump_factor(mount, world, tags);
     let strength = attribute(mount, AttributeKind::JumpStrength) * f64::from(factor);
     let yaw = mount.look_dir.y_rot_deg() * DEG_TO_RAD;
     let ahead = dvec3(f64::from(-mth_sin(yaw)), 0.0, f64::from(mth_cos(yaw)));
@@ -327,7 +382,7 @@ fn jump(
 fn travel(
     mount: &mut LivingEntity,
     [strafe, forward]: [f32; 2],
-    speed: f32,
+    [speed, air_speed]: [f32; 2],
     in_lava: bool,
     world: CollisionWorld<'_>,
     tags: &BlockTags,
@@ -367,7 +422,7 @@ fn travel(
             let cubed = friction * friction * friction;
             (friction * 0.91, speed * (GROUND_ACCEL_FACTOR / cubed))
         } else {
-            (0.91, speed * 0.1)
+            (0.91, air_speed)
         };
         push(mount, speed);
         if on_climbable(mount, world, tags) {
@@ -612,6 +667,21 @@ mod tests {
         };
         assert!(top(0.4) > 0.4);
         assert!((2.5..4.0).contains(&top(1.0)), "{}", top(1.0));
+    }
+
+    /// The heights a 1.20.1 client was seen to reach: a horse, a moa and a
+    /// phyg of the Aether, by the speed they jump with.
+    #[test]
+    fn an_old_client_slows_its_mount_twice() {
+        for (speed, seen) in [(0.8, 3.633), (0.95, 4.857), (1.8, 13.945)] {
+            let (mut up, mut top) = (speed, 0.0);
+            while up > 0.0 {
+                top += up;
+                up = (up - GRAVITY) * 0.98 * client_drag(763);
+            }
+            assert!((top - seen).abs() < 0.002, "{top}");
+        }
+        assert_eq!(client_drag(777), 1.0);
     }
 
     #[test]

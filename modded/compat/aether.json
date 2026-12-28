@@ -30,6 +30,39 @@
       }
     }
   ],
+  "mounts": {
+    "tells": {
+      "channel": "aether:main",
+      "jumping": { "message": 41, "name": "setJumping" },
+      "step_height": 39
+    },
+    "animals": {
+      "aether:moa": {
+        "saddle": 17,
+        "sitting": 30,
+        "seat": 1.25,
+        "breeds": {
+          "data": 23,
+          "speeds": {
+            "aether:blue": 0.155,
+            "aether:white": 0.155,
+            "aether:black": 0.155,
+            "lost_aether_content:brown": 0.2,
+            "lost_aether_content:orange": 0.3
+          },
+          "other": 0.155,
+          "gathering": { "breed": "lost_aether_content:orange", "speed": 0.11 }
+        },
+        "air": 0.45,
+        "jump": 0.9,
+        "ground_jump": 0.95,
+        "flaps": { "left": 26, "every": 10 },
+        "fall": 0.1
+      },
+      "aether:phyg": { "saddle": 17, "speed": 0.625, "air": 0.25, "jump": 1.8, "fall": 0.1 },
+      "aether:flying_cow": { "saddle": 17, "speed": 0.75, "air": 0.25, "jump": 1.8, "fall": 0.1 }
+    }
+  },
   "menu_keys": { "accessories": { "channel": "aether:main", "data": [30, 0] } },
   "dialogues": [
     {

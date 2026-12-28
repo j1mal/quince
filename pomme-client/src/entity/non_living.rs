@@ -16,7 +16,7 @@ use pomme_registry::builtin::{EntityKind, ItemKind};
 use pomme_registry::tags;
 
 use super::MetaValue;
-use super::components::Position;
+use super::components::{LookDirection, Position};
 use super::dimensions::EntityDimensions;
 use super::minecart::{MinecartState, PRIME_FUSE_EVENT, PRIMED_FUSE, is_minecart, is_on_rails};
 use super::minecart_lerp::MinecartLerp;
@@ -274,6 +274,8 @@ pub struct NonLivingEntity {
     pub lightning: Option<LightningState>,
     /// What an interaction standing in for a mod's entity is drawn as.
     pub recording: Option<&'static Recording>,
+    /// What steering it needs, if players may.
+    pub mount: Option<super::modded_mount::ModdedMount>,
     /// Its separate pieces, if it has any.
     pub body: super::body_parts::Body,
     /// Which of the recording's looks its data gives.
@@ -364,6 +366,7 @@ impl NonLivingEntity {
             following_player: None,
             interpolation: None,
             recording: None,
+            mount: None,
             body: super::body_parts::Body::default(),
             look: 0,
             paint: Default::default(),
@@ -667,6 +670,9 @@ impl NonLivingEntity {
     /// Where its `seat`th passenger rides (`getPassengerRidingPosition`),
     /// from its `dimensions`.
     pub fn passenger_attachment(&self, seat: usize, rider: EntityKind) -> DVec3 {
+        if self.recording.is_some_and(|recording| recording.living) {
+            return DVec3::Y * f64::from(super::modded_mount::seat(self));
+        }
         // `AbstractMinecart.getPassengerAttachmentPoint`.
         if is_minecart(self.kind)
             && matches!(rider, EntityKind::Villager | EntityKind::WanderingTrader)
@@ -679,6 +685,28 @@ impl NonLivingEntity {
             EntityDimensions::of(self.kind).height
         };
         EntityDimensions::passenger_attachment(self.kind, height, seat, self.y_rot)
+    }
+
+    pub fn on_ground(&self) -> bool {
+        self.on_ground
+    }
+
+    /// Goes where the player steered it, `body` being its stand-in.
+    pub(super) fn steer_to(&mut self, body: &super::LivingEntity) {
+        self.move_to(body.position, body.look_dir);
+        self.velocity = body.velocity;
+        self.on_ground = body.on_ground;
+    }
+
+    /// Goes there at once, however the server's moves would take it.
+    pub fn move_to(&mut self, position: Position, look: LookDirection) {
+        self.interpolation = None;
+        self.prev_position = self.position;
+        self.prev_y_rot = self.y_rot;
+        self.prev_x_rot = self.x_rot;
+        self.position = position;
+        self.y_rot = look.y_rot_deg();
+        self.x_rot = look.x_rot_deg();
     }
 
     /// `Entity.setPos` after a server move; a hanging entity's `setPos`
@@ -1028,6 +1056,8 @@ impl NonLivingStore {
     pub fn set_recording(&mut self, id: i32, recording: Option<&'static Recording>) {
         if let (Some(e), Some(recording)) = (self.entities.get_mut(&id), recording) {
             e.recording = Some(recording);
+            e.mount = super::modded_mount::of_type(recording.name())
+                .map(super::modded_mount::ModdedMount::new);
             e.interaction_size = recording.size(e.look);
         }
     }
@@ -1104,6 +1134,18 @@ impl NonLivingStore {
             e.set_position(Position::from(e.server_pos), false);
             e.on_ground = on_ground;
         }
+    }
+
+    /// [`Self::move_delta`] or a position sync for a mount the player steers:
+    /// only the base of later moves goes along.
+    pub fn move_base(&mut self, id: i32, to: impl FnOnce(DVec3) -> DVec3) {
+        if let Some(e) = self.entities.get_mut(&id) {
+            e.server_pos = to(e.server_pos);
+        }
+    }
+
+    pub fn get_mut(&mut self, id: i32) -> Option<&mut NonLivingEntity> {
+        self.entities.get_mut(&id)
     }
 
     /// `handleEntityPositionSync` (no velocity) or `handleTeleportEntity`;
@@ -1209,6 +1251,11 @@ impl NonLivingStore {
                 }
             }
             (super::modded::HEALTH_INDEX, MetaValue::Float(health)) => e.health = Some(health),
+            (super::modded_mount::STATE_INDEX, MetaValue::Int(state)) => {
+                if let Some(mount) = e.mount.as_mut() {
+                    mount.apply(state, e.on_ground);
+                }
+            }
             (index, MetaValue::Int(value)) if e.paint.set(index, value) => {}
             // `HangingEntity.DATA_DIRECTION`.
             (8, MetaValue::Direction(direction)) if e.is_hanging() => {
@@ -1361,10 +1408,12 @@ impl NonLivingStore {
             if !super::chunk_loaded(world.chunks, *e.position) {
                 return true;
             }
-            // `Entity.commonTick`.
-            e.prev_position = e.position;
-            e.prev_y_rot = e.y_rot;
-            e.prev_x_rot = e.x_rot;
+            // `Entity.commonTick`. A steered mount has had its tick.
+            if !e.mount.as_mut().is_some_and(|mount| mount.take_steered()) {
+                e.prev_position = e.position;
+                e.prev_y_rot = e.y_rot;
+                e.prev_x_rot = e.x_rot;
+            }
             if let Some(target) = e.interpolation.as_mut() {
                 // `LinearInterpolationHandler.doInterpolate`.
                 let alpha = 1.0 / target.steps as f64;

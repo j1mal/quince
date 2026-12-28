@@ -84,6 +84,29 @@ Not covered:
 
 `modded/client-tests/signs.toml` and `boats.toml` check both on a live server.
 
+## Riding them
+
+A mob a player steers is moved by the player's client, so the server leaves it standing if that doesn't know how. `mounts` in
+`modded/compat/<mod>.json` has the `animals` by entity type:
+
+| Key | |
+|---|---|
+| `saddle`, `sitting` | the data entries saying it is saddled, and that it sits and won't go |
+| `seat` | `getPassengersRidingOffset`, if not three quarters of its height |
+| `speed` | what its movement speed attribute is multiplied by |
+| `breeds` | instead of `speed`: the entry with its breed (`data`), the `speeds` by name, and that of any `other`; `gathering` names a `breed` that has to gather some of its `speed` by flying straight |
+| `air` | the share of its speed it has in the air |
+| `jump`, `ground_jump` | the speed upwards of a jump, and of one from the ground if that differs |
+| `flaps` | jumps in the air: the entry with how many are `left` and the ticks from one to the next (`every`) |
+| `fall` | the fastest it falls unless the rider sneaks |
+
+Entries are numbered as with no other mod installed; `entity_data.json` says how many the pack's mods put before them. `tells` has
+what the mod's client says to its server: the `channel`, the message and field for the `jumping` key, and the message asking for the
+mount's `step_height`, without which the server throws it back at every block.
+
+Not covered: swets, the hop count above the hotbar, wings that beat in flight, and armour or effects that add jumps until the server
+has told of them once. Other mods' mounts need their own movement rules.
+
 ## Talking to them
 
 Some characters open a window that only the mod's client code knows, such as the Aether's Valkyrie
