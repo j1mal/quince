@@ -1,4 +1,5 @@
 {
+  "glowing": { "supplementaries:entity/enderman_head_eyes": "supplementaries:entity/enderman_head" },
   "shown_items": [
     {
       "entities": ["supplementaries:pedestal"],
@@ -112,7 +113,31 @@
       "shows": [{ "key": "Mimic" }, { "block": "supplementaries:rope", "with": { "knot": "false" } }]
     },
     "supplementaries:bubble_block": { "shows": [] },
-    "supplementaries:moving_slidy_block": { "shows": [] }
+    "supplementaries:moving_slidy_block": { "shows": [] },
+    "supplementaries:book_pile": { "form": "books" },
+    "supplementaries:book_pile_horizontal": { "form": "books" },
+    "supplementaries:enderman_head": { "form": { "head": "supplementaries:item/pomme_export/enderman_head_0" } }
+  },
+  "books": {
+    "models": "supplementaries:block/books/book_",
+    "colours": [
+      ["brown", 0.0700, 1],
+      ["orange", 0.0750, 0.2500],
+      ["yellow", 0.1339, 0.2561],
+      ["red", 0.0097, 0.3237],
+      ["green", 0.3425, 0.3238],
+      ["lime", 0.2371, 0.2975],
+      ["cyan", 0.4650, 0.2541],
+      ["blue", 0.6545, 0.3525],
+      ["purple", 0.7749, 0.3333]
+    ],
+    "items": {
+      "minecraft:enchanted_book": "enchanted",
+      "minecraft:writable_book": "and_quill",
+      "minecraft:written_book": "written",
+      "quark:ancient_tome": "tome"
+    },
+    "tag": ["AntiqueInk", "tattered"]
   },
   "banner_patterns": {
     "supplementaries:dragon": "supplementaries:dragon"

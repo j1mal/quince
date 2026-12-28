@@ -1,4 +1,13 @@
 {
+  "christmas_chests": {
+    "bluebright_chest": "blue_skies:entity/chest/bluebright",
+    "starlit_chest": "blue_skies:entity/chest/starlit",
+    "frostbright_chest": "blue_skies:entity/chest/frostbright",
+    "lunar_chest": "blue_skies:entity/chest/lunar",
+    "dusk_chest": "blue_skies:entity/chest/dusk",
+    "maple_chest": "blue_skies:entity/chest/maple",
+    "comet_chest": "blue_skies:entity/chest/comet"
+  },
   "recorded_screens": {
     "blue_skies:horizonite_forge": {
       "bars": [

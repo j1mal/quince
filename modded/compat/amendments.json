@@ -9,7 +9,34 @@
       "paint": { "texture": "white_wool", "key": "Carpet" }
     },
     "amendments:wall_lantern": { "shows": [{ "key": "Lantern", "at": [0, 2, 2] }] },
-    "amendments:tool_hook": { "shows": [{ "block": "minecraft:tripwire_hook", "with": { "attached": "false", "powered": "false" }, "at": [0, 5, 0] }] }
+    "amendments:tool_hook": { "shows": [{ "block": "minecraft:tripwire_hook", "with": { "attached": "false", "powered": "false" }, "at": [0, 5, 0] }] },
+    "amendments:skull_candle": { "form": "candle_skull" },
+    "amendments:skull_candle_wall": { "form": "candle_skull" },
+    "amendments:skull_candle_soul": { "form": "candle_skull" },
+    "amendments:skull_candle_soul_wall": { "form": "candle_skull" }
+  },
+  "candle_skulls": {
+    "entity": "amendments:skull_candle",
+    "blocks": ["amendments:skull_candle", "amendments:skull_candle_wall", "amendments:skull_candle_soul", "amendments:skull_candle_soul_wall"],
+    "wax": {
+      "candle": "amendments:block/skull_candles/default",
+      "white_candle": "amendments:block/skull_candles/white",
+      "orange_candle": "amendments:block/skull_candles/orange",
+      "magenta_candle": "amendments:block/skull_candles/magenta",
+      "light_blue_candle": "amendments:block/skull_candles/light_blue",
+      "yellow_candle": "amendments:block/skull_candles/yellow",
+      "lime_candle": "amendments:block/skull_candles/lime",
+      "pink_candle": "amendments:block/skull_candles/pink",
+      "gray_candle": "amendments:block/skull_candles/gray",
+      "light_gray_candle": "amendments:block/skull_candles/light_gray",
+      "cyan_candle": "amendments:block/skull_candles/cyan",
+      "purple_candle": "amendments:block/skull_candles/purple",
+      "blue_candle": "amendments:block/skull_candles/blue",
+      "brown_candle": "amendments:block/skull_candles/brown",
+      "green_candle": "amendments:block/skull_candles/green",
+      "red_candle": "amendments:block/skull_candles/red",
+      "black_candle": "amendments:block/skull_candles/black"
+    }
   },
   "cauldrons": {
     "blocks": { "amendments:dye_cauldron": [9, 12, 15], "amendments:liquid_cauldron": [9, 11, 13, 15] },

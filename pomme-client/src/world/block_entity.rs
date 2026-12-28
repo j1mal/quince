@@ -65,8 +65,9 @@ impl StoredBlockEntity {
         let sign = matches!(kind, BlockEntityKind::Sign | BlockEntityKind::HangingSign)
             .then(|| Box::new(SignTexts::from_nbt(&nbt)));
         let gateway = (kind == BlockEntityKind::EndGateway).then(|| GatewayBeam::from_nbt(&nbt));
+        let (kind, head) = super::candle_skulls::skull_in(kind, &nbt);
         let skull = (kind == BlockEntityKind::Skull).then(SkullAnimation::default);
-        let owner = skull.and_then(|_| HeadProfile::of_skull_nbt(&nbt));
+        let owner = skull.and_then(|_| HeadProfile::of_skull_nbt(head));
         let conduit = (kind == BlockEntityKind::Conduit).then(|| ConduitState::from_nbt(&nbt));
         let spawner = (kind == BlockEntityKind::MobSpawner).then(|| Spawner::from_nbt(&nbt));
         let vault =
@@ -295,6 +296,7 @@ pub fn rendered_kind(name: &str) -> Option<BlockEntityKind> {
         s if s == "shulker_box" || s.ends_with("_shulker_box") => Some(BlockEntityKind::ShulkerBox),
         s if s.ends_with("_banner") => Some(BlockEntityKind::Banner),
         s if SkullKind::from_block(s).is_some() => Some(BlockEntityKind::Skull),
+        s if s.ends_with("copper_golem_statue") => Some(BlockEntityKind::CopperGolemStatue),
         "decorated_pot" => Some(BlockEntityKind::DecoratedPot),
         "end_portal" => Some(BlockEntityKind::EndPortal),
         "end_gateway" => Some(BlockEntityKind::EndGateway),
@@ -331,6 +333,7 @@ fn addition_kind(name: &str) -> Option<BlockEntityKind> {
         "enchanting_table" => Some(BlockEntityKind::EnchantingTable),
         "lectern" => Some(BlockEntityKind::Lectern),
         "bell" => Some(BlockEntityKind::Bell),
+        name if super::candle_skulls::is_candle_skull(name) => Some(BlockEntityKind::Skull),
         _ => None,
     }
 }
@@ -347,6 +350,7 @@ fn is_synthesized(kind: BlockEntityKind) -> bool {
             | BlockEntityKind::Banner
             | BlockEntityKind::Skull
             | BlockEntityKind::Conduit
+            | BlockEntityKind::CopperGolemStatue
             | BlockEntityKind::DecoratedPot
             | BlockEntityKind::Sign
             | BlockEntityKind::HangingSign
@@ -721,6 +725,24 @@ impl SkullBlock {
                 * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0))
         }
     }
+}
+
+/// A copper golem's statue: `CopperGolemStatueBlockRenderer`'s model, in the
+/// order of [`crate::renderer::golem_statue_model::bake`],
+/// and where it goes in the block.
+pub fn golem_statue(props: &PropMap) -> (u32, Mat4) {
+    let pose = match props.get("copper_golem_pose") {
+        Some("sitting") => 1,
+        Some("running") => 2,
+        Some("star") => 3,
+        _ => 0,
+    };
+    // `facing.getOpposite().toYRot()`.
+    let yaw = super::shown_items::y_rot(props.get("facing")) + 180.0;
+    let place = Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
+        * Mat4::from_rotation_z(std::f32::consts::PI)
+        * Mat4::from_rotation_y(yaw.to_radians());
+    (pose, place)
 }
 
 /// A banner block: `BannerBlock` or `WallBannerBlock`, in its dye.

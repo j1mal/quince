@@ -1245,7 +1245,12 @@ impl MeshDispatcher {
         let entities = chunk_store.block_entities.near(centre, 0.0);
         let shown = entities.filter_map(|(pos, entity)| {
             let state = chunk_store.get_block_state(pos.x, pos.y, pos.z);
-            let shown = mimics::shown(self.render_view.block_state_table(), state, &entity.nbt)?;
+            let shown = mimics::shown(
+                self.render_view.block_state_table(),
+                state,
+                *pos,
+                &entity.nbt,
+            )?;
             Some(([pos.x, pos.y, pos.z], shown))
         });
         shown.collect()
@@ -2335,6 +2340,7 @@ fn emit_mimic(
             emit(state, &quads.collect::<Vec<_>>());
         }
     }
+    emit(state, &shown.quads);
 }
 
 /// Vanilla `ModelBlockRenderer.tesselateBlock`'s choice: smooth lighting

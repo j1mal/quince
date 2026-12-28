@@ -15,6 +15,7 @@ use super::{BlockStateData, PropMap};
 use crate::audio::SoundCategory;
 use crate::particle::{self, ParticleSound, ServerParticleKind};
 use crate::position::BlockPos;
+use crate::world::candle_skulls;
 use crate::world::level::LevelContext;
 
 /// One thing given off, its place from the block's corner.
@@ -184,9 +185,51 @@ fn on_ground(pos: BlockPos, level: &LevelContext<'_>) -> bool {
 
 /// The block `name` if the export has seen it give something off.
 pub(super) fn animated(name: &str, block_data: BlockData) -> Option<Box<dyn Block>> {
+    if candle_skulls::is_candle_skull(name) {
+        return Some(Box::new(CandleSkullBlock { block_data }));
+    }
     IDLE.blocks
         .contains_key(name)
         .then(|| Box::new(IdleBlock { block_data }) as Box<dyn Block>)
+}
+
+/// `AbstractCandleSkullBlock`: a candle's own, on the skull.
+struct CandleSkullBlock {
+    block_data: BlockData,
+}
+
+impl Block for CandleSkullBlock {
+    fn block_data(&self) -> &BlockData {
+        &self.block_data
+    }
+
+    fn animate_tick(
+        &self,
+        _state: BlockState,
+        pos: BlockPos,
+        level: &mut LevelContext<'_>,
+        random: &mut fastrand::Rng,
+    ) {
+        let block = level.block_data(pos);
+        let blocks = level.block_state_table();
+        let Some(candle) = candle_skulls::plain_candle(blocks, block) else {
+            return;
+        };
+        let Some(recording) = states(blocks.block_state_data(candle)).and_then(|s| s.ground) else {
+            return;
+        };
+        let (particles, sounds) = (level.particles.len(), level.sounds.len());
+        play(recording, pos, level, random);
+        let corner = dvec3(pos.x.into(), pos.y.into(), pos.z.into());
+        let place = candle_skulls::flames(block).as_dmat4();
+        let moved = |at: DVec3| corner + place.transform_point3(at - corner);
+        for particle in &mut level.particles[particles..] {
+            particle.pos = moved(particle.pos);
+        }
+        for sound in &mut level.sounds[sounds..] {
+            sound.pos = moved(sound.pos);
+        }
+    }
 }
 
 struct IdleBlock {

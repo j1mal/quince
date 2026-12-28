@@ -7,6 +7,7 @@ pub mod entity_light;
 pub mod entity_model;
 pub(crate) mod fog;
 pub mod glint;
+mod golem_statue_model;
 pub(crate) mod packing;
 pub mod pipelines;
 pub(crate) mod rhi;
