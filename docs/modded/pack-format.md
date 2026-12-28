@@ -18,6 +18,7 @@ items.json         optional: what the client predicts of each item
 particles.json     optional: every particle type
 water.json         optional: blocks always full of water
 uses.json          optional: blocks that take a click
+culls_same.json    optional: blocks that hide their sides against their own kind
 tints.json         client: each block's tint colours
 biome_colours.json client: biome colours of mods' own
 synced.json        optional: what LDLib's block entities send of themselves
@@ -134,6 +135,9 @@ nothing). One that doesn't parse is logged and treated as missing.
   drops the packet, or the rest of the entity's data, that has one.
 - `water.json`: names of modded blocks with no `waterlogged` property that hold
   a water source in every state, such as sea plants.
+- `culls_same.json`: `{name: bits}` for modded blocks whose `skipRendering` says yes to
+  the same block in the same state, as glass and ice do; bit 0 is down, then up, north, south, west, east.
+  Blocks whose states differ are left out.
 - `uses.json`: names of modded blocks whose class overrides `use`. The client
   ends a main-hand click on one there, as it would after the mod's own code; it
   doesn't know when that code would have passed the click on to the held item.
