@@ -7,7 +7,7 @@ use pomme_item::ItemStack;
 use pomme_protocol::serverbound::GamePacket;
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
-use super::{RecordedScreen, choices, corner, offers, stock};
+use super::{RecordedScreen, choices, corner, offers, stock, tools};
 use crate::net::old_items;
 use crate::position::BlockPos;
 
@@ -105,6 +105,8 @@ pub struct State {
     /// How many rows its slots are scrolled.
     pub scroll: usize,
     pub choices: choices::State,
+    /// What is around that list.
+    pub tools: tools::State,
     /// The list its mod's server sends, if it has one.
     pub list: Option<(&'static stock::Kind, &'static stock::Layout)>,
     pub stock: stock::State,
@@ -123,6 +125,11 @@ pub struct State {
 }
 
 impl State {
+    /// Whether keys go to a search.
+    pub fn typing(&self) -> bool {
+        self.stock.typing || self.tools.typing
+    }
+
     pub fn shown<'a>(&self, screen: &'a RecordedScreen) -> &'a RecordedScreen {
         match self.look.checked_sub(1) {
             Some(at) => screen.looks.get(at).unwrap_or(screen),

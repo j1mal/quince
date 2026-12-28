@@ -10,6 +10,7 @@ mod press;
 mod scroll;
 mod state;
 pub mod stock;
+mod tools;
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -21,12 +22,13 @@ use pomme_item::ItemStack;
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
+pub use self::tools::State as ChoiceTools;
 use super::common::{self, FONT_SIZE, SLOT_SIZE, SLOT_STRIDE};
 use super::container::{
     ContainerInput, ContainerResult, DragState, Panel, SlotCtx, gesture_result, push_backdrop,
     push_cursor_stack,
 };
-use super::text_edit::{SystemClipboard, TextInputEvent};
+use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::net::registry_holder::RegistryHolder;
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
@@ -697,6 +699,8 @@ pub struct Around<'a> {
     pub wheel: f32,
     pub typed: &'a [TextInputEvent],
     pub width: &'a dyn Fn(&str, f32) -> f32,
+    /// Whether the item of that name has a model for an icon, not a picture.
+    pub solid: &'a dyn Fn(&str) -> bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -777,7 +781,10 @@ pub fn build(
     for (&[x, y], stack) in &state.ghosts {
         view.item(x as f32, y as f32, stack);
     }
-    view.choices(state, &made);
+    match state.tools.kind {
+        Some(kind) => view.tools(state, kind, slots, &made),
+        None => view.choices(state, &made),
+    }
     view.stock(state);
     let shift = view.scrolled(state);
     let View {
@@ -905,7 +912,13 @@ impl View<'_> {
             if state.offers.hides(&text.text, [text.x, text.y]) {
                 continue;
             }
+            let other = state.tools.says([text.x, text.y], self.input.shift);
+            if let Some(other) = other {
+                let width = |text| (self.around.width)(text, FONT_SIZE * self.panel.scale);
+                x += (width(&text.text) - width(other)) / 2.0;
+            }
             let shown = match text.text.as_str() {
+                _ if other.is_some() => other.unwrap_or_default(),
                 _ if said.is_some() => said.map_or("", String::as_str),
                 text if !recorded.is_empty() && text == recorded => self.title,
                 "Inventory" => crate::lang::translate("container.inventory").unwrap_or("Inventory"),
@@ -998,6 +1011,11 @@ impl View<'_> {
             };
             self.tooltip = Some(button.tips.iter().map(line).collect());
         }
+        // What they do there is the list's own business.
+        if state.tools.kind.is_some() {
+            self.pointer = true;
+            return;
+        }
         // Those that take no item work whatever the cursor holds.
         let taking = button.slot.is_some() || button.ghost.is_some() || button.put.is_some();
         let ItemStack::Present(cursor) = (match taking {
@@ -1058,6 +1076,11 @@ impl View<'_> {
                 let pressed = !self.used && self.input.left_pressed;
                 if over.is_some() && self.cursor_item.is_empty() && pressed {
                     let taken = over.filter(|&at| slots.get(at).is_some_and(|s| !s.is_empty()));
+                    if state.tools.kind.is_some() {
+                        let stack = taken.and_then(|at| slots.get(at));
+                        state.tools.pick(stack.unwrap_or(&ItemStack::Empty));
+                        state.choices.pointed = taken;
+                    }
                     state.choices.pointed = taken.or(state.choices.pointed);
                 }
                 state.choices.pointed
@@ -1066,7 +1089,9 @@ impl View<'_> {
         let stack = slot.and_then(|slot| slots.get(slot));
         let stack = stack.unwrap_or(&ItemStack::Empty);
         state.choices.show(stack);
-        choices.of(stack, state.choices.block.as_deref())
+        let mut made = choices.of(stack, state.choices.block.as_deref());
+        state.tools.find(&mut made);
+        made
     }
 
     fn choices(&mut self, state: &mut State, made: &[ItemStack]) {
@@ -1252,32 +1277,38 @@ impl View<'_> {
     }
 
     fn search(&mut self, state: &mut State, kind: &stock::Kind, layout: &stock::Layout) {
-        let [x, y, w, _] = layout.search;
-        let around = self.around;
-        let width = |text: &str| (around.width)(text, FONT_SIZE);
+        let w = layout.search[2];
         if self.input.left_pressed || self.input.right_pressed {
             state.stock.typing = self.panel.holds(self.cursor, layout.search);
             if state.stock.typing && self.press() == Some(true) {
                 state.stock.search.clear();
             }
         }
-        if state.stock.typing {
-            let mut clipboard = SystemClipboard;
-            let mut changed = false;
-            for event in around.typed {
-                changed |= state.stock.search.handle(event, &mut clipboard, w, &width);
-            }
-            if changed {
-                state.stock.row = 0;
-                let ask = self.fill(state, None, false).messages(&kind.ask);
-                state.outbox.extend(ask);
-            }
+        if state.stock.typing && self.typed(&mut state.stock.search, w) {
+            state.stock.row = 0;
+            let ask = self.fill(state, None, false).messages(&kind.ask);
+            state.outbox.extend(ask);
         }
-        let info = state
-            .stock
-            .search
-            .render_info(w, state.stock.typing, &width);
-        let value = &state.stock.search.value()[info.display_start..info.display_end];
+        self.field(&state.stock.search, layout.search, state.stock.typing);
+    }
+
+    /// Has `field` take what was typed; whether that changed it.
+    fn typed(&self, field: &mut TextFieldState, w: f32) -> bool {
+        let width = |text: &str| (self.around.width)(text, FONT_SIZE);
+        let mut clipboard = SystemClipboard;
+        let mut changed = false;
+        for event in self.around.typed {
+            changed |= field.handle(event, &mut clipboard, w, &width);
+        }
+        changed
+    }
+
+    /// Draws a text field with no border.
+    fn field(&mut self, field: &TextFieldState, [x, y, w, _]: [f32; 4], typing: bool) {
+        let around = self.around;
+        let width = |text: &str| (around.width)(text, FONT_SIZE);
+        let info = field.render_info(w, typing, &width);
+        let value = &field.value()[info.display_start..info.display_end];
         let scale = FONT_SIZE * self.panel.scale;
         let [px, py, _, _] = self.panel.rect([x, y, 0.0, 0.0]);
         let mut text = |x: f32, text: &str| {
@@ -1290,7 +1321,7 @@ impl View<'_> {
                 centered: false,
             });
         };
-        if state.stock.typing && info.caret_visible {
+        if typing && info.caret_visible {
             let before = (around.width)(&value[..info.caret_byte], scale);
             text(px + before, "_");
         }

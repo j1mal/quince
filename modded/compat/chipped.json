@@ -1,0 +1,34 @@
+{
+  "choice_tools": {
+    "chipped:workbench": {
+      "search": [105, 27, 115, 11],
+      "letters": 50,
+      "step": 8,
+      "window": 108,
+      "clip": [84, 40, 163, 109],
+      "reach": [40, 101],
+      "picked": "70FFFF00",
+      "same": "700000FF",
+      "other": "70000000",
+      "craft": {
+        "rect": [9, 101, 72, 18],
+        "text": [32, 106],
+        "all": "text.chipped.craft_all",
+        "send": [
+          {"channel": "chipped:main", "data": ["0101", {"is": "choice", "as": "kind"}, {"is": "shift", "as": "byte"}]}
+        ]
+      },
+      "preview": {
+        "at": [45, 62],
+        "edge": 20,
+        "first": 3,
+        "modes": [
+          {"button": [9, 121, 18, 18], "tip": "text.chipped.single", "shift": [0, 0], "blocks": [[0, 0, 0]]},
+          {"button": [27, 121, 18, 18], "tip": "text.chipped.horizontal", "shift": [0, 0], "blocks": [[0, 0, 1], [0, 0, 0], [0, 0, -1]]},
+          {"button": [45, 121, 18, 18], "tip": "text.chipped.vertical", "shift": [0, 0], "blocks": [[0, -1, 0], [0, 0, 0], [0, 1, 0]]},
+          {"button": [63, 121, 18, 18], "tip": "text.chipped.two_by_two", "shift": [-7, 5], "blocks": [[0, 0, 0], [0, 0, -1], [0, 1, 0], [0, 1, -1]]}
+        ]
+      }
+    }
+  }
+}

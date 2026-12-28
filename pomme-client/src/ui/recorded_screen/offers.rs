@@ -33,8 +33,8 @@ struct Row {
     rows: usize,
     /// A row's pictures, from its corner.
     row: Vec<RowImage>,
-    /// What goes over them: always, if it is the chosen one, and if the
-    /// cursor is over another. As ARGB.
+    /// What goes over them: usually, if it is the chosen one, and besides if
+    /// the cursor is over another. As ARGB.
     shade: String,
     chosen: String,
     hover: String,
@@ -46,6 +46,8 @@ struct Row {
     /// The scroll bar's handle at its top, and how high the bar is.
     knob: RowImage,
     bar: f32,
+    /// What is behind the handle, as ARGB.
+    track: String,
     choose: Vec<Message>,
     level: Option<RowLevel>,
 }
@@ -102,6 +104,7 @@ pub struct Kind {
     /// How far the handle goes down.
     way: f32,
     bar: [f32; 4],
+    track: [f32; 4],
     choose: Vec<Message>,
     level: Option<Level>,
 }
@@ -167,6 +170,7 @@ impl Kind {
             knob: image(&row.knob),
             way: (row.bar - h).max(1.0),
             bar: [x, y, w, row.bar],
+            track: color(&row.track),
             choose: row.choose.clone(),
             level,
         })
@@ -291,10 +295,7 @@ impl View<'_> {
                 image.moved(x, y).push(self.elements, self.panel);
             }
             let row = [x, y, w, h];
-            if chosen {
-                self.shade(row, kind.chosen);
-            }
-            self.shade(row, kind.shade);
+            self.shade(row, if chosen { kind.chosen } else { kind.shade });
             if self.panel.holds(self.cursor, row) {
                 if !chosen {
                     self.shade(row, kind.hover);
@@ -316,6 +317,7 @@ impl View<'_> {
             state.outbox.extend(choose);
             state.offers.chosen = Some((slot, stack));
         }
+        self.shade(kind.bar, kind.track);
         if let Some(knob) = &kind.knob {
             let knob = knob.moved(0.0, state.offers.knob);
             knob.push(self.elements, self.panel);

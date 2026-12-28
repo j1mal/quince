@@ -5,6 +5,9 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 - **2026-12-28: with a pack, chunks don't fade in.** The fade is the newest game's option (0.75 s). 1.20.1 has none, and at night
   the sections coming out of the fog colour one by one looked like a bright patch with straight edges on the sea. The option
   stays in the menu but does nothing in a pack.
+- **2026-12-28: Chipped's search, preview and "Craft All" are described, not recorded** (`choice_tools`). The preview is made of
+  item icons: the mod shows blocks at the same angle and an icon scales to its size, so nothing new is needed in `renderer/`.
+  The price: doors, panes and others with a flat icon show that icon, and blocks don't join their textures as they do there.
 - **2026-12-27: Bountiful's list of bounties is described, not recorded** (`offer_lists`). The exporter's board is empty, and the
   rows come from the slots' own tags. Bounties to kill something show the creature's spawn egg where the mod draws the creature.
 - **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).
