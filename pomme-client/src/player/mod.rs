@@ -367,6 +367,7 @@ pub struct LocalPlayer {
     /// `Avatar.DATA_PLAYER_MODE_CUSTOMISATION`, as the server last sent it:
     /// the `PlayerModelPart` mask the model and hand draw.
     pub skin_parts: u8,
+    pub swirls: crate::entity::swirls::Swirls,
     /// Vanilla LocalPlayer.portalEffectIntensity: drives the full-screen
     /// portal overlay while standing in a nether portal.
     pub portal_effect_intensity: f32,
@@ -519,6 +520,7 @@ impl LocalPlayer {
             start_elytra_wind: false,
             air_supply: MAX_AIR_SUPPLY,
             skin_parts: 0,
+            swirls: Default::default(),
             portal_effect_intensity: 0.0,
             prev_portal_effect_intensity: 0.0,
             sleeping_pos: None,
@@ -557,6 +559,7 @@ impl LocalPlayer {
         let kept_fall_flying_pose = self.fall_flying_pose;
         let kept_air_supply = self.air_supply;
         let kept_skin_parts = self.skin_parts;
+        let kept_swirls = self.swirls;
         let kept_sleeping_pos = self.sleeping_pos;
 
         self.death_time = 0;
@@ -636,11 +639,13 @@ impl LocalPlayer {
             self.fall_flying_pose = kept_fall_flying_pose;
             self.air_supply = kept_air_supply;
             self.skin_parts = kept_skin_parts;
+            self.swirls = kept_swirls;
             self.sleeping_pos = kept_sleeping_pos;
         } else {
             self.health = 20.0;
             self.absorption = 0.0;
             self.score = 0;
+            self.swirls = Default::default();
             self.velocity = Velocity::default();
             self.look_dir = LookDirection::new(-180.0, 0.0);
             self.prev_look_dir = self.look_dir;

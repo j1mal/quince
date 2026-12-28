@@ -27,6 +27,7 @@ use crate::world::chunk::ChunkStore;
 
 pub mod block_colors;
 mod modded;
+mod near_eyes;
 mod recorded;
 
 pub use modded::{Emission, ParticleSound, by_name, by_options, of_block};
@@ -978,6 +979,8 @@ pub enum ServerParticleKind {
     /// known and after.
     OfBlock(&'static recorded::Recording, BlockState),
     Colored(&'static recorded::Recording, [f32; 3]),
+    /// A swirl of an effect: any of its recorded lives, turned any way.
+    Swirl(&'static recorded::Recording, [f32; 3]),
 }
 
 impl ServerParticleKind {
@@ -1011,6 +1014,11 @@ impl ServerParticleKind {
         recorded::by_options(name).map(Self::Recorded)
     }
 
+    /// The pack's `name` in the colour of an effect.
+    pub fn swirl(name: &str, color: [f32; 3]) -> Option<Self> {
+        recorded::by_options(name).map(|recording| Self::Swirl(recording, color))
+    }
+
     /// Vanilla `ParticleType.getOverrideLimiter`.
     fn override_limiter(self) -> bool {
         match self {
@@ -1032,7 +1040,8 @@ impl ServerParticleKind {
             Self::Modded(definition) => definition.always_show,
             Self::Recorded(recording)
             | Self::OfBlock(recording, _)
-            | Self::Colored(recording, _) => recording.always,
+            | Self::Colored(recording, _)
+            | Self::Swirl(recording, _) => recording.always,
         }
     }
 }
@@ -1535,6 +1544,7 @@ impl ParticleStore {
             ServerParticleKind::Colored(recording, color) => {
                 self.add_recorded(recording, Some(color), pos, vel)
             }
+            ServerParticleKind::Swirl(recording, color) => self.add_swirl(recording, color, pos),
         }
     }
 
@@ -1605,8 +1615,10 @@ impl ParticleStore {
         let sprites = &self.sprites;
         let mut left = Vec::new();
         let mut given = Vec::new();
+        let eyes = self.modded.camera_pos;
         self.particles.retain_mut(|p| {
             let alive = p.tick(chunks, block_state_table, sprites);
+            p.fade_near(eyes);
             left.extend(p.leaves(alive));
             p.gives(&mut given);
             alive

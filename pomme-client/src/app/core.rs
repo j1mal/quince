@@ -4182,6 +4182,7 @@ impl AppCore {
                             pomme_registry::builtin::EntityKind::Player,
                             index,
                         );
+                        game.player.swirls.read(index, &value);
                         match (index, &value) {
                             (0, Byte(flags)) => game.player.sync_shared_flags(*flags),
                             (1, Int(air)) => game.player.air_supply = *air,
