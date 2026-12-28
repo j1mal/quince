@@ -6964,7 +6964,11 @@ pub fn update_game(
             let block = block_at(*pos).id();
             let now = (game.sky_state.game_time as i64, partial_tick);
             let ticks = now.0.saturating_sub(*be.since.get_or_init(|| now.0));
-            if block_entity_shown(pos, crate::world::jars::VIEW_DISTANCE) == Some(true) {
+            let far = match crate::world::hourglasses::is_hourglass(block) {
+                true => crate::world::hourglasses::VIEW_DISTANCE,
+                false => crate::world::jars::VIEW_DISTANCE,
+            };
+            if block_entity_shown(pos, far) == Some(true) {
                 super::mod_blocks::push_fillings(
                     &mut custom_quads,
                     gfx.renderer.uv_map(),

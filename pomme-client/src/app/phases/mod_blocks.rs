@@ -255,7 +255,7 @@ pub fn push_figures(
         && near(notice_boards::VIEW_DISTANCE)
     {
         let face = notice_boards::pattern_face(front);
-        push(Some(texture), &[face], CustomRender::Cutout, color);
+        push(Some(texture), &[face], CustomRender::Translucent, color);
         return;
     }
     let mut push_look = |look: globes::Look| match look {
