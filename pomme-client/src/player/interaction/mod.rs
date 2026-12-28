@@ -2060,15 +2060,22 @@ fn player_attribute(attributes: &AttributeMap, attribute: AttributeKind) -> f64 
 }
 
 fn interaction_ranges(attributes: &AttributeMap, creative: bool, protocol: i32) -> (f64, f64) {
-    if protocol <= 765 {
-        // Fixed block/entity pick ranges before the 1.20.5 range attributes.
-        if creative { (5.0, 6.0) } else { (4.5, 3.0) }
+    // Before the 1.20.5 range attributes creative added a fixed length. The
+    // rest was fixed too, but Forge had such attributes of its own.
+    let (block, entity) = if creative && protocol <= 765 {
+        (0.5, 3.0)
     } else {
-        (
-            player_attribute(attributes, AttributeKind::BlockInteractionRange),
-            player_attribute(attributes, AttributeKind::EntityInteractionRange),
-        )
-    }
+        (0.0, 0.0)
+    };
+    // `IForgePlayer.getBlockReach`: none at all stays none.
+    let range = |attribute, more| match player_attribute(attributes, attribute) {
+        0.0 => 0.0,
+        range => range + more,
+    };
+    (
+        range(AttributeKind::BlockInteractionRange, block),
+        range(AttributeKind::EntityInteractionRange, entity),
+    )
 }
 
 /// Vanilla `Player.isWithinBlockInteractionRange`.

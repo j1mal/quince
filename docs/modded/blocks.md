@@ -53,9 +53,19 @@ order the server runs them; only those of mods in the pack count.
 | `blunt` | on `blocks` or those in `tag` (not `but_tag`), correct tools other than `tools` dig at speed 1. Only once `message` on `channel` has switched it on |
 | `hardness` | the block counts as this hard |
 | `fixed` | the block has this speed with any tool |
+| `short_reach` | with `item` in either hand, no digging in the last `less` blocks of the reach |
+| `not_carrying` | no digging while carrying a block or an entity (Carry On) |
 
 A name ending in `:` or `_` stands for all that start so. Not done: rings and
 pendants that dig faster (the server is then ahead of us, so nothing comes back).
+
+## Reach and step height
+
+Forge 1.20.1 had attributes for these before the game did, and items lengthen the
+reach through them (spears, valkyrie tools, the crab claw). `modded::forge_attribute`
+turns `forge:block_reach`, `forge:entity_reach` and `forge:step_height_addition` into
+the game's own. Not done: `forge:entity_gravity`, which no mod in Better MC changes
+for a player.
 
 ## Checking by eye
 
