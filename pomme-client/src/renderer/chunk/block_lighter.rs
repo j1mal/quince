@@ -73,13 +73,10 @@ impl LightLevels {
         Self::new(self.sky().max(other.sky()), self.block().max(other.block()))
     }
 
-    /// Vanilla `lightCoordsWithEmission`: both channels raised to a quad's
-    /// own `light_emission`.
-    pub fn with_emission(self, emission: u8) -> Self {
-        if emission == 0 {
-            return self;
-        }
-        Self::new(self.sky().max(emission), self.block().max(emission))
+    /// Vanilla `lightCoordsWithEmission`: each channel raised to a quad's own
+    /// light.
+    pub fn with_emission(self, emission: Self) -> Self {
+        self.max(emission)
     }
 
     /// The shaders' light lane (`light_lane_color`): vanilla's UV2, block
@@ -129,8 +126,8 @@ pub(super) struct Quad<'a> {
     pub direction: Direction,
     /// The face whose cardinal shade applies; `None` for `shade: false`.
     pub shade_face: Option<Direction>,
-    /// The element's `light_emission`.
-    pub emission: u8,
+    /// The least light it shows, the element's `light_emission`.
+    pub emission: LightLevels,
 }
 
 /// The light at a position, by the state there.
@@ -458,14 +455,14 @@ struct Smooth {
 impl Smooth {
     /// Vanilla `lightCoordsWithEmission` on smooth coordinates: an emitting
     /// quad's channels become whole levels, raised to its emission.
-    fn with_emission(self, emission: u8) -> Self {
-        if emission == 0 {
+    fn with_emission(self, emission: LightLevels) -> Self {
+        if emission.0 == 0 {
             return self;
         }
-        let level = |v: f32| ((v as u8 >> 4).max(emission) * 16) as f32;
+        let level = |v: f32, least: u8| f32::from((v as u8 >> 4).max(least) * 16);
         Self {
-            block: level(self.block),
-            sky: level(self.sky),
+            block: level(self.block, emission.block()),
+            sky: level(self.sky, emission.sky()),
         }
     }
 }
@@ -658,7 +655,7 @@ mod tests {
             positions,
             direction,
             shade_face: Some(direction),
-            emission: 0,
+            emission: LightLevels(0),
         }
     }
 
@@ -770,7 +767,7 @@ mod tests {
             block: 100.0,
             sky: 20.0,
         }
-        .with_emission(7);
+        .with_emission(LightLevels::new(7, 7));
         assert_eq!((raised.block, raised.sky), (112.0, 112.0));
     }
 }

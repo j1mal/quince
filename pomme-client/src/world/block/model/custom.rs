@@ -154,8 +154,7 @@ impl Chain {
             let parts = parts.map(|(at, (when, part))| {
                 let part_id = format!("{id}|{at}");
                 cache.models.insert(part_id.clone(), Some(part.model));
-                let mut model = resolve_model(&part_id, inputs, cache);
-                light_up(&mut model);
+                let model = resolve_model(&part_id, inputs, cache);
                 StatePart {
                     when,
                     model,
@@ -194,15 +193,6 @@ impl Chain {
         cache.depth -= 1;
         result
     }
-}
-
-/// Lets the elements glow that Forge's data gives light.
-fn light_up(model: &mut ResolvedModel) {
-    for element in &mut model.elements {
-        element.light_emission = element.light_emission.max(element.forge_light());
-    }
-    // As deep as models were read.
-    model.custom.models.iter_mut().for_each(light_up);
 }
 
 /// A model and how it is turned, as a blockstate file names one.

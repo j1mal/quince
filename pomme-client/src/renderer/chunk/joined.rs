@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use super::block_lighter::LightLevels;
 use super::connected::{Blocks, Spot, step, upright};
 use crate::compat::FILES;
 use crate::world::block::model::{BakedQuad, Direction, TextureId, determine_tint};
@@ -192,7 +193,7 @@ fn outlined_face(
             }
             quad.tint = tint;
             quad.tint_index = Some(0);
-            quad.emission = 15;
+            quad.emission = LightLevels::FULL_BRIGHT.0;
             out.push(quad);
         }
     }
