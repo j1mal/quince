@@ -48,7 +48,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Restarting for a new numbering or pack | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
 | Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
 | Keys that open mods' menus | `player/menu_keys.rs`, from `menu_keys` in `modded/compat/<mod>.json` | `app/input/mod.rs`, `catalog.rs` |
-| Recorded mobs' actions | `net/translate/actions.rs`, `entity/recorded.rs` | `net/translate/inbound.rs`, `net/connection.rs`, `entity/non_living.rs`, `custom_geometry.vert` and `.frag` |
+| Recorded mobs' actions | `net/translate/actions.rs`, `entity/recorded.rs`; `entity/recorded/follow.rs` puts a look picked by entity data (young, sheared, saddled, glowing eyes) into an action, which is recorded in the plain look only | `net/translate/inbound.rs`, `net/connection.rs`, `entity/non_living.rs`, `custom_geometry.vert` and `.frag` |
 | Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |
 | Recorded container screens | `ui/recorded_screen.rs` and its folder (`press.rs` messages, `state.rs` looks, `choices.rs`, `scroll.rs`, `stock.rs` storage lists, `offers.rs` lists of orders such as Bountiful's, from `offer_lists`), `app/phases/recorded.rs`, `net/old_items.rs` | `net/handler.rs`, `player/interaction/mod.rs`, `app/core.rs`, `app/phases/in_game.rs`, `player/menu_click.rs`, `menu_overlay.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |

@@ -20,7 +20,7 @@ pub(super) enum Follow {
     Hidden,
 }
 
-/// Looks sharing less with the action than this part of it don't use it.
+/// Looks sharing no more than this part of them with the action don't use it.
 const SHARED: f32 = 0.5;
 /// How many quads one may be fixed to are tried.
 const CANDIDATES: usize = 1024;
@@ -188,7 +188,7 @@ pub(super) fn scale(look: &[Part], acting: &[Part], rows: &[Vec<Follow>]) -> f32
                 return None;
             };
             let (own, plain) = (size(part, quad), size(&acting[to], place));
-            (own > 0.0 && plain > 0.0).then(|| own / plain)
+            (own > 0.0 && plain > 0.0).then_some(own / plain)
         })
     });
     let mut ratios: Vec<f32> = quads.collect();
@@ -230,9 +230,10 @@ mod tests {
         let body: &[i16] = &[0, 0, 0];
         let head: &[i16] = &[100, 120, 110];
         let eyes: &[i16] = &[101, 121, 111];
-        let plain = [part(&[(1.0, body), (2.0, head)])];
+        let leg = (4.0, &[50i16, 50, 50][..]);
+        let plain = [part(&[(1.0, body), (2.0, head), leg])];
         let look = [
-            part(&[(1.0, body), (2.0, head), (3.0, eyes)]),
+            part(&[(1.0, body), (2.0, head), (3.0, eyes), leg]),
             part(&[(3.0, eyes)]),
         ];
         let rows = follow(&look, &plain, &plain, 3);
@@ -240,7 +241,12 @@ mod tests {
         assert_eq!(
             rows,
             Some(vec![
-                vec![Follow::Same(0, 0), Follow::Same(0, 1), eyes],
+                vec![
+                    Follow::Same(0, 0),
+                    Follow::Same(0, 1),
+                    eyes,
+                    Follow::Same(0, 2)
+                ],
                 vec![eyes]
             ])
         );
