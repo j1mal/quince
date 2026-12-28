@@ -5,6 +5,7 @@ pub mod buffer;
 pub(crate) mod connected;
 pub mod far_first;
 pub(crate) mod joined;
+mod leaf_faces;
 pub mod mesh_columns;
 pub mod mesh_source;
 pub mod mesher;

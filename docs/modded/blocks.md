@@ -41,6 +41,14 @@ This is Forge's default `FluidType`. A mod that overrides movement needs more.
 Pomme picks the layer from each sprite's alpha. For BoP this agrees with what it
 registers.
 
+Sodium Leaf Culling hides the faces against leaves that have leaves or solid
+blocks on all four sides (the pack's setting is `SOLID_AGGRESSIVE`, which skips
+above and below), so more sky shows through a crown. It also draws such leaves
+without holes, but not in a pack with Continuity: that wraps every block's
+model, and Embeddium has a path of its own for those. Twilight Forest wraps its
+leaves once more, so only its own turn solid; they are listed in
+`sodium_leaf_culling.json`.
+
 ## Digging speed
 
 Mods may change how fast a block breaks (Forge's `BreakSpeed` event). The server

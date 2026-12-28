@@ -10,7 +10,7 @@ use super::far_first::Faces;
 use super::occlusion_graph::{VisibilitySet, compute_visibility};
 use crate::position::ChunkPos;
 use crate::renderer::chunk::atlas::{AtlasRegion, AtlasUVMap};
-use crate::renderer::chunk::{joined, patches};
+use crate::renderer::chunk::{joined, leaf_faces, patches};
 use crate::resources::{ResourceId, resource_id};
 use crate::shaderpack::block_ids::{BlockIds, PackBlockIds};
 use crate::world::block::model::{
@@ -1744,6 +1744,9 @@ impl ChunkStoreSnapshot {
         let offset = direction.offset();
         let neighbour = [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]];
         should_render_face(data, self.state_data(neighbour), direction)
+            && !leaf_faces::hidden(data, neighbour, &self.block_tags, |pos| {
+                self.state_data(pos)
+            })
     }
 }
 
@@ -2433,6 +2436,12 @@ fn emit_quads<'q>(
         block: data,
     };
     let connected = uv_map.connected.at(block, snapshot.block_state_table);
+    let solid_leaves = leaf_faces::solid(
+        block.pos,
+        &snapshot.block_tags,
+        |pos| snapshot.state_data(pos),
+        || quads.clone().any(|quad| quad.cullface.is_none()),
+    );
     let mut overlays = Vec::new();
     for quad in quads {
         if quad
@@ -2453,7 +2462,8 @@ fn emit_quads<'q>(
             }
             _ => quad.texture,
         };
-        let region = uv_map.region(texture);
+        let mut region = uv_map.region(texture);
+        region.opaque |= solid_leaves;
         if quad.tint != last_tint.0 {
             last_tint = (
                 quad.tint,

@@ -3980,10 +3980,16 @@ fn run_ticks(
             camera_pos,
         );
         if !game.deterministic {
-            let (spawned, sounds) = game.level_runtime.animate_tick(
+            let (mut spawned, sounds) = game.level_runtime.animate_tick(
                 &game.block_registry,
                 &game.chunk_store,
                 *game.player.position,
+            );
+            game.particle_store.color_by_block(
+                &mut spawned,
+                game.block_registry.render_view(),
+                &game.chunk_store,
+                &game.biome_climate,
             );
             game.particle_store.add_level_particles(spawned);
             game.particle_store.add_sounds(sounds);
@@ -7107,7 +7113,7 @@ pub fn update_game(
                 },
             };
             let dist_sq = (*entity.position - camera).length_squared();
-            if dist_sq >= 64.0 * 64.0 || entity.is_crouching && dist_sq >= 32.0 * 32.0 {
+            if dist_sq >= 64.0 * 64.0 || entity.is_discrete && dist_sq >= 32.0 * 32.0 {
                 continue;
             }
             if !stand {
@@ -7138,7 +7144,7 @@ pub fn update_game(
             list.push(crate::renderer::pipelines::nameplate::NameplateRenderInfo {
                 position: *position,
                 spans,
-                discrete: entity.is_crouching,
+                discrete: entity.is_discrete,
                 light: entity_light(
                     &world_light,
                     entity.entity_type,
