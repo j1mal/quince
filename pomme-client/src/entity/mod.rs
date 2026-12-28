@@ -17,6 +17,7 @@ pub mod light;
 pub mod minecart;
 pub mod minecart_lerp;
 pub mod modded;
+pub mod modded_mount;
 pub mod mount;
 pub mod non_living;
 pub mod player_action;

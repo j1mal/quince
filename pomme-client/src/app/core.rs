@@ -3289,7 +3289,11 @@ impl AppCore {
                     y_rot_deg,
                     x_rot_deg,
                 } => {
-                    if let Some(id) = game.steered_vehicle()
+                    if let Some(packet) =
+                        super::mount::correct(game, position, y_rot_deg, x_rot_deg)
+                    {
+                        connection.packet_tx.send_raw(packet);
+                    } else if let Some(id) = game.steered_vehicle()
                         && let Some(boat) = game.entity_store.living.get(&id)
                     {
                         let moved =
@@ -3972,6 +3976,8 @@ impl AppCore {
                     // against.
                     if game.steered_vehicle() == Some(id) {
                         game.entity_store.shift_living_base(id, dvec3(dx, dy, dz));
+                        game.non_living_store
+                            .move_base(id, |base| base + dvec3(dx, dy, dz));
                     } else {
                         game.entity_store
                             .move_living_delta(id, dx, dy, dz, on_ground);
@@ -3990,6 +3996,8 @@ impl AppCore {
                 } => {
                     if game.steered_vehicle() == Some(id) {
                         game.entity_store.shift_living_base(id, dvec3(dx, dy, dz));
+                        game.non_living_store
+                            .move_base(id, |base| base + dvec3(dx, dy, dz));
                     } else {
                         game.entity_store
                             .move_living_delta(id, dx, dy, dz, on_ground);
@@ -4046,6 +4054,7 @@ impl AppCore {
                     // moves it.
                     if velocity.is_none() && game.steered_vehicle() == Some(id) {
                         game.entity_store.set_living_base(id, position);
+                        game.non_living_store.move_base(id, |_| *position);
                     } else {
                         game.entity_store.teleport_living(id, position, on_ground);
                         game.entity_store
@@ -5255,6 +5264,7 @@ impl AppCore {
         Self::tick_steered_boat(game, connection);
         game.held_kinds = hand_stacks.map(|stack| stack.map(|stack| stack.kind));
         super::mount::tick(game);
+        super::mount::tick_modded(game, input, connection);
         let vehicle = game.riding_vehicle_id.map(|_| movement::Vehicle {
             can_sprint: game.steered_mount().is_some_and(|id| {
                 game.entity_store.living[&id].entity_type
@@ -5487,11 +5497,13 @@ impl AppCore {
                 horizontal_collision: game.player.horizontal_collision,
             },
         });
-        if let Some(boat) = game
-            .steered_vehicle()
-            .and_then(|id| game.entity_store.living.get(&id))
-        {
-            connection.packet_tx.send_raw(move_vehicle_packet(boat));
+        let modded = super::mount::move_packet(game);
+        let vanilla = || {
+            let vehicle = game.entity_store.living.get(&game.steered_vehicle()?);
+            vehicle.map(move_vehicle_packet)
+        };
+        if let Some(packet) = modded.or_else(vanilla) {
+            connection.packet_tx.send_raw(packet);
             self.send_sprint_command(connection, game);
         }
     }

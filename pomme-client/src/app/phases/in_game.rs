@@ -367,6 +367,8 @@ pub struct GameState {
     /// Vehicle we are the controlling (first) passenger of, from
     /// `SetPassengers` (vanilla `getControlledVehicle`).
     pub controlled_vehicle_id: Option<i32>,
+    /// What a mod's mount has been told of its rider.
+    pub mount_told: super::super::mount::Told,
     /// What the player holds in either hand, as of this tick.
     pub held_kinds: [Option<ItemKind>; 2],
     /// Vehicle we are any passenger of (vanilla `getVehicle`).
@@ -787,6 +789,7 @@ impl GameState {
             last_saving_indicator_value: 0.0,
             xp_display_start_tick: i64::MIN,
             controlled_vehicle_id: None,
+            mount_told: Default::default(),
             held_kinds: [None; 2],
             riding_vehicle_id: None,
             vehicle_passengers: HashMap::new(),
@@ -873,7 +876,16 @@ impl GameState {
 
     /// What this client moves with its rider (`isLocalInstanceAuthoritative`).
     pub fn steered_vehicle(&self) -> Option<i32> {
-        self.steered_boat().or_else(|| self.steered_mount())
+        let vanilla = self.steered_boat().or_else(|| self.steered_mount());
+        vanilla.or_else(|| self.steered_modded())
+    }
+
+    /// The steered mount when it is a mod's.
+    pub fn steered_modded(&self) -> Option<i32> {
+        self.controlled_vehicle_id.filter(|&id| {
+            let mount = self.non_living_store.get(id).and_then(|e| e.mount.as_ref());
+            mount.is_some_and(crate::entity::modded_mount::ModdedMount::is_saddled)
+        })
     }
 
     /// The ridden vehicle when it is living; the living-store lookup is
@@ -898,9 +910,14 @@ impl GameState {
     /// ridden vehicle when it is living (`Entity.showVehicleHealth`); boats
     /// share Pomme's living store but aren't living.
     pub fn vehicle_health(&self) -> Option<(f32, f32)> {
+        let modded = || {
+            let vehicle = self.non_living_store.get(self.riding_vehicle_id?)?;
+            crate::entity::modded_mount::health(vehicle)
+        };
         self.riding_vehicle()
             .filter(|e| !crate::entity::is_boat(e.entity_type))
             .map(|e| (e.health, e.max_health))
+            .or_else(modded)
     }
 
     /// Where passenger `id` (a `kind`) of `vehicle_id` rides: its feet, for
