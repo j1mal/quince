@@ -286,6 +286,25 @@ pub fn push_selected_icon(
     );
 }
 
+/// The `usual` lines after a bundle's name, with 1.20.1's line on how full it
+/// is, which an export has of an empty one.
+pub fn old_footer(data: &ItemStackData, usual: Vec<TooltipLine>) -> Vec<TooltipLine> {
+    let weight = contents(data).and_then(|contents| weight(&contents.items));
+    let full = weight.map_or(0, |weight| weight.mul_and_truncate(64));
+    let mut footer: Vec<_> = usual.into_iter().skip(1).collect();
+    let text = |line: &TooltipLine| {
+        line.spans
+            .iter()
+            .map(|span| &*span.text)
+            .collect::<String>()
+    };
+    if let Some(count) = footer.iter_mut().find(|line| text(line) == "0/64") {
+        count.spans.truncate(1);
+        count.spans[0].text = format!("{full}/64");
+    }
+    footer
+}
+
 /// Vanilla `BundleItem.getTooltipImage`: the bundle tooltip under its name,
 /// or just the name when `TooltipDisplay` hides the contents. `footer` is the
 /// tooltip's lines after the name, which the image goes ahead of; the last
@@ -345,6 +364,20 @@ mod tests {
     use pomme_registry::builtin::ItemKind;
 
     use super::*;
+
+    #[test]
+    fn an_old_bundle_says_how_full_it_is() {
+        let mut stack = ItemStack::Present(ItemStackData::new(ItemKind::Bundle, 1));
+        let pearl = ItemStack::Present(ItemStackData::new(ItemKind::EnderPearl, 2));
+        set_contents(&mut stack, BundleContents { items: vec![pearl] });
+        let mut lines = ["Bundle", "0", "Minecraft"]
+            .map(|text| TooltipLine::new(text.to_owned(), crate::ui::common::WHITE));
+        let rest = TooltipLine::new("/64".to_owned(), crate::ui::common::WHITE);
+        lines[1].spans.extend(rest.spans);
+        let footer = old_footer(stack.as_present().unwrap(), lines.into());
+        let texts: Vec<_> = footer.iter().map(|line| &*line.spans[0].text).collect();
+        assert_eq!(texts, ["8/64", "Minecraft"]);
+    }
 
     #[test]
     fn a_hive_holding_bees_weighs_a_whole_bundle() {

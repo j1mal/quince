@@ -5,5 +5,8 @@
     "redstone_torch": "vanillabackport:redstone_torch",
     "redstone_wall_torch": "vanillabackport:redstone_wall_torch",
     "repeater": "vanillabackport:repeater"
+  },
+  "models": {
+    "item/bundle": "vanillabackport:item/bundle"
   }
 }

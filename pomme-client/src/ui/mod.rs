@@ -29,6 +29,7 @@ pub mod merchant;
 pub mod mod_map;
 pub mod mod_screens;
 pub mod object_glyph;
+pub mod old_tooltip;
 pub mod orders;
 pub mod pack_hud;
 pub mod pack_prompt;
