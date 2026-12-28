@@ -1,4 +1,80 @@
 {
+  "shown_items": [
+    {
+      "entities": ["supplementaries:pedestal"],
+      "items": "Items",
+      "steps": [
+        { "move": [0.5, 1.125, 0.5] },
+        { "scale": 0.5 },
+        { "move": [0, 0.25, 0] },
+        { "turn_y_if": { "property": "axis", "is": "x", "by": 90 } },
+        { "move": [0, 0.375, 0] },
+        { "scale": 1.5 },
+        { "spin_smoothly": 2.5 }
+      ],
+      "cases": [
+        {
+          "tag": "Type",
+          "is": 2,
+          "steps": [
+            { "move": [0.5, 1.125, 0.5] },
+            { "scale": 0.5 },
+            { "move": [0, 0.25, 0] },
+            { "turn_y_if": { "property": "axis", "is": "x", "by": 90 } },
+            { "move": [0, -0.03125, 0] },
+            { "scale": 1.5 },
+            { "turn_z": 135 }
+          ]
+        },
+        {
+          "tag": "Type",
+          "is": 3,
+          "steps": [
+            { "move": [0.5, 1.125, 0.5] },
+            { "scale": 0.5 },
+            { "move": [0, 0.25, 0] },
+            { "turn_y_if": { "property": "axis", "is": "x", "by": 90 } },
+            { "move": [0, 0.03125, 0] },
+            { "scale": 1.5 },
+            { "turn_z": -45 }
+          ]
+        },
+        { "tag": "Type", "is": 4 },
+        { "tag": "Type", "is": 5 },
+        { "tag": "Type", "is": 6 }
+      ]
+    },
+    {
+      "entities": ["supplementaries:item_shelf"],
+      "items": "Items",
+      "steps": [
+        { "move": [0.5, 0.5, 0.5] },
+        { "scale": 0.5 },
+        { "face": "facing" },
+        { "turn_y": 180 },
+        { "move": [0, 0, 0.8125] }
+      ],
+      "solid": {
+        "steps": [
+          { "move": [0.5, 0.5, 0.5] },
+          { "scale": 0.5 },
+          { "face": "facing" },
+          { "turn_y": 180 },
+          { "move": [0, -0.25, 0.8125] }
+        ]
+      }
+    },
+    {
+      "entities": ["supplementaries:jar"],
+      "items": "Items",
+      "steps": [
+        { "move": [0.5, 0, 0.5] },
+        { "turn_x": -90 },
+        { "scale": 0.5714286 },
+        { "heap": 0.109375 }
+      ]
+    }
+  ],
   "mimics": {
     "supplementaries:flower_box": {
       "shows": [

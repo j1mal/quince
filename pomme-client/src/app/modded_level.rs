@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 
 use crate::app::phases::in_game::GameState;
 use crate::audio::biome::{BiomeAudio, BiomeSounds, Surroundings};
@@ -12,11 +12,13 @@ use crate::audio::jukebox::Jukeboxes;
 use crate::audio::{AudioEngine, SoundRef};
 use crate::entity::components::Position;
 use crate::net::registry_holder::RegistryHolder;
+use crate::particle::ServerParticleKind;
 use crate::position::BlockPos;
 use crate::ui::text::TextSpan;
 use crate::world::block::idle::Entities;
-use crate::world::block::particles::on_touch;
+use crate::world::block::particles::{LevelParticle, on_touch};
 use crate::world::level::LevelContext;
+use crate::world::shown_items::Around;
 
 #[derive(Default)]
 pub struct ModdedLevel {
@@ -34,6 +36,7 @@ pub struct ModdedLevel {
 pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     tick_touch(game);
     tick_idle(game);
+    tick_food(game, camera_pos);
     for sound in game.particle_store.take_sounds(camera_pos) {
         audio.play_world_sound(
             &SoundRef::from_id(sound.event),
@@ -62,6 +65,49 @@ fn tick_idle(game: &mut GameState) {
     } = level;
     game.particle_store.add_level_particles(particles);
     game.particle_store.add_sounds(sounds);
+}
+
+/// The smoke over what lies on a fire, as `CampfireBlockEntity.particleTick`
+/// makes it.
+fn tick_food(game: &mut GameState, camera_pos: DVec3) {
+    /// As far as such small particles show.
+    const FAR: f64 = 32.0;
+    if game.deterministic {
+        return;
+    }
+    let mut smoke = Vec::new();
+    for (pos, entity) in game.chunk_store.block_entities.near(camera_pos, FAR) {
+        if entity.shown.is_empty() {
+            continue;
+        }
+        let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+        let properties = game.block_registry.block_state_data(state).properties();
+        let around = Around {
+            properties,
+            nbt: &entity.nbt,
+            time: 0,
+            partial_tick: 0.0,
+            pos: *pos,
+            tags: game.recipe_book.item_tags(),
+            solid: false,
+        };
+        for shown in &entity.shown {
+            let Some(rule) = shown.smoke(properties).filter(|_| fastrand::f32() < 0.2) else {
+                continue;
+            };
+            for pose in shown.poses(&around) {
+                let mut at = pose.transform_point3(Vec3::ZERO).as_dvec3();
+                at.y = rule.up;
+                let puff = LevelParticle {
+                    kind: ServerParticleKind::Smoke,
+                    pos: pos.corner() + at,
+                    velocity: DVec3::new(0.0, 5.0e-4, 0.0),
+                };
+                smoke.extend(std::iter::repeat_n(puff, rule.puffs));
+            }
+        }
+    }
+    game.particle_store.add_level_particles(smoke);
 }
 
 /// `Entity.checkInsideBlocks` for the blocks that give off particles. The

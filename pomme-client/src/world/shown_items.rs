@@ -15,6 +15,7 @@ use pomme_registry::builtin::{BlockEntityKind, ItemKind};
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
 use super::block::PropMap;
+use crate::position::BlockPos;
 use crate::recipe::ItemTags;
 use crate::util::JavaRandom;
 
@@ -40,23 +41,38 @@ struct Rule {
     steps: Vec<Step>,
     /// For an item that looks like a block.
     solid: Option<Solid>,
-    /// While a flag of the entity is set.
-    flagged: Option<Flagged>,
+    /// By a number of the entity's; the first that is right counts.
+    #[serde(default)]
+    cases: Vec<Case>,
+    /// Each item smokes while the block is lit.
+    smoke: Option<Smoke>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Smoke {
+    /// So many at once.
+    pub puffs: usize,
+    /// How far over the block's floor.
+    pub up: f64,
 }
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Solid {
     /// The item tag of those that lie flat all the same.
-    unless: String,
+    unless: Option<String>,
     steps: Vec<Step>,
 }
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Flagged {
-    flag: String,
-    steps: Vec<Step>,
+struct Case {
+    tag: String,
+    is: i64,
+    /// The item isn't drawn as one without them.
+    #[serde(default)]
+    steps: Option<Vec<Step>>,
 }
 
 /// One change of the pose. Angles are in degrees, about the axis as given.
@@ -69,6 +85,7 @@ enum Step {
     Scale(f32),
     TurnX(f32),
     TurnY(f32),
+    TurnZ(f32),
     /// So much for each slot before the item's.
     TurnYBySlot(f32),
     /// By the item, or a `#tag` it has.
@@ -78,8 +95,16 @@ enum Step {
     },
     /// To the south for a block that faces south, and with it from there.
     Face(String),
+    /// While the block has this property.
+    TurnYIf {
+        property: String,
+        is: String,
+        by: f32,
+    },
     /// Degrees each tick, about the upright.
     Spin(f64),
+    /// The same, also between ticks.
+    SpinSmoothly(f64),
     /// Up and down: how far, and the ticks its sine's angle is divided by.
     Bob([f32; 2]),
     /// More of the item the more there are in the stack, each this much
@@ -91,6 +116,9 @@ enum Step {
         #[serde(default)]
         one_centred: bool,
     },
+    /// On the items of the slots before it, each this much higher and turned
+    /// from the last by chance.
+    Heap(f32),
 }
 
 struct Rules {
@@ -145,6 +173,8 @@ pub struct Around<'a> {
     pub properties: &'a PropMap,
     pub nbt: &'a NbtCompound,
     pub time: i64,
+    pub partial_tick: f32,
+    pub pos: BlockPos,
     pub tags: &'a ItemTags,
     /// Whether the item looks like a block.
     pub solid: bool,
@@ -220,7 +250,9 @@ impl Shown {
     /// Each copy's pose from the block's corner.
     pub fn poses(&self, around: &Around) -> Vec<Mat4> {
         let property = |name: &str| around.properties.get(name);
-        let steps = self.steps(around);
+        let Some(steps) = self.steps(around) else {
+            return Vec::new();
+        };
         let copies = self.copies(steps);
         let mut random = JavaRandom::new(self.seed);
         let copies = 0..copies;
@@ -240,16 +272,32 @@ impl Shown {
             .collect()
     }
 
-    fn steps(&self, around: &Around) -> &'static [Step] {
-        let set = |flag: &&Flagged| around.nbt.byte(&flag.flag).is_some_and(|set| set != 0);
-        if let Some(flagged) = self.rule.flagged.as_ref().filter(set) {
-            return &flagged.steps;
+    fn steps(&self, around: &Around) -> Option<&'static [Step]> {
+        let is = |case: &&Case| {
+            let value = match around.nbt.get(&case.tag) {
+                Some(NbtTag::Byte(value)) => i64::from(*value),
+                Some(NbtTag::Int(value)) => i64::from(*value),
+                _ => 0,
+            };
+            value == case.is
+        };
+        if let Some(case) = self.rule.cases.iter().find(is) {
+            return case.steps.as_deref();
         }
-        let solid = |solid: &&Solid| around.solid && !self.is_tagged(around.tags, &solid.unless);
-        match self.rule.solid.as_ref().filter(solid) {
+        let solid = |solid: &&Solid| {
+            let flat = solid.unless.as_ref();
+            around.solid && !flat.is_some_and(|tag| self.is_tagged(around.tags, tag))
+        };
+        Some(match self.rule.solid.as_ref().filter(solid) {
             Some(solid) => &solid.steps,
             None => &self.rule.steps,
-        }
+        })
+    }
+
+    /// The smoke it gives off on a block with these properties.
+    pub fn smoke(&self, properties: &PropMap) -> Option<&'static Smoke> {
+        let lit = properties.get("lit") == Some("true");
+        self.rule.smoke.as_ref().filter(|_| lit)
     }
 
     fn is_tagged(&self, tags: &ItemTags, tag: &str) -> bool {
@@ -286,6 +334,7 @@ impl Shown {
             Step::Scale(by) => Mat4::from_scale(Vec3::splat(*by)),
             Step::TurnX(by) => Mat4::from_rotation_x(by.to_radians()),
             Step::TurnY(by) => turn_y(*by),
+            Step::TurnZ(by) => Mat4::from_rotation_z(by.to_radians()),
             Step::TurnYBySlot(by) => turn_y((by * self.slot as f32) % 360.0),
             Step::TurnZByItem { of, other } => {
                 let is = |name: &str| match name.strip_prefix('#') {
@@ -297,6 +346,27 @@ impl Shown {
             }
             Step::Face(name) => turn_y(-y_rot(property(name))),
             Step::Spin(by) => turn_y(((time * by) % 360.0) as f32),
+            Step::SpinSmoothly(by) => {
+                let time = time + f64::from(around.partial_tick);
+                turn_y(((time * by) % 360.0) as f32)
+            }
+            Step::TurnYIf {
+                property: of,
+                is,
+                by,
+            } => match property(of) == Some(is) {
+                true => turn_y(*by),
+                false => Mat4::IDENTITY,
+            },
+            Step::Heap(rise) => {
+                let mut random = JavaRandom::new(as_long(around.pos));
+                let each = (0..=self.slot.min(MAX_SLOTS)).map(|_| {
+                    let turn = random.next_int(360) as f32;
+                    Mat4::from_rotation_z(turn.to_radians())
+                        * Mat4::from_translation(Vec3::Z * *rise)
+                });
+                each.fold(Mat4::IDENTITY, |pose, step| pose * step)
+            }
             Step::Bob([far, ticks]) => {
                 let up = (time / f64::from(*ticks)).sin() as f32 * far;
                 Mat4::from_translation(Vec3::Y * up)
@@ -315,6 +385,12 @@ impl Shown {
             }
         }
     }
+}
+
+/// `BlockPos.asLong`.
+fn as_long(at: BlockPos) -> i64 {
+    let side = |at: i32| i64::from(at) & 0x3FF_FFFF;
+    side(at.x) << 38 | side(at.z) << 12 | i64::from(at.y) & 0xFFF
 }
 
 /// Which copy of an item it is.
@@ -368,6 +444,8 @@ mod tests {
             properties: &PropMap::from_pairs(vec![("facing", facing)]),
             nbt,
             time: 0,
+            partial_tick: 0.0,
+            pos: BlockPos::new(0, 0, 0),
             tags: &ItemTags::default(),
             solid,
         };
@@ -459,6 +537,42 @@ mod tests {
         let carved = poses(&shown, "north", &carved, false)[0];
         assert!((middle(&carved) - Vec3::new(0.5, 0.23, 0.5)).length() < 1e-4);
         assert!(carved.transform_vector3(Vec3::Y).normalize().y < -0.99);
+    }
+
+    #[test]
+    fn a_pedestal_shows_a_sword_upright_and_no_crystal() {
+        let shown = shown("supplementaries:pedestal", 0, apple(1));
+        let of = |kind| {
+            let tag = NbtCompound::from_values(vec![("Type".into(), NbtTag::Int(kind))]);
+            poses(&shown, "north", &tag, false)
+        };
+        let up = |pose: &Mat4, along: Vec3| pose.transform_vector3(along).normalize().y;
+        assert!(up(&of(0)[0], Vec3::Y) > 0.99);
+        // The corner with the blade's end, as a frame shows the picture.
+        let blade = Vec3::new(-1.0, 1.0, 0.0);
+        assert!(up(&of(2)[0], blade) < -0.99);
+        assert!(up(&of(3)[0], blade) > 0.99);
+        assert!(of(4).is_empty());
+    }
+
+    #[test]
+    fn a_shelfs_item_stands_at_its_back() {
+        let shown = shown("supplementaries:item_shelf", 0, apple(1));
+        let at = |solid| middle(&poses(&shown, "south", &NbtCompound::new(), solid)[0]);
+        assert!((at(false) - Vec3::new(0.5, 0.5, 0.093_75)).length() < 1e-4);
+        assert!((at(true) - Vec3::new(0.5, 0.375, 0.093_75)).length() < 1e-4);
+    }
+
+    #[test]
+    fn a_jars_cookies_are_piled_up() {
+        let at = |slot| {
+            let shown = shown("supplementaries:jar", slot, apple(1));
+            middle(&poses(&shown, "north", &NbtCompound::new(), false)[0])
+        };
+        for slot in 0..12 {
+            let up = 0.0625 * (slot + 1) as f32;
+            assert!((at(slot) - Vec3::new(0.5, up, 0.5)).length() < 1e-3);
+        }
     }
 
     #[test]

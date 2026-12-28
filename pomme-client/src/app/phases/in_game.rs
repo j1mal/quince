@@ -6500,6 +6500,7 @@ pub fn update_game(
             &mut framed_quads,
             eye,
             anchor,
+            partial_tick,
         ));
     }
 
