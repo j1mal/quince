@@ -10,6 +10,8 @@ use glam::{DVec3, IVec3, Vec3};
 /// The most indices of faces put in order at once; the sections beyond keep
 /// the mesher's.
 pub(super) const MAX_SORTED: usize = 1 << 18;
+/// The most faces put in order in a frame, but for one section's.
+const SORTED_A_FRAME: usize = 1 << 12;
 /// How near two faces' planes are to be one.
 const SAME_PLANE: f32 = 1e-3;
 
@@ -173,6 +175,7 @@ impl FarFirst {
         });
         let mut changed = ordered;
         let mut kept = Vec::new();
+        let mut now = 0;
         for (origin, faces) in near {
             let from = (eye - origin.as_dvec3()).as_vec3();
             let key = address(faces);
@@ -183,6 +186,11 @@ impl FarFirst {
             if last.is_some_and(|last| last.from.distance_squared(from) < enough) {
                 continue;
             }
+            // The nearest first; the others wait as they are.
+            if now > 0 && now + faces.indices.len() > SORTED_A_FRAME {
+                continue;
+            }
+            now += faces.indices.len();
             changed = true;
             let indices = faces.far_first(from);
             let faces = Arc::clone(faces);
@@ -330,5 +338,21 @@ mod tests {
         assert!(!sections.look(DVec3::splat(0.1), &ALL, &[u32::MAX]));
         assert!(sections.look(DVec3::new(12.0, 0.0, 0.0), &ALL, &[u32::MAX]));
         assert_eq!(firsts(&sections), [0, 4]);
+    }
+
+    #[test]
+    fn many_faces_are_sorted_over_some_frames() {
+        let mut sections = FarFirst::default();
+        let xs: Vec<f32> = (0..SORTED_A_FRAME).map(|i| i as f32).collect();
+        sections.list((0..2).map(|i| Section {
+            faces: squares(&xs),
+            ..section([i, 0, 0], i as u32)
+        }));
+        let sorted = |s: &FarFirst| s.seen().iter().map(|draw| draw.sorted).collect::<Vec<_>>();
+        assert!(sections.look(DVec3::ZERO, &ALL, &[u32::MAX]));
+        assert_eq!(sorted(&sections), [false, true]);
+        assert!(sections.look(DVec3::ZERO, &ALL, &[u32::MAX]));
+        assert_eq!(sorted(&sections), [true, true]);
+        assert!(!sections.look(DVec3::ZERO, &ALL, &[u32::MAX]));
     }
 }
