@@ -6940,9 +6940,10 @@ pub fn update_game(
                     tags: game.recipe_book.item_tags(),
                     time: game.sky_state.game_time as i64,
                     partial_tick,
+                    has_texture: &|texture| gfx.renderer.has_custom_texture(texture),
                 },
                 (pos.corner() - anchor).as_vec3(),
-                block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                |at| block_lighter::light_coords(&world_light, at),
                 |far| block_entity_shown(pos, far) == Some(true),
             );
             let block = block_at(*pos).id();

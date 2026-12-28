@@ -47,6 +47,8 @@ pub enum CustomTexture {
     White,
     /// A mod's entity's, by its index in `entity::recorded::textures`.
     Recorded(u16),
+    /// A record on a jukebox, by its texture (`world::records`).
+    Record(String),
     /// `ItemInHandRenderer.MAP_BACKGROUND`, or its `_CHECKERBOARD`, for a map
     /// that is known but may be empty.
     MapBackground {
@@ -315,6 +317,7 @@ impl CustomGeometryPipeline {
             })),
             Err(error) => tracing::warn!("Failed to list painting textures: {error}"),
         }
+        sources.extend(crate::world::records::textures(resources));
         let recorded = crate::entity::recorded::textures().iter().enumerate();
         sources.extend(recorded.filter_map(|(index, id)| {
             let index = u16::try_from(index).ok()?;
