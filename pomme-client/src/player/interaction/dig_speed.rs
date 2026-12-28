@@ -6,11 +6,13 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use glam::DVec3;
 use pomme_item::ItemStackData;
 use serde::Deserialize;
 
 use crate::compat::FILES;
 use crate::player::inventory::item_resource_name;
+use crate::position::BlockPos;
 use crate::world::block::BlockTags;
 
 /// Names, or how they start when the last sign is a `:` or `_`.
@@ -42,6 +44,19 @@ enum Rule {
     Hardness(HashMap<String, f32>),
     /// Blocks that break as fast with any tool.
     Fixed(HashMap<String, f32>),
+    /// An item that lengthens the reach, but not for digging.
+    ShortReach(ShortReach),
+    /// Whoever carries a block or creature can't dig.
+    NotCarrying,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShortReach {
+    /// In either hand.
+    item: String,
+    /// How much of the reach doesn't count.
+    less: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +81,36 @@ pub(super) struct Dig<'a> {
     pub held: Option<&'a ItemStackData>,
     /// `ItemStack.isCorrectToolForDrops`.
     pub correct: bool,
+}
+
+/// What can keep a player from digging at all.
+#[derive(Default)]
+pub(super) struct Digger {
+    pub hands: [Option<String>; 2],
+    pub eye: DVec3,
+    pub reach: f64,
+    pub carrying: bool,
+}
+
+impl Digger {
+    /// Whether nothing happens to the block at `pos`: the arm swings, but the
+    /// speed is 0.
+    pub fn is_stopped(&self, pos: BlockPos) -> bool {
+        self.is_stopped_by(&ALL, pos)
+    }
+
+    fn is_stopped_by(&self, rules: &[Rule], pos: BlockPos) -> bool {
+        rules.iter().any(|rule| match rule {
+            Rule::NotCarrying => self.carrying,
+            Rule::ShortReach(short) => {
+                // The mod measures to the middle of the block's bottom.
+                let to = DVec3::new(pos.x as f64 + 0.5, pos.y as f64, pos.z as f64 + 0.5);
+                let holds = |hand: &Option<String>| hand.as_ref() == Some(&short.item);
+                self.hands.iter().any(holds) && self.eye.distance(to) > self.reach - short.less
+            }
+            _ => false,
+        })
+    }
 }
 
 static ALL: LazyLock<Vec<Rule>> = LazyLock::new(|| {
@@ -154,6 +199,8 @@ impl Rule {
                 _ => speed,
             },
             Self::Fixed(blocks) => blocks.get(dig.block).copied().unwrap_or(speed),
+            // Digger's.
+            Self::ShortReach(_) | Self::NotCarrying => speed,
         }
     }
 }
@@ -193,6 +240,25 @@ mod tests {
         assert_eq!(changed_by(&rules, 1.0, &hand), 1.0);
         hear_by(&rules, "aether:main", 21, &[0]);
         assert!(near(changed_by(&rules, 6.0, &grass), 2.0));
+    }
+
+    #[test]
+    fn a_long_reach_or_full_hands_may_not_dig() {
+        let rules = load(|name| ["carryon", "whatareyouvotingfor"].contains(&name));
+        let mut digger = Digger {
+            hands: [None, Some("whatareyouvotingfor:crab_claw".into())],
+            eye: DVec3::new(0.5, 1.6, 0.5),
+            reach: 7.5,
+            carrying: false,
+        };
+        let stops = |digger: &Digger, z| digger.is_stopped_by(&rules, BlockPos { x: 0, y: 0, z });
+        assert!(!stops(&digger, 5));
+        assert!(stops(&digger, 6));
+        digger.hands = [None, None];
+        assert!(!stops(&digger, 6));
+        digger.carrying = true;
+        assert!(stops(&digger, 1));
+        assert!(!digger.is_stopped_by(&[], BlockPos { x: 0, y: 0, z: 1 }));
     }
 
     #[test]
