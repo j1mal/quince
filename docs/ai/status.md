@@ -80,7 +80,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 The pack protects a player for 30 seconds after joining, during which their hits do nothing: wait it out in tests.
 
 Seen beside the real client in a normally generated world: terrain, trees, a village, the sea and code-drawn furniture
-match. Falling leaves were missing in the owner's screenshots and weren't looked at since. Scripted tests draw no clouds or
+match. Falling leaves of 18 kinds were compared (2026-12-28); a few Aether ones have the wrong colour. Scripted tests draw no clouds or
 particles on purpose (`deterministic`).
 
 Known problems:
@@ -160,7 +160,7 @@ Known problems:
 - A shield's icon differs with patterns: Fabrication draws the banner's own full-size pictures on it in the real client.
 - A pack's animated ender chest shows its first picture only.
 - Grass blocks lack the blades that hang over the edge onto the next block, which the real client draws.
-- Swamps lose their second shade of green in the overworld, and the tropical biomes' dry season still shows rain.
+- Swamps have their two greens, the tropics a dry and a wet month, and biomes the server changes show at once (all three compared with the real client).
 - The minimap marks mobs with dots, not heads, and shows no player names. It makes no waypoints of Waystones. Its slopes and
   water are close to Xaero's, not equal. How it decides that you're in a cave is a guess.
 - A brand-new player's first reward claim can end as "pending review": the pack's Fast Async World Save writes their file late.
