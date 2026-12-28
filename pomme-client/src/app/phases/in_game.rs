@@ -5503,6 +5503,7 @@ pub fn update_game(
                             wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
                             typed: &text_events,
                             width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
                             solid: &|item| {
                                 gfx.renderer.render_assets().get_item_model(item).is_some()
                             },

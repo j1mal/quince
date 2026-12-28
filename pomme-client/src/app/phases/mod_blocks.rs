@@ -406,7 +406,7 @@ mod tests {
     fn the_runes_sit_around_the_top_of_the_stone() {
         let mut quads = Vec::new();
         let pose = Mat4::from_rotation_x(PI) * Mat4::from_scale(Vec3::splat(0.5 * 1.05 / 16.0));
-        push_runes(&mut quads, 0, pose, [255; 3]);
+        push_runes(&mut quads, 0, &WAYSTONE_BOX, pose, [255; 3]);
         assert_eq!(quads.len(), 6);
         let heights = quads.iter().flat_map(|q| &q.corners).map(|v| v.position[1]);
         let (low, high) = heights.fold((9.0f32, 0.0f32), |(l, h), y| (l.min(y), h.max(y)));

@@ -154,6 +154,8 @@ struct Text {
     says: Option<String>,
     #[serde(default)]
     shadow: bool,
+    #[serde(skip)]
+    name: Option<amend::Name>,
 }
 
 impl Text {
@@ -752,6 +754,7 @@ pub struct Around<'a> {
     pub wheel: f32,
     pub typed: &'a [TextInputEvent],
     pub width: &'a dyn Fn(&str, f32) -> f32,
+    pub spans_width: &'a dyn Fn(&[crate::ui::text::TextSpan], f32) -> f32,
     /// Whether the item of that name has a model for an icon, not a picture.
     pub solid: &'a dyn Fn(&str) -> bool,
 }
@@ -974,6 +977,24 @@ impl View<'_> {
         for text in texts {
             let [mut x, y, _, _] = self.panel.rect([text.x, text.y, 0.0, 0.0]);
             let said = text.fact.as_ref().and_then(|fact| state.said.get(fact));
+            if let Some(name) = &text.name {
+                let scale = FONT_SIZE * self.panel.scale;
+                let color = crate::ui::text::argb32(text.color as u32);
+                // Until the block says it, better none than another's.
+                let spans: Vec<_> = said
+                    .map(|said| name.span(said, color))
+                    .into_iter()
+                    .collect();
+                let [right, _, _, _] = self.panel.rect([name.right, 0.0, 0.0, 0.0]);
+                self.elements.push(MenuElement::TextSpans {
+                    x: right - (self.around.spans_width)(&spans, scale),
+                    y,
+                    spans,
+                    scale,
+                    centered: false,
+                });
+                continue;
+            }
             let said = said.map(|value| text.said(value));
             if let Some(said) = said.as_ref().filter(|_| text.centred || text.right) {
                 let width = |text| (self.around.width)(text, FONT_SIZE * self.panel.scale);

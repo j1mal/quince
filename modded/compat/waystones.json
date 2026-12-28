@@ -1,4 +1,22 @@
 {
+  "recorded_screens": {
+    "waystones:warp_plate": {
+      "one_look": true,
+      "names": [
+        {
+          "y": 5,
+          "right": 171,
+          "fact": "tag.Waystone.Name",
+          "before_last": " ",
+          "font": "minecraft:alt",
+          "colors_by_hash": [
+            16755200, 170, 43520, 43690, 11141120, 11141290, 16755200, 16733695, 11141290, 5592575,
+            5635925, 5636095, 16733525, 16733695, 16777045
+          ]
+        }
+      ]
+    }
+  },
   "shown_items": [
     {
       "blocks": ["waystones:portstone"],
