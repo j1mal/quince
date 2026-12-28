@@ -1,5 +1,10 @@
 {
   "emissive": ["blaze_rod"],
+  "blackboards": {
+    "blocks": ["supplementaries:blackboard"],
+    "black": "supplementaries:textures/block/blackboard_black.png",
+    "white": "supplementaries:textures/block/blackboard_white.png"
+  },
   "clocks": {"blocks": ["supplementaries:clock_block"], "texture": "supplementaries:textures/block/clock_hand.png"},
   "jars": {
     "blocks": {"supplementaries:jar": {"width": 8, "height": 12, "bottom": 1, "capacity": 12}},

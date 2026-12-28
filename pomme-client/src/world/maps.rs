@@ -73,6 +73,12 @@ const COLORS: [u32; 62] = [
     14200723, 8365974,
 ];
 
+/// `DyeColor.getMapColor`'s colour, but white's: the dyes are in order.
+pub(super) fn dye_color(dye: u8) -> u32 {
+    let orange = 15;
+    COLORS[orange + usize::from(dye.clamp(1, 15)) - 1]
+}
+
 /// `MapColor.getColorFromPackedId`, as RGBA.
 fn rgba(packed: u8) -> [u8; 4] {
     let shade = [180, 220, 255, 135][usize::from(packed & 3)];

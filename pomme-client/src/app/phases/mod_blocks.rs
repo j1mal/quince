@@ -20,7 +20,7 @@ use crate::world::block_entity::{DYE_COLOR_NAMES, StoredBlockEntity};
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
 use crate::world::shown_items::y_rot;
-use crate::world::{clocks, flags, globes, jars, records, statues};
+use crate::world::{blackboards, clocks, flags, globes, jars, records, statues};
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -118,6 +118,7 @@ pub fn push_fillings(
 pub fn figure_textures() -> impl Iterator<Item = String> {
     let named = globes::textures().chain(statues::textures());
     let named = named.chain(clocks::textures()).chain(jars::textures());
+    let named = named.chain(blackboards::textures());
     named.map(str::to_owned).chain(flags::textures())
 }
 
@@ -153,6 +154,12 @@ pub fn push_figures(
     // A record lies on its block, and is lit as what is above it.
     let light = light([pos.x, pos.y + i32::from(record.is_some()), pos.z]);
     let now = (around.time, around.partial_tick);
+    if let Some(strokes) = blackboards::drawing(block.id(), block.properties(), &entity.nbt) {
+        if near(blackboards::VIEW_DISTANCE) {
+            push_strokes(quads, &strokes, origin, light);
+        }
+        return;
+    }
     let mut push_as = |texture: CustomTexture, faces: &[Face], render, color: [u8; 3]| {
         let [r, g, b] = color;
         quads.extend(faces.iter().map(|face| CustomQuad {
@@ -251,6 +258,36 @@ pub fn push_figures(
             );
         }
     }
+}
+
+/// The chalk on a blackboard at `origin`, shaded as its block is.
+fn push_strokes(
+    quads: &mut Vec<CustomQuad>,
+    strokes: &[blackboards::Stroke],
+    origin: Vec3,
+    light: LightLevels,
+) {
+    quads.extend(strokes.iter().filter_map(|stroke| {
+        let texture = crate::entity::recorded::texture_index(stroke.texture)?;
+        let shade = u32::from(side_shade(stroke.face.normal));
+        let [_, r, g, b] = stroke.color.to_be_bytes();
+        let [r, g, b] = [r, g, b].map(|part| (u32::from(part) * shade / 255) as u8);
+        let light = match stroke.glows {
+            true => LightLevels::new(light.sky(), 15),
+            false => light,
+        };
+        Some(CustomQuad {
+            texture: CustomTexture::Recorded(texture),
+            render: CustomRender::Cutout,
+            corners: stroke.face.corners.map(|(at, uv)| CustomVertex {
+                position: (origin + at).into(),
+                uv,
+                color: [r, g, b, 255],
+                normal: pack_normal(Vec3::Y),
+                light: light.lane(),
+            }),
+        })
+    }));
 }
 
 /// One block of a painting `size` blocks wide and high: a slab a texel thick

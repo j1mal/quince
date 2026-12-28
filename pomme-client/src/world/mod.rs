@@ -1,4 +1,5 @@
 pub mod bell;
+pub mod blackboards;
 pub mod block;
 pub mod block_entity;
 pub mod block_entity_anim;
@@ -6,6 +7,7 @@ pub mod book_piles;
 pub mod border;
 pub mod candle_skulls;
 pub mod cauldrons;
+pub mod ceiling_banners;
 pub mod chunk;
 pub mod clock;
 pub mod clocks;
