@@ -7,7 +7,7 @@
 layout(set = 0, binding = 0) uniform HandUniform {
     mat4 mvp;
     mat4 normal_matrix;
-    // x = the player's light lane, y = 1 under the nether's directional light.
+    // x = the player's light lane, y = `light_mode`.
     vec4 light;
 };
 
@@ -24,5 +24,7 @@ void main() {
     // Vanilla `entity.vsh`: the directional light, then the lightmap.
     vec3 world_normal = normalize(mat3(normal_matrix) * normal.xyz);
     vec4 lightmap = light_lane_color(light.x);
-    v_light = vec4(lightmap.rgb * mix_light(level_light(world_normal, light.y != 0.0)), lightmap.a);
+    int light_mode = int(light.y);
+    float diffuse = mix_light(level_light(world_normal, light_mode), light_mode);
+    v_light = vec4(lightmap.rgb * diffuse, lightmap.a);
 }

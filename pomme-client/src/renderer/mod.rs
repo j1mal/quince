@@ -3,6 +3,7 @@ pub mod boot;
 pub mod camera;
 pub mod chunk;
 pub(crate) mod distant;
+pub mod entity_light;
 pub mod entity_model;
 pub(crate) mod fog;
 pub mod glint;
