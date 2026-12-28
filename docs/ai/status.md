@@ -95,7 +95,8 @@ Known problems:
   134 kinds turned into the plain adult while attacking or dying. Seen in game for the Wroughtnaut and four others. Recorded mobs are now lit at their eyes, not their feet.
 - Chunks of a modded world appear at once, as in 1.20.1 (2026-12-28). Before, they faded in, seen as a bright patch with straight edges on the sea at night.
 - Glowing parts of mods' blocks (Forge's `forge_data`, 106 blocks): 30 of 8 mods compared with the real client at night, alike (2026-12-28). Items in hand
-  don't glow yet (88 models), and GregTech's machines, which now go the same way, haven't been looked at since.
+  don't glow yet (88 models). GregTech's machines still glow as before (looked at 2026-12-28); one placed by command
+  already running looks idle until its chunk is sent again.
 - Biome colours of mods' own (50 blocks of the Aether, its Redux and Deep Aether; the Aether's grass was blue): compared with the real client in the
   Aether, the same greens (2026-12-28). Needs a new export (`tints.json`, `biome_colours.json`); with an older one it stays blue. Far terrain has one
   colour for all biomes.
@@ -109,7 +110,8 @@ Known problems:
   crab claw's limit, nor while carrying with Carry On (chest seen in game; the claw's limit is read from the mod). Slower than it should be, so nothing comes back: zanite
   rings and pendants, leaf piles with shears, Illager Invasion's platinum trim, Quark's deepslate, two weapons of Delightful and Extra Compat.
 - Reach and step height from mods count (2026-12-28; before, nothing that lengthens the reach did: spears, valkyrie tools, giant tools, the crab claw). Tried: the claw,
-  a longer hit and a higher step set by command; not each weapon. Slow falling probably does nothing (a TODO of Pomme's in `physics/movement.rs`); being looked at.
+  a longer hit and a higher step set by command; not each weapon. Slow falling and levitation move the player as in vanilla
+  (2026-12-28; before, neither did anything): heights equal to the real client's on the same server to 0.1 block; in water and gliding only read.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
