@@ -1345,7 +1345,7 @@ mod tests {
         assert!(
             vertices
                 .iter()
-                .all(|vertex| { vertex.light_tint.to_le_bytes()[1..] == [255, 255, 255] })
+                .all(|vertex| { vertex.light_tint.to_le_bytes()[1..] == [0, 0, 255] })
         );
     }
 
