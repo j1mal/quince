@@ -11,6 +11,7 @@ use glam::{Mat4, Vec3, Vec4};
 use super::sky::{JavaRandom, SkyDraw, SkyStage, SkyState, SkyVertex, celestial_pose};
 use crate::renderer::{rhi, util};
 use crate::resources::{ResourceId, ResourceManager};
+use crate::world::environment::blend_to_gray;
 
 /// The game's own day, in ticks.
 const DAY: NonZeroU64 = NonZeroU64::new(24000).unwrap();
@@ -29,6 +30,13 @@ pub struct ModSky {
     hides: Vec<Part>,
     /// The sunrise's colour in place of the game's.
     glow: Option<[f32; 3]>,
+    /// The sunrise's colour while the sun is under the horizon, and what it
+    /// gains until it is up, green and blue by the square.
+    pub sunrise: Option<[[f32; 3]; 2]>,
+    /// How rain and then thunder change it, in place of the game's way.
+    weather: Option<[Weather; 2]>,
+    /// When sun and moon take turns by fading rather than by setting.
+    fades: Option<Fades>,
     /// The height of its clouds.
     pub clouds: Option<f32>,
     /// How much brighter the world's fog is than the sky behind it.
@@ -47,6 +55,42 @@ pub struct ModSky {
     pub thick_fog: HashMap<String, Option<f64>>,
     #[serde(default)]
     layers: Vec<Layer>,
+}
+
+/// Colours in bad weather: how bright the grey is that they turn to and how
+/// far they do, and what the fog is multiplied by.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Weather {
+    sky: (f32, f32),
+    clouds: (f32, f32),
+    fog: [f32; 3],
+}
+
+/// Ticks of its day.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fades {
+    sun_out: u64,
+    sun_in: u64,
+    /// How much of a fade a tick is.
+    speed: f32,
+}
+
+impl Fades {
+    /// How much of the sun and of the moon there is.
+    fn shown(&self, time: u64) -> (f32, f32) {
+        let done = |since: u64| ((time - since) as f32 * self.speed).min(1.0);
+        if time > self.sun_in {
+            let sun = done(self.sun_in);
+            (sun, 1.0 - sun)
+        } else if time > self.sun_out {
+            let moon = done(self.sun_out);
+            (1.0 - moon, moon)
+        } else {
+            (1.0, 0.0)
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -173,8 +217,32 @@ impl ModSky {
         (days.wrapping_mul(DAY.get())).wrapping_add(rest as u64)
     }
 
-    /// The game's own elements as this sky has them.
-    pub fn adjust(&self, elements: &mut Vec<(SkyStage, Mat4, Vec4)>) {
+    /// `colors`, the sky's, the fog's and the clouds' in clear weather, in
+    /// rain and thunder, if they aren't the game's own.
+    pub fn in_weather(&self, colors: [Vec3; 3], rain: f32, thunder: f32) -> Option<[Vec3; 3]> {
+        let levels = self.weather?.into_iter().zip([rain, thunder]);
+        Some(levels.fold(colors, |[sky, fog, clouds], (weather, level)| {
+            let toward = |color: Vec3, how| color.lerp(blend_to_gray(color, how), level);
+            [
+                toward(sky, weather.sky),
+                fog.lerp(fog * Vec3::from(weather.fog), level),
+                toward(clouds, weather.clouds),
+            ]
+        }))
+    }
+
+    /// The game's own elements as this sky has them at `time`.
+    pub fn adjust(&self, elements: &mut Vec<(SkyStage, Mat4, Vec4)>, time: u64, rain: f32) {
+        if let Some(fades) = self.fades {
+            let (sun, moon) = fades.shown(time % self.day);
+            for (stage, _, color) in elements.iter_mut() {
+                match stage {
+                    SkyStage::Sun => color.w = (sun - rain).max(0.0),
+                    SkyStage::Moon => color.w = (moon - rain).max(0.0),
+                    _ => {}
+                }
+            }
+        }
         elements.retain(|(stage, ..)| {
             let part = match stage {
                 SkyStage::Sunset => Part::Glow,
@@ -508,9 +576,33 @@ mod tests {
         ]
         .map(|stage| (stage, Mat4::IDENTITY, Vec4::splat(0.5)))
         .into();
-        sky.adjust(&mut elements);
+        sky.adjust(&mut elements, 0, 0.0);
         let stages: Vec<_> = elements.iter().map(|e| e.0).collect();
         assert_eq!(stages, [SkyStage::Sky, SkyStage::Sunset, SkyStage::Moon]);
         assert_eq!(elements[1].2, Vec4::new(1.0, 0.0, 0.0, 0.5));
+    }
+
+    #[test]
+    fn the_aethers_sun_and_moon_take_turns() {
+        let (_, sky) = SKIES.get("aether:the_aether").unwrap();
+        let fades = sky.fades.unwrap();
+        assert_eq!(fades.shown(18000), (1.0, 0.0));
+        assert_eq!(fades.shown(54000), (0.0, 1.0));
+        let (sun, moon) = fades.shown(71700);
+        assert!((sun - 0.501).abs() < 1e-3 && (sun + moon - 1.0).abs() < 1e-6);
+        let mut elements = vec![(SkyStage::Sun, Mat4::IDENTITY, Vec4::ONE)];
+        sky.adjust(&mut elements, u64::MAX, 1.0);
+        assert_eq!(elements[0].2.w, 0.0);
+    }
+
+    #[test]
+    fn rain_hardly_darkens_the_aether() {
+        let (_, sky) = SKIES.get("aether:the_aether").unwrap();
+        let clear = [Vec3::new(0.6, 0.6, 0.9); 3];
+        assert_eq!(sky.in_weather(clear, 0.0, 0.0), Some(clear));
+        let [rain, fog, _] = sky.in_weather(clear, 1.0, 0.0).unwrap();
+        assert!(rain.x > 0.55 && rain.z < 0.9 && fog.x > 0.5);
+        let [thunder, ..] = sky.in_weather(clear, 1.0, 1.0).unwrap();
+        assert!(thunder.x < rain.x);
     }
 }

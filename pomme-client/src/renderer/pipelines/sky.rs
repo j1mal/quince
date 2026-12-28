@@ -333,7 +333,7 @@ impl SkyPipeline {
     pub fn draws(&self, camera: &Camera, sky: &SkyState, tilt: f32) -> Vec<SkyDraw> {
         let mut elements = elements(sky, camera.top_down().is_some(), tilt);
         if let Some(mod_sky) = sky.mod_sky {
-            mod_sky.adjust(&mut elements);
+            mod_sky.adjust(&mut elements, sky.world_day_time, sky.rain());
         }
         let mut draws: Vec<_> = elements
             .into_iter()

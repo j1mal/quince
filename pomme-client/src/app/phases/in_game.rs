@@ -587,13 +587,25 @@ impl GameState {
     /// The environment attributes at the current clock, biomes and weather.
     pub fn resolve_environment(&self) -> crate::world::environment::EnvAttributes {
         let sky = &self.sky_state;
-        self.environment.resolve(
-            sky.day_time as i64,
-            &self.biome_weights,
-            sky.rain(),
-            sky.thunder(),
-            self.sky_flashing(),
-        )
+        let at = |rain, thunder| {
+            let (time, flash) = (sky.day_time as i64, self.sky_flashing());
+            self.environment
+                .resolve(time, &self.biome_weights, rain, thunder, flash)
+        };
+        let mut attributes = at(sky.rain(), sky.thunder());
+        if let Some(mod_sky) = sky.mod_sky
+            && sky.rain() > 0.0
+        {
+            let clear = at(0.0, 0.0);
+            let clouds = clear.cloud_color.truncate();
+            let colors = [clear.sky_color, clear.fog_color, clouds];
+            if let Some([sky, fog, clouds]) = mod_sky.in_weather(colors, sky.rain(), sky.thunder())
+            {
+                (attributes.sky_color, attributes.fog_color) = (sky, fog);
+                attributes.cloud_color = clouds.extend(attributes.cloud_color.w);
+            }
+        }
+        attributes
     }
 
     /// `ClientLevel.getSkyFlashTime() > 0`.

@@ -4,7 +4,7 @@
 use std::f32::consts::{PI, TAU};
 use std::sync::LazyLock;
 
-use glam::Vec4;
+use glam::{Vec3, Vec4, vec3};
 
 use crate::renderer::pipelines::lightmap::LightmapInfo;
 use crate::renderer::pipelines::mod_sky::ModSky;
@@ -59,14 +59,16 @@ fn daylight(day_time: u64, rain: f32, thunder: f32) -> f32 {
 
 /// `DimensionSpecialEffects.getSunriseColor` for the sun at `degrees`, its
 /// strength in `w`.
-fn sunrise(degrees: f32) -> Vec4 {
+fn sunrise(degrees: f32, colors: Option<[[f32; 3]; 2]>) -> Vec4 {
     let height = degrees.to_radians().cos();
     if height.abs() > 0.4 {
         return Vec4::ZERO;
     }
     let t = height / 0.4 * 0.5 + 0.5;
     let strength = 1.0 - (1.0 - (t * PI).sin()) * 0.99;
-    Vec4::new(t * 0.3 + 0.7, t * t * 0.7 + 0.2, 0.2, strength * strength)
+    let [base, gain] = colors.unwrap_or([[0.7, 0.2, 0.2], [0.3, 0.7, 0.0]]);
+    let color = Vec3::from(base) + Vec3::from(gain) * vec3(t, t * t, t * t);
+    color.extend(strength * strength)
 }
 
 /// Only the edge of what is loaded fades; far enough away to never show.
@@ -115,7 +117,7 @@ pub fn sky(
     if skybox == Skybox::Overworld {
         attributes.sunrise_sunset_color = match mod_sky {
             Some(sky) if !sky.has_glow() => Vec4::ZERO,
-            _ => sunrise(attributes.sun_angle),
+            _ => sunrise(attributes.sun_angle, mod_sky.and_then(|sky| sky.sunrise)),
         };
     }
     attributes
@@ -170,8 +172,8 @@ mod tests {
 
     #[test]
     fn the_sunrise_glows_while_the_sun_is_low() {
-        assert_eq!(sunrise(0.0), Vec4::ZERO);
-        let low = sunrise(90.0);
+        assert_eq!(sunrise(0.0, None), Vec4::ZERO);
+        let low = sunrise(90.0, None);
         assert!(
             low.abs_diff_eq(Vec4::new(0.85, 0.375, 0.2, 1.0), 1e-4),
             "{low}"
