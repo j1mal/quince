@@ -1,5 +1,6 @@
 //! What renderers of mods' block entities add to the block's model.
 
+use std::cell::Cell;
 use std::f32::consts::PI;
 
 use glam::{DVec3, Mat4, Vec3, vec3};
@@ -18,9 +19,13 @@ use crate::world::bell::{self, Face};
 use crate::world::block::BlockStateData;
 use crate::world::block_entity::{DYE_COLOR_NAMES, StoredBlockEntity};
 use crate::world::cauldrons::Surface;
+use crate::world::notice_boards::Pinned;
 use crate::world::paintings::Piece;
 use crate::world::shown_items::y_rot;
-use crate::world::{blackboards, clocks, flags, globes, jars, records, statues};
+use crate::world::{
+    blackboards, bubbles, clocks, flags, globes, hourglasses, jars, notice_boards, records,
+    statues, wind_vanes,
+};
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -85,11 +90,12 @@ pub fn push_bell(
 pub fn push_fillings(
     quads: &mut Vec<CustomQuad>,
     atlas: &AtlasUVMap,
-    (block, nbt): (&str, &NbtCompound),
+    (block, nbt, ticks): (&BlockStateData, &NbtCompound, f32),
     (origin, eye): (Vec3, Vec3),
     light: LightLevels,
 ) {
-    for filling in jars::fillings(block, nbt) {
+    let sand = hourglasses::sand(block, nbt, ticks);
+    for filling in jars::fillings(block.id(), nbt).into_iter().chain(sand) {
         let sprite = atlas.get_region(filling.texture);
         let light = LightLevels::new(light.sky(), light.block().max(filling.light)).lane();
         let [_, r, g, b] = filling.color.to_be_bytes();
@@ -114,11 +120,47 @@ pub fn push_fillings(
     }
 }
 
+/// The sides of a bubble block at `origin` that face `eye`.
+pub fn push_bubble(
+    quads: &mut Vec<CustomQuad>,
+    atlas: &AtlasUVMap,
+    (texture, sides): &(&str, [bubbles::Side; 6]),
+    (origin, eye): (Vec3, Vec3),
+    light: LightLevels,
+) {
+    let sprite = atlas.get_region(texture);
+    for side in sides {
+        let [a, b, c, d] = side.map(|(at, ..)| at);
+        let middle = (a + b + c + d) / 4.0;
+        let out = middle - Vec3::splat(0.5);
+        if (eye - origin - middle).dot(out) <= 0.0 {
+            continue;
+        }
+        quads.push(CustomQuad {
+            texture: CustomTexture::BlockAtlas,
+            render: CustomRender::Translucent,
+            corners: side.map(|(at, [u, v], [r, g, b])| CustomVertex {
+                position: (origin + at).into(),
+                uv: [
+                    sprite.u_min + (sprite.u_max - sprite.u_min) * u,
+                    sprite.v_min + (sprite.v_max - sprite.v_min) * v,
+                ],
+                color: [r, g, b, 255],
+                normal: pack_normal(out),
+                light: light.lane(),
+            }),
+        });
+    }
+}
+
 /// Every texture that [`push_figures`] may use.
 pub fn figure_textures() -> impl Iterator<Item = String> {
     let named = globes::textures().chain(statues::textures());
     let named = named.chain(clocks::textures()).chain(jars::textures());
     let named = named.chain(blackboards::textures());
+    let named = named
+        .chain(wind_vanes::textures())
+        .chain(notice_boards::textures());
     named.map(str::to_owned).chain(flags::textures())
 }
 
@@ -131,6 +173,8 @@ pub struct Surroundings<'a> {
     pub clock: clocks::Time,
     /// The time in the real world.
     pub millis: i64,
+    /// How many caught mobs of mods this frame has drawn.
+    pub caught: &'a Cell<usize>,
     pub has_texture: &'a dyn Fn(&CustomTexture) -> bool,
 }
 
@@ -152,13 +196,30 @@ pub fn push_figures(
         (around.time, around.partial_tick),
     );
     // A record lies on its block, and is lit as what is above it.
-    let light = light([pos.x, pos.y + i32::from(record.is_some()), pos.z]);
+    let light = match entity.pinned {
+        Some(Pinned::Pattern { glows: true, .. }) => LightLevels::FULL_BRIGHT,
+        Some(_) => light(notice_boards::lit_from(block, [pos.x, pos.y, pos.z])),
+        None => light([pos.x, pos.y + i32::from(record.is_some()), pos.z]),
+    };
     let now = (around.time, around.partial_tick);
     if let Some(strokes) = blackboards::drawing(block.id(), block.properties(), &entity.nbt) {
         if near(blackboards::VIEW_DISTANCE) {
             push_strokes(quads, &strokes, origin, light);
         }
         return;
+    }
+    if let Some(caught) = &entity.caught
+        && jars::holds_mobs(block.id())
+        && near(jars::VIEW_DISTANCE)
+        && around.caught.get() < jars::MOST_MOBS
+    {
+        let posed = caught.posed(y_rot(block.properties().get("facing")), now);
+        around
+            .caught
+            .set(around.caught.get() + usize::from(!posed.is_empty()));
+        for quad in &posed {
+            super::non_living::push_recorded(quads, quad, origin, light, false);
+        }
     }
     let mut push_as = |texture: CustomTexture, faces: &[Face], render, color: [u8; 3]| {
         let [r, g, b] = color;
@@ -189,6 +250,14 @@ pub fn push_figures(
             push_as(texture, faces, render, color);
         }
     };
+    if let Some(Pinned::Pattern { texture, color, .. }) = entity.pinned
+        && let Some(front) = notice_boards::front(block)
+        && near(notice_boards::VIEW_DISTANCE)
+    {
+        let face = notice_boards::pattern_face(front);
+        push(Some(texture), &[face], CustomRender::Translucent, color);
+        return;
+    }
     let mut push_look = |look: globes::Look| match look {
         globes::Look::Texture(name, faces) => {
             push(Some(name), &faces, CustomRender::Cutout, [255; 3]);
@@ -221,6 +290,10 @@ pub fn push_figures(
         push(Some(shown.texture), &shown.faces, render, [255; 3]);
     } else if let Some((texture, faces)) = clocks::hands(block, around.clock) {
         if near(clocks::VIEW_DISTANCE) {
+            push(Some(texture), &faces, CustomRender::Cutout, [255; 3]);
+        }
+    } else if let Some((texture, faces)) = wind_vanes::vane(block, pos, now) {
+        if near(wind_vanes::VIEW_DISTANCE) {
             push(Some(texture), &faces, CustomRender::Cutout, [255; 3]);
         }
     } else if let Some((sheet, [fish, glow])) =

@@ -5,13 +5,16 @@ use glam::{DVec3, Mat4, Vec3};
 
 use super::non_living::framed_item;
 use crate::app::phases::in_game::GameState;
+use crate::position::BlockPos;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
 use crate::renderer::pipelines::custom_geometry::CustomQuad;
 use crate::renderer::pipelines::entity_renderer::NO_OVERLAY;
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
+use crate::renderer::pipelines::sign_text::{SignFace, SignRenderInfo, Writing};
 use crate::world::block::model::Direction;
 use crate::world::framed_items::hung;
+use crate::world::notice_boards::{self, Pinned};
 use crate::world::shown_items::{Around, Shown};
 
 /// As far as block entities are drawn here at all.
@@ -37,6 +40,14 @@ pub fn renders(
         } else {
             &[]
         };
+        if let Some(Pinned::Map { id, glows }) = be.pinned
+            && away < notice_boards::VIEW_DISTANCE.powi(2)
+            && let Some((front, light)) = board(game, world_light, *pos, glows)
+        {
+            let corner = Mat4::from_translation((pos.corner() - anchor).as_vec3());
+            let pose = corner * notice_boards::map_pose(front);
+            super::maps::picture(quads, renderer, &game.maps, id, pose, light, true);
+        }
         let framed = be.framed.as_ref();
         let framed = framed.filter(|_| away < VIEW_DISTANCE * VIEW_DISTANCE);
         if shown.is_empty() && framed.is_none() {
@@ -67,6 +78,52 @@ pub fn renders(
         }
     }
     items
+}
+
+/// The paper of the notice board at `pos` and its light.
+fn board(
+    game: &GameState,
+    world_light: &WorldLight,
+    pos: BlockPos,
+    glows: bool,
+) -> Option<(Mat4, LightLevels)> {
+    let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+    let block = game.block_registry.block_state_data(state);
+    let front = notice_boards::front(block)?;
+    let from = notice_boards::lit_from(block, [pos.x, pos.y, pos.z]);
+    let light = match glows {
+        true => LightLevels::FULL_BRIGHT,
+        false => block_lighter::light_coords(world_light, from),
+    };
+    Some((front, light))
+}
+
+/// The books' pages on notice boards.
+pub fn pages(game: &GameState, world_light: &WorldLight, eye: DVec3) -> Vec<SignRenderInfo> {
+    let far = notice_boards::TEXT_DISTANCE;
+    let near = game.chunk_store.block_entities.near(eye, far);
+    near.filter_map(|(&pos, be)| {
+        let Some(Pinned::Page(text)) = &be.pinned else {
+            return None;
+        };
+        let away = pos.center().distance_squared(eye);
+        if away >= far * far {
+            return None;
+        }
+        let (pose, light) = board(game, world_light, pos, text.has_glowing_text)?;
+        let writing = Writing::Page {
+            text: SignFace::new(text, away < 16.0 * 16.0),
+            pose,
+            size: [0.625, 0.75],
+        };
+        Some(SignRenderInfo {
+            pos,
+            light,
+            writing,
+        })
+    })
+    .take(notice_boards::MOST_PAGES)
+    .collect()
 }
 
 /// `ItemRenderer.renderStatic` with the display its rule asks for, for each

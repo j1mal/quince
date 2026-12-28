@@ -1,4 +1,40 @@
 {
+  "notice_boards": {"blocks": ["supplementaries:notice_board"], "ask": {"channel": "supplementaries:channel", "message": 22}, "patterns": {"minecraft:flower_banner_pattern": "supplementaries:textures/entity/banner/flags/flower.png", "minecraft:creeper_banner_pattern": "supplementaries:textures/entity/banner/flags/creeper.png", "minecraft:skull_banner_pattern": "supplementaries:textures/entity/banner/flags/skull.png", "minecraft:mojang_banner_pattern": "supplementaries:textures/entity/banner/flags/mojang.png", "minecraft:globe_banner_pattern": "supplementaries:textures/entity/banner/flags/globe.png", "minecraft:piglin_banner_pattern": "supplementaries:textures/entity/banner/flags/piglin.png"}},
+  "hourglasses": {
+    "blocks": ["supplementaries:hourglass"],
+    "dusts": {
+      "supplementaries:ash": {"texture": "supplementaries:block/ash", "duration": 95},
+      "minecraft:blaze_powder": {"texture": "supplementaries:block/hourglass_blaze", "duration": 277},
+      "minecraft:white_concrete_powder": {"texture": "minecraft:block/white_concrete_powder", "duration": 105},
+      "minecraft:orange_concrete_powder": {"texture": "minecraft:block/orange_concrete_powder", "duration": 105},
+      "minecraft:magenta_concrete_powder": {"texture": "minecraft:block/magenta_concrete_powder", "duration": 105},
+      "minecraft:light_blue_concrete_powder": {"texture": "minecraft:block/light_blue_concrete_powder", "duration": 105},
+      "minecraft:yellow_concrete_powder": {"texture": "minecraft:block/yellow_concrete_powder", "duration": 105},
+      "minecraft:lime_concrete_powder": {"texture": "minecraft:block/lime_concrete_powder", "duration": 105},
+      "minecraft:pink_concrete_powder": {"texture": "minecraft:block/pink_concrete_powder", "duration": 105},
+      "minecraft:gray_concrete_powder": {"texture": "minecraft:block/gray_concrete_powder", "duration": 105},
+      "minecraft:light_gray_concrete_powder": {"texture": "minecraft:block/light_gray_concrete_powder", "duration": 105},
+      "minecraft:cyan_concrete_powder": {"texture": "minecraft:block/cyan_concrete_powder", "duration": 105},
+      "minecraft:purple_concrete_powder": {"texture": "minecraft:block/purple_concrete_powder", "duration": 105},
+      "minecraft:blue_concrete_powder": {"texture": "minecraft:block/blue_concrete_powder", "duration": 105},
+      "minecraft:brown_concrete_powder": {"texture": "minecraft:block/brown_concrete_powder", "duration": 105},
+      "minecraft:green_concrete_powder": {"texture": "minecraft:block/green_concrete_powder", "duration": 105},
+      "minecraft:red_concrete_powder": {"texture": "minecraft:block/red_concrete_powder", "duration": 105},
+      "minecraft:black_concrete_powder": {"texture": "minecraft:block/black_concrete_powder", "duration": 105},
+      "minecraft:glowstone_dust": {"texture": "supplementaries:block/hourglass_glowstone", "duration": 190},
+      "minecraft:gunpowder": {"texture": "supplementaries:block/hourglass_gunpowder", "duration": 150},
+      "minecraft:honey_block": {"texture": "minecraft:block/honey_block_top", "duration": 2000},
+      "minecraft:redstone": {"texture": "supplementaries:block/hourglass_redstone", "duration": 400},
+      "minecraft:sand": {"texture": "minecraft:block/sand", "duration": 70},
+      "minecraft:red_sand": {"texture": "minecraft:block/red_sand", "duration": 70},
+      "minecraft:slime_block": {"texture": "minecraft:block/slime_block", "duration": 1750},
+      "minecraft:soul_sand": {"texture": "minecraft:block/soul_sand", "duration": 211},
+      "supplementaries:sugar_cube": {"texture": "supplementaries:block/sugar", "duration": 40},
+      "minecraft:sugar": {"texture": "supplementaries:block/sugar", "duration": 40}
+    }
+  },
+  "bubbles": {"blocks": ["supplementaries:bubble_block"], "texture": "supplementaries:block/bubble_block", "colors": "supplementaries:textures/block/bubble_block_colors.png", "wobble": 0.2, "grow_speed": 0.4},
+  "wind_vanes": {"blocks": ["supplementaries:wind_vane"], "texture": "supplementaries:textures/block/wind_vane.png", "power_scaling": 3.0, "swings": [[30, 450], [10, 150]]},
   "emissive": ["blaze_rod"],
   "blackboards": {
     "blocks": ["supplementaries:blackboard"],
@@ -10,6 +46,7 @@
     "blocks": {"supplementaries:jar": {"width": 8, "height": 12, "bottom": 1, "capacity": 12}},
     "cages": ["supplementaries:cage"],
     "in_water": ["alexsmobs:blobfish", "alexsmobs:stradpole", "minecraft:axolotl", "minecraft:cod", "minecraft:pufferfish", "minecraft:salmon", "minecraft:tadpole", "minecraft:tropical_fish"],
+    "lively": ["alexsmobs:blobfish", "alexsmobs:stradpole", "minecraft:axolotl", "minecraft:bee", "minecraft:chicken", "minecraft:cod", "minecraft:endermite", "minecraft:fox", "minecraft:glow_squid", "minecraft:parrot", "minecraft:pufferfish", "minecraft:rabbit", "minecraft:salmon", "minecraft:silverfish", "minecraft:slime", "minecraft:squid", "minecraft:tadpole", "minecraft:tropical_fish", "minecraft:vex", "twilightforest:bighorn_sheep", "twilightforest:boar", "twilightforest:kobold", "twilightforest:maze_slime", "twilightforest:raven", "twilightforest:squirrel", "twilightforest:tiny_bird"],
     "fish": "supplementaries:textures/block/fishies.png",
     "fluids": {
       "amendments:dye": {"texture": "amendments:block/dye_still", "color": "3f76e4"},

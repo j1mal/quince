@@ -54,6 +54,10 @@ pub struct StoredBlockEntity {
     pub shown: Vec<super::shown_items::Shown>,
     /// The mob in a jar or a cage.
     pub caught: Option<Box<super::jars::Caught>>,
+    /// What is on a notice board.
+    pub pinned: Option<super::notice_boards::Pinned>,
+    /// The game's time when it was first drawn, for what runs by itself.
+    pub since: std::sync::OnceLock<i64>,
 }
 
 impl StoredBlockEntity {
@@ -79,6 +83,7 @@ impl StoredBlockEntity {
         let framed = super::framed_items::held(&nbt).map(Box::new);
         let shown = super::shown_items::held(kind, &nbt);
         let caught = super::jars::Caught::held(&nbt).map(Box::new);
+        let pinned = super::notice_boards::pinned(kind, &nbt);
         let follows = super::shown_items::follows_players(kind);
         let kind = super::shown_items::vanilla_kind(kind);
         let kind = super::ceiling_banners::vanilla_kind(kind);
@@ -100,6 +105,8 @@ impl StoredBlockEntity {
             framed,
             shown,
             caught,
+            pinned,
+            since: std::sync::OnceLock::new(),
         }
     }
 
@@ -337,6 +344,8 @@ fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
         .or_else(|| super::shown_items::entity_of(name))
         .or_else(|| super::clocks::entity_of(name))
         .or_else(|| super::blackboards::entity_of(name))
+        .or_else(|| super::bubbles::entity_of(name))
+        .or_else(|| super::wind_vanes::entity_of(name))
 }
 
 /// The blocks with a book or a bell drawn over their model.

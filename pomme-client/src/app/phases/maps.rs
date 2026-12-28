@@ -46,7 +46,7 @@ fn quad(
 }
 
 /// `MapInstance.draw`: map `id` at `pose`, the space of its texels.
-fn picture(
+pub(super) fn picture(
     quads: &mut Vec<CustomQuad>,
     renderer: &mut Renderer,
     maps: &Maps,

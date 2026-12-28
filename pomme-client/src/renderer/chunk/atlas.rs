@@ -818,6 +818,8 @@ pub(crate) fn atlas_texture_names(
         .chain(particle::atlas_sprites())
         .chain(crate::world::cauldrons::atlas_sprites())
         .chain(crate::world::jars::atlas_sprites())
+        .chain(crate::world::hourglasses::atlas_sprites())
+        .chain(crate::world::bubbles::atlas_sprites())
         .chain(crate::world::candle_skulls::atlas_sprites())
         .chain(FluidModel::sprites())
         .collect();

@@ -13,6 +13,7 @@ use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
 use super::bell::Face;
 use super::cauldrons::{self, Fluid};
+use crate::entity::recorded::{self, PosedQuad, Recording, Walk};
 use crate::entity::{LivingEntity, saved_int};
 use crate::position::BlockPos;
 
@@ -24,6 +25,8 @@ pub const MOST_MOBS: usize = 128;
 const LARGEST: f32 = 4.0;
 /// How full a jar is that has a water animal in it.
 const AQUARIUM: f32 = 0.75;
+/// The ticks after which a caught mob's age starts again, for exact fractions.
+const LONGEST: i64 = 1 << 16;
 const SAND: &str = "sand";
 const WATER: &str = "moonlight:water";
 
@@ -35,6 +38,9 @@ struct Jars {
     cages: Vec<String>,
     /// The mobs a jar has water and sand for.
     in_water: Vec<String>,
+    /// The mobs that move in one; the mod knows no others, which stay as they
+    /// were caught.
+    lively: Vec<String>,
     /// The sheet of the flat fish.
     fish: String,
     fluids: HashMap<String, Fluid>,
@@ -75,11 +81,20 @@ pub fn textures() -> impl Iterator<Item = &'static str> {
     JARS.iter().map(|jars| jars.fish.as_str())
 }
 
+#[derive(Clone, Copy)]
+pub enum Mob {
+    Vanilla(EntityKind),
+    /// A mod's, as it was recorded. What its look depends on isn't in the
+    /// block's tag as it is sent for one that walks about, so it has its first.
+    Recorded(&'static Recording),
+}
+
 /// A mob in a jar or a cage, from the block's own tag. Only the mob itself
 /// is read: what it rides or carries along is left out.
 #[derive(Clone)]
 pub struct Caught {
-    pub kind: EntityKind,
+    pub mob: Mob,
+    lively: bool,
     pub data: NbtCompound,
     pub scale: f32,
     /// Where its feet are in the block.
@@ -90,7 +105,7 @@ pub struct Caught {
 impl Caught {
     /// The mob that `nbt` says is in its block, unless it is a flat fish.
     pub fn held(nbt: &NbtCompound) -> Option<Self> {
-        JARS.as_ref()?;
+        let jars = JARS.as_ref()?;
         if nbt.contains("BucketHolder") || fish(nbt).is_some() {
             return None;
         }
@@ -100,8 +115,14 @@ impl Caught {
         if !(scale > 0.0 && scale <= LARGEST) {
             return None;
         }
+        let id = data.string("id")?.to_str();
+        let mob = match recorded::of_type(&id) {
+            Some(recording) => Mob::Recorded(recording),
+            None => Mob::Vanilla(id.parse().ok()?),
+        };
         Some(Self {
-            kind: data.string("id")?.to_str().parse().ok()?,
+            mob,
+            lively: jars.lively.iter().any(|name| **name == *id),
             data: data.clone(),
             scale,
             at: within_block(data),
@@ -112,6 +133,22 @@ impl Caught {
     /// The mob itself, which `build` makes when it is first drawn.
     pub fn entity(&self, build: impl FnOnce() -> LivingEntity) -> &LivingEntity {
         self.entity.get_or_init(|| Arc::new(build()))
+    }
+
+    /// A mod's mob in its block, which faces `y_rot`.
+    pub fn posed(&self, y_rot: f32, (time, partial): (i64, f32)) -> Vec<PosedQuad> {
+        let Mob::Recorded(recording) = self.mob else {
+            return Vec::new();
+        };
+        let age = match self.lively {
+            true => time.rem_euclid(LONGEST) as f32 + partial,
+            false => 0.0,
+        };
+        let mut quads = recording.pose(0, age, &Walk::default(), partial, y_rot, None);
+        for (at, ..) in quads.iter_mut().flat_map(|quad| &mut quad.corners) {
+            *at = self.at.as_vec3() + *at * self.scale;
+        }
+        quads
     }
 }
 
@@ -214,7 +251,7 @@ pub fn fillings(block: &str, nbt: &NbtCompound) -> Vec<Filling> {
 
 /// Moonlight's `VertexUtil.addCube`, `width` wide, standing at `bottom` in the
 /// middle of the block. Its images are mirrored, as seen from outside.
-fn cuboid(width: f32, height: f32, bottom: f32) -> Vec<Face> {
+pub(super) fn cuboid(width: f32, height: f32, bottom: f32) -> Vec<Face> {
     let half = width / 2.0;
     let middle = Mat4::from_translation(vec3(0.5, bottom + height / 2.0, 0.5));
     let side = |turn: Mat4, out: f32, up: f32| {
@@ -345,7 +382,7 @@ mod tests {
     #[test]
     fn a_caught_mob_stands_where_it_was_saved() {
         let pig = Caught::held(&mob("minecraft:pig", 0.5, vec![-3.25, 64.1, 7.5])).unwrap();
-        assert_eq!((pig.kind, pig.scale), (EntityKind::Pig, 0.5));
+        assert!(matches!(pig.mob, Mob::Vanilla(EntityKind::Pig)) && pig.scale == 0.5);
         assert!((pig.at - DVec3::new(0.75, 0.1, 0.5)).length() < 1e-9);
         let odd = Caught::held(&mob("minecraft:pig", 1.0, vec![f64::NAN, 0.0, 0.0])).unwrap();
         assert_eq!(odd.at, DVec3::ZERO);
@@ -353,6 +390,21 @@ mod tests {
             assert!(Caught::held(&mob("minecraft:pig", scale, vec![])).is_none());
         }
         assert!(Caught::held(&mob("no:such", 1.0, vec![])).is_none());
+    }
+
+    #[test]
+    fn a_mods_mob_only_moves_if_its_mod_makes_it() {
+        let recording: &'static Recording =
+            Box::leak(Box::new(recorded::tests::recording(0).unwrap()));
+        let mut caught = Caught::held(&mob("minecraft:pig", 0.5, vec![0.5, 0.0, 0.5])).unwrap();
+        assert!(caught.posed(0.0, (0, 0.0)).is_empty());
+        caught.mob = Mob::Recorded(recording);
+        let corner = |caught: &Caught, time| caught.posed(0.0, (time, 0.0))[0].corners[0].0;
+        let still = corner(&caught, 0);
+        assert_eq!(still, corner(&caught, 7));
+        caught.lively = true;
+        assert_ne!(still, corner(&caught, 7));
+        assert!(corner(&caught, i64::MIN).is_finite());
     }
 
     #[test]
