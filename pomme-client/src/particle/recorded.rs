@@ -112,6 +112,9 @@ struct Run {
 pub struct Recording {
     #[serde(skip)]
     name: String,
+    /// Whether it takes the colour of the block it comes from.
+    #[serde(skip)]
+    block_color: bool,
     sprites: Vec<String>,
     /// `ParticleType.getOverrideLimiter`.
     #[serde(default)]
@@ -128,6 +131,12 @@ pub struct Recording {
     #[serde(skip)]
     given_landed: OnceLock<Vec<(i32, Given)>>,
     runs: Vec<Run>,
+}
+
+impl Recording {
+    pub(super) fn takes_block_color(&self) -> bool {
+        self.block_color
+    }
 }
 
 impl std::fmt::Debug for Recording {
@@ -150,6 +159,7 @@ static RECORDINGS: LazyLock<HashMap<String, Recording>> = LazyLock::new(|| {
     all.retain(|_, recording| !recording.runs.is_empty());
     for (name, recording) in &mut all {
         recording.name = name.clone();
+        recording.block_color = super::block_colors::takes_color(name);
     }
     all
 });
@@ -195,6 +205,8 @@ fn given<'a>(cell: &'a OnceLock<Vec<(i32, Given)>>, raw: &[RawLeft]) -> &'a [(i3
 pub(super) struct Playing {
     recording: &'static Recording,
     run: &'static Run,
+    /// In place of its recording's.
+    color: Option<[f32; 3]>,
     sprites: Vec<AtlasRegion>,
     prev_roll: f32,
     roll: f32,
@@ -256,7 +268,9 @@ impl Particle {
         let (run, age) = (playing.run, self.age);
         let get = |column: &Column| column.at(age, run.step);
         self.size = get(&run.size);
-        self.color = [get(&run.r), get(&run.g), get(&run.b)];
+        self.color = playing
+            .color
+            .unwrap_or_else(|| [get(&run.r), get(&run.g), get(&run.b)]);
         self.alpha = get(&run.a);
         playing.prev_roll = std::mem::replace(&mut playing.roll, get(&run.roll));
         playing.light = get(&run.light);
@@ -321,7 +335,13 @@ impl Particle {
 }
 
 impl ParticleStore {
-    pub(super) fn add_recorded(&mut self, recording: &'static Recording, pos: DVec3, vel: DVec3) {
+    pub(super) fn add_recorded(
+        &mut self,
+        recording: &'static Recording,
+        color: Option<[f32; 3]>,
+        pos: DVec3,
+        vel: DVec3,
+    ) {
         // Of the lives that began most alike, any.
         let away = |run: &Run| DVec3::from(run.speed).distance_squared(vel);
         let nearest = recording.runs.iter().map(away).fold(f64::MAX, f64::min);
@@ -341,6 +361,7 @@ impl ParticleStore {
         let playing = Playing {
             recording,
             run,
+            color,
             sprites,
             prev_roll: 0.0,
             roll: 0.0,

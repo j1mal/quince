@@ -3980,10 +3980,16 @@ fn run_ticks(
             camera_pos,
         );
         if !game.deterministic {
-            let (spawned, sounds) = game.level_runtime.animate_tick(
+            let (mut spawned, sounds) = game.level_runtime.animate_tick(
                 &game.block_registry,
                 &game.chunk_store,
                 *game.player.position,
+            );
+            game.particle_store.color_by_block(
+                &mut spawned,
+                game.block_registry.render_view(),
+                &game.chunk_store,
+                &game.biome_climate,
             );
             game.particle_store.add_level_particles(spawned);
             game.particle_store.add_sounds(sounds);

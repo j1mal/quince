@@ -154,10 +154,11 @@ fn play(number: usize, pos: BlockPos, level: &mut LevelContext<'_>, random: &mut
         return;
     }
     let corner = dvec3(pos.x.into(), pos.y.into(), pos.z.into());
+    let state = level.get_block_state(pos);
     for given in random.choice(&recording.ticks).into_iter().flatten() {
         match given {
             Given::Particle { kind, at, velocity } => level.particles.push(LevelParticle {
-                kind: *kind,
+                kind: particle::block_colors::of_block(*kind, state),
                 pos: corner + *at,
                 velocity: *velocity,
             }),

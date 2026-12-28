@@ -25,6 +25,7 @@ use crate::world::block::render_assets::{BlockRenderView, Tint};
 use crate::world::block::{BlockStateTable, FluidKind};
 use crate::world::chunk::ChunkStore;
 
+pub mod block_colors;
 mod modded;
 mod recorded;
 
@@ -973,6 +974,10 @@ pub enum ServerParticleKind {
     Modded(&'static modded::Definition),
     /// One the pack's export shows.
     Recorded(&'static recorded::Recording),
+    /// One that takes the colour of the block it comes from, before it is
+    /// known and after.
+    OfBlock(&'static recorded::Recording, BlockState),
+    Colored(&'static recorded::Recording, [f32; 3]),
 }
 
 impl ServerParticleKind {
@@ -1025,7 +1030,9 @@ impl ServerParticleKind {
             // `ParticleTypes.register("explosion", true)`.
             Self::Explosion | Self::ExplosionEmitter => true,
             Self::Modded(definition) => definition.always_show,
-            Self::Recorded(recording) => recording.always,
+            Self::Recorded(recording)
+            | Self::OfBlock(recording, _)
+            | Self::Colored(recording, _) => recording.always,
         }
     }
 }
@@ -1225,24 +1232,8 @@ impl ParticleStore {
         // white for it — its particle texture is dirt).
         let mut color = [0.6f32; 3];
         let faces = registry.get_textures(state);
-        if let Some(faces) = faces
-            && faces.tint != Tint::None
-            && block_id != "grass_block"
-        {
-            let tint = match faces.tint {
-                Tint::Redstone => block_state_data.redstone_wire_rgb(),
-                Tint::Stem => block_state_data.stem_rgb(),
-                Tint::Constant(color) => crate::renderer::chunk::mesher::int_to_rgb(color as i32),
-                Tint::HueWave(wave) => wave.rgb(pos.x, pos.z),
-                _ => self.blend_tint(
-                    faces.tint,
-                    state,
-                    pos,
-                    chunks,
-                    biome_climate,
-                    registry.block_state_table(),
-                ),
-            };
+        if block_id != "grass_block" {
+            let tint = self.state_tint(pos, state, registry, chunks, biome_climate);
             for (c, t) in color.iter_mut().zip(tint) {
                 *c *= t;
             }
@@ -1256,6 +1247,29 @@ impl ParticleStore {
             None => self.uv_map.get_region(""),
         };
         Some((region, color))
+    }
+
+    /// The tint of `state` at `pos`, white without one.
+    fn state_tint(
+        &self,
+        pos: BlockPos,
+        state: BlockState,
+        registry: BlockRenderView<'_>,
+        chunks: &ChunkStore,
+        biome_climate: &HashMap<u32, BiomeClimate>,
+    ) -> [f32; 3] {
+        let blocks = registry.block_state_table();
+        let tint = registry
+            .get_textures(state)
+            .map_or(Tint::None, |faces| faces.tint);
+        match tint {
+            Tint::None => [1.0; 3],
+            Tint::Redstone => blocks.block_state_data(state).redstone_wire_rgb(),
+            Tint::Stem => blocks.block_state_data(state).stem_rgb(),
+            Tint::Constant(color) => crate::renderer::chunk::mesher::int_to_rgb(color as i32),
+            Tint::HueWave(wave) => wave.rgb(pos.x, pos.z),
+            tint => self.blend_tint(tint, state, pos, chunks, biome_climate, blocks),
+        }
     }
 
     /// `texture`'s atlas region, if the atlas has it.
@@ -1501,7 +1515,12 @@ impl ParticleStore {
                 self.pending_emitters.push(ExplosionEmitter { pos, age: 0 })
             }
             ServerParticleKind::Modded(definition) => self.add_modded(definition, pos, vel),
-            ServerParticleKind::Recorded(recording) => self.add_recorded(recording, pos, vel),
+            ServerParticleKind::Recorded(recording) | ServerParticleKind::OfBlock(recording, _) => {
+                self.add_recorded(recording, None, pos, vel)
+            }
+            ServerParticleKind::Colored(recording, color) => {
+                self.add_recorded(recording, Some(color), pos, vel)
+            }
         }
     }
 

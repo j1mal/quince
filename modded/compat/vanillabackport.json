@@ -1,4 +1,8 @@
 {
+  "block_colored_particles": {
+    "particles": ["minecraft:tinted_leaves", "minecraft:tinted_needles"],
+    "colors": "leaf_colors"
+  },
   "blockstates": {
     "comparator": "vanillabackport:comparator",
     "hay_block": "vanillabackport:hay_block",
