@@ -37,6 +37,7 @@ use crate::world::block::sound::{BlockSounds, block_sounds_for_id};
 use crate::world::block::{BlockStateData, BlockStateTable, particles};
 use crate::world::chunk::ChunkStore;
 
+pub mod dig_speed;
 mod modded;
 mod place_entity;
 use place_entity::{
@@ -2365,10 +2366,20 @@ fn destroy_progress(
         legacy_mining,
     );
 
-    let correct_tool = !block_data.requires_correct_tool_for_drops
-        || tool
-            .as_deref()
-            .is_some_and(|tool| tool.correct_for_drops(block_name, tags, protocol));
+    let correct = tool
+        .as_deref()
+        .is_some_and(|tool| tool.correct_for_drops(block_name, tags, protocol));
+    let speed = dig_speed::changed(
+        speed,
+        &dig_speed::Dig {
+            block: block_name,
+            hardness,
+            tags,
+            held: held_stack,
+            correct,
+        },
+    );
+    let correct_tool = !block_data.requires_correct_tool_for_drops || correct;
     let divisor = if correct_tool { 30.0 } else { 100.0 };
     speed / hardness / divisor
 }

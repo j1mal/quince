@@ -1,5 +1,21 @@
 {
   "skies": { "aether:the_aether": { "day": 72000, "clouds": 9.5, "horizon": -4096 } },
+  "dig_speeds": [
+    { "worn": { "tools": ["aether:zanite_"] } },
+    {
+      "blunt": {
+        "blocks": ["aether:"],
+        "tag": "aether:treated_as_aether_block",
+        "but_tag": "aether:treated_as_vanilla_block",
+        "tools": [
+          "aether:", "deep_aether:", "ascended_quark:", "aether_redux:veridium_", "aether_redux:infused_veridium_",
+          "lost_aether_content:phoenix_", "delightful:phoenix_knife"
+        ],
+        "channel": "aether:main",
+        "message": 21
+      }
+    }
+  ],
   "menu_keys": { "accessories": { "channel": "aether:main", "data": [30, 0] } },
   "dialogues": [
     {

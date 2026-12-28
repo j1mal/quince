@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-28: how mods change digging speed is written down per mod** (`dig_speeds`). The rules are Java code on the server, which
+  no exporter can read out as data, and there are only a few. Better MC's settings are assumed: a server that switches off
+  the Redux's "Vanilla-Consistent Mining Speeds" or Galosphere's slow budding amethyst digs faster than we show.
 - **2026-12-28: what a recording misses is added from the mods' data files** (`recorded_screens`), such as which number a
   text follows. The exporter only finds a block's filter list when its first place is the list's first item, and it can't tell
   a counter from a fixed text. Teaching it both would mean recording every pack again; a line per screen works with any export.

@@ -1,0 +1,5 @@
+{
+  "dig_speeds": [
+    { "worn": { "tools": ["deep_aether:skyjade_"], "slower": true } }
+  ]
+}

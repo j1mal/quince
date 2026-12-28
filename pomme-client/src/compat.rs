@@ -21,6 +21,18 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("aether", include_str!("../../modded/compat/aether.json")),
     (
+        "aether_redux",
+        include_str!("../../modded/compat/aether_redux.json"),
+    ),
+    (
+        "deep_aether",
+        include_str!("../../modded/compat/deep_aether.json"),
+    ),
+    (
+        "galosphere",
+        include_str!("../../modded/compat/galosphere.json"),
+    ),
+    (
         "alexsmobs",
         include_str!("../../modded/compat/alexsmobs.json"),
     ),

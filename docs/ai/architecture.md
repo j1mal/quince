@@ -47,6 +47,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Choosing a server's pack, setting it up | `mod_packs.rs`, `prism.rs`, `ui/menu/modpack.rs`, `ui/menu/pack_setup.rs`, `modded/add-pack/`, `pomme-forge/src/status.rs` | `build` and the screens in `ui/menu/mod.rs`, `ui/menu/servers.rs`, `ui/server_list.rs`, `pomme-protocol/src/status.rs` |
 | Restarting for a new numbering or pack | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
 | Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
+| Mods that change digging speed | `player/interaction/dig_speed.rs`, `dig_speeds` in compat files ([blocks](../modded/blocks.md)) | `destroy_progress` in `player/interaction/mod.rs`, `net/handler.rs` for the message that switches a rule on |
 | Keys that open mods' menus | `player/menu_keys.rs`, from `menu_keys` in `modded/compat/<mod>.json` | `app/input/mod.rs`, `catalog.rs` |
 | Recorded mobs' actions | `net/translate/actions.rs`, `entity/recorded.rs`; `entity/recorded/follow.rs` puts a look picked by entity data (young, sheared, saddled, glowing eyes) into an action, which is recorded in the plain look only | `net/translate/inbound.rs`, `net/connection.rs`, `entity/non_living.rs`, `custom_geometry.vert` and `.frag` |
 | Recorded mobs | `entity/recorded.rs` | `entity/non_living.rs`, `app/phases/non_living.rs`, `custom_geometry.rs` |
