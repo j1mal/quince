@@ -108,6 +108,10 @@ pub fn sky(
         NETHER_FOG.filter(|_| nether),
         render_distance,
     );
+    if let Some(clouds) = mod_sky.and_then(|sky| sky.clouds) {
+        // As `LevelRenderer.renderClouds` lifts them.
+        attributes.cloud_height = clouds + 0.33;
+    }
     if skybox == Skybox::Overworld {
         attributes.sunrise_sunset_color = match mod_sky {
             Some(sky) if !sky.has_glow() => Vec4::ZERO,

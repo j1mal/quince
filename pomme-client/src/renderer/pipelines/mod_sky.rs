@@ -3,6 +3,7 @@
 //! stars and pictures it adds. Shapes follow 1.20.1's star maths.
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use std::sync::LazyLock;
 
 use glam::{Mat4, Vec3, Vec4};
@@ -11,17 +12,25 @@ use super::sky::{JavaRandom, SkyDraw, SkyStage, SkyState, SkyVertex, celestial_p
 use crate::renderer::{rhi, util};
 use crate::resources::{ResourceId, ResourceManager};
 
+/// The game's own day, in ticks.
+const DAY: NonZeroU64 = NonZeroU64::new(24000).unwrap();
+
 /// The most quads a layer of a data file may have.
 const MAX_QUADS: u32 = 10_000;
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModSky {
+    /// How many ticks a day has.
+    #[serde(default = "day")]
+    day: NonZeroU64,
     /// The parts of the game's own sky left out.
     #[serde(default)]
     hides: Vec<Part>,
     /// The sunrise's colour in place of the game's.
     glow: Option<[f32; 3]>,
+    /// The height of its clouds.
+    pub clouds: Option<f32>,
     /// How much brighter the world's fog is than the sky behind it.
     #[serde(default = "one")]
     pub fog: f32,
@@ -106,6 +115,10 @@ enum Shape {
     },
 }
 
+fn day() -> NonZeroU64 {
+    DAY
+}
+
 fn yes() -> bool {
     true
 }
@@ -152,6 +165,14 @@ pub fn of(dimension: &str) -> Option<&'static ModSky> {
 }
 
 impl ModSky {
+    /// The time of the game's own day at which its sky looks as this one does
+    /// at `ticks`.
+    pub fn day_time(&self, ticks: u64) -> u64 {
+        let (days, rest) = (ticks / self.day, ticks % self.day);
+        let rest = u128::from(rest) * u128::from(DAY.get()) / u128::from(self.day.get());
+        (days.wrapping_mul(DAY.get())).wrapping_add(rest as u64)
+    }
+
     /// The game's own elements as this sky has them.
     pub fn adjust(&self, elements: &mut Vec<(SkyStage, Mat4, Vec4)>) {
         elements.retain(|(stage, ..)| {
@@ -411,6 +432,15 @@ impl ModSkies {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_longer_day_has_its_noon_later() {
+        let time = |dimension: &str, ticks| SKIES[dimension].1.day_time(ticks);
+        assert_eq!(time("aether:the_aether", 18000), 6000);
+        // The second day, for the moon.
+        assert_eq!(time("aether:the_aether", 72000 + 36000), 24000 + 12000);
+        assert_eq!(time("minecraft:the_end", 18000), 18000);
+    }
 
     #[test]
     fn every_data_file_with_skies_reads() {
