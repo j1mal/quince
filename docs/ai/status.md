@@ -80,7 +80,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 The pack protects a player for 30 seconds after joining, during which their hits do nothing: wait it out in tests.
 
 Seen beside the real client in a normally generated world: terrain, trees, a village, the sea and code-drawn furniture
-match. Falling leaves have their tree's colour. Leaves hide the faces between them as Sodium Leaf Culling does (a forest needs 31% fewer triangles), and the Twilight Forest's are solid inside (only its oak looked at). Names dim by the sneak key (only tested in code). Nothing of Not Enough Animations is there yet (being done). Scripted tests draw no clouds or
+match. Falling leaves have their tree's colour. Leaves hide the faces between them as Sodium Leaf Culling does (a forest needs 31% fewer triangles), and the Twilight Forest's are solid inside (only its oak looked at). Names dim by the sneak key (only tested in code). Players in third person eat, drink, read maps, hold torches, lanterns and compasses up and climb ladders as with Not Enough Animations (left-handed players, trapdoors over ladders and gliding only tested in code or not at all); boats, riding, burning, freezing, swapping hands and the smoothing are missing. Scripted tests draw no clouds or
 particles on purpose (`deterministic`).
 
 Known problems:
