@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::Row;
+use super::{Row, RowBar};
 use crate::compat::FILES;
 
 #[derive(serde::Deserialize)]
@@ -24,6 +24,9 @@ struct Amended {
     /// By what the recording says there.
     #[serde(default)]
     texts: HashMap<String, Live>,
+    /// Bars to add, written as in a recording.
+    #[serde(default)]
+    bars: Vec<RowBar>,
 }
 
 /// A text that follows the menu.
@@ -56,6 +59,7 @@ impl Amended {
             row.ghosts.clone_from(&self.ghosts);
             row.ghosts_from = self.ghosts_from;
         }
+        row.bars.extend(self.bars.iter().cloned());
         for text in &mut row.texts {
             if let Some(live) = self.texts.get(&text.text) {
                 text.fact = Some(live.fact.clone());
@@ -86,12 +90,14 @@ mod tests {
         .unwrap();
         let amended: Amended = serde_json::from_str(
             r#"{"ghosts":"tag.a.Items","ghosts_from":1,
-              "texts":{"0/64":{"fact":"number.0","says":"{}/64","right":true}}}"#,
+              "texts":{"0/64":{"fact":"number.0","says":"{}/64","right":true}},
+              "bars":[{"texture":"a:b","value":0,"max":1,"full":[1,1,2,2,0,0,1,1]}]}"#,
         )
         .unwrap();
         amended.apply(&mut row);
         assert_eq!(row.ghosts.as_deref(), Some("tag.a.Items"));
         assert_eq!(row.ghosts_from, 1);
+        assert_eq!(row.bars.len(), 1);
         assert_eq!(row.texts[0].said("32").as_ref(), "32/64");
         assert!(row.texts[0].right && row.texts[1].fact.is_none());
     }
