@@ -91,6 +91,10 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("inmis", include_str!("../../modded/compat/inmis.json")),
     (
+        "fastitemframes",
+        include_str!("../../modded/compat/fastitemframes.json"),
+    ),
+    (
         "fastpaintings",
         include_str!("../../modded/compat/fastpaintings.json"),
     ),

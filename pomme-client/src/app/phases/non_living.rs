@@ -899,18 +899,35 @@ fn item_frame(
     let Some(stack) = &e.item else {
         return;
     };
-    let depth = if e.is_invisible() { 0.5 } else { 0.4375 };
-    let Some((model, tints, fixed)) = renderer.item_context_draw(stack, DisplayContext::Fixed)
-    else {
-        return;
-    };
-    out.items.push(ItemRenderInfo {
+    out.items.extend(framed_item(
+        renderer,
+        stack,
+        pose,
+        (e.frame_rotation, glow, e.is_invisible()),
+        light,
+        outline_color,
+    ));
+}
+
+/// The item of a frame that is at `pose`, with its rotation, whether it glows
+/// and whether it is invisible.
+pub(super) fn framed_item(
+    renderer: &mut Renderer,
+    stack: &pomme_item::ItemStackData,
+    pose: Mat4,
+    (rotation, glow, invisible): (i32, bool, bool),
+    light: LightLevels,
+    outline_color: Option<u32>,
+) -> Option<ItemRenderInfo> {
+    let depth = if invisible { 0.5 } else { 0.4375 };
+    let (model, tints, fixed) = renderer.item_context_draw(stack, DisplayContext::Fixed)?;
+    Some(ItemRenderInfo {
         item_name: model,
         outline_color,
         tints,
         model_matrix: pose
             * Mat4::from_translation(Vec3::new(0.0, 0.0, depth))
-            * Mat4::from_rotation_z((e.frame_rotation as f32 * 45.0).to_radians())
+            * Mat4::from_rotation_z((rotation as f32 * 45.0).to_radians())
             * Mat4::from_scale(Vec3::splat(0.5))
             * fixed,
         light: if glow {
@@ -919,7 +936,7 @@ fn item_frame(
             light
         },
         overlay: NO_OVERLAY,
-    });
+    })
 }
 
 /// `ExperienceOrbRenderer.submit`: one camera-facing quad from the 4x4 icon

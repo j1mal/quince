@@ -81,6 +81,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Bells' bodies | `world/bell.rs`, drawn by `mod_blocks::push_bell` | the block entity loop in `in_game.rs`, `BlockEvent` in `core.rs`, `addition_kind` in `block_entity.rs` |
 | Giant blocks and castle doors | `renderer/chunk/joined.rs`, from `giant_blocks` and `outlined_blocks` in the same files | `emit_block_model` |
 | Moss and clover patches | `renderer/chunk/patches.rs`, from `patches` in the same files | `emit_block_model` |
+| What hangs in item frames made blocks of | `world/framed_items.rs`, from `framed_items` in `modded/compat/<mod>.json`; drawn by `app/phases/framed.rs` | `block_entity.rs`, `in_game.rs`, `framed_item` in `non_living.rs` |
 | Paintings hung as blocks | `world/paintings.rs`, from `paintings` in `modded/compat/<mod>.json`; drawn by `app/phases/mod_blocks.rs` | `mesh_kind` in `render_props.rs`, `in_game.rs` |
 | Light | `world/old_light.rs` and `lightmap_1201.glsl`, for any pack | `lightmap_info` and `eye_lightmap_brightness` in `in_game.rs`, one branch in `lightmap.frag`; `Environment::fixed_time` |
 | Textures far away | `renderer/chunk/old_mips.rs`: 1.20.1's and Embeddium's smaller sizes, and the alpha under which a texel is left out | `build_mip_chain`, `effective_mip_level` and `sprite_padding` in `atlas.rs`, `fog_env.w` in `camera.rs` |

@@ -46,6 +46,8 @@ pub struct StoredBlockEntity {
     pub ring: Option<crate::world::bell::Ring>,
     /// A vault's display item and its spin.
     pub vault: Option<VaultDisplay>,
+    /// What an item frame holds that a mod makes a block of.
+    pub framed: Option<Box<super::framed_items::Framed>>,
 }
 
 impl StoredBlockEntity {
@@ -67,6 +69,7 @@ impl StoredBlockEntity {
         let spawner = (kind == BlockEntityKind::MobSpawner).then(|| Spawner::from_nbt(&nbt));
         let vault =
             (kind == BlockEntityKind::Vault).then(|| VaultDisplay::from_nbt(&nbt, registries));
+        let framed = super::framed_items::held(&nbt).map(Box::new);
         Self {
             kind,
             nbt,
@@ -80,6 +83,7 @@ impl StoredBlockEntity {
             pot_wobble: None,
             ring: None,
             vault,
+            framed,
         }
     }
 

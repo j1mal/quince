@@ -1,0 +1,6 @@
+{
+  "framed_items": {
+    "fastitemframes:item_frame": { "tag": "fastitemframes:item_frame" },
+    "fastitemframes:glow_item_frame": { "tag": "fastitemframes:item_frame", "glows": true }
+  }
+}

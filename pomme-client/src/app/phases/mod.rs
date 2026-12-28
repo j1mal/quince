@@ -21,6 +21,7 @@ pub mod display;
 pub mod end_crystal;
 pub mod end_portal;
 pub mod flame;
+pub mod framed;
 pub mod guardian_beam;
 pub mod in_game;
 pub mod in_menu;
