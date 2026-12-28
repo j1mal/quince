@@ -1,4 +1,23 @@
 {
+  "boss_bars": {
+    "channel": "cataclysm:main_channel",
+    "message": 6,
+    "named": "number",
+    "looks": {
+      "0": {"base": "cataclysm:textures/gui/boss_bar/monstrosity_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/monstrosity_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 1], "overlay_at": [-2, -2], "overlay_size": [256, 16], "step": 25, "color": "FF5555"},
+      "1": {"base": "cataclysm:textures/gui/boss_bar/ender_guardian_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/ender_guardian_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 1], "overlay_at": [-2, -2], "overlay_size": [256, 16], "step": 25, "color": "FF55FF"},
+      "2": {"base": "cataclysm:textures/gui/boss_bar/ignis_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/ignis_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 1], "overlay_at": [-2, -2], "overlay_size": [256, 16], "step": 25, "color": "FFFF55"},
+      "3": {"base": "cataclysm:textures/gui/boss_bar/ignis_soul_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/ignis_soul_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 1], "overlay_at": [-2, -2], "overlay_size": [256, 16], "step": 25, "color": "00AAAA"},
+      "4": {"base": "cataclysm:textures/gui/boss_bar/harbinger_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/harbinger_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 7], "overlay_at": [-2, -8], "overlay_size": [256, 32], "step": 25, "color": "AA0000"},
+      "5": {"base": "cataclysm:textures/gui/boss_bar/leviathan_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/leviathan_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 2], "overlay_at": [-4, -4], "overlay_size": [256, 16], "step": 25, "color": "AA00AA"},
+      "6": {"base": "cataclysm:textures/gui/boss_bar/leviathan_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/leviathan_meltdown_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 4], "overlay_at": [-4, -6], "overlay_size": [256, 16], "step": 25, "color": "AA00AA"},
+      "7": {"base": "cataclysm:textures/gui/boss_bar/remnant_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/remnant_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 7], "overlay_at": [-4, -10], "overlay_size": [256, 32], "step": 30, "color": "FFFFFF"},
+      "8": {"base": "cataclysm:textures/gui/boss_bar/remnant_rage_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/remnant_rage_bar_overlay.png", "height": 5, "sheet": 16, "width": 48, "at": [69, -8], "overlay_at": [-6, -8], "overlay_size": [256, 16], "step": 15, "color": "AA00AA"},
+      "9": {"base": "cataclysm:textures/gui/boss_bar/maledictus_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/maledictus_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 7], "overlay_at": [-6, -9], "overlay_size": [256, 32], "step": 25, "color": "00AA00"},
+      "10": {"base": "cataclysm:textures/gui/boss_bar/maledictus_rage_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/maledictus_rage_bar_overlay.png", "height": 5, "sheet": 16, "width": 48, "at": [69, -3], "overlay_at": [-6, -8], "overlay_size": [256, 16], "step": 15, "color": "AA00AA"},
+      "12": {"base": "cataclysm:textures/gui/boss_bar/scylla_bar_base.png", "overlay": "cataclysm:textures/gui/boss_bar/scylla_bar_overlay.png", "height": 5, "sheet": 16, "width": 182, "at": [1, 7], "overlay_at": [-6, -8], "overlay_size": [256, 32], "step": 25, "color": "5555FF"}
+    }
+  },
   "emissive": [
     "abyssal_egg",
     "altar_of_abyss",

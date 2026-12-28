@@ -2,10 +2,12 @@
 //! The server drives everything via `ClientboundBossEvent`; the client only
 //! stores what it's told and lerps displayed progress.
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use pomme_protocol::hud::BossFlags;
 
+use crate::ui::boss_frames::Look;
 use crate::ui::text::TextSpan;
 
 /// A decoded `ClientboundBossEvent` operation, mirroring the packet's
@@ -26,6 +28,8 @@ pub enum BossBarOp {
         overlay: u8,
     },
     UpdateProperties(BossFlags),
+    /// A mod's own look for the bar, which may come before the bar does.
+    Look(Option<&'static Look>),
 }
 
 /// One tracked bar. Displayed progress chases the server value linearly over
@@ -58,7 +62,11 @@ impl BossBar {
 #[derive(Default)]
 pub struct BossBarState {
     bars: Vec<(uuid::Uuid, BossBar)>,
+    looks: HashMap<uuid::Uuid, &'static Look>,
 }
+
+/// The most looks kept; ours, as the server says for which bars.
+const MOST_LOOKS: usize = 256;
 
 impl BossBarState {
     /// Update ops for unknown ids are dropped (vanilla would NPE).
@@ -110,6 +118,14 @@ impl BossBarState {
                     bar.flags = flags;
                 }
             }
+            BossBarOp::Look(None) => {
+                self.looks.remove(&id);
+            }
+            BossBarOp::Look(Some(look)) => {
+                if self.looks.len() < MOST_LOOKS {
+                    self.looks.insert(id, look);
+                }
+            }
         }
     }
 
@@ -119,9 +135,16 @@ impl BossBarState {
 
     pub fn clear(&mut self) {
         self.bars.clear();
+        self.looks.clear();
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &BossBar> {
         self.bars.iter().map(|(_, b)| b)
+    }
+
+    /// The bars, with the looks that mods gave them.
+    pub fn with_looks(&self) -> impl Iterator<Item = (&BossBar, Option<&'static Look>)> {
+        let look = |id| self.looks.get(id).copied();
+        self.bars.iter().map(move |(id, bar)| (bar, look(id)))
     }
 }
