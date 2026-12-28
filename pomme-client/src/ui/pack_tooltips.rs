@@ -9,13 +9,13 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use pomme_item::components::{Food, Rarity};
+use pomme_item::components::{Consumable, ConsumeEffect, Food, Rarity};
 use pomme_registry::builtin::ItemKind;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::common;
-use super::text::{InlineObject, TextSpan};
+use super::text::{InlineObject, Picture, TextSpan};
 use crate::chat_component::Component;
 use crate::renderer::pipelines::menu_overlay::TooltipLine;
 
@@ -776,17 +776,42 @@ fn modifier_in(line: &Value) -> Option<Modifier> {
 }
 
 /// A food's worth, as the mod with the icons draws it: a drumstick for every
-/// two points and a word for its saturation. One with a bad effect has
-/// another word there, which isn't known here.
+/// two points and a word for its saturation. One with a bad effect looks and
+/// reads worse; a mod's own food isn't known to have one.
 fn food_rows(id: &str) -> Vec<TooltipLine> {
-    let food = id.parse::<ItemKind>().ok();
-    let Some(food) = food.and_then(pomme_item::defaults::component::<Food>) else {
+    let Ok(item) = id.parse::<ItemKind>() else {
         return Vec::new();
     };
-    if food.nutrition <= 0 {
-        return Vec::new();
+    match pomme_item::defaults::component::<Food>(item) {
+        Some(food) if food.nutrition > 0 => {
+            let (row, word) = food_row(food.nutrition as u32, food.saturation, is_bad(item));
+            let word = TooltipLine::new(translated(&word), common::rgb(GRAY));
+            vec![TooltipLine::from_spans(row), word]
+        }
+        _ => Vec::new(),
     }
-    let word = match food.saturation {
+}
+
+/// Whether eating it may give an effect nobody wants.
+fn is_bad(item: ItemKind) -> bool {
+    let eaten = pomme_item::defaults::component::<Consumable>(item);
+    eaten.is_some_and(|eaten| {
+        eaten.on_consume_effects.iter().any(|effect| match effect {
+            ConsumeEffect::ApplyEffects { effects, .. } => effects.iter().any(|effect| {
+                let name = effect.id.to_string();
+                let mut known = crate::mob_effect::all();
+                known.any(|info| info.name == short(&name) && !info.beneficial)
+            }),
+            _ => false,
+        })
+    })
+}
+
+/// The drumsticks, each on its empty one, and the key of the word.
+fn food_row(nutrition: u32, saturation: f32, bad: bool) -> (Vec<TextSpan>, String) {
+    /// More than so many are one and a number.
+    const MOST: u32 = 4;
+    let word = match saturation {
         s if s >= 19.0 => 5,
         s if s >= 10.0 => 0,
         s if s >= 8.0 => 1,
@@ -794,28 +819,31 @@ fn food_rows(id: &str) -> Vec<TooltipLine> {
         s if s >= 2.0 => 3,
         _ => 4,
     };
-    let drumstick = |half: bool| {
-        let name = if half { "food_half" } else { "food_full" };
-        picture(&format!("minecraft:gui/sprites/hud/{name}"))
+    let (look, tone) = if bad { ("_hunger", "bad_") } else { ("", "") };
+    let drumstick = |kind: &str, advance: u8| {
+        let texture = format!("minecraft:gui/sprites/hud/food_{kind}{look}");
+        icon(&texture, 1, advance)
     };
-    let whole = (food.nutrition / 2) as usize;
-    let half = food.nutrition % 2 != 0;
-    let spans = if whole + usize::from(half) > 10 {
+    let half = nutrition % 2 != 0;
+    let all = nutrition.div_ceil(2);
+    let short_form = all > MOST;
+    let drawn = if short_form { 1 } else { all };
+    let mut spans = Vec::new();
+    for place in 1..=drawn {
+        let kind = if half && place == drawn {
+            "half"
+        } else {
+            "full"
+        };
+        let advance = if short_form { 10 } else { 9 };
+        spans.extend([drumstick("empty", 0), drumstick(kind, advance)]);
+    }
+    if short_form {
         let half = if half { ".5" } else { "" };
-        let count = format!(" x{whole}{half}");
-        vec![
-            drumstick(false),
-            TextSpan::new(count, common::rgb(0x66_6666)),
-        ]
-    } else {
-        let whole = std::iter::repeat_n(false, whole);
-        whole.chain(half.then_some(true)).map(drumstick).collect()
-    };
-    let word = translated(&format!("quark.misc.saturation{word}"));
-    vec![
-        TooltipLine::from_spans(spans),
-        TooltipLine::new(word, common::rgb(GRAY)),
-    ]
+        let count = format!("x{}{half}", nutrition / 2);
+        spans.push(TextSpan::new(count, common::rgb(0x66_6666)));
+    }
+    (spans, format!("quark.misc.{tone}saturation{word}"))
 }
 
 /// The modifiers as a row of icons under the name, where a mod draws them so.
@@ -983,7 +1011,7 @@ fn total<'a>(base: f64, modifiers: impl Iterator<Item = &'a Modifier> + Clone) -
     }
 }
 
-fn entry(icon: &Icon, shows: Shows, value: f64) -> [TextSpan; 2] {
+fn entry(of: &Icon, shows: Shows, value: f64) -> [TextSpan; 2] {
     let sign = if value > 0.0 { "+" } else { "" };
     let text = match shows {
         Shows::Flat => decimal(value),
@@ -996,8 +1024,19 @@ fn entry(icon: &Icon, shows: Shows, value: f64) -> [TextSpan; 2] {
         _ => value < 0.0,
     };
     let color = if less { 0xFF_5555 } else { 0xFF_FFFF };
-    let text = TextSpan::new(format!(" {text}  "), common::rgb(color));
-    [picture(&icon.texture), text]
+    let text = TextSpan::new(format!("{text}  "), common::rgb(color));
+    [icon(&of.texture, 0, 12), text]
+}
+
+/// A picture in a row, nine pixels a side.
+fn icon(texture: &str, left: u8, advance: u8) -> TextSpan {
+    let mut icon = TextSpan::new("\u{FFFC}".to_owned(), common::WHITE);
+    icon.inline_object = Some(InlineObject::Picture(Picture {
+        texture: texture.to_owned(),
+        left,
+        advance,
+    }));
+    icon
 }
 
 pub fn picture(texture: &str) -> TextSpan {
@@ -1110,7 +1149,7 @@ mod tests {
         ];
         let rows = super::rows(&icons(), &sword, 2.0);
         assert_eq!(rows.len(), 1);
-        assert_eq!(text(&rows[0]), "\u{FFFC} 8  \u{FFFC} 1.6  ");
+        assert_eq!(text(&rows[0]), "\u{FFFC}8  \u{FFFC}1.6  ");
 
         let boots = [
             modifier("feet", "generic.armor", 1.0, 0, "a"),
@@ -1118,7 +1157,31 @@ mod tests {
             modifier("feet", "mod:thing", 1.0, 0, "b"),
         ];
         let rows = super::rows(&icons(), &boots, 0.0);
-        assert_eq!(text(&rows[0]), "\u{FFFC} 1  [+]");
+        assert_eq!(text(&rows[0]), "\u{FFFC}1  [+]");
+    }
+
+    #[test]
+    fn food_is_drumsticks_on_empty_ones() {
+        let looks = |nutrition, bad| {
+            let (row, _) = food_row(nutrition, 0.0, bad);
+            let look = |span: &TextSpan| match &span.inline_object {
+                Some(InlineObject::Picture(picture)) => {
+                    picture.texture.rsplit('/').next().unwrap().to_owned()
+                }
+                _ => span.text.to_string(),
+            };
+            row.iter().map(look).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(looks(2, false), "food_empty food_full");
+        assert_eq!(looks(3, false), "food_empty food_full food_empty food_half");
+        assert_eq!(looks(1, true), "food_empty_hunger food_half_hunger");
+        assert_eq!(looks(8, false).matches("full").count(), 4);
+        assert_eq!(looks(9, false), "food_empty food_half x4.5");
+        assert_eq!(looks(10, false), "food_empty food_full x5");
+        assert_eq!(food_row(4, 0.8, true).1, "quark.misc.bad_saturation4");
+        assert_eq!(food_row(8, 12.8, false).1, "quark.misc.saturation0");
+        assert!(is_bad(ItemKind::RottenFlesh) && is_bad(ItemKind::Pufferfish));
+        assert!(!is_bad(ItemKind::GoldenApple) && !is_bad(ItemKind::Bread));
     }
 
     #[test]
@@ -1209,7 +1272,7 @@ mod tests {
         let speed = [modifier_in(&line).unwrap()];
         assert_eq!(
             text(&super::rows(&icons(), &speed, 0.0)[0]),
-            "\u{FFFC} 1.4x  "
+            "\u{FFFC}1.4x  "
         );
     }
 

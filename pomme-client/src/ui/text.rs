@@ -17,6 +17,18 @@ pub enum InlineObject {
         textures: Option<String>,
         hat: bool,
     },
+    /// A picture a mod puts in a line, which vanilla has no text for.
+    Picture(Picture),
+}
+
+/// Nine pixels a side, from one above the text, and without a shadow.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Picture {
+    pub texture: String,
+    /// So far left of where the text is.
+    pub left: u8,
+    /// So far on the text goes; the next picture lies on it at 0.
+    pub advance: u8,
 }
 
 impl InlineObject {
@@ -39,6 +51,7 @@ impl InlineObject {
                 let textures = textures.as_deref().map(short_hash).unwrap_or_default();
                 format!("player:{id}:{name}:{textures}:{layer}")
             }
+            Self::Picture(picture) => format!("picture:{}", picture.texture),
         }
     }
 }
