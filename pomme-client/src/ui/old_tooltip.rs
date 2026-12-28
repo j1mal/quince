@@ -1,8 +1,9 @@
-//! 1.20.1's box behind a tooltip (`TooltipRenderUtil`): drawn in code, not
-//! from pictures, so a resource pack made for later versions too doesn't
-//! change it.
+//! 1.20.1's box behind a tooltip (`TooltipRenderUtil`) and its light over the
+//! slot under the mouse: drawn in code, not from pictures, so a resource pack
+//! made for later versions too doesn't change them.
 
 use super::text::argb32;
+use crate::renderer::pipelines::menu_overlay::MenuElement;
 
 const BACKGROUND: u32 = 0xF010_0010;
 /// At the top and the bottom.
@@ -30,6 +31,20 @@ pub fn parts([x, y, w, h]: [f32; 4], px: f32) -> [([f32; 4], [[f32; 4]; 2]); 9] 
         ([x, y, w, px], [top; 2]),
         ([x, y + h - px, w, px], [bottom; 2]),
     ]
+}
+
+/// `AbstractContainerScreen.renderSlotHighlight`.
+pub fn push_slot_highlight(elements: &mut Vec<MenuElement>, x: f32, y: f32, scale: f32) {
+    let color = argb32(0x80FF_FFFF);
+    elements.push(MenuElement::GradientRect {
+        x,
+        y,
+        w: 16.0 * scale,
+        h: 16.0 * scale,
+        corner_radius: 0.0,
+        color_top: color,
+        color_bottom: color,
+    });
 }
 
 #[cfg(test)]

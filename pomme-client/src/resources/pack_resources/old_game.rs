@@ -2,7 +2,7 @@
 //! of the game its server runs. Newer versions changed some of both, and the
 //! export carries that game's own under [`NAMESPACE`]. Over both go the block
 //! models that a mod swaps in while the game runs, whatever the packs say:
-//! `blockstates` in `modded/compat/<mod>.json`.
+//! `blockstates` and `models` in `modded/compat/<mod>.json`.
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -58,13 +58,16 @@ const RENAMED: [(&str, &str); 2] = [
     ("iron_chain", "minecraft:chain"),
 ];
 
-/// The game's blocks whose models come from other block states: [`RENAMED`]
-/// or a mod's, which win.
+/// The game's block states and models that others stand in for: [`RENAMED`] or
+/// a mod's, which win.
 static SWAPPED: LazyLock<HashMap<String, ResourceId>> = LazyLock::new(|| {
     #[derive(serde::Deserialize)]
     struct File {
         #[serde(default)]
         blockstates: HashMap<String, String>,
+        /// Models by path, such as `item/bundle`.
+        #[serde(default)]
+        models: HashMap<String, String>,
     }
     let files = crate::compat::FILES
         .iter()
@@ -72,11 +75,16 @@ static SWAPPED: LazyLock<HashMap<String, ResourceId>> = LazyLock::new(|| {
     let renamed = RENAMED.map(|(block, own)| (block.to_owned(), own.to_owned()));
     let swapped = renamed
         .into_iter()
-        .chain(files.flat_map(|file| file.blockstates))
-        .filter_map(|(block, own)| {
-            let (namespace, name) = own.split_once(':')?;
-            let own = ResourceId::from_parts(namespace, &format!("blockstates/{name}.json"));
-            Some((format!("blockstates/{block}.json"), own.ok()?))
+        .map(|names| ("blockstates", names))
+        .chain(files.flat_map(|file| {
+            let models = file.models.into_iter().map(|names| ("models", names));
+            let states = file.blockstates.into_iter();
+            states.map(|names| ("blockstates", names)).chain(models)
+        }))
+        .filter_map(|(folder, (name, own))| {
+            let (namespace, path) = own.split_once(':')?;
+            let own = ResourceId::from_parts(namespace, &format!("{folder}/{path}.json"));
+            Some((format!("{folder}/{name}.json"), own.ok()?))
         });
     swapped.collect()
 });
@@ -149,10 +157,14 @@ impl PackResources for Swapped {
         directory: &str,
         output: &mut ResourceOutput<'_>,
     ) -> io::Result<()> {
-        if namespace != "minecraft" || directory != "blockstates" {
+        if namespace != "minecraft" {
             return Ok(());
         }
-        for (path, own) in SWAPPED.iter() {
+        let within = |path: &str| {
+            path.strip_prefix(directory)
+                .is_some_and(|rest| rest.starts_with('/'))
+        };
+        for (path, own) in SWAPPED.iter().filter(|(path, _)| within(path)) {
             if let Some(file) = self.0.get_resource(pack_type, own)?
                 && let Ok(id) = ResourceId::from_parts("minecraft", path)
             {

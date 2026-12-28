@@ -11,6 +11,7 @@ use crate::player::inventory::item_resource_name;
 use crate::player::item_cooldowns::{CooldownGroup, ItemCooldowns};
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
 use crate::ui::bundle::Frac;
+use crate::ui::old_tooltip;
 use crate::ui::text::TextSpan;
 use crate::ui::text_edit::TextFieldRenderInfo;
 use crate::util::uuid_from_ints;
@@ -706,7 +707,9 @@ pub(crate) fn push_highlighted(
         push_slot_highlight(elements, x, y, scale, SpriteId::SlotHighlightBack);
     }
     draw(elements);
-    if hovered {
+    if hovered && old_tooltip::shown() {
+        old_tooltip::push_slot_highlight(elements, x, y, scale);
+    } else if hovered {
         push_slot_highlight(elements, x, y, scale, SpriteId::SlotHighlightFront);
     }
 }
@@ -728,13 +731,19 @@ fn push_slot_highlight(
     scale: f32,
     sprite: SpriteId,
 ) {
+    // Pushed all the same: what a bundle shows of itself is put after it.
+    let tint = if old_tooltip::shown() {
+        [0.0; 4]
+    } else {
+        WHITE
+    };
     elements.push(MenuElement::Image {
         x: x - 4.0 * scale,
         y: y - 4.0 * scale,
         w: 24.0 * scale,
         h: 24.0 * scale,
         sprite,
-        tint: WHITE,
+        tint,
     });
 }
 

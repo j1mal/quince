@@ -3221,6 +3221,7 @@ fn bundle_slot_hover(
     (cursor, sw, sh, gs): ((f32, f32), f32, f32, f32),
 ) -> bool {
     use crate::ui::bundle::{self, NO_SELECTION};
+    use crate::ui::old_tooltip;
     if let Some((menu, slot, _)) = game.bundle_hovered
         && menu == menu_id
         && Some(slot) != hovered
@@ -3253,6 +3254,9 @@ fn bundle_slot_hover(
     bundle::push_selected_icon(elements, &data, selected, render_assets);
     let footer = if tab_names {
         game.creative_state.tab_name_lines(&data)
+    } else if old_tooltip::shown() {
+        let usual = crate::ui::chat::stack_tooltip_lines(&data, &game.registries, false);
+        bundle::old_footer(&data, usual)
     } else {
         Vec::new()
     };
