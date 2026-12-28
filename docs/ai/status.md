@@ -125,9 +125,9 @@ Known problems:
   campfires, stoves, skillets and cutting boards (compared with the real client, except the stoves of My Nether's, Twilight and Ender's Delight). Cooking food smokes, and
   Supplementaries' pedestals, item shelves and jars show their items (compared too). Open: a globe or end crystal on a pedestal, the floating name of a renamed item there or on a
   shelf; fish and liquids in jars weren't looked at.
-- **Blocks that show something only in the real client** (2026-12-28: about 110 blocks placed in both; claude-2 is working through them in this order). Easy: items on the crafting
-  table, enchanting tables, anvil, vanilla's shelves, tool hook, Another Furniture's shelves, trading posts, the pedestals and altars of Better End, Galosphere and Cataclysm, the
-  capsid. Look like another block: Supplementaries' book piles and enderman head, candles on skulls, the copper golem's statue, the Aether's chest mimic (Christmas paper). Missing
+- **Blocks that show something only in the real client** (2026-12-28: about 110 blocks placed in both; claude-2 is working through them in this order). Done and the same in both: items on
+  crafting tables, enchanting tables, anvils, trading posts, shelves, tool hooks, pedestals, altars and capsids (the Altar of Abyss and Better End's infusion pedestal only from code);
+  still missing there: crystals and beams on Better End's pedestals, the altars' beam and sigil. Look like another block: Supplementaries' book piles and enderman head, candles on skulls, the copper golem's statue, the Aether's chest mimic (Christmas paper). Missing
   parts: flags, globes, statue, notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, the jukebox's record, plants in hanging pots
   and flower boxes, ceiling banners. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, the slider trophy, Cataclysm's altar of
   fire and heads. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
