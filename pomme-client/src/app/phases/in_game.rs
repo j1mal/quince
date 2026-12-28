@@ -539,9 +539,14 @@ impl GameState {
     pub fn sync_day_time(&mut self) {
         let fixed = self.environment.fixed_time;
         self.sky_state.mod_sky = mod_sky::of(&self.dimension);
-        self.sky_state.day_time =
-            fixed.unwrap_or_else(|| self.clocks.total_ticks(self.default_clock.as_deref()));
-        self.sky_state.world_day_time = self.clocks.total_ticks(self.default_clock.as_deref());
+        let time = self.clocks.total_ticks(self.default_clock.as_deref());
+        let day_time = |time| {
+            self.sky_state
+                .mod_sky
+                .map_or(time, |sky| sky.day_time(time))
+        };
+        self.sky_state.day_time = day_time(fixed.unwrap_or(time));
+        self.sky_state.world_day_time = time;
     }
 
     /// The mob a spectator views the world from, if it's one the client knows.
