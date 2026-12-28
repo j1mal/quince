@@ -103,6 +103,10 @@ Known problems:
   seen before and after in ours. Needs a new export (`culls_same.json`). The exporter only asks about two blocks in the same state, so a side could be missing
   between two in different states; none was seen. Far see-through faces look drawn in the wrong order (patches in the Aether's clouds), cause not known.
 - Sleepers are lit just above the bed, as in vanilla (2026-12-28). A villager under a low ceiling was almost black; seen before and after in ours only.
+- Digging speed follows the mods that change it (2026-12-28; before, such blocks broke early and came back, aether grass with an iron shovel every time): the Aether's rules for
+  normal, zanite and skyjade tools, its Redux's harder blocks, Galosphere's budding amethyst. 11 pairs of tool and block tried in game; the times come from reading the
+  mods, not from a stopwatch in the real client, and assume Better MC's settings. **A block may still come back** with the crab claw at the end of its reach and while
+  carrying something with Carry On. Slower than it should be: zanite rings and pendants, leaf piles with shears. Not read yet: Illager Invasion, Quark, Delightful, Extra Compat.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
@@ -191,8 +195,8 @@ Sophisticated Storage (barrels only).
    In another world **with a kit of items** it played on (2026-12-28), and no client bug stopped it: a Nether portal built and used, diamond armour, enchanting, a backpack, buying from
    a villager, waystone travel, the stronghold, the End and its dragon, graves there, the way home. Not a clean run: the dragon fell on the third try, after its last 3 crystals were
    removed by command. The held slot was right after every change of dimension. Memory stayed between 6.7 and 7.0 GB for 83 minutes.
-   The Aether on foot: its portal both ways, a death and its grave, logs and holystone. **Found there: aether grass can't be dug
-   with an iron shovel** (the mod slows normal tools on its blocks, ours breaks it at once and the server puts it back); being fixed.
+   The Aether on foot: its portal both ways, a death and its grave, logs and holystone. It also dug dirt,
+   logs, holystone, ambrosium and zanite there without commands.
    **Still unplayed: the rest of the Aether, the Twilight Forest and other dimensions on foot, another mod's boss, long travel** (the second session's next task).
 2. Quest boards and parties.
 3. **Mods' screens**, what is left (a second session has these tasks): Inmis' settings wrench (its panel of ten upgrades isn't recorded); the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
