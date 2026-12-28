@@ -58,7 +58,7 @@ use crate::renderer::pipelines::lightmap::LightmapInfo;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
 use crate::renderer::pipelines::post_effect::PostEffect;
 use crate::renderer::pipelines::shaderpack::PackWorld;
-use crate::renderer::pipelines::sign_text::{SignFace, SignRenderInfo};
+use crate::renderer::pipelines::sign_text::{SignFace, SignRenderInfo, Writing};
 use crate::renderer::pipelines::{block_entity, mod_sky};
 use crate::renderer::{Renderer, SkyState};
 use crate::resources::managers::ResourceManager;
@@ -6561,6 +6561,7 @@ pub fn update_game(
     item_renders.extend(non_living.items);
     moving_block_renders.extend(non_living.moving_blocks);
     let mut custom_quads = non_living.quads;
+    let caught_mobs = std::cell::Cell::new(0);
     custom_quads.append(&mut framed_quads);
     gfx.renderer.set_text_displays(non_living.text_displays);
     let anchor = gfx.renderer.camera_anchor();
@@ -6619,7 +6620,7 @@ pub fn update_game(
     }
 
     // `BlockEntityRenderer.shouldRender` at the default view distance, 64.
-    let sign_renders: Vec<SignRenderInfo> = if benchmark_running {
+    let mut sign_renders: Vec<SignRenderInfo> = if benchmark_running {
         Vec::new()
     } else {
         let camera = gfx.renderer.camera_render_position();
@@ -6641,14 +6642,21 @@ pub fn update_game(
                 let outline_visible = center.distance_squared(viewer) < 16.0 * 16.0;
                 Some(SignRenderInfo {
                     pos,
-                    block,
                     light: block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                    faces: [&texts.front, &texts.back]
-                        .map(|text| SignFace::new(text, outline_visible)),
+                    writing: Writing::Sign(
+                        block,
+                        [&texts.front, &texts.back]
+                            .map(|text| SignFace::new(text, outline_visible)),
+                    ),
                 })
             })
             .collect()
     };
+
+    if !benchmark_running {
+        let camera = gfx.renderer.camera_render_position();
+        sign_renders.extend(super::framed::pages(game, &world_light, camera));
+    }
 
     // Vanilla `BlockEntityRenderer.shouldRender` keeps those within their
     // view distance of the camera, and `LevelExtractor` takes them from
@@ -6946,6 +6954,7 @@ pub fn update_game(
                         (game.sky_state.game_time as i64, partial_tick),
                     ),
                     millis,
+                    caught: &caught_mobs,
                     has_texture: &|texture| gfx.renderer.has_custom_texture(texture),
                 },
                 (pos.corner() - anchor).as_vec3(),
@@ -6953,11 +6962,24 @@ pub fn update_game(
                 |far| block_entity_shown(pos, far) == Some(true),
             );
             let block = block_at(*pos).id();
+            let now = (game.sky_state.game_time as i64, partial_tick);
+            let ticks = now.0.saturating_sub(*be.since.get_or_init(|| now.0));
             if block_entity_shown(pos, crate::world::jars::VIEW_DISTANCE) == Some(true) {
                 super::mod_blocks::push_fillings(
                     &mut custom_quads,
                     gfx.renderer.uv_map(),
-                    (block, &be.nbt),
+                    (block_at(*pos), &be.nbt, ticks as f32 + partial_tick),
+                    ((pos.corner() - anchor).as_vec3(), (eye - anchor).as_vec3()),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
+            if let Some(bubble) = crate::world::bubbles::bubble(block, *pos, now, ticks)
+                && block_entity_shown(pos, crate::world::bubbles::VIEW_DISTANCE) == Some(true)
+            {
+                super::mod_blocks::push_bubble(
+                    &mut custom_quads,
+                    gfx.renderer.uv_map(),
+                    &bubble,
                     ((pos.corner() - anchor).as_vec3(), (eye - anchor).as_vec3()),
                     block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
                 );
@@ -8098,9 +8120,12 @@ fn caught_renders(
         .near(eye, jars::VIEW_DISTANCE)
         .filter_map(|(&pos, be)| {
             let caught = be.caught.as_ref()?;
-            // TODO: a mob of a mod draws an empty cage.
-            if caught.kind == EntityKind::Player
-                || !is_living_mob(&caught.kind)
+            // A mod's mob is drawn with the block's other pieces.
+            let jars::Mob::Vanilla(kind) = caught.mob else {
+                return None;
+            };
+            if kind == EntityKind::Player
+                || !is_living_mob(&kind)
                 || pos.center().distance_squared(eye) >= jars::VIEW_DISTANCE.powi(2)
             {
                 return None;
@@ -8110,7 +8135,7 @@ fn caught_renders(
             if !jars::holds_mobs(block.id()) {
                 return None;
             }
-            let entity = caught.entity(|| kept_mob(caught.kind, &caught.data, &game.registries));
+            let entity = caught.entity(|| kept_mob(kind, &caught.data, &game.registries));
             let y_rot = crate::world::shown_items::y_rot(block.properties().get("facing"));
             let pose = Mat4::from_scale(glam::Vec3::splat(caught.scale));
             let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);

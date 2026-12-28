@@ -351,7 +351,7 @@ fn block_named(blocks: BlockStateTable, name: &str) -> Option<BlockState> {
 }
 
 /// The item in `slot` of a container's `Items`.
-fn item_in(nbt: &NbtCompound, slot: i8) -> Option<String> {
+pub(super) fn item_in(nbt: &NbtCompound, slot: i8) -> Option<String> {
     let items = nbt.list("Items")?.compounds()?;
     let item = items.iter().find(|item| item.byte("Slot") == Some(slot))?;
     Some(item.string("id")?.to_str().into_owned())

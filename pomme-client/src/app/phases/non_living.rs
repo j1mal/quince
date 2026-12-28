@@ -571,7 +571,7 @@ fn recorded(
     }
 }
 
-fn push_recorded(
+pub(super) fn push_recorded(
     quads: &mut Vec<CustomQuad>,
     quad: &PosedQuad,
     relative: Vec3,

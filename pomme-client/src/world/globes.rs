@@ -89,19 +89,21 @@ pub fn textures() -> impl Iterator<Item = &'static str> {
 
 /// `GlobeManager.refreshColorsAndTextures`.
 pub fn read_palettes(resources: &dyn ResourceManager) {
-    let read = |name: &str| {
-        let (space, path) = name.split_once(':')?;
-        let id = ResourceId::from_parts(space, path).ok()?;
-        let image = crate::assets::load_resource_image(resources, &id).ok()?;
-        Some(colors(&image.to_rgba8()))
-    };
     let kinds = GLOBES.iter().flat_map(|globes| globes.blocks.values());
     let palettes = kinds
-        .filter_map(|kind| Some((kind.palette.clone(), read(&kind.palette)?)))
+        .filter_map(|kind| Some((kind.palette.clone(), read_strip(resources, &kind.palette)?)))
         .collect();
     if let Ok(mut all) = PALETTES.write() {
         *all = palettes;
     }
+}
+
+/// The colours in the image `name`.
+pub(super) fn read_strip(resources: &dyn ResourceManager, name: &str) -> Option<Vec<[u8; 3]>> {
+    let (space, path) = name.split_once(':')?;
+    let id = ResourceId::from_parts(space, path).ok()?;
+    let image = crate::assets::load_resource_image(resources, &id).ok()?;
+    Some(colors(&image.to_rgba8()))
 }
 
 /// `SpriteUtils.parsePaletteStrip`.

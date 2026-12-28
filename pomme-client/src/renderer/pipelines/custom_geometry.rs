@@ -269,6 +269,7 @@ impl CustomGeometryPipeline {
         self.destroy_textures(device);
         self.maps.forget_sheet();
         crate::world::globes::read_palettes(resources);
+        crate::world::bubbles::read_colors(resources);
         // The orb's texture moved into `experience/` after 1.21.11.
         let mut sources = vec![
             (
