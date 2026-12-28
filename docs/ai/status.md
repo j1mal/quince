@@ -73,7 +73,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Trading post | All nearby villagers' trades in one list; selling, buying, searching and a villager dying meanwhile seen working (not compared with the real client) |
 | Screens | 68 of 80 menu types recorded in the newest recording (2026-12-27, `../lanes/a/export-bmc4-official`: `screens.json`, `resources.zip`), 47 in the owner's pack until it gets those files; the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
 | Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists work with the newest recording. Pressed in game and checked on the server: Storage Network's request table and import cable, the elevator's "Directional", the sawmill, Chipped's mason table. Only opened and looked at: Storage Network's remotes, Inmis backpacks, Curios, the bounty board, the crab trap. Recorded but not tried: Chipped's other workbenches, export and filter cables, Quark's crafter and crate, the ships, argonauts, red merchant, painting selector |
-| Bounties (Bountiful) | Tooltips say what is asked, how much you have, the reward and the time left; bounties and decrees have their icons. A bounty of items handed in for its reward was seen in game. Only unit tested: expired ones. From the mod's code, never seen: criteria, command and mystery entries; a legendary bounty gets the common icon. The decree's name was corrected and not looked at again |
+| Bounties (Bountiful) | Tooltips say what is asked, how much you have, the reward and the time left; bounties and decrees have their icons. A bounty of items handed in for its reward was seen in game. Only unit tested: expired ones. From the mod's code, never seen: criteria, command and mystery entries; a legendary bounty gets the common icon. The decree's name was corrected and not looked at again. The board's list on the left shows its bounties and a click chooses one, seen in game but not compared with the real client; reputation above 0 is only tested in code, and creatures to kill show as spawn eggs where the mod draws the creature |
 | Survival | Seen to work: mining a modded block and its drop, hunger, eating a modded food, crafting (2x2, the pack's table, a modded recipe), sleeping through a night, being hit, killed and respawned, killing a zombie, a grizzly bear and a basher, putting on modded armour, a village, an ocean ruin, a loot chest, visiting the Nether and the End, getting everything back from the grave after a death |
 | Clicking blocks | A lever, gates and a trapdoor switch once per click. Not told apart: a mod that passes a click on to the held item |
 
@@ -85,6 +85,8 @@ particles on purpose (`deterministic`).
 
 Known problems:
 
+- Seen once (2026-12-27, a test build on a PC at full load): the client closed by itself 1.4 s after connecting to the Better MC server, with no error
+  in its log and no Windows crash record. Cause unknown; five later starts were fine.
 - An export from before 2026-12-25 lacks the text shown while Shift is held and the axe's animation files (`animations`,
   `geo`). BMC4's was made again: 1,829 items have a Shift text. Holding Shift was seen working with a made-up entry, and
   with four of the real ones on 2026-12-25.
@@ -177,8 +179,7 @@ Sophisticated Storage (barrels only).
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up.
 2. Quest boards and parties.
-3. **Mods' screens**, what is left (a second session has these tasks): the bounty board's left list isn't drawn and says "Empty!" though bounties can be
-   taken from the slots at the right; Inmis' settings wrench; Chipped's search, preview and shift "craft all"; some of Curios' eye buttons show the
+3. **Mods' screens**, what is left (a second session has these tasks): Inmis' settings wrench; Chipped's search, preview and shift "craft all"; some of Curios' eye buttons show the
    wrong state; the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
    `blue_skies:mount_inventory`, `amendments:lectern_edit`. The exporter's last fix (messages name their menu) is built, never run.
    About 15,400 creative items, mostly Every Compat's, also show names made from their ids: the exporter's text export
