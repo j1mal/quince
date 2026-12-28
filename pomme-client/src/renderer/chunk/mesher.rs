@@ -6,6 +6,7 @@ use pomme_block::BlockState;
 
 use super::block_lighter::{self, LightLevels, LightSource, VertexLight};
 use super::connected::{Blocks, Quadrilateral, Spot};
+use super::far_first::Faces;
 use super::occlusion_graph::{VisibilitySet, compute_visibility};
 use crate::position::ChunkPos;
 use crate::renderer::chunk::atlas::{AtlasRegion, AtlasUVMap};
@@ -281,6 +282,8 @@ pub struct SectionMesh {
     /// Translucent indices into the same `vertices`, drawn in a separate
     /// blended pass after opaque geometry.
     pub translucent_indices: Vec<u32>,
+    /// Their faces, if they can cover each other.
+    pub faces: Option<Arc<Faces>>,
 }
 
 impl SectionMesh {
@@ -321,6 +324,9 @@ impl MeshSink {
                         indices,
                         solid_index_count: self.solid.len() as u32,
                         translucent_indices: self.translucent.clone(),
+                        faces: Faces::of(&self.translucent, |i| {
+                            self.vertices[i as usize].position.into()
+                        }),
                     }
                 });
         self.vertices.clear();

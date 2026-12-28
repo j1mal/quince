@@ -3218,10 +3218,8 @@ impl Renderer {
                     self.entity_renderer.draw_water_masks(&mut pass, frame);
 
                     // Translucent terrain draws after opaque terrain and
-                    // entities so it blends over them; depth-tested (occluded
-                    // by geometry in front) but doesn't write depth.
-                    // TODO: vanilla writes depth here and sorts its translucent
-                    // quads back to front.
+                    // entities so it blends over them, from far to near. It
+                    // writes depth, which hides the clouds behind it.
                     if vanilla_terrain {
                         self.chunk_pipeline.bind_translucent(&mut pass, frame);
                         self.chunk_buffers.draw_indirect(

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use glam::DVec3;
 
-use super::far_first::{self, FarFirst};
+use super::far_first::{self, Faces, FarFirst};
 use super::mesher::{
     ChunkAABB, ChunkMeshData, PackVertex, PackedVertex, SectionMesh, TerrainFormat,
 };
@@ -679,6 +679,13 @@ impl Lists {
         self.segments.iter().any(|segment| segment.dirty.is_some())
     }
 
+    fn faces_of(&self, meta: &ChunkMeta) -> Option<Arc<Faces>> {
+        let column = self.columns.by_slot(meta.column);
+        let mut sections = column.sections.iter();
+        let section = sections.find(|s| s.section_index == meta.section as i32)?;
+        section.faces.clone()
+    }
+
     /// The sections with see-through faces, in no order.
     fn see_through(&self) -> impl Iterator<Item = far_first::Section> {
         self.segments.iter().flat_map(|segment| {
@@ -697,7 +704,9 @@ impl Lists {
                         first_index: meta.first_index + meta.index_count,
                         index_count: meta.translucent_index_count,
                         vertex_offset: meta.vertex_offset,
+                        sorted: false,
                     },
+                    faces: self.faces_of(meta),
                 })
         })
     }
@@ -795,6 +804,8 @@ pub(crate) struct SectionAlloc {
     /// Translucent water indices, stored right after the opaque ones in the
     /// same index allocation and drawn in a separate blended pass.
     translucent_index_count: u32,
+    /// Those faces, if they can cover each other.
+    faces: Option<Arc<Faces>>,
     /// Total allocated index slice length (opaque + water), for freeing.
     idx_len: u32,
     vertex_offset: i32,
@@ -896,6 +907,7 @@ impl SectionAlloc {
             index_count: 6,
             solid_index_count: 6,
             translucent_index_count: 0,
+            faces: None,
             idx_len: 6,
             vertex_offset: 0,
             vtx_len: 4,
@@ -1444,6 +1456,10 @@ pub struct ChunkBufferStore {
     lists: Lists,
     /// The see-through sections the camera sees, in the order they blend.
     far_first: FarFirst,
+    /// Per frame slot, the indices of its sorted faces, and the slots still
+    /// to receive them.
+    sorted_indices: Vec<rhi::backend::Buffer>,
+    sorted_pending: u32,
     /// Per-column bitmask of occlusion-visible section indices (bit `si`), from
     /// the CPU visibility graph. A column absent here defaults to fully
     /// visible, so freshly-loaded-but-not-yet-graphed columns still draw.
@@ -1580,6 +1596,13 @@ impl ChunkBufferStore {
             add_arena_failures: 0,
             lists: Lists::default(),
             far_first: FarFirst::default(),
+            sorted_indices: util::create_per_frame_host_buffers(
+                device,
+                (far_first::MAX_SORTED * size_of::<u32>()) as u64,
+                rhi::BufferUsages::INDEX,
+                "sorted_faces",
+            ),
+            sorted_pending: 0,
             chunk_visibility: Arc::default(),
             column_visibility: Vec::new(),
             visibility_pending: 0,
@@ -1712,6 +1735,7 @@ impl ChunkBufferStore {
             vertex_count: u32,
             indices: &'a [u32],
             translucent_indices: &'a [u32],
+            faces: &'a Option<Arc<Faces>>,
             index_len: u32,
             arena: u16,
             vtx_off: u32,
@@ -1868,6 +1892,7 @@ impl ChunkBufferStore {
                     vertex_count: vcount,
                     indices: &sec.indices,
                     translucent_indices: &sec.translucent_indices,
+                    faces: &sec.faces,
                     index_len: icount,
                     arena,
                     vtx_off,
@@ -1988,6 +2013,7 @@ impl ChunkBufferStore {
                     index_count: p.indices.len() as u32,
                     solid_index_count: p.solid_index_count,
                     translucent_index_count: p.translucent_indices.len() as u32,
+                    faces: p.faces.clone(),
                     idx_len: p.index_len,
                     vertex_offset: p.vtx_off as i32,
                     vtx_len: p.vertex_count,
@@ -2835,7 +2861,14 @@ impl ChunkBufferStore {
         if self.lists.changed() {
             self.far_first.list(self.lists.see_through());
         }
-        self.far_first.look(eye, frustum, &self.column_visibility);
+        if self.far_first.look(eye, frustum, &self.column_visibility) {
+            self.sorted_pending = MAX_FRAMES_IN_FLIGHT as u32;
+        }
+        if self.sorted_pending > 0 {
+            let indices = bytemuck::cast_slice(self.far_first.sorted_indices());
+            self.sorted_indices[frame].write_at(0, indices);
+            self.sorted_pending -= 1;
+        }
         let meta = &mut self.meta_buffers[frame];
         self.lists.write_pending(|offset, metas| {
             meta.write_at(offset, bytemuck::cast_slice(metas));
@@ -2935,8 +2968,8 @@ impl ChunkBufferStore {
     /// buffers, the meta buffer and the cull-written draw lists.
     ///
     /// The camera's see-through sections are drawn one by one, the farthest
-    /// first. TODO: the faces inside a section keep the mesher's order, and a
-    /// shader pack's shadow pass the cull's.
+    /// first, and the nearest ones' faces too. TODO: a shader pack's shadow
+    /// pass has them in the cull's order.
     pub fn draw_indirect(
         &self,
         pass: &rhi::backend::RenderPassEncoder,
@@ -2996,14 +3029,18 @@ impl ChunkBufferStore {
         pass.set_vertex_buffer(1, self.meta_buffers[frame].handle());
         let mut bound = None;
         for draw in self.far_first.seen() {
-            if bound != Some(draw.arena) {
+            if bound != Some((draw.arena, draw.sorted)) {
                 let slot = self.arenas.get(draw.arena as usize);
                 let Some(arena) = slot.and_then(live) else {
                     continue;
                 };
                 pass.set_vertex_buffer(0, arena.vertex_buffer.handle());
-                pass.set_index_buffer(arena.index_buffer.handle());
-                bound = Some(draw.arena);
+                pass.set_index_buffer(if draw.sorted {
+                    self.sorted_indices[frame].handle()
+                } else {
+                    arena.index_buffer.handle()
+                });
+                bound = Some((draw.arena, draw.sorted));
             }
             pass.draw_indexed(
                 draw.index_count,
@@ -3020,6 +3057,7 @@ impl ChunkBufferStore {
         util::destroy_buffers(device, &mut self.staging);
         util::destroy_buffers(device, &mut self.meta_buffers);
         util::destroy_buffers(device, &mut self.visibility_buffers);
+        util::destroy_buffers(device, &mut self.sorted_indices);
         for list in draw_lists(&mut self.camera, &mut self.shadow) {
             list.destroy(device);
         }

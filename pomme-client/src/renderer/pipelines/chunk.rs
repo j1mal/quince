@@ -155,7 +155,6 @@ fn create_pipelines(
         )
     };
     let translucent = rhi::RenderPipelineDesc {
-        depth: Some(rhi::DepthState::READ_ONLY),
         blend: Some(rhi::BlendState::TRANSLUCENT),
         ..terrain(
             "translucent chunk",
