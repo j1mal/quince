@@ -3,5 +3,38 @@
   "player_in_menu": {
     "curios:curios_container_v2": [26, 8, 49, 70],
     "curios:curios_container": [26, 8, 49, 70]
+  },
+  "slot_eyes": {
+    "curios:curios_container_v2": {
+      "texture": "curios:textures/gui/inventory_revamp.png",
+      "first": 46,
+      "at": [11, -3, 8, 8],
+      "shown": [0.29296875, 0, 0.32421875, 0.03125],
+      "hidden": [0.32421875, 0, 0.35546875, 0.03125],
+      "says": "gui.curios.toggle",
+      "title": [97, 6],
+      "icons": [
+        "curios:slot/empty_back_slot",
+        "curios:slot/empty_belt_slot",
+        "curios:slot/empty_body_slot",
+        "curios:slot/empty_bracelet_slot",
+        "curios:slot/empty_charm_slot",
+        "curios:slot/empty_curio_slot",
+        "curios:slot/empty_hands_slot",
+        "curios:slot/empty_head_slot",
+        "curios:slot/empty_necklace_slot",
+        "curios:slot/empty_ring_slot",
+        "aether:slot/cape",
+        "aether:slot/gloves",
+        "aether:slot/misc",
+        "aether:slot/pendant",
+        "aether:slot/ring",
+        "aether:slot/shield",
+        "cataclysm:item/empty_ring_slot",
+        "cataclysm:item/empty_talisman_slot",
+        "cataclysm:item/empty_waist_slot",
+        "minecraft:item/empty_armor_slot_boots"
+      ]
+    }
   }
 }

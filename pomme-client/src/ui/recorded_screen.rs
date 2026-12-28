@@ -5,6 +5,7 @@
 //! they change is another of its looks ([`state`]).
 
 mod choices;
+mod eyes;
 mod offers;
 mod press;
 mod scroll;
@@ -19,6 +20,7 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use pomme_item::ItemStack;
 
+pub use self::eyes::State as SlotEyes;
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
@@ -475,7 +477,8 @@ impl RecordedScreen {
         let key = (std::ptr::from_ref(of) as usize, slots);
         Some(made.entry(key).or_insert_with(|| {
             let (kept, left) = of.slots.split_at(slots);
-            // What is drawn on a missing slot goes with it, but not the window.
+            // What is drawn on a missing slot goes with it, but not the window,
+            // unless that is only for such slots.
             let on = |image: &Image| {
                 let [x, y, w, h] = image.rect;
                 let (x, y) = (x + w / 2.0, y + h / 2.0);
@@ -494,7 +497,7 @@ impl RecordedScreen {
                     .images
                     .iter()
                     .filter(|image| !on(image))
-                    .cloned()
+                    .filter_map(|image| beside(image, of.width, kept, left))
                     .collect(),
                 bars: Vec::new(),
                 texts: of.texts.clone(),
@@ -620,7 +623,7 @@ fn screens() -> &'static Screens {
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
-                for id in offers::textures() {
+                for id in offers::textures().into_iter().chain(eyes::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);
                     }
@@ -751,7 +754,8 @@ pub fn build(
             let scroll = screen.scroll.as_ref();
             // A setting's picture is drawn as the setting is now.
             let own = state.list.map(|(kind, _)| own_pictures(kind));
-            let own = own.unwrap_or_default();
+            let mut own = own.unwrap_or_default();
+            own.extend(state.eyes.pictures());
             let kept: Vec<Image>;
             let images = match own.is_empty() {
                 true => &shown.images,
@@ -775,6 +779,7 @@ pub fn build(
         (panel.rect(rect), panel.scale)
     });
     // Those over a list are described, with what they do, in the mod's file.
+    let eyes = view.eyes(state);
     if state.list.is_none() {
         view.buttons(state, slots);
     }
@@ -815,10 +820,19 @@ pub fn build(
         };
         if active {
             let item = slots.get(usize::from(num)).unwrap_or(&ItemStack::Empty);
-            ctx.slot(slot.x, y, item, None, num);
+            ctx.slot(
+                slot.x,
+                y,
+                item,
+                state.eyes.empty(usize::from(num), slot),
+                num,
+            );
         }
     }
     let (hovered, shown_cursor) = ctx.finish(cursor_item);
+    for eye in &eyes {
+        eye.push(elements, &panel);
+    }
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
     if let Some(lines) = tooltip.filter(|_| cursor_item.is_empty()) {
         common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
@@ -987,6 +1001,7 @@ impl View<'_> {
         let shown = state.shown(self.screen);
         let over = shown.buttons.iter().find(|button| {
             self.panel.holds(self.cursor, button.rect)
+                && !state.eyes.replaces(button.rect)
                 && button.slot.is_none_or(|slot| {
                     self.cursor_item.is_empty() && slots.get(slot).is_none_or(ItemStack::is_empty)
                 })
@@ -1363,6 +1378,42 @@ fn plain_text(line: &TooltipLine) -> String {
     line.spans.iter().map(|span| span.text.as_str()).collect()
 }
 
+/// An image of a window beside the main one, as Curios has it for its slots:
+/// that is only as high as the rows it has without those in `left`.
+fn beside(image: &Image, width: f32, kept: &[Slot], left: &[Slot]) -> Option<Image> {
+    let mut image = image.clone();
+    let outside = |x: f32| x < 0.0 || x >= width;
+    let [x, y, w, h] = image.rect;
+    if !outside(x) || !outside(x + w) || !left.iter().all(|slot| outside(slot.x)) {
+        return Some(image);
+    }
+    let column = |slot: &&Slot| w == SLOT_STRIDE && slot.x == x + 1.0 && slot.y >= y;
+    let end = |slots: &[Slot]| {
+        let slots = slots.iter().filter(|slot| outside(slot.x));
+        slots.map(|slot| slot.y).fold(f32::MIN, f32::max)
+    };
+    let shorter = match (end(kept), end(left)) {
+        (f32::MIN, _) => 0.0,
+        (kept, left) => (left - kept).max(0.0),
+    };
+    let high = if h <= SLOT_STRIDE {
+        // The lower edge.
+        if y > end(left) {
+            image.rect[1] -= shorter;
+        }
+        h
+    } else if left.iter().any(|slot| column(&slot)) {
+        SLOT_STRIDE * kept.iter().filter(column).count() as f32
+    } else if w == SLOT_STRIDE {
+        h
+    } else {
+        h - shorter
+    };
+    image.rect[3] = high;
+    image.uv[3] = image.uv[1] + (image.uv[3] - image.uv[1]) * high / h;
+    (high > 0.0).then_some(image)
+}
+
 fn corner([x, y, _, _]: [f32; 4]) -> [i32; 2] {
     [x as i32, y as i32]
 }
@@ -1535,6 +1586,41 @@ mod tests {
         assert!(screen.sized_for(2) == Some(fewer));
         // The last one left would be the inventory's.
         assert!(screen.shortened(0).is_none());
+    }
+
+    #[test]
+    fn a_window_beside_the_screen_is_as_high_as_its_rows() {
+        let slots: Vec<String> = (0..15)
+            .map(|at| format!("[{},{},-1,true]", [-43, -25][at % 2], 8 + 18 * (at / 2)))
+            .collect();
+        let screen: &'static _ = Box::leak(Box::new(read(&format!(
+            r#"{{"width":176,"height":166,"slots":[[8,84,0,true],{}],"texts":[],
+              "images":[{{"texture":"a:b","rect":[0,0,176,166],"uv":[0,0,1,1]}},
+                        {{"texture":"a:b","rect":[-51,0,25,151],"uv":[0,0,1,0.755]}},
+                        {{"texture":"a:b","rect":[-51,151,25,7],"uv":[0,0.8,1,0.835]}},
+                        {{"texture":"a:b","rect":[-44,7,18,144],"uv":[0,0,1,0.72]}},
+                        {{"texture":"a:b","rect":[-26,7,18,126],"uv":[0,0,1,0.63]}}]}}"#,
+            slots.join(",")
+        ))));
+        let rects = |slots: usize| -> Vec<[f32; 4]> {
+            let sized = screen.sized_for(slots).unwrap();
+            sized.images.iter().map(|image| image.rect).collect()
+        };
+        let main = [0.0, 0.0, 176.0, 166.0];
+        let thirteen = [
+            main,
+            [-51.0, 0.0, 25.0, 133.0],
+            [-51.0, 133.0, 25.0, 7.0],
+            [-44.0, 7.0, 18.0, 126.0],
+            [-26.0, 7.0, 18.0, 108.0],
+        ];
+        assert_eq!(rects(14), thirteen);
+        assert_eq!(
+            rects(15)[1..3],
+            [[-51.0, 0.0, 25.0, 133.0], [-51.0, 133.0, 25.0, 7.0]]
+        );
+        let uv = screen.sized_for(14).unwrap().images[3].uv;
+        assert!((uv[3] - 0.63).abs() < 1e-4);
     }
 
     #[test]
