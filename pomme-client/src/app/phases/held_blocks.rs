@@ -92,8 +92,30 @@ fn default_state(table: BlockStateTable, name: &str) -> Option<BlockState> {
     }))
 }
 
-/// Draws what the players among `entities` hold so in third person, and raises
-/// the arms with it.
+/// Raises the arms of the players among `entities` that hold something so.
+pub fn raise_arms(view: BlockRenderView<'_>, entities: &mut [EntityRenderInfo]) {
+    let Some(rule) = RULE.as_ref() else { return };
+    for info in entities {
+        if info.entity_kind != EntityKind::Player {
+            continue;
+        }
+        for arm in 0..2 {
+            let hand = usize::from((arm == 0) == info.player_arms.left_handed);
+            let pose = &mut info.player_arms.poses[hand];
+            if *pose != PlayerArmPose::Item {
+                continue;
+            }
+            let held = info.held_items[arm].as_ref();
+            match held.and_then(|stack| rule.held(view, stack)) {
+                Some((Form::Torch, _)) => *pose = PlayerArmPose::HoldsTorch,
+                Some((Form::Lantern, _)) => *pose = PlayerArmPose::HoldsLantern,
+                None => {}
+            }
+        }
+    }
+}
+
+/// Draws what the players among `entities` hold so in third person.
 pub fn in_third_person(
     renderer: &mut Renderer,
     view: BlockRenderView<'_>,
@@ -114,16 +136,6 @@ pub fn in_third_person(
             .map(|stack| rule.held(view, stack.as_ref()?));
         if held == [None; 2] {
             continue;
-        }
-        for (arm, held) in held.iter().enumerate() {
-            let hand = usize::from((arm == 0) == info.player_arms.left_handed);
-            let pose = &mut info.player_arms.poses[hand];
-            if let (Some((form, _)), PlayerArmPose::Item) = (held, *pose) {
-                *pose = match form {
-                    Form::Torch => PlayerArmPose::HoldsTorch,
-                    Form::Lantern => PlayerArmPose::HoldsLantern,
-                };
-            }
         }
         let Some((body, arms)) = renderer.body_and_arm_frames(info, anchor) else {
             continue;

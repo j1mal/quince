@@ -75,7 +75,7 @@ pub use guardian::*;
 pub use hoglin::*;
 pub use illager::*;
 pub use leash_knot::*;
-pub use limb_poses::{Climbing, Doing};
+pub use limb_poses::{Climbing, Doing, Kept, Riding};
 pub use llama::*;
 pub use magma_cube::*;
 pub use minecart::*;
@@ -240,6 +240,15 @@ impl PartAnim {
             }
         };
         &mut self.rotation[slot].1
+    }
+}
+
+impl PartAnim {
+    /// The rotation of the named part, if there is one.
+    pub fn turn_of(&self, model: &BakedEntityModel, name: &str) -> Option<Vec3> {
+        let part = find_part(&model.parts, name)?;
+        let emitted = self.rotation.iter().find(|&&(i, _)| i == part);
+        Some(emitted.map_or(model.parts[part].default_rotation, |r| r.1))
     }
 }
 

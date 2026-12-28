@@ -770,8 +770,9 @@ pub enum NetworkEvent {
     RavagerRoar {
         id: i32,
     },
-    /// Entity events 61 and 62 (the warden's tendrils and sonic boom), 66
-    /// (the creaking's shudder) and 39 (a ravager's stun).
+    /// Entity events 55 (its hands swapped what they hold), 61 and 62 (the
+    /// warden's tendrils and sonic boom), 66 (the creaking's shudder) and 39 (a
+    /// ravager's stun).
     MobEvent {
         id: i32,
         event: i8,
