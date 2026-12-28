@@ -27,6 +27,7 @@ pub fn renders(
     quads: &mut Vec<CustomQuad>,
     eye: DVec3,
     anchor: DVec3,
+    partial_tick: f32,
 ) -> Vec<ItemRenderInfo> {
     let mut items = Vec::new();
     for (pos, be) in game.chunk_store.block_entities.near(eye, VIEW_DISTANCE) {
@@ -48,6 +49,8 @@ pub fn renders(
             properties: block.properties(),
             nbt: &be.nbt,
             time: game.sky_state.game_time as i64,
+            partial_tick,
+            pos: *pos,
             tags: game.recipe_book.item_tags(),
             solid: false,
         };

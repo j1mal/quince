@@ -18,7 +18,8 @@
           ]
         },
         { "scale": 0.375 }
-      ]
+      ],
+      "smoke": { "puffs": 3, "up": 1 }
     },
     {
       "entities": ["farmersdelight:skillet"],
@@ -52,20 +53,23 @@
           { "scale": 0.8 }
         ]
       },
-      "flagged": {
-        "flag": "IsItemCarved",
-        "steps": [
-          { "move": [0.5, 0.23, 0.5] },
-          { "face": "facing" },
-          {
-            "turn_z_by_item": {
-              "of": [["#minecraft:pickaxes", 225], ["#minecraft:hoes", 225], ["minecraft:trident", 135]],
-              "other": 180
-            }
-          },
-          { "scale": 0.6 }
-        ]
-      }
+      "cases": [
+        {
+          "tag": "IsItemCarved",
+          "is": 1,
+          "steps": [
+            { "move": [0.5, 0.23, 0.5] },
+            { "face": "facing" },
+            {
+              "turn_z_by_item": {
+                "of": [["#minecraft:pickaxes", 225], ["#minecraft:hoes", 225], ["minecraft:trident", 135]],
+                "other": 180
+              }
+            },
+            { "scale": 0.6 }
+          ]
+        }
+      ]
     }
   ]
 }
