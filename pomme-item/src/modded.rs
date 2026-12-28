@@ -13,7 +13,9 @@ use serde::Deserialize;
 
 use crate::components::*;
 
-type Defaults = Vec<(DataComponentKind, Box<[u8]>)>;
+/// A component an item has, and its wire bytes.
+pub(crate) type Own = (DataComponentKind, Box<[u8]>);
+type Defaults = Vec<Own>;
 
 /// `Consumable`'s effects and the sound of a sword's or armour's own code
 /// aren't exported: they are the server's to apply.
@@ -162,6 +164,29 @@ pub(crate) fn defaults(item: ItemKind) -> &'static [(DataComponentKind, Box<[u8]
         .map_or(&[], Vec::as_slice)
 }
 
+/// The defaults of a builtin `item` that is another in the pack: its version
+/// or a mod may stack a potion or not let a pie be eaten.
+pub(crate) fn changed(item: ItemKind) -> Option<&'static [Own]> {
+    static TABLE: OnceLock<HashMap<ItemKind, Defaults>> = OnceLock::new();
+    pomme_modpack::active()?;
+    let table = TABLE.get_or_init(|| {
+        let properties = exported::<Properties>();
+        let changed = ItemKind::ALL.iter().filter_map(|item| {
+            let own = crate::defaults::vanilla(*item)?;
+            // The export names the game's own items without a namespace.
+            let properties = properties.get(short(item.to_str()))?;
+            let defaults = properties.over(own);
+            (defaults != own).then_some((*item, defaults))
+        });
+        changed.collect()
+    });
+    table.get(&item).map(Vec::as_slice)
+}
+
+fn short(name: &str) -> &str {
+    name.strip_prefix("minecraft:").unwrap_or(name)
+}
+
 /// A stick's defaults as the item `name`, which is one of a block if `block`.
 fn plain(name: &str, block: bool) -> Defaults {
     crate::defaults::of(ItemKind::Stick)
@@ -183,6 +208,35 @@ fn plain(name: &str, block: bool) -> Defaults {
 }
 
 impl Properties {
+    /// `own`, a builtin item's defaults, as the pack has it: how it stacks and
+    /// wears, its rarity, its food and that it can be worn. The rest of it
+    /// stays, as does how it is eaten, which the export knows less of.
+    fn over(&self, own: &[Own]) -> Defaults {
+        let mut defaults = own.to_vec();
+        let known = Self {
+            max_stack_size: self.max_stack_size,
+            max_damage: self.max_damage,
+            rarity: self.rarity.clone().or(Some("common".to_owned())),
+            food: self.food.clone(),
+            // Saddles and the like can be, but not as the export means it.
+            equipment: self.equipment.clone().filter(|_| {
+                let worn =
+                    |(kind, _): &(DataComponentKind, _)| *kind == DataComponentKind::Equippable;
+                !own.iter().any(worn)
+            }),
+            ..Self::default()
+        };
+        if self.food.is_none() {
+            let was = defaults.len();
+            defaults.retain(|(kind, _)| *kind != DataComponentKind::Food);
+            if defaults.len() < was && self.consume.is_none() {
+                defaults.retain(|(kind, _)| *kind != DataComponentKind::Consumable);
+            }
+        }
+        known.apply(&mut defaults);
+        defaults
+    }
+
     fn apply(&self, defaults: &mut Defaults) {
         if let Some(count) = self.max_stack_size {
             set(
@@ -388,6 +442,41 @@ mod tests {
             r#"{"rarity":"uncommon"}"#,
             &[Kind::Rarity],
         );
+    }
+
+    #[test]
+    fn a_pack_changes_the_games_own_items() {
+        let over = |item: ItemKind, json: &str| {
+            let properties: Properties = serde_json::from_str(json).unwrap();
+            let own = crate::defaults::vanilla(item).unwrap();
+            let defaults = properties.over(own);
+            assert!(defaults.is_sorted_by_key(|(kind, _)| *kind));
+            (defaults == own, defaults)
+        };
+        let (_, pie) = over(ItemKind::PumpkinPie, r#"{"max_stack_size":64}"#);
+        assert_eq!(read::<Food>(&pie), None);
+        assert_eq!(read::<Consumable>(&pie), None);
+        let drink = r#"{"max_stack_size":16,"consume":{"ticks":32,"animation":"drink",
+            "sound":"entity.generic.drink"}}"#;
+        let (_, potion) = over(ItemKind::Potion, drink);
+        assert_eq!(read(&potion), Some(MaxStackSize { count: 16 }));
+        assert!(read::<Consumable>(&potion).is_some());
+        // The export has a splash potion be drunk, which it can't be.
+        let (_, splash) = over(ItemKind::SplashPotion, drink);
+        assert_eq!(read::<Consumable>(&splash), None);
+        let (_, apple) = over(ItemKind::GoldenApple, r#"{"rarity":"rare"}"#);
+        assert_eq!(read(&apple), Some(Rarity::Rare));
+        let (_, sherd) = over(ItemKind::HeartPotterySherd, r#"{"max_stack_size":64}"#);
+        assert_eq!(read(&sherd), Some(Rarity::Common));
+        let shell = r#"{"max_stack_size":64,"max_damage":130,
+            "equipment":{"slot":"head","sound":"entity.shulker.close"}}"#;
+        let (_, shell) = over(ItemKind::ShulkerShell, shell);
+        assert!(read::<Equippable>(&shell).is_some());
+        assert_eq!(read(&shell), Some(MaxDamage { amount: 130 }));
+        // One that is the same stays as it is.
+        let bread = r#"{"max_stack_size":64,"food":{"nutrition":5,"saturation_modifier":0.6,
+            "always_edible":false},"consume":{"ticks":32,"animation":"eat","sound":"entity.generic.eat"}}"#;
+        assert!(over(ItemKind::Bread, bread).0);
     }
 
     #[test]

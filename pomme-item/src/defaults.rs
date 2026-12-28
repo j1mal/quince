@@ -83,9 +83,15 @@ pub fn prewarm() {
 
 /// `item`'s default components with their wire bytes, in component order.
 pub fn of(item: ItemKind) -> &'static [(DataComponentKind, Box<[u8]>)] {
-    table()
-        .get(item.to_u32() as usize)
-        .map_or_else(|| crate::modded::defaults(item), Vec::as_slice)
+    match vanilla(item) {
+        Some(own) => crate::modded::changed(item).unwrap_or(own),
+        None => crate::modded::defaults(item),
+    }
+}
+
+/// What the game itself gives a builtin item, whatever a pack makes of it.
+pub(crate) fn vanilla(item: ItemKind) -> Option<&'static [crate::modded::Own]> {
+    table().get(item.to_u32() as usize).map(Vec::as_slice)
 }
 
 /// The wire bytes of `item`'s default `kind`, if it has one.
