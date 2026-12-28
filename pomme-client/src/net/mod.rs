@@ -31,6 +31,7 @@ pub mod known_packs;
 mod legacy_environment;
 mod lifecycle_wire;
 mod locator;
+mod map_wire;
 pub mod old_items;
 mod player_info_wire;
 mod player_wire;
@@ -283,6 +284,7 @@ pub enum NetworkEvent {
         entity_id: i32,
         slots: Vec<(EquipmentSlot, ItemStack)>,
     },
+    Map(crate::world::maps::MapUpdate),
     Waypoint {
         operation: pomme_protocol::waypoint::WaypointOperation,
         waypoint: pomme_protocol::waypoint::TrackedWaypoint,

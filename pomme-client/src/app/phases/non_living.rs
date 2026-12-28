@@ -81,6 +81,7 @@ pub struct Frame<'a> {
     pub flames: super::flame::Flames,
     pub block_render: BlockRenderView<'a>,
     pub mesh_dispatcher: &'a MeshDispatcher,
+    pub maps: &'a crate::world::maps::Maps,
     /// The glowing outline's colour for an entity, by its glowing flag and
     /// UUID.
     pub outline: &'a dyn Fn(bool, uuid::Uuid) -> Option<u32>,
@@ -277,7 +278,9 @@ fn push_entity(
             }
             push_ground_item(out, renderer, e, pose, light(), outline);
         }
-        kind if is_item_frame(kind) => item_frame(out, renderer, e, relative, light(), outline),
+        kind if is_item_frame(kind) => {
+            item_frame(out, renderer, frame.maps, e, relative, light(), outline)
+        }
         _ if let Some(recording) = e.recording => {
             recorded(&mut out.quads, recording, e, relative, partial, light());
             if recording.living {
@@ -873,12 +876,12 @@ fn tnt_overlay(fuse: f32) -> [f32; 4] {
 }
 
 /// `ItemFrameRenderer.submit`: the frame model against the wall, then the
-/// item (a map draws as its item too: pomme keeps no map data).
-// TODO: maps in frames (`MapRenderer`, the `map=true` frame model and the
-// 1x1 box) once the client keeps `MapItemSavedData`.
+/// item or map.
+// TODO: the 1x1 box of a frame with a map.
 fn item_frame(
     out: &mut NonLivingRenders,
     renderer: &mut Renderer,
+    maps: &crate::world::maps::Maps,
     e: &NonLivingEntity,
     relative: Vec3,
     light: LightLevels,
@@ -891,7 +894,8 @@ fn item_frame(
         * Mat4::from_rotation_x(e.x_rot.to_radians())
         * Mat4::from_rotation_y((180.0 - e.y_rot).to_radians());
     if !e.is_invisible() {
-        let frame = renderer.item_frame_model(glow);
+        let map = e.item.as_ref().and_then(crate::world::maps::id_of);
+        let frame = renderer.item_frame_model(glow, map.is_some());
         let corner = Mat4::from_translation(Vec3::splat(-0.5));
         out.items
             .push(frame.submit(pose * corner, light, NO_OVERLAY, outline_color));
@@ -899,11 +903,15 @@ fn item_frame(
     let Some(stack) = &e.item else {
         return;
     };
+    let hung = (e.frame_rotation, glow, e.is_invisible());
+    if super::maps::framed(&mut out.quads, renderer, maps, stack, pose, hung, light) {
+        return;
+    }
     out.items.extend(framed_item(
         renderer,
         stack,
         pose,
-        (e.frame_rotation, glow, e.is_invisible()),
+        hung,
         light,
         outline_color,
     ));

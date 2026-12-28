@@ -36,6 +36,7 @@ impl Ids764 {
             i if i == self.disguised_chat_id => transcode_component(&mut cur, &mut out)
                 .and_then(|()| transcode_chat_type(&mut cur, &mut out)),
             i if i == self.player_info_id => transcode_player_info(&mut cur, &mut out),
+            i if i == self.map_item_data_id => transcode_map(&mut cur, &mut out),
             i if i == self.command_suggestions_id => transcode_suggestions(&mut cur, &mut out),
             _ => return None,
         };

@@ -7,6 +7,7 @@ use super::non_living::framed_item;
 use crate::app::phases::in_game::GameState;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, WorldLight};
+use crate::renderer::pipelines::custom_geometry::CustomQuad;
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
 use crate::world::block::model::Direction;
 use crate::world::framed_items::hung;
@@ -18,6 +19,7 @@ pub fn renders(
     game: &GameState,
     world_light: &WorldLight,
     renderer: &mut Renderer,
+    quads: &mut Vec<CustomQuad>,
     eye: DVec3,
     anchor: DVec3,
 ) -> Vec<ItemRenderInfo> {
@@ -34,14 +36,12 @@ pub fn renders(
             continue;
         };
         let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
-        items.extend(framed_item(
-            renderer,
-            &framed.stack,
-            pose((pos.corner() - anchor).as_vec3() + 0.5, frame.facing),
-            (i32::from(framed.rotation), frame.glows, frame.invisible),
-            light,
-            None,
-        ));
+        let pose = pose((pos.corner() - anchor).as_vec3() + 0.5, frame.facing);
+        let hung = (i32::from(framed.rotation), frame.glows, frame.invisible);
+        let stack = &framed.stack;
+        if !super::maps::framed(quads, renderer, &game.maps, stack, pose, hung, light) {
+            items.extend(framed_item(renderer, stack, pose, hung, light, None));
+        }
     }
     items
 }

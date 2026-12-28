@@ -333,6 +333,12 @@ pub(crate) fn decode_raw_game_packet(
     })
     .or_else(|| {
         claimed(
+            "map_item_data",
+            super::map_wire::handle_raw_map_packet(packet_id, payload, event_tx),
+        )
+    })
+    .or_else(|| {
+        claimed(
             "waypoint",
             super::waypoint_wire::handle_raw_waypoint_packet(packet_id, payload, event_tx),
         )
@@ -404,7 +410,7 @@ pub(crate) fn decode_raw_game_packet(
 
 /// Packets the client doesn't act on yet, skipped by id without decoding.
 // TODO: `cookie_request` expects a `cookie_response`, which pomme never
-// sends; the rest are features pomme lacks (world border, maps,
+// sends; the rest are features pomme lacks (world border,
 // ticking state, transfers, debug renderers and more).
 const IGNORED_PACKETS: &[&str] = &[
     "award_stats",
@@ -423,7 +429,6 @@ const IGNORED_PACKETS: &[&str] = &[
     "game_rule_values",
     "game_test_highlight_pos",
     "low_disk_space_warning",
-    "map_item_data",
     "mount_screen_open",
     "open_book",
     "player_combat_end",

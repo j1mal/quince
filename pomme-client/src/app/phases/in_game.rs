@@ -341,6 +341,7 @@ pub struct GameState {
     pub server_enforces_secure_chat: bool,
     /// Locator bar waypoints tracked by the server.
     pub waypoints: crate::world::waypoints::WaypointMap,
+    pub maps: crate::world::maps::Maps,
     /// Vanilla `Hud.toolHighlightTimer` / `lastToolHighlight` (see
     /// `tick_tool_highlight`).
     pub tool_highlight_timer: u32,
@@ -753,6 +754,7 @@ impl GameState {
             tab_list: TabList::new(),
             server_enforces_secure_chat: false,
             waypoints: crate::world::waypoints::WaypointMap::default(),
+            maps: Default::default(),
             tool_highlight_timer: 0,
             last_tool_highlight: pomme_item::ItemStack::Empty,
             action_bar: None,
@@ -6472,6 +6474,7 @@ pub fn update_game(
         )
     };
 
+    let mut framed_quads = Vec::new();
     if !benchmark_running {
         let (eye, anchor) = (
             gfx.renderer.camera_render_position(),
@@ -6489,6 +6492,7 @@ pub fn update_game(
             game,
             &world_light,
             &mut gfx.renderer,
+            &mut framed_quads,
             eye,
             anchor,
         ));
@@ -6529,6 +6533,7 @@ pub fn update_game(
             flames,
             block_render: game.block_registry.render_view(),
             mesh_dispatcher: &game.mesh_dispatcher,
+            maps: &game.maps,
             outline: &|glowing, uuid| {
                 outline(glowing, false, &|| {
                     scoreboard_name(&game.tab_list, uuid, None)
@@ -6550,6 +6555,7 @@ pub fn update_game(
     item_renders.extend(non_living.items);
     moving_block_renders.extend(non_living.moving_blocks);
     let mut custom_quads = non_living.quads;
+    custom_quads.append(&mut framed_quads);
     gfx.renderer.set_text_displays(non_living.text_displays);
     let anchor = gfx.renderer.camera_anchor();
     for info in &entity_renders {
@@ -7091,6 +7097,15 @@ pub fn update_game(
     } else {
         [held_stack(main_stack), held_stack(inventory.offhand())]
     };
+    let hand_maps = super::maps::in_hands(
+        &mut gfx.renderer,
+        &game.maps,
+        held_items.each_ref().map(Option::as_ref),
+        swing_progress,
+        core.menu.main_hand_right(),
+        player_light,
+    );
+    gfx.renderer.set_hand_maps(hand_maps);
     let (held_items, shown_hands, use_anim) =
         super::carried::in_hands(game, held_items, shown_hands, use_anim);
     let use_anim = super::carried::act(game, use_anim, !core.menu.main_hand_right(), partial_tick);
