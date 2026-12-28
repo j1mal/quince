@@ -121,8 +121,9 @@ Known problems:
   a longer hit and a higher step set by command; not each weapon. Slow falling and levitation move the player as in vanilla
   (2026-12-28; before, neither did anything): heights equal to the real client's on the same server to 0.1 block; in water and gliding only read.
 - Portstones and sharestones have their runes and warp stones, and the warp plate's screen its own name (2026-12-28; compared with the real client: portstones, lime and red
-  sharestones, one plate; the plate's arrows filling not watched). **Open, being done: blocks that show items show none**: campfire, Farmer's Delight's cutting board, stove and
-  skillet, Supplementaries' pedestal, item shelf and jar.
+  sharestones, one plate; the plate's arrows filling not watched). Food and other items lie on
+  campfires, stoves, skillets and cutting boards (compared with the real client, except the stoves of My Nether's, Twilight and Ender's Delight). **Open, being done:**
+  Supplementaries' pedestal, item shelf and jar still look empty, and cooking food gives off no smoke.
 - A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
