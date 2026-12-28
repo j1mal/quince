@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::Cursor;
 
+use pomme_protocol::wire::write_utf;
 use simdnbt::owned::{Nbt, NbtCompound};
 
 use super::NetworkEvent;
@@ -13,6 +14,7 @@ use crate::renderer::pipelines::entity_renderer::ArmorRenderInfo;
 
 const CHANNEL: &str = "curios:main";
 /// The messages' numbers, in the order Curios 5 registers them.
+const TOGGLE_RENDER: u8 = 4;
 const SYNC_STACK: u8 = 7;
 const SYNC_CURIOS: u8 = 9;
 const SYNC_RENDER: u8 = 13;
@@ -22,6 +24,8 @@ const COSMETIC: i32 = 1;
 const MAX_INDEX: i32 = 256;
 const MAX_KINDS: usize = 256;
 const MAX_WEARERS: usize = 4096;
+/// How many slots Curios' screen has beside the inventory by default.
+const SLOTS_OF_A_PAGE: usize = 48;
 
 /// One slot: its kind and place among those of that kind.
 type Slot = (String, i32);
@@ -51,7 +55,37 @@ pub enum Change {
 
 /// Everything one player has in Curios' slots.
 #[derive(Clone, Debug, Default)]
-pub struct Gear(BTreeMap<Slot, Worn>);
+pub struct Gear {
+    worn: BTreeMap<Slot, Worn>,
+    /// The kinds of slots, in the order a menu has them.
+    kinds: Vec<Kind>,
+}
+
+#[derive(Clone, Debug)]
+struct Kind {
+    id: String,
+    slots: i32,
+    /// Whether menus have it, and whether what is worn there can be hidden.
+    visible: bool,
+    toggles: bool,
+}
+
+/// The button beside a slot that shows or hides what is worn there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Eye {
+    slot: Slot,
+    pub hidden: bool,
+}
+
+impl Eye {
+    /// The channel and message that turn it over, which the server confirms.
+    pub fn press(&self) -> (&'static str, Vec<u8>) {
+        let mut data = vec![TOGGLE_RENDER];
+        write_utf(&mut data, &self.slot.0);
+        data.extend(self.slot.1.to_be_bytes());
+        (CHANNEL, data)
+    }
+}
 
 /// The gear of each player seen, by entity id.
 #[derive(Default)]
@@ -93,7 +127,7 @@ impl Wearers {
             .0
             .get(&entity)
             .into_iter()
-            .flat_map(|gear| gear.0.values());
+            .flat_map(|gear| gear.worn.values());
         slots
             .filter_map(|worn| {
                 let item = worn.item.as_ref().filter(|_| !worn.hidden);
@@ -101,17 +135,43 @@ impl Wearers {
             })
             .collect()
     }
+
+    /// The eye of each of `entity`'s slots, as many as a menu has at once;
+    /// some have none.
+    pub fn eyes(&self, entity: i32) -> Vec<Option<Eye>> {
+        let Some(gear) = self.0.get(&entity) else {
+            return Vec::new();
+        };
+        let kinds = gear.kinds.iter().filter(|kind| kind.visible);
+        let slots = kinds.flat_map(|kind| (0..kind.slots).map(move |index| (kind, index)));
+        slots
+            .take(SLOTS_OF_A_PAGE)
+            .map(|(kind, index)| {
+                let slot = (kind.id.clone(), index);
+                let hidden = gear.worn.get(&slot).is_some_and(|worn| worn.hidden);
+                kind.toggles.then_some(Eye { slot, hidden })
+            })
+            .collect()
+    }
 }
 
 impl Gear {
     fn change(&mut self, slot: Slot, change: impl FnOnce(&mut Worn)) {
-        if self.0.contains_key(&slot) || self.0.len() < MAX_KINDS * 8 {
-            change(self.0.entry(slot).or_default());
+        if self.worn.contains_key(&slot) || self.worn.len() < MAX_KINDS * 8 {
+            change(self.worn.entry(slot).or_default());
         }
     }
 
     /// Adds the slots of kind `id` from its handler's NBT.
     fn read(&mut self, id: &str, tag: &NbtCompound) {
+        let set = |name: &str| tag.byte(name) == Some(1);
+        let slots = tag.compound("Stacks").and_then(|stacks| stacks.int("Size"));
+        self.kinds.push(Kind {
+            id: id.to_owned(),
+            slots: slots.unwrap_or(0).clamp(0, MAX_INDEX),
+            visible: set("Visible"),
+            toggles: set("RenderToggle"),
+        });
         for (handler, cosmetic) in [("Stacks", false), ("Cosmetics", true)] {
             for item in entries(tag, handler, "Items") {
                 let Some(index) = item.int("Slot").filter(|at| (0..MAX_INDEX).contains(at)) else {
@@ -305,6 +365,43 @@ mod tests {
         assert!(shown(&wearers).is_empty());
         wearers.remove(&[3]);
         assert!(wearers.0.is_empty());
+    }
+
+    #[test]
+    fn eyes_follow_the_slots_in_the_servers_order() {
+        let kind = |visible: i8, toggles: i8, size: i32| {
+            let mut stacks = NbtCompound::new();
+            stacks.insert("Size", size);
+            let mut tag = NbtCompound::new();
+            tag.insert("Stacks", stacks);
+            tag.insert("Visible", visible);
+            tag.insert("RenderToggle", toggles);
+            tag
+        };
+        let mut gear = Gear::default();
+        gear.read("ring", &kind(1, 1, 2));
+        gear.read("secret", &kind(0, 1, 1));
+        gear.read("charm", &kind(1, 0, 1));
+        gear.read("back", &kind(1, 1, i32::MAX));
+        let mut wearers = Wearers::default();
+        assert!(wearers.eyes(3).is_empty());
+        wearers.apply(3, Change::All(gear));
+        let slot = ("ring".to_owned(), 1);
+        wearers.apply(3, Change::Hidden { slot, hidden: true });
+        let eyes = wearers.eyes(3);
+        assert_eq!(eyes.len(), SLOTS_OF_A_PAGE);
+        let of = |at: usize| {
+            eyes[at]
+                .as_ref()
+                .map(|eye| (&*eye.slot.0, eye.slot.1, eye.hidden))
+        };
+        assert_eq!(of(0), Some(("ring", 0, false)));
+        assert_eq!(of(1), Some(("ring", 1, true)));
+        assert_eq!(of(2), None);
+        assert_eq!(of(3), Some(("back", 0, false)));
+        let press = eyes[1].as_ref().map(Eye::press);
+        let data = [&[4, 4][..], b"ring", &[0, 0, 0, 1]].concat();
+        assert_eq!(press, Some(("curios:main", data)));
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! they change is another of its looks ([`state`]).
 
 mod choices;
+mod eyes;
 mod offers;
 mod press;
 mod scroll;
@@ -19,6 +20,7 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use pomme_item::ItemStack;
 
+pub use self::eyes::State as SlotEyes;
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
@@ -751,7 +753,8 @@ pub fn build(
             let scroll = screen.scroll.as_ref();
             // A setting's picture is drawn as the setting is now.
             let own = state.list.map(|(kind, _)| own_pictures(kind));
-            let own = own.unwrap_or_default();
+            let mut own = own.unwrap_or_default();
+            own.extend(state.eyes.pictures());
             let kept: Vec<Image>;
             let images = match own.is_empty() {
                 true => &shown.images,
@@ -775,6 +778,7 @@ pub fn build(
         (panel.rect(rect), panel.scale)
     });
     // Those over a list are described, with what they do, in the mod's file.
+    let eyes = view.eyes(state);
     if state.list.is_none() {
         view.buttons(state, slots);
     }
@@ -819,6 +823,9 @@ pub fn build(
         }
     }
     let (hovered, shown_cursor) = ctx.finish(cursor_item);
+    for eye in &eyes {
+        eye.push(elements, &panel);
+    }
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
     if let Some(lines) = tooltip.filter(|_| cursor_item.is_empty()) {
         common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
@@ -987,6 +994,7 @@ impl View<'_> {
         let shown = state.shown(self.screen);
         let over = shown.buttons.iter().find(|button| {
             self.panel.holds(self.cursor, button.rect)
+                && !state.eyes.replaces(button.rect)
                 && button.slot.is_none_or(|slot| {
                     self.cursor_item.is_empty() && slots.get(slot).is_none_or(ItemStack::is_empty)
                 })

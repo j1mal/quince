@@ -7,7 +7,7 @@ use pomme_item::ItemStack;
 use pomme_protocol::serverbound::GamePacket;
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
-use super::{RecordedScreen, choices, corner, offers, stock, tools};
+use super::{RecordedScreen, choices, corner, eyes, offers, stock, tools};
 use crate::net::old_items;
 use crate::position::BlockPos;
 
@@ -107,6 +107,8 @@ pub struct State {
     pub choices: choices::State,
     /// What is around that list.
     pub tools: tools::State,
+    /// The eyes beside its slots.
+    pub eyes: eyes::State,
     /// The list its mod's server sends, if it has one.
     pub list: Option<(&'static stock::Kind, &'static stock::Layout)>,
     pub stock: stock::State,

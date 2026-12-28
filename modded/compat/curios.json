@@ -3,5 +3,15 @@
   "player_in_menu": {
     "curios:curios_container_v2": [26, 8, 49, 70],
     "curios:curios_container": [26, 8, 49, 70]
+  },
+  "slot_eyes": {
+    "curios:curios_container_v2": {
+      "texture": "curios:textures/gui/inventory_revamp.png",
+      "first": 46,
+      "at": [11, -3, 8, 8],
+      "shown": [0.29296875, 0, 0.32421875, 0.03125],
+      "hidden": [0.32421875, 0, 0.35546875, 0.03125],
+      "says": "gui.curios.toggle"
+    }
   }
 }
