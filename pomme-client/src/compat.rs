@@ -122,6 +122,10 @@ pub const FILES: &[(&str, &str)] = &[
         "netherexp",
         include_str!("../../modded/compat/netherexp.json"),
     ),
+    (
+        "notenoughanimations",
+        include_str!("../../modded/compat/notenoughanimations.json"),
+    ),
     ("quark", include_str!("../../modded/compat/quark.json")),
     (
         "sereneseasons",

@@ -1558,6 +1558,15 @@ impl Renderer {
         *self.camera.position + self.camera.third_person_offset().as_dvec3()
     }
 
+    /// See [`EntityRenderer::arm_frames`].
+    pub fn arm_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<[glam::Mat4; 2]> {
+        self.entity_renderer.arm_frames(info, anchor)
+    }
+
     /// See [`EntityRenderer::limb_frames`].
     pub fn limb_frames(
         &self,

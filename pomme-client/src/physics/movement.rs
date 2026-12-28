@@ -562,7 +562,7 @@ pub(super) fn is_climbable_state(block_state_data: &BlockStateData, tags: &Block
     tags.contains("minecraft:climbable", block_state_data.id())
 }
 
-fn trapdoor_usable_as_ladder(
+pub(crate) fn trapdoor_usable_as_ladder(
     trapdoor_block_state_data: &BlockStateData,
     below_block_state_data: &BlockStateData,
 ) -> bool {

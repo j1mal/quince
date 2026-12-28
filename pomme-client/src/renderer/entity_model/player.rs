@@ -13,6 +13,7 @@ use pomme_item::components::ItemUseAnimation;
 use pomme_registry::builtin::ItemKind;
 
 use super::animation_utils::{animate_crossbow_charge, animate_crossbow_hold, bob_arms};
+use super::limb_poses::{Body, Doing};
 use super::piglin::{Parts, humanoid_attack};
 use super::{BakedEntityModel, HumanoidArmPose, ModelPose, PartAnim};
 use crate::physics::movement::mth_cos;
@@ -87,6 +88,19 @@ impl PlayerArmPose {
     }
 }
 
+/// How many ticks eating or drinking `stack` takes, if that is what using it
+/// is.
+fn ticks_to_eat(stack: &ItemStackData) -> Option<f32> {
+    let (animation, ticks) = match pomme_item::modded::held_use(stack.kind) {
+        Some(held) => (held.animation, held.ticks as f32),
+        None => {
+            let food = stack.component::<pomme_item::components::Consumable>()?;
+            (food.animation, (food.consume_seconds * 20.0).trunc())
+        }
+    };
+    matches!(animation, ItemUseAnimation::Eat | ItemUseAnimation::Drink).then_some(ticks)
+}
+
 /// What a player's hands do.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PlayerArms {
@@ -98,6 +112,12 @@ pub struct PlayerArms {
     pub carrying: Option<f32>,
     /// A mod's animation, in place of all the rest.
     pub action: Option<crate::entity::player_action::Playing>,
+    /// The hand that feeds the player, 0 for the main one.
+    pub eating: Option<usize>,
+    /// What moves its limbs in a pack with such a mod.
+    pub doing: Option<Doing>,
+    /// Which way a ladder turns its body, in degrees.
+    pub faces: Option<f32>,
 }
 
 impl PlayerArms {
@@ -122,6 +142,17 @@ impl PlayerArms {
             ticks_using_item: using.map_or(0.0, |(_, ticks)| ticks),
             carrying: None,
             action: None,
+            // A second bite right after the first reaches others as one long
+            // use, of which only the first shows.
+            eating: using
+                .filter(|&(hand, ticks)| {
+                    hands[hand]
+                        .and_then(ticks_to_eat)
+                        .is_some_and(|all| ticks < all)
+                })
+                .map(|(hand, _)| hand),
+            doing: None,
+            faces: None,
         }
     }
 
@@ -198,6 +229,7 @@ pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAni
             m.rot[arm] = held[i];
         }
     }
+    move_limbs(&mut m, &p, s);
     if let Some(reach) = s.arms.carrying {
         let reach = reach + if s.is_crouching { 0.2 } else { 0.0 };
         m.rot[p.right_arm] = glam::Vec3::new(-reach, 0.0, -0.05);
@@ -205,6 +237,34 @@ pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAni
     }
     play_action(model, &mut m, &p, s);
     m.emit(model)
+}
+
+/// Turns the limbs that what the player does moves.
+fn move_limbs(m: &mut ModelPose, p: &Parts, s: &PlayerState) {
+    let Some(mut doing) = s.arms.doing else {
+        return;
+    };
+    let main_right = !s.arms.left_handed;
+    doing.eating = s
+        .arms
+        .eating
+        .map(|hand| ((hand == 0) == main_right, s.arms.ticks_using_item));
+    let body = Body {
+        head: m.rot[p.head].truncate(),
+        arm_poses: [true, false].map(|right| s.arms.pose(right)),
+        swinging: (s.swing > 0.0).then_some(main_right),
+    };
+    for (right, arm, leg) in [
+        (true, p.right_arm, p.right_leg),
+        (false, p.left_arm, p.left_leg),
+    ] {
+        if let Some(turn) = doing.arm(right, &body) {
+            m.rot[arm] = turn;
+        }
+        if let Some(turn) = doing.leg(right) {
+            m.rot[leg] = turn;
+        }
+    }
 }
 
 /// Puts each part where a mod's animation has it.
@@ -321,6 +381,18 @@ mod tests {
         let holding = |left_handed| PlayerArms::new([Some(&sword), None], None, false, left_handed);
         assert_eq!(arms(&state(holding(false))), [-0.31415927, 0.0]);
         assert_eq!(arms(&state(holding(true))), [0.0, -0.31415927]);
+    }
+
+    #[test]
+    fn eating_ends_with_the_first_bite() {
+        let apple = ItemStackData::new(ItemKind::Apple, 1);
+        let eating =
+            |ticks| PlayerArms::new([None, Some(&apple)], Some((1, ticks)), false, false).eating;
+        assert_eq!(eating(31.0), Some(1));
+        assert_eq!(eating(32.0), None);
+        let bow = ItemStackData::new(ItemKind::Bow, 1);
+        let drawn = PlayerArms::new([Some(&bow), None], Some((0, 5.0)), false, false);
+        assert_eq!(drawn.eating, None);
     }
 
     #[test]
