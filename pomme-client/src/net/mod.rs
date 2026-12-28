@@ -261,6 +261,8 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    /// The map on this world's globes.
+    Globe(crate::world::globes::Map),
     /// What a machine of a mod built on LDLib changed.
     SyncedFields(Box<crate::world::block::synced::Changes>),
     PlayerAction(crate::entity::player_action::Message),

@@ -44,6 +44,8 @@ pub struct StoredBlockEntity {
     pub pot_wobble: Option<PotWobble>,
     /// A bell's last ring.
     pub ring: Option<crate::world::bell::Ring>,
+    /// A globe that is spinning.
+    pub spin: Option<super::globes::Spin>,
     /// A vault's display item and its spin.
     pub vault: Option<VaultDisplay>,
     /// What an item frame holds that a mod makes a block of.
@@ -89,6 +91,7 @@ impl StoredBlockEntity {
             spawner,
             pot_wobble: None,
             ring: None,
+            spin: None,
             vault,
             framed,
             shown,
@@ -121,6 +124,7 @@ impl StoredBlockEntity {
             .map(|new| old.and_then(|old| old.book).unwrap_or(new));
         self.pot_wobble = old.and_then(|old| old.pot_wobble);
         self.ring = old.and_then(|old| old.ring);
+        self.spin = old.and_then(|old| old.spin);
         if let (Some(vault), Some(old)) = (&mut self.vault, old.and_then(|old| old.vault.as_ref()))
         {
             vault.spin = old.spin;

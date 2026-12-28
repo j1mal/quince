@@ -10,7 +10,9 @@ pub mod chunk;
 pub mod clock;
 pub mod conduit;
 pub mod environment;
+pub mod flags;
 pub mod framed_items;
+pub mod globes;
 pub mod level;
 pub mod light;
 pub mod map_tints;
@@ -24,6 +26,7 @@ pub mod piston;
 pub mod seasons;
 pub mod shown_items;
 pub mod spawner;
+pub mod statues;
 pub mod tick_rate;
 pub mod waypoints;
 

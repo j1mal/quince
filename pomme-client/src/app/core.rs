@@ -2967,6 +2967,7 @@ impl AppCore {
                 }
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
+                NetworkEvent::Globe(map) => game.globe = Some(map),
                 NetworkEvent::PlayerAction(message) => {
                     game.player_actions.apply(message, game.tick_count);
                 }
@@ -3657,6 +3658,16 @@ impl AppCore {
                             game.sky_state.game_time as i64,
                         )
                         .or(entity.ring);
+                    } else if let Some(entity) = game
+                        .chunk_store
+                        .block_entities
+                        .get_mut(&pos)
+                        .filter(|entity| crate::world::globes::is_globe(entity.kind.to_str()))
+                    {
+                        let time = game.sky_state.game_time as i64;
+                        entity.spin =
+                            crate::world::globes::Spin::from_event(entity.spin, action_id, time)
+                                .or(entity.spin);
                     } else if action_id == 1 {
                         // Chest/shulker: the open-viewer count.
                         game.block_entity_anim.set_open_count(pos, action_parameter);

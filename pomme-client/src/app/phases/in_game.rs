@@ -468,6 +468,7 @@ pub struct GameState {
     pub carried: crate::net::carried::Carriers,
     pub quests: crate::net::waybound::Journal,
     pub waystones: crate::net::waystones::Known,
+    pub globe: Option<crate::world::globes::Map>,
     pub player_actions: crate::entity::player_action::Actions,
     pub seasons: crate::world::seasons::Seasons,
     /// What the mod's menu that opens next starts from.
@@ -681,6 +682,7 @@ impl GameState {
             carried: Default::default(),
             quests: Default::default(),
             waystones: Default::default(),
+            globe: None,
             player_actions: Default::default(),
             seasons: Default::default(),
             menu_data: Vec::new(),
@@ -6930,6 +6932,19 @@ pub fn update_game(
                     game.sky_state.game_time as i64,
                 );
             }
+            super::mod_blocks::push_figures(
+                &mut custom_quads,
+                (block_at(*pos), *pos, be),
+                &super::mod_blocks::Surroundings {
+                    globe: game.globe.as_ref(),
+                    tags: game.recipe_book.item_tags(),
+                    time: game.sky_state.game_time as i64,
+                    partial_tick,
+                },
+                (pos.corner() - anchor).as_vec3(),
+                block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                |far| block_entity_shown(pos, far) == Some(true),
+            );
             let block = block_at(*pos).id();
             if crate::world::block::tag_models::is_drawn(block)
                 && block_entity_shown(pos, 256.0) == Some(true)

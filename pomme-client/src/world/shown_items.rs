@@ -38,6 +38,9 @@ struct Rule {
     /// The properties the block must have.
     #[serde(default)]
     when: HashMap<String, String>,
+    /// Items it shows some other way.
+    #[serde(default)]
+    except: Vec<String>,
     /// An item it always shows.
     item: Option<String>,
     #[serde(default)]
@@ -339,6 +342,12 @@ impl Rule {
             let slot = slot.map_or(Some(at), |slot| usize::try_from(slot).ok())?;
             let stack = crate::net::old_items::of_tag(tag);
             Some(shown(slot, stack.as_present()?.clone()))
+        });
+        let kept = kept.filter(|it| {
+            !self
+                .except
+                .iter()
+                .any(|name| name == it.stack.kind.to_str())
         });
         let slots = self.slots.as_ref();
         let kept = kept.filter(|it| slots.is_none_or(|slots| slots.contains(&it.slot)));
