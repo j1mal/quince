@@ -114,7 +114,7 @@ struct Button<I> {
 
 /// Edges are left, top, right and bottom, on the screen and then in the
 /// texture.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 struct RowBar {
     texture: String,
     value: usize,
@@ -221,6 +221,26 @@ struct Bar {
     /// Shows at 0 too.
     idle: bool,
     bit: Option<u32>,
+}
+
+impl Row {
+    /// The recorder changes one number at a time, bit by bit. A number that
+    /// others are divided by then looks like lights, and so does one of two
+    /// whose division it didn't find: pictures as large as the result.
+    fn misread(&self, bar: &RowBar) -> bool {
+        const AROUND: f32 = 32.0;
+        let outside = |[left, top, right, bottom, ..]: [f32; 8]| {
+            left.min(top) < -AROUND || right > self.width + AROUND || bottom > self.height + AROUND
+        };
+        let of_number = |other: &&RowBar| other.bit.is_some() && other.value == bar.value;
+        bar.bit.is_some()
+            && (self.bars.iter().any(|other| other.max == Some(bar.value))
+                || self
+                    .bars
+                    .iter()
+                    .filter(of_number)
+                    .any(|other| outside(other.full)))
+    }
 }
 
 /// What fills a bar.
@@ -411,7 +431,7 @@ impl RecordedScreen {
             });
             u16::try_from(place).ok()
         };
-        let bars = row.bars.iter();
+        let bars = row.bars.iter().filter(|bar| !row.misread(bar));
         let bars = bars.filter_map(|bar| Bar::new(bar, place(&bar.texture)?));
         let bars = bars.collect();
         let mut read = |images: Vec<RowImage>| -> Vec<Image> {
@@ -1509,6 +1529,27 @@ mod tests {
 
     fn read(json: &str) -> RecordedScreen {
         RecordedScreen::new(serde_json::from_str(json).unwrap(), &mut Vec::new()).unwrap()
+    }
+
+    #[test]
+    fn what_divides_is_not_a_row_of_lights() {
+        let bars = |extra: &str| {
+            let screen = read(&format!(
+                r#"{{"width":100,"height":100,"slots":[[0,0,-1,true]],"images":[],"texts":[],
+                  "bars":[{{"texture":"a:b","value":2,"max":3,"full":[9,9,30,20,0,0,1,1]}}{extra}]}}"#
+            ));
+            screen.bars.len()
+        };
+        let light = |value: usize, bit: u32, right: f32| {
+            format!(
+                r#",{{"texture":"a:b","value":{value},"bit":{bit},"full":[9,9,{right},20,0,0,1,1]}}"#
+            )
+        };
+        // Two lights of their own number stay, those of the divisor don't.
+        assert_eq!(bars(&(light(0, 0, 20.0) + &light(0, 1, 30.0))), 3);
+        assert_eq!(bars(&(light(3, 0, 20.0) + &light(3, 1, 30.0))), 1);
+        // Neither do any of a number with one far outside the window.
+        assert_eq!(bars(&(light(0, 0, 20.0) + &light(0, 1, 900.0))), 1);
     }
 
     #[test]
