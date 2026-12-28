@@ -84,6 +84,8 @@ pub(super) struct MeshFace {
     uvs: [[f32; 2]; 4],
     /// A texture id, or `#slot` in the model's textures.
     texture: String,
+    /// Lit evenly, as what a block entity's renderer draws is.
+    even: bool,
 }
 
 /// What a custom loader adds to a [`ResolvedModel`].
@@ -368,13 +370,13 @@ pub(super) fn bake_mesh(
             uvs: face.uvs,
             texture: TextureId::intern(&texture),
             // Forge's `automatic_culling`.
-            cullface: facing.filter(|&facing| on_block_face(&positions, facing)),
+            cullface: facing.filter(|&facing| !face.even && on_block_face(&positions, facing)),
             tint: Tint::None,
             tint_index: None,
             shade_light: shade_face.map_or(1.0, |face| face.shade_light()),
             shade_face,
             emission: glow.0,
-            ambient_occlusion: resolved.ambient_occlusion,
+            ambient_occlusion: resolved.ambient_occlusion && !face.even,
         });
     }
 }
@@ -396,14 +398,17 @@ fn load_mesh(path: &str, flip_v: bool, inputs: &ModelInputs) -> Option<Vec<MeshF
     };
     let mesh = read(id.path)?;
     let folder = id.path.rsplit_once('/').map_or("", |(folder, _)| folder);
-    let materials = mesh
+    let materials: HashMap<_, _> = mesh
         .lines()
         .filter_map(|line| line.trim().strip_prefix("mtllib "))
         .filter_map(|name| read(&format!("{folder}/{}", name.trim())))
         .flat_map(|text| parse_materials(&text))
         .map(|(name, texture)| (name, super::super::recorded::dated(id.path, texture)))
         .collect();
-    Some(parse_mesh(&mesh, &materials, flip_v))
+    let mut faces = parse_mesh(&mesh, &materials, flip_v);
+    let even = super::super::recorded::is_renderers(id.path, materials.values());
+    faces.iter_mut().for_each(|face| face.even = even);
+    Some(faces)
 }
 
 /// Each material's texture.
@@ -478,6 +483,7 @@ fn parse_mesh(text: &str, materials: &HashMap<String, String>, flip_v: bool) -> 
                         positions: quad.map(|(position, _)| position),
                         uvs: quad.map(|(_, uv)| uv),
                         texture: texture.clone(),
+                        even: false,
                     });
                     next += 2;
                 }

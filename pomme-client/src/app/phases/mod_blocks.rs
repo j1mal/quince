@@ -136,8 +136,10 @@ pub fn push_figures(
         }
     };
     let nbt = &entity.nbt;
-    if let Some(look) = globes::globe(block, nbt, around.globe, entity.spin, now) {
-        if near(VIEW_DISTANCE) {
+    if globes::is_globe(block.id()) {
+        if near(VIEW_DISTANCE)
+            && let Some(look) = globes::globe(block, nbt, around.globe, entity.spin, now)
+        {
             push_look(look);
         }
     } else if let Some(shown) =
