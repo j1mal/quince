@@ -623,7 +623,7 @@ fn screens() -> &'static Screens {
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
-                for id in offers::textures() {
+                for id in offers::textures().into_iter().chain(eyes::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);
                     }
@@ -820,7 +820,13 @@ pub fn build(
         };
         if active {
             let item = slots.get(usize::from(num)).unwrap_or(&ItemStack::Empty);
-            ctx.slot(slot.x, y, item, None, num);
+            ctx.slot(
+                slot.x,
+                y,
+                item,
+                state.eyes.empty(usize::from(num), slot),
+                num,
+            );
         }
     }
     let (hovered, shown_cursor) = ctx.finish(cursor_item);

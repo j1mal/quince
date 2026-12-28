@@ -58,7 +58,7 @@ pub fn follow(game: &mut GameState, selected: u8) {
         return;
     };
     let (curios, player) = (&game.curios, game.player.entity_id);
-    state.eyes.follow(|| curios.eyes(player));
+    state.eyes.follow(|| curios.slots(player));
     let (follows, held) = screen.follows();
     if !follows && state.list.is_none() {
         return;

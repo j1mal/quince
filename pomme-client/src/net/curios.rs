@@ -17,6 +17,7 @@ const CHANNEL: &str = "curios:main";
 const TOGGLE_RENDER: u8 = 4;
 const SYNC_STACK: u8 = 7;
 const SYNC_CURIOS: u8 = 9;
+const SET_ICONS: u8 = 12;
 const SYNC_RENDER: u8 = 13;
 /// `SPacketSyncStack.HandlerType.COSMETIC`.
 const COSMETIC: i32 = 1;
@@ -41,6 +42,8 @@ struct Worn {
 /// What one message says.
 #[derive(Debug)]
 pub enum Change {
+    /// Of nobody: the picture in an empty slot of each kind, as `mod:path`.
+    Icons(HashMap<String, String>),
     All(Gear),
     Stack {
         slot: Slot,
@@ -70,6 +73,13 @@ struct Kind {
     toggles: bool,
 }
 
+/// A slot as a menu has it; some have no eye.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub eye: Option<Eye>,
+    pub icon: Option<String>,
+}
+
 /// The button beside a slot that shows or hides what is worn there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Eye {
@@ -89,15 +99,23 @@ impl Eye {
 
 /// The gear of each player seen, by entity id.
 #[derive(Default)]
-pub struct Wearers(HashMap<i32, Gear>);
+pub struct Wearers {
+    gear: HashMap<i32, Gear>,
+    icons: HashMap<String, String>,
+}
 
 impl Wearers {
     pub fn apply(&mut self, entity: i32, change: Change) {
-        if !self.0.contains_key(&entity) && self.0.len() >= MAX_WEARERS {
+        if let Change::Icons(icons) = change {
+            self.icons = icons;
             return;
         }
-        let gear = self.0.entry(entity).or_default();
+        if !self.gear.contains_key(&entity) && self.gear.len() >= MAX_WEARERS {
+            return;
+        }
+        let gear = self.gear.entry(entity).or_default();
         match change {
+            Change::Icons(_) => {}
             Change::All(all) => *gear = all,
             Change::Stack {
                 slot,
@@ -117,14 +135,14 @@ impl Wearers {
     /// Forgets what the entities `ids` wore.
     pub fn remove(&mut self, ids: &[i32]) {
         for id in ids {
-            self.0.remove(id);
+            self.gear.remove(id);
         }
     }
 
     /// What `CuriosLayer` draws on `entity`.
     pub fn shown(&self, entity: i32) -> Vec<ArmorRenderInfo> {
         let slots = self
-            .0
+            .gear
             .get(&entity)
             .into_iter()
             .flat_map(|gear| gear.worn.values());
@@ -136,10 +154,9 @@ impl Wearers {
             .collect()
     }
 
-    /// The eye of each of `entity`'s slots, as many as a menu has at once;
-    /// some have none.
-    pub fn eyes(&self, entity: i32) -> Vec<Option<Eye>> {
-        let Some(gear) = self.0.get(&entity) else {
+    /// `entity`'s slots, as many as a menu has at once.
+    pub fn slots(&self, entity: i32) -> Vec<Shown> {
+        let Some(gear) = self.gear.get(&entity) else {
             return Vec::new();
         };
         let kinds = gear.kinds.iter().filter(|kind| kind.visible);
@@ -149,7 +166,9 @@ impl Wearers {
             .map(|(kind, index)| {
                 let slot = (kind.id.clone(), index);
                 let hidden = gear.worn.get(&slot).is_some_and(|worn| worn.hidden);
-                kind.toggles.then_some(Eye { slot, hidden })
+                let eye = kind.toggles.then_some(Eye { slot, hidden });
+                let icon = self.icons.get(&kind.id).cloned();
+                Shown { eye, icon }
             })
             .collect()
     }
@@ -225,7 +244,7 @@ pub(super) fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
         return None;
     }
     let kind = byte(&mut cur)?;
-    if ![SYNC_STACK, SYNC_CURIOS, SYNC_RENDER].contains(&kind) {
+    if ![SYNC_STACK, SYNC_CURIOS, SET_ICONS, SYNC_RENDER].contains(&kind) {
         return None;
     }
     let read = read(&mut cur, kind).map(|(entity_id, change)| NetworkEvent::Curios {
@@ -236,6 +255,14 @@ pub(super) fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
 }
 
 fn read(cur: &mut Cursor<&[u8]>, kind: u8) -> Option<(i32, Change)> {
+    if kind == SET_ICONS {
+        let count = usize::try_from(int(cur)?).ok()?;
+        let mut icons = HashMap::new();
+        for _ in 0..count.min(MAX_KINDS) {
+            icons.insert(utf(cur)?.to_owned(), utf(cur)?.to_owned());
+        }
+        return Some((0, Change::Icons(icons)));
+    }
     let entity = int(cur)?;
     if kind == SYNC_CURIOS {
         let count = usize::try_from(int(cur)?).ok()?;
@@ -364,7 +391,7 @@ mod tests {
         );
         assert!(shown(&wearers).is_empty());
         wearers.remove(&[3]);
-        assert!(wearers.0.is_empty());
+        assert!(wearers.gear.is_empty());
     }
 
     #[test]
@@ -384,12 +411,19 @@ mod tests {
         gear.read("charm", &kind(1, 0, 1));
         gear.read("back", &kind(1, 1, i32::MAX));
         let mut wearers = Wearers::default();
-        assert!(wearers.eyes(3).is_empty());
+        assert!(wearers.slots(3).is_empty());
         wearers.apply(3, Change::All(gear));
         let slot = ("ring".to_owned(), 1);
         wearers.apply(3, Change::Hidden { slot, hidden: true });
-        let eyes = wearers.eyes(3);
-        assert_eq!(eyes.len(), SLOTS_OF_A_PAGE);
+        let mut icons = vec![0, 0, 0, 1, 4];
+        icons.extend(b"ring\x05a:b/c");
+        let icons = super::read(&mut Cursor::new(&icons), SET_ICONS);
+        wearers.apply(0, icons.unwrap().1);
+        let slots = wearers.slots(3);
+        assert_eq!(slots.len(), SLOTS_OF_A_PAGE);
+        let icon = |at: usize| slots[at].icon.as_deref();
+        assert_eq!((icon(1), icon(2)), (Some("a:b/c"), None));
+        let eyes: Vec<_> = slots.iter().map(|slot| slot.eye.clone()).collect();
         let of = |at: usize| {
             eyes[at]
                 .as_ref()

@@ -7,9 +7,10 @@ use std::sync::LazyLock;
 
 use pomme_protocol::serverbound::GamePacket;
 
-use super::{Image, State as Screen, View, place_of};
-use crate::net::curios::Eye;
-use crate::renderer::pipelines::menu_overlay::TooltipLine;
+use super::{Image, Slot, State as Screen, Text, View, place_of};
+use crate::net::curios::Shown;
+use crate::renderer::pipelines::menu_overlay::{SpriteId, TooltipLine};
+use crate::resources::ResourceId;
 use crate::ui::text::TextSpan;
 use crate::ui::{common, pack_tooltips};
 
@@ -26,34 +27,57 @@ struct Kind {
     hidden: [f32; 4],
     /// What it says, as a translation key.
     says: String,
+    /// Where the menu's name is.
+    title: [f32; 2],
+    /// The pictures empty slots may have; which kind of slot has which, the
+    /// server says.
+    icons: Vec<String>,
+}
+
+static KINDS: LazyLock<HashMap<String, Kind>> =
+    LazyLock::new(|| pack_tooltips::section("slot_eyes").unwrap_or_default());
+
+/// The texture of a picture on 1.20.1's block atlas.
+fn texture_of(icon: &str) -> Option<String> {
+    let (namespace, path) = icon.split_once(':')?;
+    Some(format!("{namespace}:textures/{path}.png"))
+}
+
+/// The images drawn here, for the screens' own list of them.
+pub fn textures() -> Vec<ResourceId> {
+    let icons = KINDS.values().flat_map(|kind| &kind.icons);
+    let id = |icon: &String| {
+        let name = texture_of(icon)?;
+        let (namespace, path) = name.split_once(':')?;
+        ResourceId::from_parts(namespace, path).ok()
+    };
+    icons.filter_map(id).collect()
 }
 
 #[derive(Default)]
 pub struct State {
     kind: Option<&'static Kind>,
-    /// Of each of those slots; empty until the server told of them.
-    eyes: Vec<Option<Eye>>,
+    /// Empty until the server told of them.
+    slots: Vec<Shown>,
 }
 
 impl State {
     pub fn of_menu(name: &str) -> Self {
-        static KINDS: LazyLock<HashMap<String, Kind>> =
-            LazyLock::new(|| pack_tooltips::section("slot_eyes").unwrap_or_default());
         Self {
             kind: KINDS.get(name),
-            eyes: Vec::new(),
+            slots: Vec::new(),
         }
     }
 
-    /// Takes the eyes as they are now, if the screen has any.
-    pub fn follow(&mut self, eyes: impl FnOnce() -> Vec<Option<Eye>>) {
+    /// Takes the slots as they are now, if the screen has eyes.
+    pub fn follow(&mut self, slots: impl FnOnce() -> Vec<Shown>) {
         if self.kind.is_some() {
-            self.eyes = eyes();
+            self.slots = slots();
         }
     }
 
     fn known(&self) -> Option<(&'static Kind, u16)> {
-        let kind = self.kind.filter(|_| !self.eyes.is_empty())?;
+        let kind = self.kind.filter(|_| !self.slots.is_empty())?;
         Some((kind, place_of(&kind.texture)?))
     }
 
@@ -63,6 +87,24 @@ impl State {
         known
             .flat_map(|(kind, texture)| [(texture, kind.shown), (texture, kind.hidden)])
             .collect()
+    }
+
+    /// The picture in the slot `num`, `slot`, while it is empty.
+    pub(super) fn empty(&self, num: usize, slot: &Slot) -> Option<SpriteId> {
+        let kind = self.kind?;
+        match slot.inventory {
+            Some(39) => Some(SpriteId::EmptyHelmet),
+            Some(38) => Some(SpriteId::EmptyChestplate),
+            Some(37) => Some(SpriteId::EmptyLeggings),
+            Some(36) => Some(SpriteId::EmptyBoots),
+            Some(40) => Some(SpriteId::EmptyShield),
+            Some(_) => None,
+            None => {
+                let shown = self.slots.get(num.checked_sub(kind.first)?)?;
+                let texture = texture_of(shown.icon.as_ref()?)?;
+                place_of(&texture).map(SpriteId::Recorded)
+            }
+        }
     }
 
     /// Whether the recording's button at `rect` is one.
@@ -78,10 +120,20 @@ impl View<'_> {
         let Some((kind, texture)) = state.eyes.known() else {
             return Vec::new();
         };
+        let [x, y] = kind.title;
+        let title = Text {
+            text: self.title.to_owned(),
+            x,
+            y,
+            color: 0x40_4040,
+            fact: None,
+            centred: false,
+        };
+        self.texts(&[title], state);
         let mut images = Vec::new();
         let slots = state.shown(self.screen).slots.iter().skip(kind.first);
-        for (slot, eye) in slots.zip(&state.eyes.eyes) {
-            let Some(eye) = eye.as_ref().filter(|_| slot.active) else {
+        for (slot, shown) in slots.zip(&state.eyes.slots) {
+            let Some(eye) = shown.eye.as_ref().filter(|_| slot.active) else {
                 continue;
             };
             let [x, y, w, h] = kind.at;
