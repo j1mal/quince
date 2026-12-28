@@ -244,6 +244,9 @@ pub struct EntityPreview {
     pub rect: [f32; 4],
     /// The entity, posed in the box by its `gui_pose`.
     pub info: EntityRenderInfo,
+    /// What else it has on it or in its hands, in the box's space.
+    pub blocks: Vec<pipelines::item_entity::ItemRenderInfo>,
+    pub quads: Vec<pipelines::custom_geometry::CustomQuad>,
 }
 
 /// An [`EntityPreview`] with its held items resolved: each one's item, arm
@@ -2974,13 +2977,20 @@ impl Renderer {
             self.particle_pipeline
                 .prepare(frame, &self.camera, particles);
             let camera = (self.camera_render_position() - self.camera.anchor()).as_vec3();
+            let shown = match &mode {
+                RenderMode::World {
+                    entity_preview: Some(shown),
+                    ..
+                } => &shown.preview.quads[..],
+                _ => &[],
+            };
             let (custom, game_time) = std::mem::take(&mut self.custom_quads);
             self.custom_geometry_pipeline.prepare(
                 &self.ctx.device,
                 frame,
                 camera,
                 &custom,
-                &self.hand_maps.quads,
+                [&self.hand_maps.quads, shown],
                 game_time,
             );
             let mut text = WorldTextVertices::default();
@@ -3472,6 +3482,7 @@ impl Renderer {
                             preview.view_proj,
                             preview.normal_basis,
                             &hands,
+                            &[],
                             &self.item_entity_pipeline,
                         );
                     }
@@ -3508,7 +3519,7 @@ impl Renderer {
                             hand: *hand,
                         })
                         .collect();
-                    if !hands.is_empty() {
+                    if !hands.is_empty() || !draw.preview.blocks.is_empty() {
                         // Already in the box's view space, where its items
                         // are lit.
                         self.held_item_pipeline.draw_preview(
@@ -3518,9 +3529,15 @@ impl Renderer {
                             view_proj,
                             glam::Mat3::IDENTITY,
                             &hands,
+                            &draw.preview.blocks,
                             &self.item_entity_pipeline,
                         );
                     }
+                    self.custom_geometry_pipeline.draw_in_gui(
+                        &mut pass,
+                        frame,
+                        &camera::CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light(),
+                    );
                     pass.set_scissor_rect(scissor);
                 }
 

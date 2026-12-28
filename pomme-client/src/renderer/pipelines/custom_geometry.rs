@@ -184,6 +184,11 @@ pub struct CustomGeometryPipeline {
     hand_runs: Vec<Run>,
     hand_sets: Vec<rhi::backend::BindGroup>,
     hand_buffers: Vec<rhi::backend::Buffer>,
+    /// What the entity in a screen's box has on it, in the space of
+    /// `gui_sets`' camera.
+    gui_runs: Vec<Run>,
+    gui_sets: Vec<rhi::backend::BindGroup>,
+    gui_buffers: Vec<rhi::backend::Buffer>,
     maps: super::map_pictures::MapPictures,
 }
 
@@ -222,6 +227,12 @@ impl CustomGeometryPipeline {
             std::mem::size_of::<CameraUniform>() as u64,
             "custom_geometry_hand",
         );
+        let (gui_sets, gui_buffers) = util::create_uniform_sets(
+            device,
+            camera_layout,
+            std::mem::size_of::<CameraUniform>() as u64,
+            "custom_geometry_gui",
+        );
         let vertices = super::item_entity::FrameArena::new(
             device,
             rhi::BufferUsages::VERTEX,
@@ -252,6 +263,9 @@ impl CustomGeometryPipeline {
             hand_runs: Vec::new(),
             hand_sets,
             hand_buffers,
+            gui_runs: Vec::new(),
+            gui_sets,
+            gui_buffers,
             maps: super::map_pictures::MapPictures::new(),
         };
         pipeline.reload_textures(device, resources);
@@ -454,14 +468,15 @@ impl CustomGeometryPipeline {
 
     /// Uploads `quads` by render type, the sorted ones far to near from the
     /// camera, as `sortOnUpload` orders them. `game_time` is
-    /// `Globals.GameTime`, which the portals scroll by. `held` stay in order.
+    /// `Globals.GameTime`, which the portals scroll by. `held` and
+    /// `in_gui` stay in order.
     pub fn prepare(
         &mut self,
         device: &rhi::backend::Device,
         frame: usize,
         camera: glam::Vec3,
         quads: &[CustomQuad],
-        held: &[CustomQuad],
+        [held, in_gui]: [&[CustomQuad]; 2],
         game_time: f32,
     ) {
         self.game_time = game_time;
@@ -486,9 +501,10 @@ impl CustomGeometryPipeline {
                 }
             })
         });
-        let mut vertices = Vec::with_capacity((order.len() + held.len()) * 6);
+        let mut vertices = Vec::with_capacity((order.len() + held.len() + in_gui.len()) * 6);
         self.runs = self.runs_of(order, &mut vertices);
         self.hand_runs = self.runs_of(held, &mut vertices);
+        self.gui_runs = self.runs_of(in_gui, &mut vertices);
         self.vertices.begin_frame(device, frame, vertices.len());
         self.vertices.push(frame, &vertices);
     }
@@ -534,6 +550,18 @@ impl CustomGeometryPipeline {
     ) {
         self.hand_buffers[frame].write(bytemuck::bytes_of(uniform));
         self.draw_runs(pass, frame, &self.hand_runs, self.hand_sets[frame]);
+    }
+
+    /// Draws what is on the entity in a screen's box, under `uniform`'s
+    /// camera.
+    pub fn draw_in_gui(
+        &mut self,
+        pass: &mut rhi::backend::RenderPassEncoder,
+        frame: usize,
+        uniform: &CameraUniform,
+    ) {
+        self.gui_buffers[frame].write(bytemuck::bytes_of(uniform));
+        self.draw_runs(pass, frame, &self.gui_runs, self.gui_sets[frame]);
     }
 
     fn draw_runs(
@@ -621,6 +649,8 @@ impl CustomGeometryPipeline {
         self.maps.destroy(device);
         util::destroy_buffers(device, &mut self.camera_buffers);
         util::destroy_buffers(device, &mut self.hand_buffers);
+        util::destroy_buffers(device, &mut self.gui_buffers);
+        util::destroy_bind_groups(device, self.gui_sets.drain(..));
         util::destroy_bind_groups(device, self.hand_sets.drain(..));
         self.vertices.destroy(device);
         self.sampler.destroy(device);

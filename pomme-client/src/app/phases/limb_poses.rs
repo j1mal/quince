@@ -271,7 +271,11 @@ pub fn hold(
         };
         let [main, off] = [left_handed, !left_handed].map(usize::from);
         let hands = [main, off].map(|arm| info.held_items[arm].as_ref().map(|stack| stack.kind));
-        let player = info.player_uuid.unwrap_or_default();
+        // The one in the inventory looks elsewhere than the one in the world.
+        let player = match info.player_uuid.unwrap_or_default() {
+            uuid if info.gui_pose.is_some() => uuid::Uuid::from_u128(!uuid.as_u128()),
+            uuid => uuid,
+        };
         doing.swapping = states.swap(player, tick, hands, partial_tick);
         doing.gliding = info.fall_flying.map(|glide| glide.speed_value);
         if info.is_sleeping {

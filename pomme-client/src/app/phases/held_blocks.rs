@@ -1,6 +1,6 @@
 //! Torches and lanterns that players hold as the blocks they are, for a pack
 //! with Amendments.
-// TODO: Supplementaries' candle holders, and the player in the inventory.
+// TODO: Supplementaries' candle holders.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
