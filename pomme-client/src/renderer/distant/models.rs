@@ -349,6 +349,8 @@ impl ModelFactory {
             // TODO: one colour stands for the whole wave.
             Tint::HueWave(wave) => ModelTint::Constant(to_bytes(wave.rgb(0, 0))),
             Tint::BiomeMix(mix) => ModelTint::Constant(to_bytes(int_to_rgb(mix.anywhere() as i32))),
+            // TODO: one colour stands for every biome's.
+            Tint::OfBiome(own) => ModelTint::Constant(to_bytes(int_to_rgb(own.anywhere() as i32))),
         };
         let is_fluid = data.is_fluid_block();
         // A block holding a fluid draws the fluid's model around it.
