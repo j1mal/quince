@@ -1,19 +1,24 @@
-//! What hangs in the item frames a mod makes blocks of. The frame itself is
-//! the block's model.
+//! What hangs in the item frames a mod makes blocks of, and the items mods
+//! show on their blocks. The block itself is its model.
 
 use glam::{DVec3, Mat4, Vec3};
 
 use super::non_living::framed_item;
 use crate::app::phases::in_game::GameState;
 use crate::renderer::Renderer;
-use crate::renderer::chunk::block_lighter::{self, WorldLight};
+use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
 use crate::renderer::pipelines::custom_geometry::CustomQuad;
+use crate::renderer::pipelines::entity_renderer::NO_OVERLAY;
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
+use crate::world::block::item_model::DisplayContext;
 use crate::world::block::model::Direction;
 use crate::world::framed_items::hung;
+use crate::world::shown_items::{self, Shown};
 
 /// As far as block entities are drawn here at all.
 const VIEW_DISTANCE: f64 = 256.0;
+/// `BlockEntityRenderer.getViewDistance`.
+const ITEM_DISTANCE: f64 = super::mod_blocks::VIEW_DISTANCE;
 
 pub fn renders(
     game: &GameState,
@@ -25,17 +30,24 @@ pub fn renders(
 ) -> Vec<ItemRenderInfo> {
     let mut items = Vec::new();
     for (pos, be) in game.chunk_store.block_entities.near(eye, VIEW_DISTANCE) {
-        let Some(framed) = &be.framed else {
-            continue;
-        };
         if pos.center().distance_squared(eye) >= VIEW_DISTANCE * VIEW_DISTANCE {
             continue;
         }
         let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
-        let Some(frame) = hung(game.block_registry.block_state_data(state)) else {
+        let block = game.block_registry.block_state_data(state);
+        let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
+        let near = pos.center().distance_squared(eye) < ITEM_DISTANCE * ITEM_DISTANCE;
+        let shown = near.then(|| shown_items::on(block, game.sky_state.game_time as i64));
+        for shown in shown.into_iter().flatten() {
+            let corner = Mat4::from_translation((pos.corner() - anchor).as_vec3());
+            items.extend(item(renderer, &shown, corner, light));
+        }
+        let Some(framed) = &be.framed else {
             continue;
         };
-        let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
+        let Some(frame) = hung(block) else {
+            continue;
+        };
         let pose = pose((pos.corner() - anchor).as_vec3() + 0.5, frame.facing);
         let hung = (i32::from(framed.rotation), frame.glows, frame.invisible);
         let stack = &framed.stack;
@@ -44,6 +56,24 @@ pub fn renders(
         }
     }
     items
+}
+
+/// `ItemRenderer.renderStatic` with the display of a frame.
+fn item(
+    renderer: &mut Renderer,
+    shown: &Shown<'_>,
+    corner: Mat4,
+    light: LightLevels,
+) -> Option<ItemRenderInfo> {
+    let (model, tints, fixed) = renderer.item_context_draw(shown.stack, DisplayContext::Fixed)?;
+    Some(ItemRenderInfo {
+        item_name: model,
+        outline_color: None,
+        tints,
+        model_matrix: corner * shown.pose * fixed,
+        light,
+        overlay: NO_OVERLAY,
+    })
 }
 
 /// The frame's own space about the middle of its block, its wall to the south,

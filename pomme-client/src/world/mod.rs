@@ -20,6 +20,7 @@ pub mod open_book;
 pub mod paintings;
 pub mod piston;
 pub mod seasons;
+pub mod shown_items;
 pub mod spawner;
 pub mod tick_rate;
 pub mod waypoints;

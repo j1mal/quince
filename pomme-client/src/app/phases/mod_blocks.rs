@@ -10,10 +10,13 @@ use crate::renderer::entity_model::pack_normal;
 use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
 };
+use crate::renderer::pipelines::entity_renderer::dye_color_tint;
 use crate::world::bell;
 use crate::world::block::BlockStateData;
+use crate::world::block_entity::DYE_COLOR_NAMES;
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
+use crate::world::shown_items::y_rot;
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -196,12 +199,33 @@ fn side_shade(normal: Vec3) -> u8 {
     (shade * 255.0) as u8
 }
 
-pub const WAYSTONE_RUNES: &str = "minecraft:textures/waystone_overlays/waystone_active.png";
-/// `WaystoneModel`'s box: its corner, its size, and its place on the sheet.
-const RUNES_FROM: Vec3 = vec3(-10.0, -48.0, -10.0);
-const RUNES_SIZE: Vec3 = vec3(20.0, 28.0, 20.0);
-const RUNES_AT: (f32, f32) = (144.0, 0.0);
+const WAYSTONE_RUNES: &str = "minecraft:textures/waystone_overlays/waystone_active.png";
+const SHARESTONE_RUNES: &str = "minecraft:textures/waystone_overlays/sharestone_color.png";
+const PORTSTONE_RUNES: &str = "minecraft:textures/waystone_overlays/portstone.png";
+/// Every sheet of runes, for the textures to load.
+pub const RUNES: [&str; 3] = [WAYSTONE_RUNES, SHARESTONE_RUNES, PORTSTONE_RUNES];
 const RUNES_SHEET: f32 = 256.0;
+
+/// The one box of a stone's model: its corner, its size, and its place on the
+/// sheet.
+struct RuneBox {
+    from: Vec3,
+    size: Vec3,
+    at: (f32, f32),
+}
+
+/// `WaystoneModel`'s.
+const WAYSTONE_BOX: RuneBox = RuneBox {
+    from: vec3(-10.0, -48.0, -10.0),
+    size: vec3(20.0, 28.0, 20.0),
+    at: (144.0, 0.0),
+};
+/// `SharestoneModel`'s and `PortstoneModel`'s.
+const STONE_BOX: RuneBox = RuneBox {
+    from: vec3(-14.0, 6.0, -14.0),
+    size: vec3(28.0, 52.0, 28.0),
+    at: (0.0, 0.0),
+};
 
 /// The glowing runes of the waystones the player has activated, as
 /// `WaystoneRenderer` draws them.
@@ -231,19 +255,49 @@ pub fn push_waystones<'a>(
         if property("half") != Some("lower") {
             continue;
         }
-        // `Direction.toYRot`.
-        let turn: f32 = match property("facing") {
-            Some("west") => 90.0,
-            Some("north") => 180.0,
-            Some("east") => 270.0,
-            _ => 0.0,
-        };
+        let turn = y_rot(property("facing"));
         let pose = Mat4::from_translation((corner - anchor).as_vec3() + vec3(0.5, 0.0, 0.5))
             * Mat4::from_rotation_y(turn.to_radians())
             * Mat4::from_rotation_x(PI)
             * Mat4::from_scale(Vec3::splat(0.5 * 1.05 / 16.0));
-        push_runes(quads, texture, pose, color);
+        push_runes(quads, texture, &WAYSTONE_BOX, pose, color);
     }
+}
+
+/// The glowing runes of `block`, if it is a sharestone or a portstone, as
+/// `SharestoneRenderer` and `PortstoneRenderer` draw them.
+pub fn push_stone(quads: &mut Vec<CustomQuad>, block: &BlockStateData, corner: Vec3, time: i64) {
+    let Some((sheet, color)) = stone_runes(block.id(), time) else {
+        return;
+    };
+    let property = |name| block.properties().get(name);
+    let Some(texture) = crate::entity::recorded::texture_index(sheet) else {
+        return;
+    };
+    if property("half") != Some("lower") {
+        return;
+    }
+    let pose = Mat4::from_translation(corner + vec3(0.5, 0.0, 0.5))
+        * Mat4::from_rotation_y(-y_rot(property("facing")).to_radians())
+        * Mat4::from_rotation_x(PI)
+        * Mat4::from_translation(vec3(0.0, -2.0, 0.0))
+        * Mat4::from_scale(Vec3::splat(0.5 * 1.01 / 16.0));
+    push_runes(quads, texture, &STONE_BOX, pose, color);
+}
+
+/// The sheet and the colour of a sharestone's or a portstone's runes; the
+/// plain sharestone has none.
+fn stone_runes(block: &str, time: i64) -> Option<(&'static str, [u8; 3])> {
+    let stone = block.strip_prefix("waystones:")?;
+    if stone == "portstone" {
+        let bright = 0.7 + (time as f64 / 32.0).sin().abs() * (1.0 - 0.7);
+        return Some((PORTSTONE_RUNES, [(bright * 255.0) as u8; 3]));
+    }
+    let dye = stone.strip_suffix("_sharestone")?;
+    let dye = DYE_COLOR_NAMES.iter().position(|name| *name == dye)?;
+    let color = dye_color_tint(dye as u8);
+    let color = [0, 1, 2].map(|i| (color[i] * 255.0).round() as u8);
+    Some((SHARESTONE_RUNES, color))
 }
 
 /// `WaystoneStyles`' rune colours; `None` if `block` isn't a waystone.
@@ -257,9 +311,15 @@ fn rune_color(block: &str) -> Option<[u8; 3]> {
 }
 
 /// `ModelPart.Cube` for the one box.
-fn push_runes(quads: &mut Vec<CustomQuad>, texture: u16, pose: Mat4, [r, g, b]: [u8; 3]) {
-    let (from, size) = (RUNES_FROM, RUNES_SIZE);
-    let (u, v) = RUNES_AT;
+fn push_runes(
+    quads: &mut Vec<CustomQuad>,
+    texture: u16,
+    shape: &RuneBox,
+    pose: Mat4,
+    [r, g, b]: [u8; 3],
+) {
+    let (from, size) = (shape.from, shape.size);
+    let (u, v) = shape.at;
     let corner = |x: f32, y: f32, z: f32| pose.transform_point3(from + size * vec3(x, y, z));
     let [a, b0, c, d] = [
         corner(0., 0., 0.),
@@ -304,6 +364,17 @@ fn push_runes(quads: &mut Vec<CustomQuad>, texture: u16, pose: Mat4, [r, g, b]: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stones_runes_have_its_colour() {
+        let red = Some((SHARESTONE_RUNES, [0xB0, 0x2E, 0x26]));
+        assert_eq!(stone_runes("waystones:red_sharestone", 9), red);
+        assert_eq!(stone_runes("waystones:sharestone", 9), None);
+        assert_eq!(stone_runes("waystones:waystone", 9), None);
+        // From seven tenths of the light to all of it.
+        let bright = |time| stone_runes("waystones:portstone", time).unwrap().1[0];
+        assert_eq!((bright(0), bright(50)), (178, 254));
+    }
 
     #[test]
     fn a_painting_hangs_on_the_wall_behind_it() {

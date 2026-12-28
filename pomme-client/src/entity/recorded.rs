@@ -740,8 +740,9 @@ fn recordings() -> &'static Recordings {
         };
         let mut all = Recordings::load(&pack.root().join("entities").join("entities.json"));
         all.worn = AllWorn::load(pack.root(), &mut all.textures);
-        all.textures
-            .index(crate::app::phases::mod_blocks::WAYSTONE_RUNES);
+        for runes in crate::app::phases::mod_blocks::RUNES {
+            all.textures.index(runes);
+        }
         all
     });
     &ALL

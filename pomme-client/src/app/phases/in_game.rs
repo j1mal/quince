@@ -6907,6 +6907,14 @@ pub fn update_game(
                     );
                 }
             }
+            if block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true) {
+                super::mod_blocks::push_stone(
+                    &mut custom_quads,
+                    block_at(*pos),
+                    (pos.corner() - anchor).as_vec3(),
+                    game.sky_state.game_time as i64,
+                );
+            }
             let block = block_at(*pos).id();
             if crate::world::block::tag_models::is_drawn(block)
                 && block_entity_shown(pos, 256.0) == Some(true)
