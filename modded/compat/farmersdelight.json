@@ -1,4 +1,5 @@
 {
+  "sign_kinds": { "wood": "canvas", "ink": 0.6, "down": 1 },
   "shown_items": [
     {
       "entities": [

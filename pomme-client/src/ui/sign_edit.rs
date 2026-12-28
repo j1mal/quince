@@ -15,6 +15,7 @@ use crate::ui::common::{
 use crate::ui::container::push_transparent_background;
 use crate::ui::text_edit::{SystemClipboard, TextFieldHelper, TextInputEvent, caret_visible};
 use crate::world::block_entity::{SignBlock, SignText};
+use crate::world::sign_looks::typed_ink;
 
 pub struct SignEditState {
     pub pos: BlockPos,
@@ -39,7 +40,7 @@ impl SignEditState {
             messages,
             line: 0,
             field,
-            text_color: rgb(text.ink_color()),
+            text_color: rgb(typed_ink(text)),
             cursor_blink_start: Instant::now(),
         }
     }

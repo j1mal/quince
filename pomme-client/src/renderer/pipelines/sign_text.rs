@@ -13,6 +13,7 @@ use crate::ui::common::rgb;
 use crate::ui::font::GlyphMap;
 use crate::ui::text::{TextSpan, font_spans, format_component_spans};
 use crate::world::block_entity::{SignBlock, SignText};
+use crate::world::sign_looks;
 
 /// A sign to draw (vanilla `SignRenderState`).
 pub struct SignRenderInfo {
@@ -44,12 +45,21 @@ pub struct SignFace {
 impl SignFace {
     /// `outline_visible` is `AbstractSignRenderer.isOutlineVisible`.
     pub fn new(text: &SignText, outline_visible: bool) -> Self {
-        let ink = rgb(text.ink_color());
+        Self::with_inks(text, (text.ink_color(), text.dark_color()), outline_visible)
+    }
+
+    /// Text on a sign, which a pack's mods may have in other colours.
+    pub fn of(text: &SignText, block: SignBlock, front: bool, outline_visible: bool) -> Self {
+        Self::with_inks(text, sign_looks::inks(text, block, front), outline_visible)
+    }
+
+    fn with_inks(text: &SignText, (ink, dark): (u32, u32), outline_visible: bool) -> Self {
+        let ink = rgb(ink);
         Self {
             lines: std::array::from_fn(|i| format_component_spans(&text.messages[i], ink)),
             glowing: text.has_glowing_text,
             outline: (text.has_glowing_text && (text.is_black() || outline_visible))
-                .then(|| rgb(text.dark_color())),
+                .then(|| rgb(dark)),
         }
     }
 }
@@ -101,7 +111,7 @@ pub fn push_signs(
                 let shown = crate::ui::chat::wrap_spans(&line, block.max_text_line_width(), &width)
                     .swap_remove(0);
                 let x1 = -((spans_width(&shown, glyph_map) as i32 / 2) as f32);
-                let y = i as f32 * line_height - midpoint;
+                let y = i as f32 * line_height - midpoint + sign_looks::lines_down(block);
                 push_line(verts, glyph_map, &shown, (x1, y), face.outline, m, light);
             }
         }
@@ -198,6 +208,9 @@ fn push_page(
 /// `StandingSignRenderer.textTransformation` and
 /// `HangingSignRenderer.textTransformation`, block-local.
 fn text_transformation(block: SignBlock, front: bool) -> Mat4 {
+    if let Some(place) = sign_looks::text_place(block, front) {
+        return place * text_scale(0.010416667);
+    }
     let flip = if front {
         Mat4::IDENTITY
     } else {
@@ -208,8 +221,9 @@ fn text_transformation(block: SignBlock, front: bool) -> Mat4 {
     } else {
         (Vec3::new(0.0, 0.33333334, 0.046666667), 0.010416667)
     };
-    block.base_transformation()
-        * flip
-        * Mat4::from_translation(offset)
-        * Mat4::from_scale(Vec3::new(scale, -scale, scale))
+    block.base_transformation() * flip * Mat4::from_translation(offset) * text_scale(scale)
+}
+
+fn text_scale(scale: f32) -> Mat4 {
+    Mat4::from_scale(Vec3::new(scale, -scale, scale))
 }

@@ -33,6 +33,7 @@ pub mod piston;
 pub mod records;
 pub mod seasons;
 pub mod shown_items;
+pub mod sign_looks;
 pub mod spawner;
 pub mod statues;
 pub mod tick_rate;
