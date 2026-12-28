@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-27. Keep this short and true: it is what the next session starts from.
+Updated 2026-12-28. Keep this short and true: it is what the next session starts from.
 
 **Goal 1, main priority (owner, 2026-12-27):** finish the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server:
 completable first, then comfort and looks.
@@ -227,6 +227,15 @@ contraptions don't draw), Farmer's Delight, Macaw's Furniture, Supplementaries, 
 Sophisticated Storage (barrels only).
 
 ## Next
+
+**Unfinished branches** (2026-12-28, none is in `main`; each needs a rebase and the full checks):
+- `feat/shulkers` (597cb65d): a model that opens, blocks and pushes, seen beside the real client in three colours. **Bug:** standing on one while it opens,
+  the player falls into it in two runs of three. Suspect, not proven: the player is up to 0.00004 of a block below the lid, and the collision check allows
+  0.0000001. Not looked at: the slide after a teleport, one that shoots, the other 14 colours, recoloured or renamed ones.
+- `feat/camels` (be089f61): model and animations, never seen in game.
+- `feat/gtm-screens` (b0ac2245): GregTech's machine screens and tank fluids, not looked at in game.
+
+After these: frogs, snowflakes in powder snow, other mods' mounts, effects on a mount.
 
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up. A scripted player got to iron tools without them in one world (2026-12-27).
