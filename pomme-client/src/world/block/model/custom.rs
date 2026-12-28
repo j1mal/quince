@@ -360,7 +360,9 @@ pub(super) fn bake_mesh(
             None => face.positions,
         };
         let facing = direction_from_positions(&positions);
-        let shade_face = Some(facing.unwrap_or(Direction::Up));
+        let (glow, texture) = super::super::recorded::glow(texture);
+        let shaded = glow == LightLevels::new(0, 0);
+        let shade_face = shaded.then_some(facing.unwrap_or(Direction::Up));
         quads.push(BakedQuad {
             positions,
             uvs: face.uvs,
@@ -371,7 +373,7 @@ pub(super) fn bake_mesh(
             tint_index: None,
             shade_light: shade_face.map_or(1.0, |face| face.shade_light()),
             shade_face,
-            emission: 0,
+            emission: glow.0,
             ambient_occlusion: resolved.ambient_occlusion,
         });
     }
@@ -399,6 +401,7 @@ fn load_mesh(path: &str, flip_v: bool, inputs: &ModelInputs) -> Option<Vec<MeshF
         .filter_map(|line| line.trim().strip_prefix("mtllib "))
         .filter_map(|name| read(&format!("{folder}/{}", name.trim())))
         .flat_map(|text| parse_materials(&text))
+        .map(|(name, texture)| (name, super::super::recorded::dated(id.path, texture)))
         .collect();
     Some(parse_mesh(&mesh, &materials, flip_v))
 }

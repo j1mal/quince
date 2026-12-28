@@ -6703,9 +6703,17 @@ pub fn update_game(
                     return None;
                 }
                 let banner = crate::world::block_entity::BannerBlock::of(id, props);
-                let skull = crate::world::block_entity::SkullBlock::of(id, props);
+                let skull = crate::world::block_entity::SkullBlock::of(id, props)
+                    .map(|skull| (skull, skull.transformation()))
+                    .or_else(|| {
+                        let blocks = game.block_registry.render_view().block_state_table();
+                        crate::world::candle_skulls::skull(blocks, block_state_data, &be.nbt)
+                    });
+                if be.kind == BlockEntityKind::Skull && skull.is_none() {
+                    return None;
+                }
                 let head_skin = skull
-                    .filter(|skull| skull.kind == SkullKind::Player)
+                    .filter(|(skull, _)| skull.kind == SkullKind::Player)
                     .and(be.owner.as_ref())
                     .and_then(|owner| {
                         head_owners.push(owner);
@@ -6735,7 +6743,10 @@ pub fn update_game(
                         .collect(),
                     }
                 };
-                let variant = block_entity::variant_for_block(be.kind, id, props);
+                let variant = skull.map_or_else(
+                    || block_entity::variant_for_block(be.kind, id, props),
+                    |(skull, _)| skull.kind.index(),
+                );
                 let yaw = block_entity::yaw_for_block(be.kind, props);
                 let openness_at = |p: &BlockPos| {
                     game.block_entity_anim
@@ -6776,8 +6787,10 @@ pub fn update_game(
                             .or_else(|| {
                                 banner.map(|banner| (banner.model_index(), banner.transformation()))
                             })
+                            .or_else(|| skull.map(|(skull, place)| (skull.kind.index(), place)))
                             .or_else(|| {
-                                skull.map(|skull| (skull.kind.index(), skull.transformation()))
+                                (be.kind == BlockEntityKind::CopperGolemStatue)
+                                    .then(|| crate::world::block_entity::golem_statue(props))
                             })
                             .or_else(|| {
                                 (be.kind == BlockEntityKind::DecoratedPot)

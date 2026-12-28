@@ -361,6 +361,22 @@ const TRAPPED_CHEST_TEXTURES: &[&[ResourceId]] = chest_textures!("trapped");
 const ENDER_CHEST_TEXTURES: &[&[ResourceId]] =
     &[&[resource_id!("minecraft:textures/entity/chest/ender.png")]];
 
+/// `CopperGolemOxidationLevels`.
+const GOLEM_TEXTURES: &[&[ResourceId]] = &[
+    &[resource_id!(
+        "minecraft:textures/entity/copper_golem/copper_golem.png"
+    )],
+    &[resource_id!(
+        "minecraft:textures/entity/copper_golem/exposed_copper_golem.png"
+    )],
+    &[resource_id!(
+        "minecraft:textures/entity/copper_golem/weathered_copper_golem.png"
+    )],
+    &[resource_id!(
+        "minecraft:textures/entity/copper_golem/oxidized_copper_golem.png"
+    )],
+];
+
 /// `EnchantTableRenderer.BOOK_TEXTURE`.
 const BOOK_TEXTURES: &[&[ResourceId]] = &[&[resource_id!(
     "minecraft:textures/entity/enchantment/enchanting_table_book.png"
@@ -585,6 +601,13 @@ pub fn variant_for_block(
                 .map_or(0, |sign| modded_signs::texture_variant(sign.wood))
         }
         BlockEntityKind::Skull => SkullKind::from_block(name).map_or(0, |(kind, _)| kind.index()),
+        // Waxing keeps the look.
+        BlockEntityKind::CopperGolemStatue => match name.strip_prefix("waxed_").unwrap_or(name) {
+            "exposed_copper_golem_statue" => 1,
+            "weathered_copper_golem_statue" => 2,
+            "oxidized_copper_golem_statue" => 3,
+            _ => 0,
+        },
         _ => 0,
     }
 }
@@ -699,6 +722,12 @@ fn base_kind_definitions() -> Vec<KindDef> {
                 .map(block_entity_model::bake_skull_model)
                 .into(),
             tex_variants: SKULL_TEXTURES,
+            tex_size: 64,
+        },
+        KindDef {
+            kind: BlockEntityKind::CopperGolemStatue,
+            models: crate::renderer::golem_statue_model::bake(),
+            tex_variants: GOLEM_TEXTURES,
             tex_size: 64,
         },
         KindDef {

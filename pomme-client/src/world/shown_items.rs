@@ -669,7 +669,7 @@ impl<'a> Around<'a> {
 }
 
 /// `BlockPos.asLong`.
-fn as_long(at: BlockPos) -> i64 {
+pub(super) fn as_long(at: BlockPos) -> i64 {
     let side = |at: i32| i64::from(at) & 0x3FF_FFFF;
     side(at.x) << 38 | side(at.z) << 12 | i64::from(at.y) & 0xFFF
 }

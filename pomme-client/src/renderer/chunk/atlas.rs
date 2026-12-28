@@ -753,7 +753,8 @@ fn load_source(name: &str, inputs: &AtlasInputs, retain_alpha_mask: bool) -> Sou
     };
     let image = match resource {
         Some(resource) => util::load_resource_png(&resource.content),
-        None => inputs.trims.sprite(name, trimmed),
+        None => (inputs.trims.sprite(name, trimmed))
+            .or_else(|| crate::world::block::recorded::sum(name, trimmed)),
     };
     match image {
         Some((data, width, height)) => {
@@ -816,6 +817,7 @@ pub(crate) fn atlas_texture_names(
         .chain(generated_item_textures.iter().copied())
         .chain(particle::atlas_sprites())
         .chain(crate::world::cauldrons::atlas_sprites())
+        .chain(crate::world::candle_skulls::atlas_sprites())
         .chain(FluidModel::sprites())
         .collect();
     (texture_names, generated_item_textures)

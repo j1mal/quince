@@ -11,12 +11,15 @@ use pomme_block::BlockState;
 use simdnbt::owned::NbtCompound;
 
 use super::block::BlockStateTable;
-use super::block::model::TextureId;
+use super::block::model::{BakedQuad, TextureId};
+use super::shown_items::y_rot;
 use crate::compat::FILES;
+use crate::position::BlockPos;
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Mimic {
+    #[serde(default)]
     shows: Vec<Part>,
     /// Colours the block's own model.
     paint: Option<Paint>,
@@ -31,6 +34,19 @@ struct Mimic {
     at_wall: bool,
     #[serde(default)]
     boards: Vec<Board>,
+    form: Option<Form>,
+}
+
+/// Blocks drawn by rules of their own.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+enum Form {
+    /// [`super::book_piles`].
+    Books,
+    /// [`super::candle_skulls`].
+    CandleSkull,
+    /// The model of a head's item, turned as `SkullBlockRenderer` does.
+    Head(String),
 }
 
 /// One of a sign post's arrows: `Active`, `Yaw`, `Left` and `WoodType` in the
@@ -90,12 +106,13 @@ pub struct LooseModel {
 }
 
 /// What to draw for one block, beside its own model.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Shown {
     /// Each with its place in the block, unless it fills it.
     pub blocks: Vec<(BlockState, Option<Mat4>)>,
     /// Models no block has, by [`loose_models`]' names.
     pub models: Vec<LooseModel>,
+    pub quads: Vec<BakedQuad>,
     /// A texture of its own, and the block whose texture replaces it.
     pub paint: Option<(TextureId, BlockState)>,
 }
@@ -137,8 +154,15 @@ pub fn loose_models(files: impl Iterator<Item = String>) -> Vec<String> {
     });
     let mut models: Vec<_> = MIMICS
         .values()
-        .flat_map(|mimic| mimic.models.values().cloned())
+        .flat_map(|mimic| {
+            let head = match &mimic.form {
+                Some(Form::Head(model)) => Some(model),
+                _ => None,
+            };
+            mimic.models.values().chain(head).cloned()
+        })
         .chain(boards)
+        .chain(super::book_piles::models().filter(|_| any()))
         .collect();
     models.sort();
     models.dedup();
@@ -181,7 +205,12 @@ fn board(board: &Board, nbt: &NbtCompound) -> Option<LooseModel> {
 }
 
 /// What the block `state` shows, `nbt` being its block entity's.
-pub fn shown(blocks: BlockStateTable, state: BlockState, nbt: &NbtCompound) -> Option<Shown> {
+pub fn shown(
+    blocks: BlockStateTable,
+    state: BlockState,
+    pos: BlockPos,
+    nbt: &NbtCompound,
+) -> Option<Shown> {
     let data = blocks.block_state_data(state);
     let mimic = MIMICS.get(data.id())?;
     let state_at = |key: &str| {
@@ -206,6 +235,31 @@ pub fn shown(blocks: BlockStateTable, state: BlockState, nbt: &NbtCompound) -> O
             .collect(),
         ..Shown::default()
     };
+    match &mimic.form {
+        Some(Form::Books) => {
+            let books = data.properties().get("books");
+            let books = books.and_then(|books| books.parse().ok()).unwrap_or(1);
+            let facing = data.properties().get("facing");
+            let yaw = facing.map(|facing| (180.0 - y_rot(Some(facing))).to_radians());
+            result.models = super::book_piles::shown(nbt, pos, books, yaw);
+        }
+        Some(Form::CandleSkull) => {
+            if let Some((candle, at, wax)) = super::candle_skulls::candle(blocks, data, nbt) {
+                result.blocks.push((candle, Some(at)));
+                result.quads = wax;
+            }
+        }
+        Some(Form::Head(model)) => {
+            let steps = data.properties().get("rotation");
+            let steps: f32 = steps.and_then(|steps| steps.parse().ok()).unwrap_or(0.0);
+            result.models.push(LooseModel {
+                id: model.clone(),
+                pose: head_pose(steps),
+                shaded: true,
+            });
+        }
+        None => {}
+    }
     let middle = mimic.at_wall && data.properties().get("face") != Some("wall");
     // The block's centre moved and turned, for one that faces north.
     let pose = |[x, y, z]: [f32; 3], size: f32, turned: bool| {
@@ -271,6 +325,15 @@ pub fn shown(blocks: BlockStateTable, state: BlockState, nbt: &NbtCompound) -> O
         }
     }
     Some(result)
+}
+
+/// A standing head's, of the `steps` out of 16 it is turned by. Its item's
+/// model is that of one turned by eight.
+fn head_pose(steps: f32) -> Mat4 {
+    let middle = Vec3::new(0.5, 0.0, 0.5);
+    Mat4::from_translation(middle)
+        * Mat4::from_rotation_y((180.0 - 22.5 * steps).to_radians())
+        * Mat4::from_translation(-middle)
 }
 
 fn block_named(blocks: BlockStateTable, name: &str) -> Option<BlockState> {
@@ -346,6 +409,6 @@ mod tests {
     fn a_block_without_a_table_entry_shows_nothing() {
         let blocks = BlockStateTable::native();
         let stone = blocks.first_state_of("stone").unwrap();
-        assert!(shown(blocks, stone, &NbtCompound::new()).is_none());
+        assert!(shown(blocks, stone, BlockPos::new(0, 0, 0), &NbtCompound::new()).is_none());
     }
 }

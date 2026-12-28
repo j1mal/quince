@@ -35,6 +35,10 @@ impl<'a> LevelContext<'a> {
             .block_state_data(self.get_block_state(pos))
     }
 
+    pub(super) fn block_state_table(&self) -> BlockStateTable {
+        self.block_state_table
+    }
+
     /// Missing chunks and positions outside the dimension height read as air.
     pub fn get_block_state(&self, pos: BlockPos) -> BlockState {
         self.chunks.get_block_state(pos.x, pos.y, pos.z)

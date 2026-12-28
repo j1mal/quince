@@ -93,6 +93,11 @@ impl JavaRandom {
         (self.seed >> (48 - bits)) as i32
     }
 
+    /// Matches a `Random.nextInt()` whose value goes unused.
+    pub fn skip(&mut self) {
+        self.next(32);
+    }
+
     /// Matches `Random.nextLong`.
     pub fn next_long(&mut self) -> i64 {
         (i64::from(self.next(32)) << 32).wrapping_add(i64::from(self.next(32)))

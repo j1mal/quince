@@ -9,7 +9,7 @@ use super::block::model::Direction;
 pub const TEXTURE: &str = "entity/bell/bell_body";
 /// `BellRenderer` keeps `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
-const TEXTURE_SIZE: f32 = 32.0;
+const TEXTURE_SIZE: [f32; 2] = [32.0; 2];
 
 /// `BellBlockEntity`'s shaking.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,8 +59,18 @@ pub fn faces(ring: Option<Ring>, game_time: i64, partial_tick: f32) -> Vec<Face>
     let pivot = Vec3::new(8.0, 12.0, 8.0);
     let pose = Mat4::from_translation(pivot) * turn;
     // `BellModel.createBodyLayer`, both from the pivot.
-    let body = cube([0.0, 0.0], Vec3::new(-3.0, -6.0, -3.0), [6.0, 7.0, 6.0]);
-    let base = cube([0.0, 13.0], Vec3::new(-4.0, -8.0, -4.0), [8.0, 2.0, 8.0]);
+    let body = cube(
+        TEXTURE_SIZE,
+        [0.0, 0.0],
+        Vec3::new(-3.0, -6.0, -3.0),
+        [6.0, 7.0, 6.0],
+    );
+    let base = cube(
+        TEXTURE_SIZE,
+        [0.0, 13.0],
+        Vec3::new(-4.0, -8.0, -4.0),
+        [8.0, 2.0, 8.0],
+    );
     let placed = |face: Face| Face {
         corners: face
             .corners
@@ -71,14 +81,19 @@ pub fn faces(ring: Option<Ring>, game_time: i64, partial_tick: f32) -> Vec<Face>
 }
 
 /// `ModelPart.Cube`, whose texture's top is at its lowest y.
-fn cube([u, v]: [f32; 2], from: Vec3, [dx, dy, dz]: [f32; 3]) -> [Face; 6] {
+pub(super) fn cube(
+    [width, height]: [f32; 2],
+    [u, v]: [f32; 2],
+    from: Vec3,
+    [dx, dy, dz]: [f32; 3],
+) -> [Face; 6] {
     let corner = |x: u8, y: u8, z: u8| {
         from + Vec3::new(f32::from(x) * dx, f32::from(y) * dy, f32::from(z) * dz)
     };
     let face = |corners: [Vec3; 4], [u0, v0, u1, v1]: [f32; 4], normal| {
         let uvs = [[u1, v0], [u0, v0], [u0, v1], [u1, v1]];
         Face {
-            corners: std::array::from_fn(|i| (corners[i], uvs[i].map(|at| at / TEXTURE_SIZE))),
+            corners: std::array::from_fn(|i| (corners[i], [uvs[i][0] / width, uvs[i][1] / height])),
             normal,
         }
     };
