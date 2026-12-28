@@ -15,7 +15,7 @@ use crate::entity::wrap_degrees;
 use crate::renderer::Renderer;
 use crate::renderer::entity_model::{Climbing, Doing, PlayerArms};
 use crate::renderer::pipelines::custom_geometry::CustomQuad;
-use crate::renderer::pipelines::entity_renderer::EntityRenderInfo;
+use crate::renderer::pipelines::entity_renderer::{EntityRenderInfo, PackShadow};
 use crate::world::maps::id_of;
 
 /// `limb_poses` in `modded/compat/<mod>.json`.
@@ -156,8 +156,11 @@ pub fn hold(
             info.player_arms.doing = None;
             info.player_arms.eating = None;
         }
+        // The camera's own player is only there for its shadow; what it sees
+        // of its maps is in `maps::in_hands`.
+        let unseen = info.pack_shadow == PackShadow::FirstPersonPlayer;
         for arm in [main, off] {
-            if !maps[arm] {
+            if unseen || !maps[arm] {
                 continue;
             }
             let Some(id) = info.held_items[arm].as_ref().and_then(id_of) else {
