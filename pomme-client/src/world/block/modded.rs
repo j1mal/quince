@@ -158,6 +158,9 @@ fn read_tint(color: &str) -> Tint {
     if let Some(mix) = BiomeMix::read(color) {
         return Tint::BiomeMix(mix);
     }
+    if let Some(own) = super::biome_colours::BiomeColour::read(color) {
+        return Tint::OfBiome(own);
+    }
     match color {
         "grass" => Tint::Grass,
         "foliage" => Tint::Foliage,

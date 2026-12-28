@@ -11,6 +11,7 @@
 //! sampling.
 
 pub mod banner_items;
+mod biome_colours;
 pub(crate) mod block_registry;
 mod block_state_table;
 pub(crate) mod compat;

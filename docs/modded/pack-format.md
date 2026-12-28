@@ -19,6 +19,7 @@ particles.json     optional: every particle type
 water.json         optional: blocks always full of water
 uses.json          optional: blocks that take a click
 tints.json         client: each block's tint colours
+biome_colours.json client: biome colours of mods' own
 synced.json        optional: what LDLib's block entities send of themselves
 entities/          client: recordings of the modded entities
 entity_data.json   client: the synced values mods add to vanilla's entities
@@ -188,8 +189,9 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   rectangle, which loses its tint. A random model keeps one of its choices.
 - `tints.json`: `{name: [four tints]}` by tint index, each `"grass"`,
   `"foliage"`, `"water"`, `"#rrggbb"`, `"foliage*50+#rrggbb"` for a share (percent) of a biome colour
-  plus a fixed one, or `null` for none. Items' colours are
+  plus a fixed one, `"biomes:0"` for a mod's own biome colour, or `null` for none. Items' colours are
   `minecraft:constant` tints of their item definitions.
+- `biome_colours.json`: the mods' own biome colours by number, each `{biome: "#rrggbb"}`, taken at one place of each biome.
 - `recipes.json`, for the recipe viewer: every recipe category the pack's own viewer shows, with each
   recipe's size and its inputs and outputs in place. Read by `recipe_table.rs`.
 - `entities/entities.json`, by type: `width`, `height`, `category`, `living`,

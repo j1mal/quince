@@ -477,6 +477,9 @@ fn tint_color(
             .block_state_data(state)
             .stem_rgb(),
         Tint::HueWave(wave) => wave.rgb(x, z),
+        Tint::OfBiome(own) => blend_color(x, z, |bx, bz| {
+            own.rgb(snapshot.climate_at(bx, sample_y, bz).name)
+        }),
         Tint::BiomeMix(mix) => mix.rgb(if mix.grass {
             snapshot.grass_tint(x, sample_y, z)
         } else {

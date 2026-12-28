@@ -40,6 +40,7 @@ pub enum Tint {
     Stem,
     HueWave(super::compat::HueWave),
     BiomeMix(super::modded::BiomeMix),
+    OfBiome(super::biome_colours::BiomeColour),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -703,6 +704,7 @@ fn display_tint(data: &super::BlockStateData, tint: Tint, default_grass: u32) ->
         (_, Tint::Grass | Tint::DoubleGrass) => default_grass,
         (_, Tint::Foliage | Tint::HueWave(_)) => 0xFF48_B518,
         (_, Tint::BiomeMix(mix)) => 0xFF00_0000 | mix.anywhere(),
+        (_, Tint::OfBiome(own)) => 0xFF00_0000 | own.anywhere(),
         (_, Tint::DryFoliage) => 0xFF5C_3C32,
         (_, Tint::Constant(rgb)) => opaque_rgb(rgb),
         (_, Tint::Redstone) => opaque(data.redstone_wire_rgb()),

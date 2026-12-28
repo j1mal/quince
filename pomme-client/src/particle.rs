@@ -1533,6 +1533,7 @@ impl ParticleStore {
                 }),
                 Tint::DryFoliage => dry_foliage_color(&climate, &self.dry_foliage_colormap),
                 Tint::Water => climate.water_color,
+                Tint::OfBiome(own) => own.rgb(climate.name),
                 // State/fixed colors are resolved by the caller.
                 Tint::None | Tint::Constant(_) | Tint::Redstone | Tint::Stem | Tint::HueWave(_) => {
                     [1.0; 3]

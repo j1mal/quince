@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -64,6 +65,8 @@ final class ClientExport {
     private boolean connecting;
     private boolean started;
     private boolean toured;
+    /** Biome colours of mods' own, by number. */
+    private final List<ColorResolver> resolvers = new ArrayList<>();
     private final VanillaTextures vanilla = new VanillaTextures();
     private final ScreenCapture screens = new ScreenCapture(warnings::add, vanilla);
 
@@ -225,7 +228,7 @@ final class ClientExport {
                 return;
             }
             if ("tooltips".equals(System.getProperty("pomme.export.only"))) {
-                Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
+                writeTints(game);
                 Map<String, byte[]> pictures = new TreeMap<>();
                 new PictureCapture(warnings::add, pictures).write(game.getResourceManager(), out.resolve("item_pictures.json"));
                 SheetCapture.run(game.getResourceManager(), warnings::add, pictures);
@@ -235,7 +238,7 @@ final class ClientExport {
                 game.stop();
                 return;
             }
-            Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
+            writeTints(game);
             screens.write(out.resolve("screens.json"));
             Map<String, JsonArray> items = itemTints(game);
             EntityCapture entities = new EntityCapture(out.resolve("entities"), warnings::add, vanilla);
@@ -283,7 +286,8 @@ final class ClientExport {
 
     /** Part of an export, to be put into an earlier one by hand. */
     /** Answers a biome's colours with fixed values, to tell which of them a block uses. */
-    private record Tinter(int grass, int foliage, int water, BlockState state) implements BlockAndTintGetter {
+    private record Tinter(int grass, int foliage, int water, BlockState state, List<ColorResolver> own)
+            implements BlockAndTintGetter {
         @Override
         public float getShade(Direction direction, boolean shade) {
             return 1;
@@ -296,8 +300,16 @@ final class ClientExport {
 
         @Override
         public int getBlockTint(BlockPos pos, ColorResolver resolver) {
-            return resolver == BiomeColors.GRASS_COLOR_RESOLVER ? grass
-                    : resolver == BiomeColors.FOLIAGE_COLOR_RESOLVER ? foliage : water;
+            if (resolver == BiomeColors.GRASS_COLOR_RESOLVER) {
+                return grass;
+            }
+            if (resolver == BiomeColors.FOLIAGE_COLOR_RESOLVER) {
+                return foliage;
+            }
+            if (resolver != BiomeColors.WATER_COLOR_RESOLVER) {
+                own.add(resolver);
+            }
+            return water;
         }
 
         @Override
@@ -352,7 +364,44 @@ final class ClientExport {
         return null;
     }
 
-    /** Each modded block's colour per tint index: a biome colour's name, {@code #rrggbb} or null. */
+    private int number(ColorResolver resolver) {
+        if (!resolvers.contains(resolver)) {
+            resolvers.add(resolver);
+        }
+        return resolvers.indexOf(resolver);
+    }
+
+    /** The colours each of the {@link #resolvers} gives the biomes. */
+    private List<Map<String, String>> biomeColours(Minecraft game) {
+        List<Map<String, String>> tables = new ArrayList<>();
+        for (ColorResolver resolver : resolvers) {
+            Map<String, String> table = new TreeMap<>();
+            game.level.registryAccess().registryOrThrow(Registries.BIOME).entrySet().forEach(entry -> {
+                String name = entry.getKey().location().toString();
+                try {
+                    int color = resolver.getColor(entry.getValue(), 0, 0);
+                    if (color != resolver.getColor(entry.getValue(), 1000, 337)) {
+                        warnings.add(name + ": biome colour " + tables.size() + " changes with the place");
+                    }
+                    table.put(name, String.format("#%06x", color & 0xFFFFFF));
+                } catch (Throwable e) {
+                    warnings.add(name + ": biome colour " + tables.size() + ": " + e);
+                }
+            });
+            tables.add(table);
+        }
+        return tables;
+    }
+
+    private void writeTints(Minecraft game) throws IOException {
+        Files.writeString(out.resolve("tints.json"), JSON.toJson(blockTints(game)));
+        Files.writeString(out.resolve("biome_colours.json"), JSON.toJson(biomeColours(game)));
+    }
+
+    /**
+     * Each modded block's colour per tint index: a biome colour's name, {@code biomes:} and the number of a mod's own
+     * one, {@code #rrggbb} or null.
+     */
     private Map<String, JsonArray> blockTints(Minecraft game) {
         Map<String, JsonArray> rows = new TreeMap<>();
         for (Block block : BuiltInRegistries.BLOCK) {
@@ -361,11 +410,13 @@ final class ClientExport {
                 continue;
             }
             BlockState state = block.defaultBlockState();
-            Tinter first = new Tinter(0x3A7B11, 0x1C5D92, 0x7F2E4B, state);
-            Tinter second = new Tinter(0x91C23F, 0x54A8E6, 0xC90D77, state);
+            List<ColorResolver> own = new ArrayList<>();
+            Tinter first = new Tinter(0x3A7B11, 0x1C5D92, 0x7F2E4B, state, own);
+            Tinter second = new Tinter(0x91C23F, 0x54A8E6, 0xC90D77, state, own);
             JsonArray row = new JsonArray();
             boolean any = false;
             for (int i = 0; i < TINTS; i++) {
+                own.clear();
                 try {
                     int a = game.getBlockColors().getColor(state, first, BlockPos.ZERO, i);
                     int b = game.getBlockColors().getColor(state, second, BlockPos.ZERO, i);
@@ -378,7 +429,7 @@ final class ClientExport {
                         } else if (a == first.foliage && b == second.foliage) {
                             color = "foliage";
                         } else if (a == first.water && b == second.water) {
-                            color = "water";
+                            color = own.isEmpty() ? "water" : "biomes:" + number(own.get(0));
                         } else {
                             color = a == b ? null : mix(a, b, first, second);
                             if (color == null) {
