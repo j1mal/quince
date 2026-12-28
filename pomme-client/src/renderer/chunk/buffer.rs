@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use glam::DVec3;
 
+use super::far_first::{self, FarFirst};
 use super::mesher::{
     ChunkAABB, ChunkMeshData, PackVertex, PackedVertex, SectionMesh, TerrainFormat,
 };
@@ -671,6 +672,34 @@ impl Lists {
             base += segment.cap;
             segment.mark(0, segment.cap);
         }
+    }
+
+    /// Whether a list has changed in the last frames.
+    fn changed(&self) -> bool {
+        self.segments.iter().any(|segment| segment.dirty.is_some())
+    }
+
+    /// The sections with see-through faces, in no order.
+    fn see_through(&self) -> impl Iterator<Item = far_first::Section> {
+        self.segments.iter().flat_map(|segment| {
+            let metas = segment.metas.iter().zip(segment.base..);
+            metas
+                .filter(|(meta, _)| meta.translucent_index_count > 0)
+                .map(|(meta, slot)| far_first::Section {
+                    origin: meta.origin.into(),
+                    min: meta.aabb_min.into(),
+                    max: meta.aabb_max.into(),
+                    column: meta.column,
+                    bit: section_bit(meta.section as i32),
+                    draw: far_first::Draw {
+                        arena: meta.arena,
+                        meta: slot,
+                        first_index: meta.first_index + meta.index_count,
+                        index_count: meta.translucent_index_count,
+                        vertex_offset: meta.vertex_offset,
+                    },
+                })
+        })
     }
 
     /// Starts a front-to-back sort of every list when the eye has moved far
@@ -1413,6 +1442,8 @@ pub struct ChunkBufferStore {
     add_arena_failures: u32,
 
     lists: Lists,
+    /// The see-through sections the camera sees, in the order they blend.
+    far_first: FarFirst,
     /// Per-column bitmask of occlusion-visible section indices (bit `si`), from
     /// the CPU visibility graph. A column absent here defaults to fully
     /// visible, so freshly-loaded-but-not-yet-graphed columns still draw.
@@ -1548,6 +1579,7 @@ impl ChunkBufferStore {
             add_arena_after: 0,
             add_arena_failures: 0,
             lists: Lists::default(),
+            far_first: FarFirst::default(),
             chunk_visibility: Arc::default(),
             column_visibility: Vec::new(),
             visibility_pending: 0,
@@ -2587,6 +2619,7 @@ impl ChunkBufferStore {
 
     pub fn clear(&mut self) {
         self.lists.clear();
+        self.far_first = FarFirst::default();
         self.column_visibility.clear();
         self.bare_uploads.clear();
         for arena in self.arenas.iter_mut().flatten() {
@@ -2799,6 +2832,10 @@ impl ChunkBufferStore {
         // Front-to-back order is an early-Z optimization, so it follows the
         // camera a list per frame, once it has moved far enough.
         self.lists.sort_step(eye);
+        if self.lists.changed() {
+            self.far_first.list(self.lists.see_through());
+        }
+        self.far_first.look(eye, frustum, &self.column_visibility);
         let meta = &mut self.meta_buffers[frame];
         self.lists.write_pending(|offset, metas| {
             meta.write_at(offset, bytemuck::cast_slice(metas));
@@ -2897,9 +2934,9 @@ impl ChunkBufferStore {
     /// matching pipeline first. The layers share each arena's vertex/index
     /// buffers, the meta buffer and the cull-written draw lists.
     ///
-    /// TODO: water isn't depth-sorted (the cull appends it in no set order,
-    /// arena by arena), so overlapping translucent surfaces (oceans at
-    /// grazing angles, water seen through water) can blend out of order.
+    /// The camera's see-through sections are drawn one by one, the farthest
+    /// first. TODO: the faces inside a section keep the mesher's order, and a
+    /// shader pack's shadow pass the cull's.
     pub fn draw_indirect(
         &self,
         pass: &rhi::backend::RenderPassEncoder,
@@ -2908,6 +2945,10 @@ impl ChunkBufferStore {
         view: View,
     ) {
         if self.lists.columns.is_empty() {
+            return;
+        }
+        if (layer, view) == (Layer::Translucent, View::Camera) {
+            self.draw_far_first(pass, frame);
             return;
         }
         let list = match (view, &self.shadow) {
@@ -2947,6 +2988,30 @@ impl ChunkBufferStore {
                     pass.draw_indexed_indirect(indirect, offset + u64::from(i * stride), 1, stride);
                 }
             }
+        }
+    }
+
+    /// Draws the see-through sections the camera sees, the farthest first.
+    fn draw_far_first(&self, pass: &rhi::backend::RenderPassEncoder, frame: usize) {
+        pass.set_vertex_buffer(1, self.meta_buffers[frame].handle());
+        let mut bound = None;
+        for draw in self.far_first.seen() {
+            if bound != Some(draw.arena) {
+                let slot = self.arenas.get(draw.arena as usize);
+                let Some(arena) = slot.and_then(live) else {
+                    continue;
+                };
+                pass.set_vertex_buffer(0, arena.vertex_buffer.handle());
+                pass.set_index_buffer(arena.index_buffer.handle());
+                bound = Some(draw.arena);
+            }
+            pass.draw_indexed(
+                draw.index_count,
+                1,
+                draw.first_index,
+                draw.vertex_offset,
+                draw.meta,
+            );
         }
     }
 
