@@ -57,6 +57,7 @@ use crate::world::block::block_registry::BlockDefinitions;
 use crate::world::block_entity::PotWobble;
 use crate::world::chunk::ChunkStore;
 use crate::world::environment::EnvironmentProbe;
+use crate::world::map_tints::color_of;
 
 /// A server pack's status, as `ServerboundResourcePackPacket`.
 fn send_pack_status(connection: &ConnectionHandle, id: uuid::Uuid, action: ResourcePackAction) {
@@ -3003,7 +3004,13 @@ impl AppCore {
                     game.player.experience_progress = progress;
                     game.player.experience_level = level;
                 }
-                NetworkEvent::Map(update) => game.maps.update(update),
+                NetworkEvent::Map(update) => {
+                    let (grass, foliage, dry) = game.mesh_dispatcher.colormaps();
+                    game.maps.update(update, |block, biome| {
+                        let colormaps = (&*grass, &*foliage, &*dry);
+                        color_of(block, biome, &game.biome_climate, colormaps)
+                    });
+                }
                 NetworkEvent::Waypoint {
                     operation,
                     waypoint,
