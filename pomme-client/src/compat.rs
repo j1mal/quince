@@ -58,6 +58,7 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/guardvillagers.json"),
     ),
     ("carryon", include_str!("../../modded/compat/carryon.json")),
+    ("chipped", include_str!("../../modded/compat/chipped.json")),
     ("citadel", include_str!("../../modded/compat/citadel.json")),
     ("curios", include_str!("../../modded/compat/curios.json")),
     (

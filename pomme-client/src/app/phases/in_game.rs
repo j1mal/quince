@@ -1620,7 +1620,7 @@ impl GameState {
         if self.mod_screens.recipes.typing() {
             return true;
         }
-        if (self.open_container.as_ref()).is_some_and(|open| open.recorded.stock.typing) {
+        if (self.open_container.as_ref()).is_some_and(|open| open.recorded.typing()) {
             return true;
         }
         if self.recipe_book_screen_active() && self.recipe_book_ui.captures_typing() {
@@ -5495,6 +5495,9 @@ pub fn update_game(
                             wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
                             typed: &text_events,
                             width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            solid: &|item| {
+                                gfx.renderer.render_assets().get_item_model(item).is_some()
+                            },
                         },
                         &container.slots,
                         &container.data,
