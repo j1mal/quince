@@ -4430,6 +4430,10 @@ impl AppCore {
                     }
                     sync_respawn_attributes(&mut game.player, keep_attribute_modifiers);
                     game.interaction.reset_player_transients_for_respawn();
+                    // The new `LocalPlayer` is on slot 0, as at login. Only a
+                    // change of dimension is followed by SetHeldSlot: after a
+                    // death the server's new player is on slot 0 as well.
+                    self.input.set_selected_slot(0);
                     // A fresh LocalPlayer gets a fresh KeyboardInput and packet
                     // baselines even when bit 2 keeps its entity data, so a
                     // kept sprint flag re-sends START_SPRINTING next tick as
