@@ -13,7 +13,7 @@ use crate::renderer::pipelines::item_entity::ItemRenderInfo;
 use crate::world::block::item_model::DisplayContext;
 use crate::world::block::model::Direction;
 use crate::world::framed_items::hung;
-use crate::world::shown_items::{self, Shown};
+use crate::world::shown_items::{Around, Shown};
 
 /// As far as block entities are drawn here at all.
 const VIEW_DISTANCE: f64 = 256.0;
@@ -30,24 +30,37 @@ pub fn renders(
 ) -> Vec<ItemRenderInfo> {
     let mut items = Vec::new();
     for (pos, be) in game.chunk_store.block_entities.near(eye, VIEW_DISTANCE) {
-        if pos.center().distance_squared(eye) >= VIEW_DISTANCE * VIEW_DISTANCE {
+        // Most have neither: only now is it worth asking for more.
+        let away = pos.center().distance_squared(eye);
+        let shown = if away < ITEM_DISTANCE * ITEM_DISTANCE {
+            be.shown.as_slice()
+        } else {
+            &[]
+        };
+        let framed = be.framed.as_ref();
+        let framed = framed.filter(|_| away < VIEW_DISTANCE * VIEW_DISTANCE);
+        if shown.is_empty() && framed.is_none() {
             continue;
         }
         let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
         let block = game.block_registry.block_state_data(state);
-        let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
-        let near = pos.center().distance_squared(eye) < ITEM_DISTANCE * ITEM_DISTANCE;
-        let shown = near.then(|| shown_items::on(block, game.sky_state.game_time as i64));
-        for shown in shown.into_iter().flatten() {
+        let around = Around {
+            properties: block.properties(),
+            nbt: &be.nbt,
+            time: game.sky_state.game_time as i64,
+            tags: game.recipe_book.item_tags(),
+            solid: false,
+        };
+        for shown in shown.iter().filter(|it| it.is_on(around.properties)) {
             let corner = Mat4::from_translation((pos.corner() - anchor).as_vec3());
-            items.extend(item(renderer, &shown, corner, light));
+            let up = i32::from(shown.light_above());
+            let light = block_lighter::light_coords(world_light, [pos.x, pos.y + up, pos.z]);
+            push_item(&mut items, renderer, shown, &around, corner, light);
         }
-        let Some(framed) = &be.framed else {
+        let (Some(framed), Some(frame)) = (framed, hung(block)) else {
             continue;
         };
-        let Some(frame) = hung(block) else {
-            continue;
-        };
+        let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
         let pose = pose((pos.corner() - anchor).as_vec3() + 0.5, frame.facing);
         let hung = (i32::from(framed.rotation), frame.glows, frame.invisible);
         let stack = &framed.stack;
@@ -58,22 +71,30 @@ pub fn renders(
     items
 }
 
-/// `ItemRenderer.renderStatic` with the display of a frame.
-fn item(
+/// `ItemRenderer.renderStatic` with the display of a frame, for each copy.
+fn push_item(
+    items: &mut Vec<ItemRenderInfo>,
     renderer: &mut Renderer,
-    shown: &Shown<'_>,
+    shown: &Shown,
+    around: &Around,
     corner: Mat4,
     light: LightLevels,
-) -> Option<ItemRenderInfo> {
-    let (model, tints, fixed) = renderer.item_context_draw(shown.stack, DisplayContext::Fixed)?;
-    Some(ItemRenderInfo {
-        item_name: model,
+) {
+    let drawn = renderer.item_context_draw(&shown.stack, DisplayContext::Fixed);
+    let Some((model, tints, fixed)) = drawn else {
+        return;
+    };
+    let mesh = renderer.item_mesh_info(&model);
+    let solid = mesh.is_some_and(|mesh| mesh.is_block_model);
+    let poses = shown.poses(&Around { solid, ..*around });
+    items.extend(poses.into_iter().map(|pose| ItemRenderInfo {
+        item_name: model.clone(),
         outline_color: None,
-        tints,
-        model_matrix: corner * shown.pose * fixed,
+        tints: tints.clone(),
+        model_matrix: corner * pose * fixed,
         light,
         overlay: NO_OVERLAY,
-    })
+    }));
 }
 
 /// The frame's own space about the middle of its block, its wall to the south,

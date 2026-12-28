@@ -1,0 +1,71 @@
+{
+  "shown_items": [
+    {
+      "entities": [
+        "farmersdelight:stove", "mynethersdelight:nether_stove", "twilightdelight:maze_stove",
+        "endersdelight:endstone_stove"
+      ],
+      "items": "Inventory.Items",
+      "light_above": true,
+      "steps": [
+        { "move": [0.5, 1.02, 0.5] },
+        { "face": "facing" },
+        { "turn_y": 180 },
+        { "turn_x": 90 },
+        {
+          "move_by_slot": [
+            [0.3, 0.2, 0], [0, 0.2, 0], [-0.3, 0.2, 0], [0.3, -0.2, 0], [0, -0.2, 0], [-0.3, -0.2, 0]
+          ]
+        },
+        { "scale": 0.375 }
+      ]
+    },
+    {
+      "entities": ["farmersdelight:skillet"],
+      "items": "Inventory.Items",
+      "steps": [
+        { "move": [0.5, 0.1, 0.5] },
+        { "pile": { "rise": 0.03, "spread": 0.075 } },
+        { "face": "facing" },
+        { "turn_x": 90 },
+        { "scale": 0.5 }
+      ]
+    },
+    {
+      "entities": ["farmersdelight:cutting_board"],
+      "items": "Inventory.Items",
+      "steps": [
+        { "move": [0.5, 0.08, 0.5] },
+        { "pile": { "rise": 0.03, "spread": 0.075, "one_centred": true } },
+        { "face": "facing" },
+        { "turn_y": 180 },
+        { "turn_x": 90 },
+        { "scale": 0.6 }
+      ],
+      "solid": {
+        "unless": "farmersdelight:flat_on_cutting_board",
+        "steps": [
+          { "move": [0.5, 0.27, 0.5] },
+          { "pile": { "rise": 0.03, "spread": 0.075, "one_centred": true } },
+          { "face": "facing" },
+          { "turn_y": 180 },
+          { "scale": 0.8 }
+        ]
+      },
+      "flagged": {
+        "flag": "IsItemCarved",
+        "steps": [
+          { "move": [0.5, 0.23, 0.5] },
+          { "face": "facing" },
+          {
+            "turn_z_by_item": {
+              "of": [["#minecraft:pickaxes", 225], ["#minecraft:hoes", 225], ["minecraft:trident", 135]],
+              "other": 180
+            }
+          },
+          { "scale": 0.6 }
+        ]
+      }
+    }
+  ]
+}
