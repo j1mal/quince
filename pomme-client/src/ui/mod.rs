@@ -1,5 +1,6 @@
 pub mod anvil;
 pub mod boss_bar;
+pub mod boss_frames;
 pub mod brewing_stand;
 pub mod chat;
 pub mod chest;

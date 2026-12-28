@@ -675,6 +675,7 @@ fn screens() -> &'static Screens {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
                 let own = offers::textures().into_iter().chain(eyes::textures());
+                let own = own.chain(super::boss_frames::textures());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);

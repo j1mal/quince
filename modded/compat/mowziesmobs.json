@@ -1,4 +1,14 @@
 {
+  "boss_bars": {
+    "channel": "mowziesmobs:net",
+    "message": 15,
+    "named": "entity",
+    "looks": {
+      "mowziesmobs:umvuthi": {"base": "mowziesmobs:textures/gui/boss_bar/umvuthi_bar_base.png", "overlay": "mowziesmobs:textures/gui/boss_bar/umvuthi_bar_overlay.png", "height": 4, "sheet": 8, "width": 182, "at": [1, 5], "overlay_at": [-5, -6], "overlay_size": [256, 16], "step": 25, "color": "FFAA00"},
+      "mowziesmobs:frostmaw": {"base": "mowziesmobs:textures/gui/boss_bar/frostmaw_bar_base.png", "overlay": "mowziesmobs:textures/gui/boss_bar/frostmaw_bar_overlay.png", "height": 10, "sheet": 32, "width": 182, "at": [1, 2], "overlay_at": [-4, -3], "overlay_size": [256, 32], "step": 25, "color": "FFFFFF"},
+      "mowziesmobs:ferrous_wroughtnaut": {"base": "mowziesmobs:textures/gui/boss_bar/wroughtnaut_bar_base.png", "overlay": "mowziesmobs:textures/gui/boss_bar/wroughtnaut_bar_overlay.png", "height": 4, "sheet": 8, "width": 182, "at": [1, 5], "overlay_at": [-5, -6], "overlay_size": [256, 16], "step": 25, "color": "FF5555"}
+    }
+  },
   "animations": { "mowziesmobs:net": { "number": 0, "varints": true } },
   "player_animations": {
     "mowziesmobs:net": {

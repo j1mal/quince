@@ -1197,7 +1197,16 @@ fn build_boss_bars(
     let w = BAR_WIDTH * gs;
     let h = BAR_HEIGHT * gs;
     let mut y_units = 12.0;
-    for bar in boss_bars.iter() {
+    let third = (common::gui_size(screen_h, gs) / 3.0).floor();
+    for (bar, look) in boss_bars.with_looks() {
+        if let Some(look) = look {
+            look.push(elements, bar, y_units, (screen_w, gs));
+            y_units += look.step;
+            if y_units >= third {
+                break;
+            }
+            continue;
+        }
         let y = (y_units * gs).round();
         let bar_image = |sprite| MenuElement::Image {
             x,
@@ -1240,7 +1249,7 @@ fn build_boss_bars(
             shadow: true,
         });
         y_units += 10.0 + 9.0;
-        if y_units >= (common::gui_size(screen_h, gs) / 3.0).floor() {
+        if y_units >= third {
             break;
         }
     }
