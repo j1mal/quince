@@ -101,6 +101,8 @@ pub struct ItemUse {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ItemHolder {
     pub using: Option<ItemUse>,
+    /// It is a fishing rod whose line is out.
+    pub cast: bool,
     /// The local player's selected stack (`IsSelected`).
     pub selected: bool,
     pub right_handed: bool,
@@ -112,9 +114,17 @@ impl ItemHolder {
     // stack vanilla reads; mobs, their own main arm.
     pub const RIGHT_HANDED: Self = Self {
         using: None,
+        cast: false,
         selected: false,
         right_handed: true,
     };
+}
+
+/// What a player is doing with the stack in a hand.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HandUse {
+    pub using: Option<ItemUse>,
+    pub cast: bool,
 }
 
 /// Where and by whom a stack is drawn.
@@ -131,12 +141,13 @@ impl ItemContext {
 }
 
 // TODO: `carried`, `extended_view`, `keybind_down`, `view_entity`,
-// `fishing_rod/cast` and `component` read false; `context_dimension`,
+// and `component` read false; `context_dimension`,
 // `context_entity_type`, `local_time` and `component` select their fallback;
 // `cooldown`, `compass`, `time`, `crossbow/pull` and `bundle/fullness` read 0.
 #[derive(Clone, Debug)]
 enum Condition {
     UsingItem,
+    Cast,
     Broken,
     Damaged,
     HasComponent {
@@ -750,6 +761,7 @@ impl Condition {
     fn parse(node: &serde_json::Value) -> Result<Self, String> {
         Ok(match property(node, Self::KNOWN)? {
             "using_item" => Self::UsingItem,
+            "fishing_rod/cast" => Self::Cast,
             "broken" => Self::Broken,
             "damaged" => Self::Damaged,
             "has_component" => Self::HasComponent {
@@ -772,6 +784,7 @@ impl Condition {
         };
         match self {
             Self::UsingItem => holder.is_some_and(|h| h.using.is_some()),
+            Self::Cast => holder.is_some_and(|h| h.cast),
             Self::Broken => stack.next_damage_will_break(),
             // `ItemStack.isDamaged`.
             Self::Damaged => stack.durability().is_some_and(|(damage, _)| damage > 0),

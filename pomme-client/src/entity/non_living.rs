@@ -7,6 +7,8 @@
 //! updates, as vanilla's `MoveSimulationType.SERVER_AND_CLIENT` entities do;
 //! the hanging ones don't move at all.
 
+pub mod fishing;
+
 use std::collections::HashMap;
 
 use glam::DVec3;
@@ -120,6 +122,7 @@ pub fn is_non_living(kind: EntityKind) -> bool {
             kind,
             EntityKind::FireworkRocket
                 | EntityKind::LlamaSpit
+                | EntityKind::FishingBobber
                 | EntityKind::EvokerFangs
                 | EntityKind::ExperienceOrb
                 | EntityKind::Painting
@@ -188,6 +191,7 @@ pub struct NonLivingEntity {
     /// `Projectile.getOwner`: the add-entity packet's data, kept only when
     /// that entity was loaded at spawn (`recreateFromPacket`).
     owner: Option<i32>,
+    pub bobber: fishing::Bobber,
     /// `Entity.DATA_SHARED_FLAGS_ID`.
     pub shared_flags: u8,
     no_gravity: bool,
@@ -338,6 +342,7 @@ impl NonLivingEntity {
             prev_x_rot: x_rot,
             tick_count: 0,
             owner: None,
+            bobber: Default::default(),
             shared_flags: 0,
             no_gravity: false,
             on_ground: false,
@@ -1099,13 +1104,22 @@ impl NonLivingStore {
 
     /// `Projectile.recreateFromPacket`: the add-entity data names the owner,
     /// which the caller passes only if that entity is loaded.
-    pub fn set_owner(&mut self, id: i32, owner: i32) {
+    /// `look` is what a fishing line of theirs would have for a bobber.
+    pub fn set_owner(&mut self, id: i32, owner: i32, look: u8) {
         if let Some(e) = self.entities.get_mut(&id)
             && !e.is_block_anchored()
             && e.kind != EntityKind::ExperienceOrb
         {
             e.owner = Some(owner);
+            e.bobber.look = look;
         }
+    }
+
+    /// Every fishing line out, with its owner.
+    pub fn bobbers(&self) -> impl Iterator<Item = (&NonLivingEntity, i32)> {
+        let bobbers = self.entities.values();
+        let bobbers = bobbers.filter(|e| e.kind == EntityKind::FishingBobber);
+        bobbers.filter_map(|e| Some((e, e.owner?)))
     }
 
     pub fn set_custom_name(&mut self, id: i32, name: Option<Vec<TextSpan>>) {
@@ -1271,6 +1285,12 @@ impl NonLivingStore {
             (10, MetaValue::Bool(in_ground)) if is_arrow(e.kind) => e.sync_in_ground(in_ground),
             // `Arrow.ID_EFFECT_COLOR`.
             (11, MetaValue::Int(color)) if e.kind == EntityKind::Arrow => e.arrow_color = color,
+            (8, MetaValue::Int(hooked)) if e.kind == EntityKind::FishingBobber => {
+                e.set_hooked(hooked);
+            }
+            (9, MetaValue::Bool(biting)) if e.kind == EntityKind::FishingBobber => {
+                e.set_biting(biting);
+            }
             // `ThrownTrident.ID_LOYALTY`.
             (11, MetaValue::Byte(loyalty)) if e.kind == EntityKind::Trident => {
                 e.trident_loyalty = loyalty;
@@ -1449,6 +1469,7 @@ impl NonLivingStore {
                     true
                 }
                 EntityKind::LlamaSpit => tick_llama_spit(e, world),
+                EntityKind::FishingBobber => fishing::tick(e, id, world),
                 EntityKind::EvokerFangs => {
                     tick_evoker_fangs(e, particles);
                     true
@@ -3196,15 +3217,66 @@ mod tests {
         assert_eq!(store.get(1).unwrap().position.x, 5.5);
     }
 
+    /// A bobber dropped into a pool, ticked `ticks` times.
+    fn fished(ticks: u32, targets: &[HitTarget], data: &[(u8, MetaValue)]) -> NonLivingStore {
+        let chunks = block_at("water", 0, 62, 0);
+        let owner = TridentOwner {
+            eye: DVec3::new(0.5, 66.0, 3.0),
+            is_player: true,
+            alive: true,
+            width: 0.6,
+        };
+        let mut store = spawn(EntityKind::FishingBobber, DVec3::new(0.5, 65.0, 0.5), 0);
+        store.set_owner(1, 7, 0);
+        for (index, value) in data {
+            store.apply_entity_data(1, *index, *value);
+        }
+        let world = TickWorld {
+            owner_of: &|id| (id == 7).then_some(owner),
+            targets,
+            ..quiet_world(&chunks)
+        };
+        for _ in 0..ticks {
+            store.tick(&world);
+        }
+        store
+    }
+
+    #[test]
+    fn a_bobber_comes_to_rest_on_the_water() {
+        let store = fished(300, &[], &[]);
+        let y = store.get(1).unwrap().position.y;
+        assert!((62.6..63.1).contains(&y), "{y}");
+    }
+
+    #[test]
+    fn a_bobber_hangs_on_what_it_hooked() {
+        let pig = pig_at(4, 3.0);
+        let store = fished(3, &[pig], &[(8, MetaValue::Int(5))]);
+        let at = *store.get(1).unwrap().position;
+        assert!((at - pig.position - DVec3::Y * 0.72).length() < 1.0e-6);
+        // Someone else's entity, which isn't there, holds it where it is.
+        let store = fished(3, &[], &[(8, MetaValue::Int(i32::MAX))]);
+        assert_eq!(store.get(1).unwrap().position.y, 65.0);
+    }
+
+    #[test]
+    fn a_bobber_without_its_owner_goes() {
+        let chunks = ChunkStore::with_origin_chunk();
+        let mut store = spawn(EntityKind::FishingBobber, DVec3::new(0.5, 65.0, 0.5), 0);
+        store.tick(&quiet_world(&chunks));
+        assert!(store.get(1).is_none());
+    }
+
     /// `Projectile.recreateFromPacket` keeps an owner only for a projectile.
     #[test]
     fn only_projectiles_take_an_owner() {
         let mut store = spawn(EntityKind::Trident, DVec3::ZERO, 7);
         assert_eq!(store.get(1).unwrap().owner, None);
-        store.set_owner(1, 7);
+        store.set_owner(1, 7, 0);
         assert_eq!(store.get(1).unwrap().owner, Some(7));
         let mut orbs = spawn(EntityKind::ExperienceOrb, DVec3::ZERO, 7);
-        orbs.set_owner(1, 7);
+        orbs.set_owner(1, 7, 0);
         assert_eq!(orbs.get(1).unwrap().owner, None);
     }
 

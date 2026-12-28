@@ -30,6 +30,8 @@ pub enum CustomTexture {
     ExperienceOrb,
     /// `DragonFireballRenderer.TEXTURE_LOCATION`.
     DragonFireball,
+    /// A fishing line's, by `Bobber::look`.
+    Bobber(u8),
     /// The paintings atlas's missing sprite, for a variant with no texture.
     Missing,
     /// The blocks atlas, animated in place.
@@ -300,6 +302,18 @@ impl CustomGeometryPipeline {
                 )],
             ),
         ];
+        // `FishingHookRenderer.TEXTURE_LOCATION`, in a folder of its own since
+        // 1.21.11.
+        let bobber = vec![
+            resource_id!("minecraft:textures/entity/fishing/fishing_hook.png"),
+            resource_id!("minecraft:textures/entity/fishing_hook.png"),
+        ];
+        sources.push((CustomTexture::Bobber(0), bobber.clone()));
+        for (look, id) in (1..).zip(crate::entity::non_living::fishing::looks()) {
+            let mut ids = vec![id.clone()];
+            ids.extend_from_slice(&bobber);
+            sources.push((CustomTexture::Bobber(look), ids));
+        }
         for (empty, name) in [
             (false, "map_background"),
             (true, "map_background_checkerboard"),

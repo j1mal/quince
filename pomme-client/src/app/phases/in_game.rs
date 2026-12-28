@@ -4730,7 +4730,7 @@ pub fn update_game(
             spectator_crosshair(game),
             game.player.inventory.hotbar_slots(),
             game.player.inventory.offhand(),
-            HANDS.map(|hand| game.interaction.item_use(hand)),
+            super::fishing::hand_uses(game, core.input.selected_slot()),
             core.menu.main_hand_right(),
             game.tool_highlight_timer,
             game.shown_action_bar(),
@@ -6246,6 +6246,7 @@ pub fn update_game(
                         || e.is_zombifying(game.environment.piglins_zombify),
                     main_hand: main_hand_kind(e),
                     held_items: held_items(e),
+                    cast_arm: super::fishing::cast_arm(game, e, entity_id),
                     nose_wobble_speed: extras.nose_wobble_speed,
                     is_sitting: e.is_sitting,
                     is_passenger: passengers.contains(&entity_id),
@@ -6440,6 +6441,11 @@ pub fn update_game(
                 [hands[1], hands[0]]
             }
             .map(Option::<&ItemStackData>::cloned),
+            cast_arm: super::fishing::own_cast_arm(
+                game,
+                core.input.selected_slot(),
+                core.menu.main_hand_right(),
+            ),
             player_arms: super::carried::arms(
                 game,
                 game.player.entity_id,
@@ -6679,20 +6685,20 @@ pub fn update_game(
         core.menu.render_distance
     };
     if !benchmark_running {
-        super::leash::push_ropes(
-            &mut custom_quads,
-            &super::leash::View {
-                game,
-                world_light: &world_light,
-                partial: partial_tick,
-                main_hand_right: core.menu.main_hand_right(),
-                first_person: gfx.renderer.is_first_person(),
-                camera: gfx.renderer.camera_render_position(),
-                frustum: gfx.renderer.frustum_planes(),
-                anchor,
-                render_distance: effective_rd,
-            },
-        );
+        let view = super::leash::View {
+            game,
+            world_light: &world_light,
+            partial: partial_tick,
+            main_hand_right: core.menu.main_hand_right(),
+            first_person: gfx.renderer.is_first_person(),
+            camera: gfx.renderer.camera_render_position(),
+            frustum: gfx.renderer.frustum_planes(),
+            anchor,
+            render_distance: effective_rd,
+        };
+        super::leash::push_ropes(&mut custom_quads, &view);
+        let lens = super::fishing::Lens::new(&gfx.renderer, core.menu.fov as f32, partial_tick);
+        super::fishing::push(&mut custom_quads, &view, &lens, core.input.selected_slot());
     }
     let mut shadow_casters = if core.menu.entity_shadows && !benchmark_running {
         shadow_casters(
@@ -7334,7 +7340,7 @@ pub fn update_game(
         swing_progress,
         use_anim,
         held_items,
-        HANDS.map(|hand| game.interaction.item_use(hand)),
+        super::fishing::hand_uses(game, core.input.selected_slot()),
         core.menu.main_hand_right(),
         player_light,
         shown_hands,

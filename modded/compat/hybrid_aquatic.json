@@ -1,3 +1,12 @@
 {
-  "glowing": { "hybrid_aquatic:block/buoy_glowmask": "hybrid_aquatic:block/buoy" }
+  "glowing": {
+    "hybrid_aquatic:block/buoy_glowmask": "hybrid_aquatic:block/buoy"
+  },
+  "bobbers": {
+    "hybrid_aquatic:barbed_hook": "hybrid_aquatic:textures/entity/bobber/barbed_bobber.png",
+    "hybrid_aquatic:creepermagnet_hook": "hybrid_aquatic:textures/entity/bobber/creepermagnet_bobber.png",
+    "hybrid_aquatic:glowing_hook": "hybrid_aquatic:textures/entity/bobber/glowing_bobber.png",
+    "hybrid_aquatic:magnetic_hook": "hybrid_aquatic:textures/entity/bobber/magnetic_bobber.png",
+    "hybrid_aquatic:ominous_hook": "hybrid_aquatic:textures/entity/bobber/ominous_bobber.png"
+  }
 }
