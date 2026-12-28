@@ -52,6 +52,8 @@ pub struct StoredBlockEntity {
     pub framed: Option<Box<super::framed_items::Framed>>,
     /// The items its renderer shows.
     pub shown: Vec<super::shown_items::Shown>,
+    /// The mob in a jar or a cage.
+    pub caught: Option<Box<super::jars::Caught>>,
 }
 
 impl StoredBlockEntity {
@@ -76,6 +78,7 @@ impl StoredBlockEntity {
             (kind == BlockEntityKind::Vault).then(|| VaultDisplay::from_nbt(&nbt, registries));
         let framed = super::framed_items::held(&nbt).map(Box::new);
         let shown = super::shown_items::held(kind, &nbt);
+        let caught = super::jars::Caught::held(&nbt).map(Box::new);
         let follows = super::shown_items::follows_players(kind);
         let kind = super::shown_items::vanilla_kind(kind);
         let follows = follows || kind == BlockEntityKind::EnchantingTable;
@@ -95,6 +98,7 @@ impl StoredBlockEntity {
             vault,
             framed,
             shown,
+            caught,
         }
     }
 

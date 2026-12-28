@@ -14,6 +14,7 @@ pub mod environment;
 pub mod flags;
 pub mod framed_items;
 pub mod globes;
+pub mod jars;
 pub mod level;
 pub mod light;
 pub mod map_tints;

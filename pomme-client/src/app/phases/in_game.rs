@@ -9,6 +9,7 @@ use pomme_item::{ItemStack, ItemStackData};
 use pomme_protocol::serverbound::{ContainerClick, GamePacket};
 use pomme_registry::builtin::{BlockEntityKind, EntityKind, ItemKind};
 use pomme_registry::tags::entities::DEFLECTS_PROJECTILES;
+use simdnbt::owned::NbtCompound;
 use uuid::Uuid;
 
 use crate::app::core::{AppCore, PlayerInputState, credits_key_mask};
@@ -6553,12 +6554,9 @@ pub fn update_game(
     entity_renders.extend(non_living.entities);
     super::carried::turn_bodies(&mut entity_renders);
     if !benchmark_running {
-        entity_renders.extend(spawner_renders(
-            game,
-            &world_light,
-            partial_tick,
-            gfx.renderer.camera_render_position(),
-        ));
+        let eye = gfx.renderer.camera_render_position();
+        entity_renders.extend(spawner_renders(game, &world_light, partial_tick, eye));
+        entity_renders.extend(caught_renders(game, &world_light, partial_tick, eye));
     }
     item_renders.extend(non_living.items);
     moving_block_renders.extend(non_living.moving_blocks);
@@ -6674,6 +6672,8 @@ pub fn update_game(
             })
     };
     let mut head_owners = Vec::new();
+    let since_1970 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let millis = since_1970.map_or(0, |time| time.as_millis() as i64);
     let (block_entity_renders, camera_block_entities) = if benchmark_running {
         (Vec::new(), 0)
     } else {
@@ -6945,6 +6945,7 @@ pub fn update_game(
                         game.sky_state.world_day_time as i64,
                         (game.sky_state.game_time as i64, partial_tick),
                     ),
+                    millis,
                     has_texture: &|texture| gfx.renderer.has_custom_texture(texture),
                 },
                 (pos.corner() - anchor).as_vec3(),
@@ -6952,6 +6953,15 @@ pub fn update_game(
                 |far| block_entity_shown(pos, far) == Some(true),
             );
             let block = block_at(*pos).id();
+            if block_entity_shown(pos, crate::world::jars::VIEW_DISTANCE) == Some(true) {
+                super::mod_blocks::push_fillings(
+                    &mut custom_quads,
+                    gfx.renderer.uv_map(),
+                    (block, &be.nbt),
+                    ((pos.corner() - anchor).as_vec3(), (eye - anchor).as_vec3()),
+                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                );
+            }
             if crate::world::block::tag_models::is_drawn(block)
                 && block_entity_shown(pos, 256.0) == Some(true)
             {
@@ -8056,45 +8066,108 @@ fn spawner_renders(
             if game.block_registry.block_state_data(state).id() != "spawner" {
                 return None;
             }
-            let entity = spawner.display_entity(|| {
-                let mut entity = LivingEntity::new(
-                    kind,
-                    Position::new(0.0, 0.0, 0.0),
-                    LookDirection::new(0.0, 0.0),
-                    Uuid::nil(),
-                );
-                entity.apply_spawn_data(&spawner.display_data, &game.registries);
-                entity
-            });
-            let extras = entity_extras(
-                0,
-                entity,
-                partial_tick,
-                game.sky_state.game_time as i64,
-                game.recipe_book.item_tags(),
-            );
+            let entity =
+                spawner.display_entity(|| kept_mob(kind, &spawner.display_data, &game.registries));
             let pose = spawner::body_transform(
                 spawner.spin_degrees(partial_tick),
                 living_entity_dimensions(entity),
             );
-            Some(EntityRenderInfo {
-                position: (pos.corner() + spawner::ENTITY_OFFSET).into(),
-                entity_kind: kind,
-                is_baby: entity.is_baby,
-                armor: entity.armor.clone(),
-                main_hand: main_hand_kind(entity),
-                held_items: held_items(entity),
-                body_y_rot_deg: 0.0,
-                body_transform: Some(pose * extras.body_transform.unwrap_or(Mat4::IDENTITY)),
-                variant_index: extras.variant_index,
-                overlay_tints: extras.overlay_tints,
-                overlay_variants: extras.overlay_variants,
-                base_tint: extras.base_tint.unwrap_or(WHITE_TINT),
-                light: block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]),
-                ..Default::default()
-            })
+            let at = pos.corner() + spawner::ENTITY_OFFSET;
+            let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
+            Some(kept_mob_render(
+                game,
+                entity,
+                (at, 0.0, pose),
+                light,
+                partial_tick,
+            ))
         })
         .collect()
+}
+
+/// The mobs in jars and cages.
+fn caught_renders(
+    game: &GameState,
+    world_light: &WorldLight,
+    partial_tick: f32,
+    eye: DVec3,
+) -> Vec<EntityRenderInfo> {
+    use crate::world::jars;
+    game.chunk_store
+        .block_entities
+        .near(eye, jars::VIEW_DISTANCE)
+        .filter_map(|(&pos, be)| {
+            let caught = be.caught.as_ref()?;
+            // TODO: a mob of a mod draws an empty cage.
+            if caught.kind == EntityKind::Player
+                || !is_living_mob(&caught.kind)
+                || pos.center().distance_squared(eye) >= jars::VIEW_DISTANCE.powi(2)
+            {
+                return None;
+            }
+            let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
+            let block = game.block_registry.block_state_data(state);
+            if !jars::holds_mobs(block.id()) {
+                return None;
+            }
+            let entity = caught.entity(|| kept_mob(caught.kind, &caught.data, &game.registries));
+            let y_rot = crate::world::shown_items::y_rot(block.properties().get("facing"));
+            let pose = Mat4::from_scale(glam::Vec3::splat(caught.scale));
+            let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
+            let place = (pos.corner() + caught.at, y_rot, pose);
+            Some(kept_mob_render(game, entity, place, light, partial_tick))
+        })
+        .take(jars::MOST_MOBS)
+        .collect()
+}
+
+/// The mob a block keeps, from its saved `data`.
+fn kept_mob(
+    kind: EntityKind,
+    data: &NbtCompound,
+    registries: &crate::net::registry_holder::RegistryHolder,
+) -> LivingEntity {
+    let mut entity = LivingEntity::new(
+        kind,
+        Position::new(0.0, 0.0, 0.0),
+        LookDirection::new(0.0, 0.0),
+        Uuid::nil(),
+    );
+    entity.apply_spawn_data(data, registries);
+    entity
+}
+
+/// `entity` drawn in a block, standing still at a place, turned and posed.
+fn kept_mob_render(
+    game: &GameState,
+    entity: &LivingEntity,
+    (position, y_rot, pose): (DVec3, f32, Mat4),
+    light: LightLevels,
+    partial_tick: f32,
+) -> EntityRenderInfo {
+    let extras = entity_extras(
+        0,
+        entity,
+        partial_tick,
+        game.sky_state.game_time as i64,
+        game.recipe_book.item_tags(),
+    );
+    EntityRenderInfo {
+        position: position.into(),
+        entity_kind: entity.entity_type,
+        is_baby: entity.is_baby,
+        armor: entity.armor.clone(),
+        main_hand: main_hand_kind(entity),
+        held_items: held_items(entity),
+        body_y_rot_deg: y_rot,
+        body_transform: Some(pose * extras.body_transform.unwrap_or(Mat4::IDENTITY)),
+        variant_index: extras.variant_index,
+        overlay_tints: extras.overlay_tints,
+        overlay_variants: extras.overlay_variants,
+        base_tint: extras.base_tint.unwrap_or(WHITE_TINT),
+        light,
+        ..Default::default()
+    }
 }
 
 fn player_arms(entity: &LivingEntity, partial_tick: f32) -> PlayerArms {
