@@ -14,7 +14,53 @@
         ["RARE", "yellow"],
         ["EPIC", "light_purple"],
         ["LEGENDARY", "gold"]
-      ]
+      ],
+      "icons": {
+        "entity": "%s_spawn_egg",
+        "command": "minecraft:command_block",
+        "criteria": "minecraft:painting"
+      }
+    }
+  },
+  "offer_lists": {
+    "bountiful:board": {
+      "slots": 21,
+      "at": [5, 18],
+      "size": [160, 20],
+      "rows": 7,
+      "row": [
+        {"texture": "minecraft:textures/gui/widgets.png", "rect": [0, 0, 158, 20], "uv": [0, 0.2578125, 0.6171875, 0.3359375]},
+        {"texture": "minecraft:textures/gui/widgets.png", "rect": [158, 0, 2, 20], "uv": [0.7734375, 0.2578125, 0.78125, 0.3359375]}
+      ],
+      "shade": "48b86f50",
+      "chosen": "9641261b",
+      "hover": "33ffffff",
+      "empty": "It's Empty! Check back soon!",
+      "mark": {"texture": "bountiful:textures/gui/container/new_new_board.png", "rect": [-2, -2, 20, 20], "uv": [0.681640625, 0, 0.720703125, 0.0390625]},
+      "mark_shade": "88000000",
+      "knob": {"texture": "minecraft:textures/gui/container/villager2.png", "rect": [166, 18, 6, 27], "uv": [0, 0.77734375, 0.01171875, 0.8828125]},
+      "bar": 140,
+      "choose": [
+        {"channel": "bountiful:select_bounty", "data": ["01", {"text": "{\"index\":%index,\"uuidString\":\"%player\"}"}]}
+      ],
+      "level": {
+        "number": 0,
+        "first": 2,
+        "raise": 5,
+        "bar": {"texture": "minecraft:textures/gui/container/villager2.png", "rect": [204, 75, 102, 5], "uv": [0, 0.74609375, 0.19921875, 0.765625]},
+        "text": "0",
+        "at": [188, 73],
+        "colors": [[-30, "white"], [5, "aqua"], [15, "yellow"], [25, "light_purple"], [30, "gold"]],
+        "tip": [176, 73, 18, 8],
+        "tooltip": {
+          "text": "",
+          "extra": [
+            {"text": "Reputation ", "color": "#abff7a", "extra": [{"text": "(%level)", "color": "%color"}]},
+            {"text": " (Discount: ", "color": "#abff7a", "extra": [{"text": "%discount%", "color": "%color"}, {"text": ")"}]}
+          ]
+        },
+        "full": 75
+      }
     }
   },
   "tag_lists": {

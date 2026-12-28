@@ -43,6 +43,7 @@ pub mod reroll;
 pub mod server_dialog;
 pub mod server_list;
 pub mod smithing;
+mod snbt;
 pub mod spectator_menu;
 pub mod stonecutter;
 pub mod subtitles;
