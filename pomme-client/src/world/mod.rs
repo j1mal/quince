@@ -8,6 +8,7 @@ pub mod chunk;
 pub mod clock;
 pub mod conduit;
 pub mod environment;
+pub mod framed_items;
 pub mod level;
 pub mod light;
 pub mod mimics;

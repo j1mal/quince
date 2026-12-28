@@ -6485,6 +6485,13 @@ pub fn update_game(
             anchor,
             partial_tick,
         ));
+        item_renders.extend(super::framed::renders(
+            game,
+            &world_light,
+            &mut gfx.renderer,
+            eye,
+            anchor,
+        ));
     }
 
     if !benchmark_running {
