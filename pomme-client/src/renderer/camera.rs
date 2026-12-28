@@ -742,7 +742,7 @@ impl CameraUniform {
 
     /// Lights directional shading (`light.glsl`) as `cardinal_light` does.
     pub fn with_cardinal_light(mut self, cardinal_light: CardinalLightType) -> Self {
-        self.camera_block[3] = i32::from(cardinal_light == CardinalLightType::Nether);
+        self.camera_block[3] = super::entity_light::mode(cardinal_light);
         self
     }
 

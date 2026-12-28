@@ -9148,10 +9148,9 @@ fn sheep_extras(entity_id: i32, e: &crate::entity::LivingEntity, alpha: f32) -> 
     let is_jeb = e.custom_name.as_deref() == Some("jeb_");
     let tint = if is_jeb {
         jeb_sheep_tint(entity_id, e.age_in_ticks)
-    } else if let Some(c) = e.wool_color {
-        wool_color_tint(c)
     } else {
-        WHITE_TINT
+        // A server says nothing about the default, white, which has a tint too.
+        wool_color_tint(e.wool_color.unwrap_or(0))
     };
 
     let mut overlay_tints = [None; MAX_OVERLAYS];

@@ -27,8 +27,7 @@ struct HandUniform {
     mvp: [[f32; 4]; 4],
     /// The model's normals into world space, as a `mat4` for std140.
     normal_matrix: [[f32; 4]; 4],
-    /// x = the player's light lane, y = 1 under the nether's directional
-    /// light.
+    /// x = the player's light lane, y = `entity_light::mode`.
     light: [f32; 4],
 }
 
@@ -124,11 +123,15 @@ impl HandPipeline {
 
         let mvp = proj * bob * model;
         let normal_matrix = Mat3::from_mat4(hand_pose * model).inverse().transpose();
-        let nether = f32::from(u8::from(cardinal_light == CardinalLightType::Nether));
         let uniform = HandUniform {
             mvp: mvp.to_cols_array_2d(),
             normal_matrix: Mat4::from_mat3(normal_matrix).to_cols_array_2d(),
-            light: [light.lane(), nether, 0.0, 0.0],
+            light: [
+                light.lane(),
+                crate::renderer::entity_light::mode(cardinal_light) as f32,
+                0.0,
+                0.0,
+            ],
         };
         let bytes = bytemuck::bytes_of(&uniform);
         self.mvp_buffers[frame].write(bytes);
