@@ -6243,7 +6243,8 @@ pub fn update_game(
                     llama_decor: extras.llama_decor,
                     happy_ghast_harness: extras.happy_ghast_harness,
                     happy_ghast: extras.happy_ghast,
-                    saddle: extras.saddle,
+                    saddle: worn_by_mount(e, EquipmentSlot::Saddle),
+                    body_armor: worn_by_mount(e, EquipmentSlot::Body),
                     is_ridden: e.is_vehicle,
                     bee: extras.bee,
                     fox: extras.fox,
@@ -8052,7 +8053,6 @@ struct EntityExtras {
     copper_golem: crate::renderer::entity_model::CopperGolemAnims,
     llama_decor: Option<crate::renderer::pipelines::entity_renderer::LlamaDecor>,
     happy_ghast_harness: Option<crate::renderer::pipelines::entity_renderer::ArmorRenderInfo>,
-    saddle: Option<crate::renderer::pipelines::entity_renderer::ArmorRenderInfo>,
     happy_ghast: crate::renderer::entity_model::HappyGhastAnims,
     bee: crate::renderer::entity_model::BeeAnims,
     fox: crate::renderer::entity_model::FoxAnims,
@@ -8552,9 +8552,6 @@ fn entity_extras(
         // `StriderRenderer.extractRenderState` and `getTextureLocation`.
         EntityKind::Strider => EntityExtras {
             variant_index: e.is_suffocating as u32,
-            saddle: e
-                .equipment(EquipmentSlot::Saddle)
-                .and_then(crate::renderer::pipelines::entity_renderer::equipment_render_info),
             ..Default::default()
         },
         EntityKind::Parrot => parrot_extras(e, alpha),
@@ -9297,6 +9294,14 @@ fn fish_extras(e: &crate::entity::LivingEntity, alpha: f32) -> EntityExtras {
         _ => {}
     }
     extras
+}
+
+fn worn_by_mount(
+    e: &crate::entity::LivingEntity,
+    slot: EquipmentSlot,
+) -> Option<crate::renderer::pipelines::entity_renderer::ArmorRenderInfo> {
+    let stack = e.equipment(slot)?;
+    crate::renderer::pipelines::entity_renderer::equipment_render_info(stack)
 }
 
 fn equine_extras(e: &crate::entity::LivingEntity, alpha: f32) -> EntityExtras {

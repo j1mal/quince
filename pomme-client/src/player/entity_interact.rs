@@ -8,9 +8,7 @@
 // - a pet's owner: every tame animal is the player's;
 // - `AgeableMob.ageLockParticleTimer`, the 40 ticks a baby refuses a second
 //   golden dandelion;
-// - `prevent_armor_change` on a mob's equipment, which stops shears;
-// - a pig's saddle before 1.21.5, which was a synced flag and isn't read, so a
-//   saddled pig there passes an empty hand.
+// - `prevent_armor_change` on a mob's equipment, which stops shears.
 
 use std::collections::HashMap;
 
