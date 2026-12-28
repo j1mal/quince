@@ -90,6 +90,10 @@ pub fn pinned(kind: BlockEntityKind, nbt: &NbtCompound) -> Option<Pinned> {
     if !boards.blocks.iter().any(is_kind) {
         return None;
     }
+    read(boards, nbt)
+}
+
+fn read(boards: &'static Boards, nbt: &NbtCompound) -> Option<Pinned> {
     let item = nbt.list("Items")?.compounds()?.first()?;
     let name = item.string("id")?.to_str();
     let holder = nbt.compound("TextHolder");
@@ -224,7 +228,7 @@ mod tests {
             ("Items".into(), NbtTag::List(NbtList::Compound(vec![item]))),
             ("PageNumber".into(), NbtTag::Int(page)),
         ]);
-        pinned("supplementaries:notice_board".parse().ok()?, &nbt)
+        read(BOARDS.as_ref()?, &nbt)
     }
 
     fn spans(text: &pomme_text::Component) -> String {
