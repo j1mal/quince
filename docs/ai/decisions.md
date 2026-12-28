@@ -2,6 +2,9 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-28: Chipped's search, preview and "Craft All" are described, not recorded** (`choice_tools`). The preview is made of
+  item icons: the mod shows blocks at the same angle and an icon scales to its size, so nothing new is needed in `renderer/`.
+  The price: doors, panes and others with a flat icon show that icon, and blocks don't join their textures as they do there.
 - **2026-12-27: Bountiful's list of bounties is described, not recorded** (`offer_lists`). The exporter's board is empty, and the
   rows come from the slots' own tags. Bounties to kill something show the creature's spawn egg where the mod draws the creature.
 - **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).

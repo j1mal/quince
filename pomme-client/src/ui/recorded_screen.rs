@@ -1011,6 +1011,11 @@ impl View<'_> {
             };
             self.tooltip = Some(button.tips.iter().map(line).collect());
         }
+        // What they do there is the list's own business.
+        if state.tools.kind.is_some() {
+            self.pointer = true;
+            return;
+        }
         // Those that take no item work whatever the cursor holds.
         let taking = button.slot.is_some() || button.ghost.is_some() || button.put.is_some();
         let ItemStack::Present(cursor) = (match taking {
