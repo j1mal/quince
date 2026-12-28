@@ -3135,6 +3135,30 @@ fn translate_command_suggestions_764() {
     r.ensure_eof().unwrap();
 }
 
+/// `map_item_data`: a marker's name is JSON in 1.20.1, and what follows, a
+/// mod's part too, stays.
+#[test]
+fn translate_map_item_data_763() {
+    let mut old = Vec::new();
+    wire::write_varint(
+        &mut old,
+        old_id(763, Direction::Clientbound, "map_item_data"),
+    );
+    old.extend_from_slice(&[7, 2, 1, 1, 2]); // id, scale, locked, two markers
+    old.extend_from_slice(&[0, 1, 2, 3, 0]);
+    old.extend_from_slice(&[10, 4, 5, 6, 1]);
+    write_json(&mut old, r#"{"text":"home"}"#);
+    let rest = [1, 1, 5, 6, 1, 42, 0, 0, 0];
+    old.extend_from_slice(&rest);
+
+    let payload = translate_to_payload(763, old, "map_item_data");
+    let named = [7, 2, 1, 1, 2, 0, 1, 2, 3, 0, 10, 4, 5, 6, 1];
+    assert_eq!(payload[..named.len()], named);
+    let mut r = pomme_protocol::codec::Reader::new(&payload[named.len()..]);
+    assert_eq!(plain(r.nbt().unwrap()), "home");
+    assert_eq!(payload[named.len() + r.pos()..], rest);
+}
+
 /// The 1.20.2 `set_score` split: CHANGE gains absent display/numberFormat,
 /// REMOVE re-emits as the `reset_score` packet 1.20.3 added (with an empty
 /// objective meaning every objective).

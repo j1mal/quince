@@ -82,6 +82,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Giant blocks and castle doors | `renderer/chunk/joined.rs`, from `giant_blocks` and `outlined_blocks` in the same files | `emit_block_model` |
 | Moss and clover patches | `renderer/chunk/patches.rs`, from `patches` in the same files | `emit_block_model` |
 | Light on entities, held items and block entities as on blocks | `renderer/entity_light.rs`, from `entity_light` in `modded/compat/<mod>.json` | `light.glsl` (mode 3), `with_cardinal_light` in `camera.rs`, `hand.rs` |
+| Pictures of filled maps | `net/map_wire.rs`, `world/maps.rs` (what the server told), `renderer/pipelines/map_pictures.rs` (one sheet for all), `app/phases/maps.rs` (hands and frames) | `custom_geometry.rs`, `hand.rs`, `non_living.rs`, `framed.rs`; `transcode_map` for 1.20.1 |
 | What hangs in item frames made blocks of | `world/framed_items.rs`, from `framed_items` in `modded/compat/<mod>.json`; drawn by `app/phases/framed.rs` | `block_entity.rs`, `in_game.rs`, `framed_item` in `non_living.rs` |
 | Paintings hung as blocks | `world/paintings.rs`, from `paintings` in `modded/compat/<mod>.json`; drawn by `app/phases/mod_blocks.rs` | `mesh_kind` in `render_props.rs`, `in_game.rs` |
 | Light | `world/old_light.rs` and `lightmap_1201.glsl`, for any pack | `lightmap_info` and `eye_lightmap_brightness` in `in_game.rs`, one branch in `lightmap.frag`; `Environment::fixed_time` |

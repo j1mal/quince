@@ -227,6 +227,13 @@ pub(super) fn item_tints<'a>(
     textures: impl IntoIterator<Item = &'a String>,
     default_grass: u32,
 ) -> Vec<ItemTintSource> {
+    // The markings' old picture is white; `MapItem.getColor`'s default.
+    // TODO: the `MapColor` of a treasure map.
+    if item == "filled_map" && pomme_modpack::active().is_some() {
+        return [0xFFFF_FFFF, 0xFF46_402E]
+            .map(ItemTintSource::Constant)
+            .into();
+    }
     let Some(namespace) = mod_of(item) else {
         return Vec::new();
     };
