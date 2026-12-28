@@ -6571,6 +6571,15 @@ pub fn update_game(
     };
     entity_renders.extend(non_living.entities);
     super::carried::turn_bodies(&mut entity_renders);
+    let anchor = gfx.renderer.camera_anchor();
+    let mut held_maps = Vec::new();
+    super::limb_poses::hold(
+        game,
+        &mut gfx.renderer,
+        &mut held_maps,
+        anchor,
+        &mut entity_renders,
+    );
     if !benchmark_running {
         let eye = gfx.renderer.camera_render_position();
         entity_renders.extend(spawner_renders(game, &world_light, partial_tick, eye));
@@ -6581,6 +6590,7 @@ pub fn update_game(
     let mut custom_quads = non_living.quads;
     let caught_mobs = std::cell::Cell::new(0);
     custom_quads.append(&mut framed_quads);
+    custom_quads.append(&mut held_maps);
     gfx.renderer.set_text_displays(non_living.text_displays);
     let anchor = gfx.renderer.camera_anchor();
     for info in &entity_renders {

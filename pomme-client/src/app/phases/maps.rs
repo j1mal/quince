@@ -90,6 +90,23 @@ pub(super) fn picture(
     }
 }
 
+/// Map `id` on its paper, which has a back.
+pub(super) fn opened(
+    quads: &mut Vec<CustomQuad>,
+    renderer: &mut Renderer,
+    maps: &Maps,
+    id: i32,
+    pose: Mat4,
+    light: LightLevels,
+) {
+    let paper = CustomTexture::MapBackground {
+        empty: maps.get(id).is_some(),
+    };
+    let whole = ([-7.0; 2], [135.0; 2]);
+    quads.push(quad(paper, [0.0, 0.0, 1.0, 1.0], pose, whole, 0.0, light));
+    picture(quads, renderer, maps, id, pose, light, false);
+}
+
 /// Whether a frame with `stack` has a map in it, which it draws at `pose`, its
 /// own space, with its rotation, whether it glows and whether it is invisible.
 pub fn framed(

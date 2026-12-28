@@ -4195,7 +4195,7 @@ impl EntityRenderer {
         ) {
             return None;
         }
-        let [right, left] = self.part_frames(info, anchor, ["right_arm", "left_arm"], true)?;
+        let [right, left] = self.arm_frames(info, anchor)?;
         // `ItemInHandLayer.useBabyOffset`: never for an armor stand.
         let baby_offset = info.is_baby && info.entity_kind != EntityKind::ArmorStand;
         let to_hand = |right_arm: bool| {
@@ -4214,6 +4214,16 @@ impl EntityRenderer {
             right * grip(true) * held_item::arm_to_item(true, baby_offset),
             left * grip(false) * held_item::arm_to_item(false, baby_offset),
         ])
+    }
+
+    /// The right then left arm of who is drawn as `info`, relative to
+    /// `anchor`.
+    pub fn arm_frames(
+        &self,
+        info: &EntityRenderInfo,
+        anchor: glam::DVec3,
+    ) -> Option<[glam::Mat4; 2]> {
+        self.part_frames(info, anchor, ["right_arm", "left_arm"], true)
     }
 
     /// Where each of [`crate::entity::worn::LIMBS`] is, for a wearer of modded

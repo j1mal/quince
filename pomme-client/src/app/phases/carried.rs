@@ -71,7 +71,7 @@ pub fn arms(game: &GameState, entity: i32, partial_tick: f32, mut arms: PlayerAr
     if let Some(carried) = game.carried.get(entity) {
         arms.carrying = Some(if carried.item.is_some() { 1.0 } else { 1.3 });
     }
-    arms
+    super::limb_poses::arms(game, entity, arms)
 }
 
 /// Turns players' bodies as their animations do.
