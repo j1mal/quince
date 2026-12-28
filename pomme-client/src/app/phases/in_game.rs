@@ -5503,6 +5503,7 @@ pub fn update_game(
                             wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
                             typed: &text_events,
                             width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
                             solid: &|item| {
                                 gfx.renderer.render_assets().get_item_model(item).is_some()
                             },
@@ -6906,6 +6907,14 @@ pub fn update_game(
                         block_lighter::light_coords(&world_light, [at.x, at.y, at.z]),
                     );
                 }
+            }
+            if block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true) {
+                super::mod_blocks::push_stone(
+                    &mut custom_quads,
+                    block_at(*pos),
+                    (pos.corner() - anchor).as_vec3(),
+                    game.sky_state.game_time as i64,
+                );
             }
             let block = block_at(*pos).id();
             if crate::world::block::tag_models::is_drawn(block)

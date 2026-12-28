@@ -6,6 +6,9 @@ use std::sync::LazyLock;
 
 use super::{Row, RowBar};
 use crate::compat::FILES;
+use crate::ui::common;
+use crate::ui::text::TextSpan;
+use crate::world::waypoints::java_string_hash;
 
 #[derive(serde::Deserialize)]
 struct File {
@@ -24,6 +27,13 @@ struct Amended {
     /// By what the recording says there.
     #[serde(default)]
     texts: HashMap<String, Live>,
+    /// Names of things, by the height they are written at: a recording has
+    /// some other thing's.
+    #[serde(default)]
+    names: Vec<Name>,
+    /// Its other looks only have its bars half way, and are left out.
+    #[serde(default)]
+    one_look: bool,
     /// Bars to add, written as in a recording.
     #[serde(default)]
     bars: Vec<RowBar>,
@@ -39,6 +49,37 @@ struct Live {
     /// Its right end stays in place, not its left.
     #[serde(default)]
     right: bool,
+}
+
+/// A name that ends at a place, written in its own way.
+#[derive(serde::Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Name {
+    y: f32,
+    fact: String,
+    /// Where it ends.
+    pub right: f32,
+    /// It is shown up to the last of these.
+    before_last: Option<char>,
+    font: Option<String>,
+    /// One of these by the shown name's hash.
+    #[serde(default)]
+    colors_by_hash: Vec<u32>,
+}
+
+impl Name {
+    pub fn span(&self, name: &str, color: [f32; 4]) -> TextSpan {
+        let end = self.before_last.and_then(|mark| name.rfind(mark));
+        let name = &name[..end.unwrap_or(name.len())];
+        let hash = java_string_hash(name).wrapping_abs();
+        let color = hash
+            .checked_rem(self.colors_by_hash.len() as i32)
+            .and_then(|at| self.colors_by_hash.get(usize::try_from(at).ok()?))
+            .map_or(color, |color| common::rgb(*color));
+        let mut span = TextSpan::new(name.to_owned(), color);
+        span.font.clone_from(&self.font);
+        span
+    }
 }
 
 /// Adds what is known of the menu type `name` to its recording.
@@ -59,8 +100,17 @@ impl Amended {
             row.ghosts.clone_from(&self.ghosts);
             row.ghosts_from = self.ghosts_from;
         }
+        if self.one_look {
+            row.looks.clear();
+            row.when.clear();
+        }
         row.bars.extend(self.bars.iter().cloned());
         for text in &mut row.texts {
+            let name = self.names.iter().find(|name| name.y == text.y);
+            if let Some(name) = name.filter(|_| text.text != row.title) {
+                text.fact = Some(name.fact.clone());
+                text.name = Some(name.clone());
+            }
             if let Some(live) = self.texts.get(&text.text) {
                 text.fact = Some(live.fact.clone());
                 text.says = Some(live.says.clone());
@@ -79,6 +129,28 @@ mod tests {
         for (name, json) in FILES {
             assert!(serde_json::from_str::<File>(json).is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn a_warp_plate_has_its_own_name() {
+        let file = FILES.iter().find(|(id, _)| *id == "waystones").unwrap();
+        let file: File = serde_json::from_str(file.1).unwrap();
+        let mut row: Row = serde_json::from_str(
+            r#"{"width":176,"height":196,"title":"Warp Plate","images":[],
+              "looks":[{}],"when":{"filled":"false"},
+              "texts":[{"text":"Warp Plate","x":8,"y":6,"color":0},{"text":"Azakarcd","x":127,"y":5,"color":-1}]}"#,
+        )
+        .unwrap();
+        file.recorded_screens["waystones:warp_plate"].apply(&mut row);
+        assert!(row.looks.is_empty() && row.when.is_empty());
+        assert!(row.texts[0].name.is_none());
+        let name = row.texts[1].name.as_ref().unwrap();
+        let white = [1.0; 4];
+        let span = name.span("abc 12", white);
+        // "abc" has the hash 96354, and 96354 % 15 is 9: blue.
+        assert_eq!((&*span.text, span.color), ("abc", common::rgb(0x55_55FF)));
+        assert_eq!(span.font.as_deref(), Some("minecraft:alt"));
+        assert_eq!(name.span("", white).text, "");
     }
 
     #[test]
