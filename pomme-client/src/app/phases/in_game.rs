@@ -7113,7 +7113,7 @@ pub fn update_game(
                 },
             };
             let dist_sq = (*entity.position - camera).length_squared();
-            if dist_sq >= 64.0 * 64.0 || entity.is_crouching && dist_sq >= 32.0 * 32.0 {
+            if dist_sq >= 64.0 * 64.0 || entity.is_discrete && dist_sq >= 32.0 * 32.0 {
                 continue;
             }
             if !stand {
@@ -7144,7 +7144,7 @@ pub fn update_game(
             list.push(crate::renderer::pipelines::nameplate::NameplateRenderInfo {
                 position: *position,
                 spans,
-                discrete: entity.is_crouching,
+                discrete: entity.is_discrete,
                 light: entity_light(
                     &world_light,
                     entity.entity_type,

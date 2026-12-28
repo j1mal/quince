@@ -56,6 +56,8 @@ use crate::world::chunk::ChunkStore;
 
 /// `Entity.FLAG_ONFIRE` (bit 0) of the shared entity flags byte (index 0).
 const SHARED_FLAG_ON_FIRE: u8 = 0x01;
+/// `Entity.FLAG_SHIFT_KEY_DOWN`.
+const SHARED_FLAG_SNEAKING: u8 = 0x02;
 /// `Entity.FLAG_GLOWING` (bit 6).
 const SHARED_FLAG_GLOWING: u8 = 0x40;
 /// `Entity.FLAG_INVISIBLE` (bit 5).
@@ -868,6 +870,9 @@ pub struct LivingEntity {
     /// `AgeableMob.AGE_LOCKED`: a baby held at its age by a golden dandelion.
     pub age_locked: bool,
     pub is_crouching: bool,
+    /// `Entity.isDiscrete`: its sneak key is down, whatever the pose, as in
+    /// flight.
+    pub is_discrete: bool,
     /// Vanilla LivingEntity SLEEPING_POS metadata.
     pub sleeping_pos: Option<BlockPos>,
     pub on_ground: bool,
@@ -1435,6 +1440,7 @@ impl LivingEntity {
             is_baby: false,
             age_locked: false,
             is_crouching: false,
+            is_discrete: false,
             sleeping_pos: None,
             // Spawn grounded: on_ground is packet-driven and a stationary
             // entity gets no movement packet for up to 60 ticks.
@@ -2763,6 +2769,7 @@ impl EntityStore {
             // Shared entity flags byte: bit 0x08 = sprinting.
             (_, 0, Byte(f)) => {
                 entity.is_on_fire = shared_flags_on_fire(f);
+                entity.is_discrete = f & SHARED_FLAG_SNEAKING != 0;
                 entity.is_sprinting = f & 0x08 != 0;
                 entity.is_invisible = shared_flags_invisible(f);
                 entity.is_glowing = shared_flags_glowing(f);
@@ -4872,6 +4879,16 @@ mod tests {
             !within_simulation_distance(Position::new(16.0 * 11.0, 64.0, 0.0), player, 10,),
             "chunk 11 must be outside a simulation distance of 10"
         );
+    }
+
+    #[test]
+    fn the_sneak_key_dims_a_name_without_the_pose() {
+        let mut store = EntityStore::new();
+        spawn(&mut store, 1, EntityKind::Player, Position::default());
+        store.apply_entity_data(1, 0, MetaValue::Byte(SHARED_FLAG_SNEAKING));
+        assert!(store.living[&1].is_discrete && !store.living[&1].is_crouching);
+        store.apply_entity_data(1, 0, MetaValue::Byte(0));
+        assert!(!store.living[&1].is_discrete);
     }
 
     #[test]
