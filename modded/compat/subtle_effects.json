@@ -1,0 +1,13 @@
+{
+  "particles_faded_near_eyes": {
+    "particles": [
+      "minecraft:entity_effect",
+      "minecraft:ambient_entity_effect",
+      "minecraft:effect",
+      "minecraft:instant_effect",
+      "minecraft:witch"
+    ],
+    "within": 1.732,
+    "alpha": 0.2
+  }
+}

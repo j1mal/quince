@@ -18,6 +18,11 @@ pub(super) fn tick(game: &mut GameState, camera_pos: DVec3) {
                     .add_server_particle(kind, false, at, speed, camera_pos);
             }
         };
+        give(
+            e.swirls.give(e.is_invisible),
+            somewhere_in(e, 0.5),
+            DVec3::ZERO,
+        );
         match e.entity_type {
             EntityKind::Blaze => {
                 for _ in 0..2 {
@@ -59,6 +64,14 @@ pub(super) fn tick(game: &mut GameState, camera_pos: DVec3) {
             }
             _ => {}
         }
+    }
+    let player = &game.player;
+    if let Some(kind) = player.swirls.give(player.invisible) {
+        let bounds = player.bounding_box();
+        let part = DVec3::new(fastrand::f64(), fastrand::f64(), fastrand::f64());
+        let at = bounds.min + (bounds.max - bounds.min) * part;
+        game.particle_store
+            .add_server_particle(kind, false, at, DVec3::ZERO, camera_pos);
     }
 }
 

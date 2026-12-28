@@ -21,6 +21,7 @@ pub mod player_action;
 pub mod ravager;
 pub mod recorded;
 pub mod shadow;
+pub mod swirls;
 pub mod vehicle;
 pub mod villager;
 pub mod warden;
@@ -918,6 +919,7 @@ pub struct LivingEntity {
     pub is_sprinting: bool,
     pub is_invisible: bool,
     pub is_glowing: bool,
+    pub swirls: swirls::Swirls,
     /// The shared fall-flying flag: gliding on an elytra.
     pub is_fall_flying: bool,
     /// `LivingEntity.fallFlyTicks`.
@@ -1475,6 +1477,7 @@ impl LivingEntity {
             is_sprinting: false,
             is_invisible: false,
             is_glowing: false,
+            swirls: Default::default(),
             is_fall_flying: false,
             fall_fly_ticks: 0,
             elytra: Default::default(),
@@ -2753,6 +2756,7 @@ impl EntityStore {
         let Some(entity) = self.living.get_mut(&id) else {
             return;
         };
+        entity.swirls.read(index, &value);
         let kind = entity.entity_type;
         let index = normalize_player_index(kind, normalize_ageable_index(kind, index));
         match (kind, index, value) {

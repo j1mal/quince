@@ -217,6 +217,10 @@ pub(super) struct Playing {
     /// How much further than its recording it sets out, for one that is drawn
     /// back to where it was asked for.
     further: DVec3,
+    /// How far its way is turned about the vertical, in radians.
+    turn: f64,
+    /// How strong it is since it was close to the eyes.
+    faded: Option<f32>,
 }
 
 /// The one simple particle whose speed is how far off it starts. There are
@@ -255,11 +259,23 @@ impl Playing {
     fn at(&self, tick: i32) -> DVec3 {
         let run = self.run;
         let [x, y, z] = [&run.x, &run.y, &run.z].map(|c| f64::from(c.at(tick, run.step)));
-        dvec3(x, y, z) + self.further * f64::from(drawn_back(tick, run.life))
+        let (sin, cos) = self.turn.sin_cos();
+        let turned = dvec3(x * cos + z * sin, y, z * cos - x * sin);
+        turned + self.further * f64::from(drawn_back(tick, run.life))
     }
 }
 
 impl Particle {
+    /// Makes it fainter close to the eyes, if it is one of those.
+    pub(super) fn fade_near(&mut self, eyes: DVec3) {
+        if let Kind::Recorded(playing) = &mut self.kind
+            && let Some(rule) = super::near_eyes::of(&playing.recording.name)
+        {
+            playing.faded = rule.alpha(playing.faded, self.pos.distance(eyes));
+            self.alpha = playing.faded.unwrap_or(self.alpha);
+        }
+    }
+
     /// Takes its looks from tick `age` of its recording.
     fn look(&mut self) {
         let Kind::Recorded(playing) = &mut self.kind else {
@@ -271,7 +287,7 @@ impl Particle {
         self.color = playing
             .color
             .unwrap_or_else(|| [get(&run.r), get(&run.g), get(&run.b)]);
-        self.alpha = get(&run.a);
+        self.alpha = playing.faded.unwrap_or_else(|| get(&run.a));
         playing.prev_roll = std::mem::replace(&mut playing.roll, get(&run.roll));
         playing.light = get(&run.light);
         let sprite = playing
@@ -353,6 +369,39 @@ impl ParticleStore {
         let Some(&run) = fastrand::choice(&alike) else {
             return;
         };
+        let further = if recording.name == PORTAL {
+            vel - DVec3::from(run.speed)
+        } else {
+            DVec3::ZERO
+        };
+        self.play(recording, run, color, pos, further, 0.0);
+    }
+
+    /// An effect's swirl. Its speed is its colour, which only slows one of
+    /// green alone, so its recordings are of all kinds of speeds.
+    pub(super) fn add_swirl(&mut self, recording: &'static Recording, color: [f32; 3], pos: DVec3) {
+        let slow = |speed: [f64; 3]| speed[0] == 0.0 && speed[2] == 0.0;
+        let wanted = color[0] == 0.0 && color[2] == 0.0;
+        let (alike, others): (Vec<&Run>, Vec<&Run>) = recording
+            .runs
+            .iter()
+            .partition(|run| slow(run.speed) == wanted);
+        let of = if alike.is_empty() { others } else { alike };
+        if let Some(&run) = fastrand::choice(&of) {
+            let turn = fastrand::f64() * std::f64::consts::TAU;
+            self.play(recording, run, Some(color), pos, DVec3::ZERO, turn);
+        }
+    }
+
+    fn play(
+        &mut self,
+        recording: &'static Recording,
+        run: &'static Run,
+        color: Option<[f32; 3]>,
+        pos: DVec3,
+        further: DVec3,
+        turn: f64,
+    ) {
         let sprites = recording
             .sprites
             .iter()
@@ -367,11 +416,9 @@ impl ParticleStore {
             roll: 0.0,
             light: 0.0,
             landed: 0,
-            further: if recording.name == PORTAL {
-                vel - DVec3::from(run.speed)
-            } else {
-                DVec3::ZERO
-            },
+            further,
+            turn,
+            faded: None,
         };
         let at = playing.at(0);
         let mut particle = Particle::base(Kind::Recorded(Box::new(playing)), pos + at, DVec3::ZERO);
@@ -380,6 +427,7 @@ impl ParticleStore {
         if let Kind::Recorded(playing) = &mut particle.kind {
             playing.prev_roll = playing.roll;
         }
+        particle.fade_near(self.modded.camera_pos);
         self.push(particle);
     }
 
@@ -455,6 +503,8 @@ mod tests {
             light: 0.0,
             landed: 0,
             further: DVec3::ZERO,
+            turn: 0.0,
+            faded: None,
         };
         let mut particle = Particle::base(
             Kind::Recorded(Box::new(playing)),
