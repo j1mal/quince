@@ -3197,11 +3197,15 @@ impl Renderer {
 
                     self.custom_geometry_pipeline.draw(&mut pass, frame);
 
+                    // With the entities, so that what is see-through in front
+                    // of a text blends over it.
+                    self.world_text_pipeline.draw(&mut pass, frame);
+
                     // Break particles draw after entities but before
-                    // translucent water: they write depth, and pomme's water
-                    // doesn't, so this lets water blend over particles behind
-                    // it (vanilla draws particles after all translucents into a
-                    // depth-sharing target).
+                    // translucent terrain: that writes depth, so this lets
+                    // water blend over particles behind it (vanilla draws
+                    // particles after all translucents into a depth-sharing
+                    // target).
                     self.particle_pipeline.draw(&mut pass, frame);
 
                     // After entities, block entities and particles, as
@@ -3218,10 +3222,8 @@ impl Renderer {
                     self.entity_renderer.draw_water_masks(&mut pass, frame);
 
                     // Translucent terrain draws after opaque terrain and
-                    // entities so it blends over them; depth-tested (occluded
-                    // by geometry in front) but doesn't write depth.
-                    // TODO: vanilla writes depth here and sorts its translucent
-                    // quads back to front.
+                    // entities so it blends over them, from far to near. It
+                    // writes depth, which hides the clouds behind it.
                     if vanilla_terrain {
                         self.chunk_pipeline.bind_translucent(&mut pass, frame);
                         self.chunk_buffers.draw_indirect(
@@ -3262,7 +3264,6 @@ impl Renderer {
                     if *show_chunk_borders {
                         self.chunk_border_pipeline.draw(&mut pass, frame);
                     }
-                    self.world_text_pipeline.draw(&mut pass, frame);
                     // Last in the pass, as in vanilla: the walls write depth,
                     // which would cut off anything drawn behind them after.
                     self.world_border_pipeline.update_and_draw(

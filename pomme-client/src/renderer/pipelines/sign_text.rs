@@ -118,6 +118,10 @@ pub fn push_signs(
     }
 }
 
+/// How far a line is over its outline, in text pixels: vanilla draws it with
+/// a polygon offset.
+const OUTLINE_DEPTH: f32 = 0.1;
+
 /// One line, over the copies that are its outline.
 fn push_line(
     verts: &mut Vec<WorldTextVertex>,
@@ -128,11 +132,17 @@ fn push_line(
     pose: Mat4,
     light: f32,
 ) {
+    let z = if outline.is_some() {
+        OUTLINE_DEPTH
+    } else {
+        0.0
+    };
     let outline = outline
         .into_iter()
         .flat_map(|color| OUTLINE_OFFSETS.map(|offset| (offset, Some(color))));
     for ((dx, dy), color) in outline.chain([((0.0, 0.0), None)]) {
-        let at = |x: f32, ty: f32| pose.transform_point3(Vec3::new(x + dx, y + ty + dy, 0.0));
+        let z = if color.is_some() { 0.0 } else { z };
+        let at = |x: f32, ty: f32| pose.transform_point3(Vec3::new(x + dx, y + ty + dy, z));
         let color = |span: &TextSpan| color.unwrap_or(span.color);
         push_spans(verts, glyph_map, line, x, &at, &color, light, false);
     }

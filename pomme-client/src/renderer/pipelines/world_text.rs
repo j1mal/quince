@@ -234,7 +234,8 @@ fn create_pipeline(
     let (label, depth, vertex) = if depth_tested {
         (
             "world_text_depth",
-            Some(rhi::DepthState::READ_ONLY),
+            // Or clouds and rain behind a text would draw over it.
+            Some(rhi::DepthState::WRITE),
             shader::include_shader!("world_text.vert").as_slice(),
         )
     } else {
