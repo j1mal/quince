@@ -10,7 +10,9 @@ use crate::audio::AudioEngine;
 use crate::net::sender::PacketSender;
 use crate::player::interaction::HitResult;
 use crate::position::BlockPos;
-use crate::ui::recorded_screen::{ChoiceTools, Fact, OfferList, Place, SlotEyes, State, stock};
+use crate::ui::recorded_screen::{
+    ChoiceTools, Fact, OfferList, Place, SlotEyes, State, UpgradePanel, stock,
+};
 
 /// How far from the player a menu's block may be.
 const REACH: f64 = 32.0;
@@ -23,6 +25,7 @@ pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
     state.list = stock::of_menu(menu);
     state.tools = ChoiceTools::of_menu(menu);
     state.eyes = SlotEyes::of_menu(menu);
+    state.upgrades = UpgradePanel::of_menu(menu, data);
     // A plain screen has its slots where the player would stand.
     let recorded = crate::ui::recorded_screen::of_menu(menu).is_some();
     state.player = crate::compat::player_in_menu(menu).filter(|_| recorded);

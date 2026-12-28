@@ -1,1 +1,155 @@
-{ "menu_keys": { "backpack": { "channel": "inmis:main", "data": [0] } } }
+{
+  "menu_keys": { "backpack": { "channel": "inmis:main", "data": [0] } },
+  "upgrade_panel": {
+    "inmis:backpack": {
+      "button": [-16, 6, 10, 10],
+      "says": "inmis.gui.backpack_upgrades",
+      "settings": "inmis.gui.upgrade_settings",
+      "on": "inmis:textures/gui/sprites/backpack/toggle_on.png",
+      "off": "inmis:textures/gui/sprites/backpack/toggle_off.png",
+      "tag": "Augments",
+      "channel": "inmis:main",
+      "message": 1,
+      "order": ["funnelling", "quiverlink", "lootbound", "lightweaver", "seedflow", "hopper_bridge", "farmhand", "imbued_hide", "immortal", "reforge"],
+      "items": [
+        ["inmis:baby_backpack", []],
+        ["inmis:frayed_backpack", ["funnelling"]],
+        ["inmis:plated_backpack", ["farmhand", "seedflow"]],
+        ["inmis:gilded_backpack", ["quiverlink"]],
+        ["inmis:bejeweled_backpack", ["lightweaver", "lootbound"]],
+        ["inmis:blazing_backpack", ["imbued_hide"]],
+        ["inmis:withered_backpack", ["immortal"]],
+        ["inmis:endless_backpack", ["reforge", "hopper_bridge"]]
+      ],
+      "upgrades": [
+        {
+          "id": "funnelling",
+          "icon": "inmis:textures/gui/sprites/augment/funnelling.png",
+          "says": "augment.backpacked.funnelling",
+          "tag": "funnelling",
+          "keeps": [
+            {"name": "enabled", "switch": false},
+            {"name": "mode", "word": ["allow", "disallow"]},
+            {"name": "filters", "items": 32}
+          ],
+          "rows": [
+            {"at": 0, "says": "augment.backpacked.funnelling.mode", "word": "mode"},
+            {"at": 24, "says": "inmis.gui.set_filters", "fill": "filters"},
+            {"at": 12, "says": "inmis.gui.filters", "items": {"of": "filters", "down": 24}}
+          ]
+        },
+        {
+          "id": "quiverlink",
+          "icon": "inmis:textures/gui/sprites/augment/quiverlink.png",
+          "says": "augment.backpacked.quiverlink",
+          "tag": "quiverlink",
+          "keeps": [
+            {"name": "enabled", "switch": true},
+            {"name": "priority", "word": ["backpack", "inventory"]}
+          ],
+          "rows": [
+            {"at": 0, "says": "augment.backpacked.quiverlink.priority", "word": "priority"}
+          ]
+        },
+        {
+          "id": "farmhand",
+          "icon": "inmis:textures/gui/sprites/augment/farmhand.png",
+          "says": "augment.backpacked.farmhand",
+          "keeps": [
+            {"name": "farmhand_enabled", "switch": false}
+          ]
+        },
+        {
+          "id": "lightweaver",
+          "icon": "inmis:textures/gui/sprites/augment/lightweaver.png",
+          "says": "augment.backpacked.lightweaver",
+          "tag": "lightweaver",
+          "keeps": [
+            {"name": "enabled", "switch": false},
+            {"name": "minimum_light", "number": {"first": 7, "most": 15}},
+            {"name": "place_sound", "switch": true}
+          ],
+          "rows": [
+            {"at": 0, "says": "augment.backpacked.lightweaver.light_level", "number": "minimum_light"},
+            {"at": 12, "says": "augment.backpacked.lightweaver.place_sound", "switch": "place_sound"}
+          ]
+        },
+        {
+          "id": "lootbound",
+          "icon": "inmis:textures/gui/sprites/augment/lootbound.png",
+          "says": "augment.backpacked.lootbound",
+          "tag": "lootbound",
+          "keeps": [
+            {"name": "enabled", "switch": false},
+            {"name": "blocks", "switch": true},
+            {"name": "mobs", "switch": true}
+          ],
+          "rows": [
+            {"at": 0, "says": "augment.backpacked.lootbound.blocks", "switch": "blocks"},
+            {"at": 12, "says": "augment.backpacked.lootbound.mobs", "switch": "mobs"}
+          ]
+        },
+        {
+          "id": "imbued_hide",
+          "icon": "inmis:textures/gui/sprites/augment/imbued_hide.png",
+          "says": "augment.backpacked.imbued_hide",
+          "keeps": [
+            {"name": "imbued_hide_enabled", "switch": true}
+          ]
+        },
+        {
+          "id": "immortal",
+          "icon": "inmis:textures/gui/sprites/augment/immortal.png",
+          "says": "augment.backpacked.immortal",
+          "keeps": [
+            {"name": "immortal_enabled", "switch": true}
+          ]
+        },
+        {
+          "id": "reforge",
+          "icon": "inmis:textures/gui/sprites/augment/reforge.png",
+          "says": "augment.backpacked.reforge",
+          "keeps": [
+            {"name": "reforge_enabled", "switch": false}
+          ]
+        },
+        {
+          "id": "seedflow",
+          "icon": "inmis:textures/gui/sprites/augment/seedflow.png",
+          "says": "augment.backpacked.seedflow",
+          "tag": "seedflow",
+          "keeps": [
+            {"name": "enabled", "switch": false},
+            {"name": "randomize_seeds", "switch": false},
+            {"name": "use_filters", "switch": false},
+            {"name": "filters", "items": 32}
+          ],
+          "rows": [
+            {"at": 0, "says": "augment.backpacked.seedflow.randomize_seeds", "switch": "randomize_seeds"},
+            {"at": 12, "says": "augment.backpacked.seedflow.use_filters", "switch": "use_filters"},
+            {"at": 24, "says": "inmis.gui.filters", "items": {"of": "filters", "down": 10}}
+          ]
+        },
+        {
+          "id": "hopper_bridge",
+          "icon": "inmis:textures/gui/sprites/augment/hopper_bridge.png",
+          "says": "augment.backpacked.hopper_bridge",
+          "tag": "hopper_bridge",
+          "keeps": [
+            {"name": "enabled", "switch": true},
+            {"name": "insert", "switch": true},
+            {"name": "extract", "switch": true},
+            {"name": "filter_mode", "word": ["off", "both", "insert", "extract"]},
+            {"name": "filters", "items": 64}
+          ],
+          "rows": [
+            {"at": 0, "says": "augment.backpacked.hopper_bridge.insert", "switch": "insert"},
+            {"at": 12, "says": "augment.backpacked.hopper_bridge.extract", "switch": "extract"},
+            {"at": 24, "says": "augment.backpacked.hopper_bridge.filter_mode", "word": "filter_mode"},
+            {"at": 36, "says": "inmis.gui.filters", "items": {"of": "filters", "down": 10}}
+          ]
+        }
+      ]
+    }
+  }
+}

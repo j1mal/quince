@@ -13,6 +13,7 @@ mod scroll;
 mod state;
 pub mod stock;
 mod tools;
+mod upgrades;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -27,6 +28,7 @@ pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
 pub use self::tools::State as ChoiceTools;
+pub use self::upgrades::State as UpgradePanel;
 use super::common::{self, FONT_SIZE, SLOT_SIZE, SLOT_STRIDE};
 use super::container::{
     ContainerInput, ContainerResult, DragState, Panel, SlotCtx, gesture_result, push_backdrop,
@@ -670,7 +672,8 @@ fn screens() -> &'static Screens {
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
-                for id in offers::textures().into_iter().chain(eyes::textures()) {
+                let own = offers::textures().into_iter().chain(eyes::textures());
+                for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);
                     }
@@ -839,6 +842,10 @@ pub fn build(
     }
     view.stock(state);
     let shift = view.scrolled(state);
+    // Over the slots, so it waits for them.
+    let below = std::mem::take(view.elements);
+    view.upgrades(state, (screen_h / panel.scale).ceil(), slots);
+    let above = std::mem::replace(view.elements, below);
     let View {
         used,
         mut pointer,
@@ -880,6 +887,7 @@ pub fn build(
     for eye in &eyes {
         eye.push(elements, &panel);
     }
+    elements.extend(above);
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
     if let Some(lines) = tooltip.filter(|_| cursor_item.is_empty()) {
         common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
