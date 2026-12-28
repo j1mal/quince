@@ -102,6 +102,7 @@ Known problems:
 - Mods' glass, ice and clouds (1,272 blocks) hide the sides between two of a kind (2026-12-28): the Aether's clouds compared with the real client, other glass
   seen before and after in ours. Needs a new export (`culls_same.json`). The exporter only asks about two blocks in the same state, so a side could be missing
   between two in different states; none was seen. Far see-through faces look drawn in the wrong order (patches in the Aether's clouds), cause not known.
+- Sleepers are lit just above the bed, as in vanilla (2026-12-28). A villager under a low ceiling was almost black; seen before and after in ours only.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
