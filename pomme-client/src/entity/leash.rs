@@ -20,7 +20,7 @@ pub struct LeashBody {
 }
 
 /// `Vec3.xRot`.
-fn x_rot(v: DVec3, angle: f32) -> DVec3 {
+pub fn x_rot(v: DVec3, angle: f32) -> DVec3 {
     let (sin, cos) = f64::from(angle).sin_cos();
     DVec3::new(v.x, v.y * cos + v.z * sin, v.z * cos - v.y * sin)
 }

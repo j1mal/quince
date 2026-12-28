@@ -83,7 +83,7 @@ use crate::renderer::pipelines::held_item::{HandRenderSelection, HeldHand, Previ
 use crate::renderer::pipelines::item_entity::ItemEntityPipeline;
 use crate::resources::ResourceManager;
 use crate::ui::font::{FontOptions, FontSources};
-use crate::world::block::item_model::{DisplayContext, ItemContext, ItemHolder, ItemUse};
+use crate::world::block::item_model::{DisplayContext, HandUse, ItemContext, ItemHolder};
 use crate::world::block::render_assets::{
     BlockRenderAssets, BlockRenderView, LoadProgress, LoadStage,
 };
@@ -500,15 +500,19 @@ impl RendererBoot {
 /// The local player's held stacks and what their item models read.
 struct PlayerHands<'a> {
     stacks: &'a [Option<pomme_item::ItemStackData>; 2],
-    uses: [Option<ItemUse>; 2],
+    uses: [HandUse; 2],
     main_hand_right: bool,
     team_color: Option<u32>,
 }
 
 /// A stack in a living entity's hand, seen in third person.
 // TODO: the holder's use.
-fn third_person_context(right_arm: bool) -> ItemContext {
-    let holder = Some(ItemHolder::RIGHT_HANDED);
+fn third_person_context(info: &EntityRenderInfo, arm: usize) -> ItemContext {
+    let right_arm = arm == 0;
+    let holder = Some(ItemHolder {
+        cast: info.cast_arm == Some(arm),
+        ..ItemHolder::RIGHT_HANDED
+    });
     ItemContext::new(DisplayContext::hand(false, right_arm), holder)
 }
 
@@ -1921,7 +1925,7 @@ impl Renderer {
         swing_progress: [f32; 2],
         mut use_anim: [Option<UseAnim>; 2],
         held_items: [Option<pomme_item::ItemStackData>; 2],
-        item_uses: [Option<ItemUse>; 2],
+        item_uses: [HandUse; 2],
         main_hand_right: bool,
         hand_light: LightLevels,
         shown_hands: HandRenderSelection,
@@ -2026,7 +2030,7 @@ impl Renderer {
             .flat_map(|poses| poses.into_iter().zip(preview.info.held_items.iter()))
             .enumerate()
             .filter_map(|(arm, (hand, held))| {
-                let context = third_person_context(arm == 0);
+                let context = third_person_context(&preview.info, arm);
                 Some((
                     self.held_item(held.as_ref()?, &context, None)?,
                     arm == 0,
@@ -2378,7 +2382,8 @@ impl Renderer {
         [0, 1].map(|hand| {
             let main = hand == 0;
             let holder = ItemHolder {
-                using: hands.uses[hand],
+                using: hands.uses[hand].using,
+                cast: hands.uses[hand].cast,
                 selected: main,
                 right_handed: hands.main_hand_right,
             };
@@ -2450,7 +2455,7 @@ impl Renderer {
                 let Some(stack) = held else {
                     continue;
                 };
-                let Some(item) = self.held_item(stack, &third_person_context(arm == 0), None)
+                let Some(item) = self.held_item(stack, &third_person_context(info, arm), None)
                 else {
                     continue;
                 };

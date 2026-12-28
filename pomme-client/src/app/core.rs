@@ -3953,7 +3953,9 @@ impl AppCore {
                         if data == game.player.entity_id
                             || game.entity_store.living.contains_key(&data)
                         {
-                            game.non_living_store.set_owner(id, data);
+                            let selected = self.input.selected_slot();
+                            let look = super::phases::fishing::look_of(game, data, selected);
+                            game.non_living_store.set_owner(id, data, look);
                         }
                         // `Painting.defineSynchedData`'s default, registry
                         // entry 0, which the server never sends.
@@ -4811,6 +4813,7 @@ impl AppCore {
     /// The creaking's and warden's entity `event`, and the sound the creaking
     /// then makes (`Creaking.makeSound`).
     fn mob_event(&self, game: &mut GameState, id: i32, event: i8) {
+        super::phases::fishing::pull(game, id, event);
         game.non_living_store.handle_event(id, event);
         let silent = game.silent_entities.contains(&id);
         if let Some((sound, pos)) = game.entity_store.mob_event(id, event, silent) {

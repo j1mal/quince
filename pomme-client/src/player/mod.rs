@@ -104,7 +104,7 @@ pub(crate) fn eye_in_water(
 
 /// Vanilla `FluidState.getHeight`: `amount / 9` of a block (in float math), or
 /// the whole block under more of the same.
-fn water_height(
+pub(crate) fn water_height(
     chunks: &crate::world::chunk::ChunkStore,
     block_state_table: BlockStateTable,
     x: i32,

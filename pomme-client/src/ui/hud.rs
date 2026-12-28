@@ -13,7 +13,7 @@ use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
 use crate::ui::boss_bar::BossBarState;
 use crate::ui::debug_entries::DebugColumns;
 use crate::ui::text::TextSpan;
-use crate::world::block::item_model::{ItemHolder, ItemUse};
+use crate::world::block::item_model::{HandUse, ItemHolder};
 use crate::world::waypoints::{LocatorDot, PitchDirection, WaypointStyleId};
 
 /// Which bar occupies the slot above the hotbar (vanilla `ContextualInfo`).
@@ -703,7 +703,7 @@ pub fn build_hud(
     hotbar: &[ItemStack],
     offhand: &ItemStack,
     // The main hand's and the offhand's use, as their icons' models read it.
-    item_uses: [Option<ItemUse>; 2],
+    item_uses: [HandUse; 2],
     main_hand_right: bool,
     tool_highlight_timer: u32,
     action_bar: Option<(&[TextSpan], u64)>,
@@ -759,9 +759,10 @@ pub fn build_hud(
         let item_size = 16.0 * gs;
         let item_y = (hotbar_y + 3.0 * gs).round();
         // The player owns its hotbar's icons (`Gui.extractSlot`).
-        let player = |using, selected| {
+        let player = |hand: HandUse, selected| {
             Some(ItemHolder {
-                using,
+                using: hand.using,
+                cast: hand.cast,
                 selected,
                 right_handed: main_hand_right,
             })
@@ -770,7 +771,11 @@ pub fn build_hud(
             if let ItemStack::Present(data) = item {
                 let ix = (hotbar_x + 3.0 * gs + i as f32 * SLOT_STRIDE * gs).round();
                 let selected = i == selected_slot as usize;
-                let using = item_uses[0].filter(|_| selected);
+                let using = if selected {
+                    item_uses[0]
+                } else {
+                    HandUse::default()
+                };
                 let owner = player(using, selected);
                 push_item_icon_with_owner(elements, ix, item_y, item_size, gs, data, owner);
             }

@@ -228,6 +228,8 @@ pub struct EntityRenderInfo {
     pub curios: Vec<ArmorRenderInfo>,
     /// Vanilla `ArmedEntityRenderState`'s right then left hand items.
     pub held_items: [Option<pomme_item::ItemStackData>; 2],
+    /// The arm whose fishing rod has its line out, the right one 0.
+    pub cast_arm: Option<usize>,
     /// The block its block layer draws.
     pub layer_block: Option<pomme_block::BlockState>,
     pub variant_index: u32,
@@ -410,6 +412,7 @@ impl Default for EntityRenderInfo {
             player_uuid: None,
             armor: Default::default(),
             held_items: Default::default(),
+            cast_arm: None,
             layer_block: None,
             variant_index: 0,
             overlay_tints: [None; MAX_OVERLAYS],
