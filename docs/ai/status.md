@@ -94,6 +94,8 @@ Known problems:
   its own chamber, its body was as bright as there. What did differ is fixed: its red eyes went out in its attacks, and young, sheared, saddled or coloured mobs of
   134 kinds turned into the plain adult while attacking or dying. Seen in game for the Wroughtnaut and four others. Recorded mobs are now lit at their eyes, not their feet.
 - Chunks of a modded world appear at once, as in 1.20.1 (2026-12-28). Before, they faded in, seen as a bright patch with straight edges on the sea at night.
+- Glowing parts of mods' blocks (Forge's `forge_data`, 106 blocks): 30 of 8 mods compared with the real client at night, alike (2026-12-28). Items in hand
+  don't glow yet (88 models), and GregTech's machines, which now go the same way, haven't been looked at since.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
