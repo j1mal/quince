@@ -207,7 +207,14 @@ impl Jade {
             (None, Some(HitResult::Block(hit))) => {
                 let at = hit.block_pos;
                 let state = look.chunks.get_block_state(at.x, at.y, at.z);
-                block_tooltip(look, state, data)
+                let mut tooltip = block_tooltip(look, state, data);
+                // What such a frame is picked as.
+                let entity = look.chunks.block_entities.get(&at);
+                let framed = entity.and_then(|entity| entity.framed.as_deref());
+                if let (Some(tooltip), Some(framed)) = (&mut tooltip, framed) {
+                    tooltip.icon = Some(Icon::Item(framed.stack.clone()));
+                }
+                tooltip
             }
             (None, Some(HitResult::Entity(hit))) => entity_tooltip(look, hit.entity_id, data),
             (None, None) => None,

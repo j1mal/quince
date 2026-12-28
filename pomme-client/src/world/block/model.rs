@@ -676,6 +676,13 @@ pub struct BakedModel {
 }
 
 impl BakedModel {
+    /// A state's that shows nothing.
+    const EMPTY: Self = Self {
+        quads: Vec::new(),
+        is_full_cube: false,
+        states: None,
+    };
+
     /// Every quad it can show.
     pub fn all_quads(&self) -> impl Iterator<Item = &BakedQuad> {
         let states = self.states.iter().flat_map(|states| &states.parts);
@@ -827,9 +834,22 @@ pub fn bake_all_models(
         };
 
         if let Some(variants) = &blockstate.variants {
+            let mut undrawn = Vec::new();
             for (variant_key, variant_entry) in variants {
                 if let Some(models) = bake_weighted(variant_entry) {
                     variants_map.insert(variant_key.clone(), Arc::new(models));
+                } else {
+                    undrawn.push((variant_key, variant_entry));
+                }
+            }
+            // A state may have a model with nothing in it, such as a doorway
+            // once it is open. It mustn't look like the block's other states.
+            for (key, refs) in undrawn {
+                let empty =
+                    |model: &ModelRef| load_model(&model.model, inputs, &mut model_cache).is_some();
+                if !variants_map.is_empty() && !key.is_empty() && refs.refs().iter().all(empty) {
+                    let nothing = WeightedModels::new(vec![(Arc::new(BakedModel::EMPTY), 1)]);
+                    variants_map.extend(nothing.map(|models| (key.clone(), Arc::new(models))));
                 }
             }
         } else if let Some(multipart) = &blockstate.multipart {
@@ -3826,6 +3846,48 @@ mod tests {
         }
         assert!(!baked.flat_lights.contains_key("pack:plain"));
         assert!(baked.flat_texture_keys.contains_key("pack:plain"));
+    }
+
+    /// Open doorways and the like: a state's empty model is kept, a missing one
+    /// and that of a block without any other aren't.
+    #[test]
+    fn a_state_with_nothing_to_draw_keeps_its_empty_model() {
+        let root = test_temp_dir("empty_variants");
+        let pack = root.join("jar/assets/minecraft");
+        std::fs::create_dir_all(pack.join("blockstates")).unwrap();
+        std::fs::create_dir_all(pack.join("models/block")).unwrap();
+        let write = |path: &str, json: &str| std::fs::write(pack.join(path), json).unwrap();
+        write(
+            "models/block/full.json",
+            r##"{"textures":{"all":"block/a"},"elements":[{"from":[0,0,0],"to":[16,16,16],
+            "faces":{"up":{"texture":"#all"}}}]}"##,
+        );
+        write(
+            "models/block/none.json",
+            r#"{"textures":{"particle":"block/a"}}"#,
+        );
+        let states = |open: &str| {
+            format!(
+                r#"{{"variants":{{"open=true":{{"model":"block/{open}"}},
+                "open=false":{{"model":"block/full"}}}}}}"#
+            )
+        };
+        write("blockstates/door.json", &states("none"));
+        write("blockstates/broken.json", &states("missing"));
+        write(
+            "blockstates/air.json",
+            r#"{"variants":{"a=b":{"model":"block/none"}}}"#,
+        );
+
+        let resources = crate::test_util::test_resources(&[root.join("jar")]);
+        let inputs = ModelInputs::prepare(&resources).unwrap();
+        let bundle = JsonBundle::load(&inputs, None, None);
+        let baked = bake_all_models(&inputs, &bundle, None);
+        let door = &baked["door"][0].variants;
+        assert!(door["open=true"].first().quads.is_empty());
+        assert_eq!(door["open=false"].first().quads.len(), 1);
+        assert!(!baked["broken"][0].variants.contains_key("open=true"));
+        assert!(!baked.contains_key("air"));
     }
 
     /// The missing model bakes as a full cube.
