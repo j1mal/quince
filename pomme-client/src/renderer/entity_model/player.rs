@@ -256,7 +256,13 @@ fn move_limbs(m: &mut ModelPose, p: &Parts, s: &PlayerState) {
         head: m.rot[p.head].truncate(),
         arm_poses: [true, false].map(|right| s.arms.pose(right)),
         swinging: (s.swing > 0.0).then_some(main_right),
+        walk_pos: s.walk_pos,
     };
+    if doing.kept.is_none()
+        && let Some(shake) = doing.burning
+    {
+        m.rot[p.head].y += shake;
+    }
     for (right, arm, leg) in [
         (true, p.right_arm, p.right_leg),
         (false, p.left_arm, p.left_leg),
@@ -264,8 +270,14 @@ fn move_limbs(m: &mut ModelPose, p: &Parts, s: &PlayerState) {
         if let Some(turn) = doing.arm(right, &body) {
             m.rot[arm] = turn;
         }
-        if let Some(turn) = doing.leg(right) {
+        if let Some(turn) = doing.leg(right, &body) {
             m.rot[leg] = turn;
+        }
+    }
+    if let Some(shown) = doing.shown {
+        let limbs = [p.right_arm, p.left_arm, p.right_leg, p.left_leg];
+        for (limb, turn) in limbs.into_iter().zip(shown) {
+            m.rot[limb] = turn;
         }
     }
 }

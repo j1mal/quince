@@ -4232,6 +4232,25 @@ impl EntityRenderer {
         Self::entity_matrix(info, anchor) * glam::Mat4::from_scale(glam::Vec3::new(-1.0, -1.0, 1.0))
     }
 
+    /// Where a player's arms and legs are turned before anything carried or
+    /// another mod's animation, for what smooths them.
+    pub fn limb_turns(&self, info: &mut EntityRenderInfo) -> Option<[glam::Vec3; 4]> {
+        let entry = self.mobs.get(&info.entity_kind)?;
+        let variant = entry.base_variant(info.is_baby, self.effective_variant_index(info));
+        let whole = info.player_arms;
+        info.player_arms.carrying = None;
+        info.player_arms.action = None;
+        let anim = self.compute_anim(entry.anim, old_mobs::at_rest(entry, variant, info), info);
+        info.player_arms = whole;
+        let turn = |name| anim.turn_of(&variant.model, name);
+        Some([
+            turn("right_arm")?,
+            turn("left_arm")?,
+            turn("right_leg")?,
+            turn("left_leg")?,
+        ])
+    }
+
     /// Where each of [`crate::entity::worn::LIMBS`] is, for a wearer of modded
     /// gear.
     pub fn limb_frames(

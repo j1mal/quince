@@ -471,6 +471,7 @@ pub struct GameState {
     pub waystones: crate::net::waystones::Known,
     pub globe: Option<crate::world::globes::Map>,
     pub player_actions: crate::entity::player_action::Actions,
+    pub limb_states: super::limb_state::LimbStates,
     pub seasons: crate::world::seasons::Seasons,
     /// What the mod's menu that opens next starts from.
     pub menu_data: Vec<u8>,
@@ -697,6 +698,7 @@ impl GameState {
             waystones: Default::default(),
             globe: None,
             player_actions: Default::default(),
+            limb_states: Default::default(),
             seasons: Default::default(),
             menu_data: Vec::new(),
             mod_screens: Default::default(),
@@ -6573,8 +6575,11 @@ pub fn update_game(
     super::carried::turn_bodies(&mut entity_renders);
     let anchor = gfx.renderer.camera_anchor();
     let mut held_maps = Vec::new();
+    super::held_blocks::raise_arms(game.block_registry.render_view(), &mut entity_renders);
     super::limb_poses::hold(
-        game,
+        &mut game.limb_states,
+        &game.maps,
+        (game.tick_count, partial_tick),
         &mut gfx.renderer,
         &mut held_maps,
         anchor,

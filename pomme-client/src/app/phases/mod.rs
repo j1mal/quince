@@ -30,6 +30,7 @@ pub mod in_wall;
 pub mod leash;
 pub mod lightning;
 pub mod limb_poses;
+pub mod limb_state;
 pub mod maps;
 pub mod mod_blocks;
 mod non_living;

@@ -76,6 +76,12 @@ pub fn shared_flags_glowing(flags: u8) -> bool {
     flags & SHARED_FLAG_GLOWING != 0
 }
 
+/// `LivingEntity.handleEntityEvent`'s swap of the hands' items.
+const EVENT_SWAP_HANDS: i8 = 55;
+
+/// 1.21.5, whose mobs wear a saddle in a slot of its own.
+const SADDLE_EQUIPMENT: i32 = 770;
+
 /// Whether a shared entity flags byte is invisible (vanilla `isInvisible`).
 pub fn shared_flags_invisible(flags: u8) -> bool {
     flags & SHARED_FLAG_INVISIBLE != 0
@@ -1630,6 +1636,15 @@ impl LivingEntity {
         }
     }
 
+    /// `LivingEntity.swapHandItems`. The server doesn't send such a change of
+    /// equipment.
+    fn swap_hand_items(&mut self) {
+        let [main, off] = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+            .map(|slot| self.equipment.remove(&slot).unwrap_or(ItemStack::Empty));
+        self.set_equipment(EquipmentSlot::Mainhand, off);
+        self.set_equipment(EquipmentSlot::Offhand, main);
+    }
+
     pub fn equipment(&self, slot: EquipmentSlot) -> Option<&ItemStack> {
         self.equipment.get(&slot)
     }
@@ -2759,6 +2774,18 @@ impl EntityStore {
         entity.swirls.read(index, &value);
         let kind = entity.entity_type;
         let index = normalize_player_index(kind, normalize_ageable_index(kind, index));
+        // `AbstractHorse.FLAG_SADDLE`, from before a saddle was equipment.
+        if let (18, Byte(flags)) = (index, value)
+            && (is_equine(&kind) || kind == EntityKind::Camel)
+            && crate::version::session_protocol() < SADDLE_EQUIPMENT
+        {
+            let saddle = if flags & 4 != 0 {
+                ItemStack::new(ItemKind::Saddle, 1)
+            } else {
+                ItemStack::Empty
+            };
+            entity.set_equipment(EquipmentSlot::Saddle, saddle);
+        }
         match (kind, index, value) {
             // `ArmorStand.DATA_CLIENT_FLAGS` and its six poses, ahead of the
             // mob flags it would otherwise read as.
@@ -3200,6 +3227,10 @@ impl EntityStore {
         silent: bool,
     ) -> Option<(&'static str, Position)> {
         let entity = self.living.get_mut(&id)?;
+        if event == EVENT_SWAP_HANDS {
+            entity.swap_hand_items();
+            return None;
+        }
         match entity.entity_type {
             EntityKind::Creaking if entity.creaking.handle_entity_event(event) => {
                 let sound = if event == creaking::EVENT_ATTACK {
@@ -4639,6 +4670,20 @@ mod tests {
         entity.left_handed = true;
         assert_eq!(entity.item_held_by_arm(true), Some(&shield));
         assert_eq!(entity.item_held_by_arm(false), Some(&sword));
+    }
+
+    #[test]
+    fn hands_swap_what_they_hold_on_its_event() {
+        let mut store = EntityStore::new();
+        spawn(&mut store, 7, EntityKind::Player, Position::default());
+        let sword = ItemStack::new(ItemKind::DiamondSword, 1);
+        let slot = EquipmentSlot::Mainhand;
+        let player = store.living.get_mut(&7).unwrap();
+        player.set_equipment(slot, sword.clone());
+        assert_eq!(store.mob_event(7, EVENT_SWAP_HANDS, false), None);
+        let entity = &store.living[&7];
+        assert_eq!(entity.equipment(EquipmentSlot::Mainhand), None);
+        assert_eq!(entity.equipment(EquipmentSlot::Offhand), Some(&sword));
     }
 
     #[test]
