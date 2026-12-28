@@ -1134,7 +1134,7 @@ impl MenuGeometry {
             span.font = font.map(str::to_owned);
             return self.spans_width(&[span], scale);
         }
-        (run_advance(gm, text, font, false, false) * scale / gm.cell_h as f32).ceil()
+        (run_advance(gm, text, font, false, None) * scale / gm.cell_h as f32).ceil()
     }
 
     /// Width of a multi-span line, honoring each span's font, bold and inline
@@ -1151,7 +1151,7 @@ impl MenuGeometry {
                     &s.text,
                     s.font.as_deref(),
                     s.bold,
-                    s.inline_object.is_some(),
+                    s.inline_object.as_ref(),
                 )
             })
             .sum();
@@ -5722,7 +5722,7 @@ pub const ATLAS_CELL: u32 = 64;
 /// (`AtlasManager.KNOWN_ATLASES`).
 fn object_has_glyph(object: &InlineObject) -> bool {
     match object {
-        InlineObject::Player { .. } => true,
+        InlineObject::Player { .. } | InlineObject::Picture(_) => true,
         InlineObject::AtlasSprite { atlas, .. } => crate::ui::object_glyph::is_known_atlas(atlas),
     }
 }
@@ -5847,8 +5847,11 @@ fn tooltip_line_y(text_y: f32, index: usize, line_h: f32, px: f32) -> f32 {
 
 /// Advance of an inline object glyph in font pixels (vanilla
 /// `PlainTextRenderable` is 8 wide).
-fn inline_object_advance(bold: bool) -> f32 {
-    8.0 + if bold { 1.0 } else { 0.0 }
+fn inline_object_advance(object: &InlineObject, bold: bool) -> f32 {
+    match object {
+        InlineObject::Picture(picture) => f32::from(picture.advance),
+        _ => 8.0 + if bold { 1.0 } else { 0.0 },
+    }
 }
 
 /// Summed advance of `text` in font pixels.
@@ -5857,13 +5860,13 @@ fn run_advance(
     text: &str,
     font: Option<&str>,
     bold: bool,
-    inline_objects: bool,
+    object: Option<&InlineObject>,
 ) -> f32 {
     let set = gm.font_set(font);
     text.chars()
         .map(|ch| {
-            if ch == '\u{fffc}' && inline_objects {
-                inline_object_advance(bold)
+            if let Some(object) = object.filter(|_| ch == '\u{fffc}') {
+                inline_object_advance(object, bold)
             } else {
                 let glyph = gm.glyph_in(set, ch);
                 glyph.advance + if bold { glyph.bold_offset } else { 0.0 }
@@ -5974,15 +5977,20 @@ fn push_mc_text(
                 && let Some(object) = span.inline_object.as_ref()
                 && object_has_glyph(object)
             {
-                let glyph_w = 8.0 * px_scale;
-                let sx = cx.round();
+                let (glyph_w, left) = match object {
+                    InlineObject::Picture(picture) => (9.0 * px_scale, f32::from(picture.left)),
+                    _ => (8.0 * px_scale, 0.0),
+                };
+                let sx = (cx - left * px_scale).round();
                 let sy = (cy - px_scale).round();
                 let key = object.atlas_key();
                 let fallback = match object {
                     InlineObject::Player { uuid, name, .. } => SpriteId::DefaultHead(
                         default_skin::for_profile(*uuid, name.as_deref()) as u8,
                     ),
-                    InlineObject::AtlasSprite { .. } => SpriteId::UnknownServer,
+                    InlineObject::AtlasSprite { .. } | InlineObject::Picture(_) => {
+                        SpriteId::UnknownServer
+                    }
                 };
                 let mut draw_object = |dx: f32, color: [f32; 4]| {
                     push_atlas_image(
@@ -5997,12 +6005,13 @@ fn push_mc_text(
                         color,
                     );
                 };
-                if let Some(shadow_color) = shadow_color {
+                let shadowed = !matches!(object, InlineObject::Picture(_));
+                if let Some(shadow_color) = shadow_color.filter(|_| shadowed) {
                     draw_object(px_scale, shadow_color);
                 }
                 draw_object(0.0, span.color);
                 drawn_objects.entry(key).or_insert_with(|| object.clone());
-                inline_object_advance(span.bold) * px_scale
+                inline_object_advance(object, span.bold) * px_scale
             } else {
                 let gi = if ch == '\u{fffc}' && span.inline_object.is_some() {
                     // `FontManager.getSpriteFont`: an atlas with no provider

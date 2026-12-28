@@ -2155,6 +2155,17 @@ impl AppCore {
         }
     }
 
+    fn load_inline_sprite(&self, atlas: &str, sprite: &str) -> InlineObjectContent {
+        let frames = crate::ui::object_glyph::load_atlas_sprite(&self.resources, atlas, sprite)
+            .unwrap_or_else(|| {
+                // A sprite the atlas doesn't have keeps the missing texture, as
+                // `TextureAtlas.missingSprite` does.
+                let (pixels, size) = crate::ui::object_glyph::missing_tile();
+                crate::ui::object_glyph::SpriteFrames::still(pixels, size)
+            });
+        InlineObjectContent::Sprite { frames, frame: 0 }
+    }
+
     /// The tile (or frames) behind one inline object, starting a head fetch
     /// where one is needed.
     fn load_inline_object(
@@ -2163,16 +2174,9 @@ impl AppCore {
         game: &GameState,
     ) -> InlineObjectContent {
         match object {
-            InlineObject::AtlasSprite { atlas, sprite } => {
-                let frames =
-                    crate::ui::object_glyph::load_atlas_sprite(&self.resources, atlas, sprite)
-                        .unwrap_or_else(|| {
-                            // A sprite the atlas doesn't have keeps the missing
-                            // texture, as `TextureAtlas.missingSprite` does.
-                            let (pixels, size) = crate::ui::object_glyph::missing_tile();
-                            crate::ui::object_glyph::SpriteFrames::still(pixels, size)
-                        });
-                InlineObjectContent::Sprite { frames, frame: 0 }
+            InlineObject::AtlasSprite { atlas, sprite } => self.load_inline_sprite(atlas, sprite),
+            InlineObject::Picture(picture) => {
+                self.load_inline_sprite(crate::ui::pack_tooltips::LOOSE_TEXTURE, &picture.texture)
             }
             InlineObject::Player {
                 uuid,
