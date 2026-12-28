@@ -6,7 +6,7 @@ use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::pipelines::hand;
 use crate::renderer::pipelines::item_display::{DisplayKeys, DisplayResolver, DisplayTransform};
 use crate::renderer::pipelines::item_entity::{
-    self, ItemEntityPipeline, ItemMarks, ItemPipelineShared,
+    self, ItemEntityPipeline, ItemMarks, ItemPipelineShared, ItemRenderInfo,
 };
 use crate::renderer::pipelines::lightmap::Lightmap;
 use crate::renderer::rhi;
@@ -276,13 +276,17 @@ impl HeldItemPipeline {
         view_proj: Mat4,
         normal_basis: Mat3,
         hands: &[PreviewHand<'_>],
+        blocks: &[ItemRenderInfo],
         meshes: &ItemEntityPipeline,
     ) {
         let uniform = CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light();
         self.preview.update_camera(frame, &uniform);
-        let tint_count = hands.iter().map(|hand| hand.item.item_tints.len()).sum();
+        let held_tints = hands.iter().map(|hand| hand.item.item_tints.len());
+        let tint_count = held_tints
+            .chain(blocks.iter().map(|block| block.tints.len()))
+            .sum();
         self.preview
-            .begin_frame(device, frame, hands.len(), tint_count);
+            .begin_frame(device, frame, hands.len() + blocks.len(), tint_count);
         self.preview.bind(pass, frame, self.pipeline);
         for hand in hands {
             let item = hand.item;
@@ -296,6 +300,21 @@ impl HeldItemPipeline {
                 normal_basis,
                 LightLevels::FULL_BRIGHT.lane(),
                 &item.item_tints,
+                ItemMarks::default(),
+            );
+            pass.set_vertex_buffer(0, buffer);
+            pass.draw(vertex_count, 1, 0, instance);
+        }
+        for block in blocks {
+            let Some((buffer, vertex_count)) = meshes.mesh_handle(&block.item_name) else {
+                continue;
+            };
+            let instance = self.preview.push_item(
+                frame,
+                &block.model_matrix,
+                normal_basis,
+                block.light.lane(),
+                &block.tints,
                 ItemMarks::default(),
             );
             pass.set_vertex_buffer(0, buffer);

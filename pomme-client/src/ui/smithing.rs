@@ -322,6 +322,8 @@ fn armor_stand_preview(panel: &Panel, result: &ItemStack) -> EntityPreview {
             gui_pose: Some(gui_pose),
             ..EntityRenderInfo::default()
         },
+        blocks: Vec::new(),
+        quads: Vec::new(),
     }
 }
 

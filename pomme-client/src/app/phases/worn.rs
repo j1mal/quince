@@ -30,15 +30,22 @@ pub fn push(
     let Some(frames) = renderer.limb_frames(info, anchor) else {
         return;
     };
+    // A screen's space is, which turns the normals over.
+    let mirrored = info.gui_pose.is_some();
     for (worn, dye) in recorded {
         let placed = worn.place(&frames, info.is_baby, dye);
-        quads.extend(placed.iter().map(|quad| custom_quad(quad, info.light)));
+        quads.extend(
+            placed
+                .iter()
+                .map(|quad| custom_quad(quad, info.light, mirrored)),
+        );
     }
 }
 
-fn custom_quad(quad: &PlacedQuad, light: LightLevels) -> CustomQuad {
+fn custom_quad(quad: &PlacedQuad, light: LightLevels, mirrored: bool) -> CustomQuad {
     let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
-    let normal = pack_normal((c - a).cross(d - b));
+    let normal = (c - a).cross(d - b);
+    let normal = pack_normal(if mirrored { -normal } else { normal });
     let light = match quad.blend {
         Blend::Emissive => LightLevels::FULL_BRIGHT,
         Blend::Cutout | Blend::Translucent => light,

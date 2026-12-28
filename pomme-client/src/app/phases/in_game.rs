@@ -6575,6 +6575,9 @@ pub fn update_game(
     super::carried::turn_bodies(&mut entity_renders);
     let anchor = gfx.renderer.camera_anchor();
     let mut held_maps = Vec::new();
+    let own_figure = player_preview
+        .is_some()
+        .then(|| super::figure::own(&entity_renders, core.user.uuid));
     super::held_blocks::raise_arms(game.block_registry.render_view(), &mut entity_renders);
     super::limb_poses::hold(
         &mut game.limb_states,
@@ -6592,6 +6595,20 @@ pub fn update_game(
         anchor,
         &mut entity_renders,
     );
+    if let Some(own) = own_figure.flatten()
+        && let Some(preview) = player_preview.take()
+    {
+        let figure = super::figure::preview(
+            &mut game.limb_states,
+            &game.maps,
+            (game.tick_count, partial_tick),
+            &mut gfx.renderer,
+            game.block_registry.render_view(),
+            &preview,
+            own,
+        );
+        entity_preview = Some(figure);
+    }
     if !benchmark_running {
         let eye = gfx.renderer.camera_render_position();
         entity_renders.extend(spawner_renders(game, &world_light, partial_tick, eye));
