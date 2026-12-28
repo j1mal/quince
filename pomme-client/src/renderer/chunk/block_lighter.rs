@@ -469,17 +469,18 @@ impl Smooth {
 
 /// Vanilla `LightCoordsUtil.smoothBlend`: around a lit centre, a neighbour
 /// that's dark (both channels 0) takes the centre's light, and one without
-/// sky light takes the centre's sky; then the four average.
-fn smooth_blend(neighbours: [LightLevels; 3], center: LightLevels) -> Smooth {
-    let lit = center.sky() > 2 || center.block() > 2;
+/// sky light takes the centre's sky; then the four average. What they take is
+/// `spread`: the centre's light, or less.
+fn smooth_blend(neighbours: [LightLevels; 3], center: LightLevels, spread: LightLevels) -> Smooth {
+    let lit = spread.sky() > 2 || spread.block() > 2;
     let mut block = u32::from(center.block());
     let mut sky = u32::from(center.sky());
     for mut n in neighbours {
         if lit {
             if n.0 == 0 {
-                n = center;
+                n = spread;
             } else if n.sky() == 0 {
-                n = LightLevels::new(center.sky(), n.block());
+                n = LightLevels::new(spread.sky(), n.block());
             }
         }
         block += u32::from(n.block());
@@ -534,6 +535,12 @@ pub(super) fn ambient_occlusion(
         pos
     };
     let light_center = light_coords(world, center);
+    // Embeddium, which the packs draw with, gives the corners beside an
+    // emissive block only its share (`AoFaceData.calculateCornerBrightness`).
+    let spread = match world.state_data(center).render().emissive_rendering {
+        true if pomme_modpack::active().is_some() => world.levels(center),
+        _ => light_center,
+    };
     let shade_center = world.state_data(base).render().shade_brightness();
 
     // Vanilla's vertices 0..3: edges (3, 0), (2, 0), (2, 1), (3, 1) and the
@@ -545,8 +552,9 @@ pub(super) fn ambient_occlusion(
         (edges[3], edges[1], c13),
     ];
     let shades = corners.map(|(a, b, c)| (a.1 + b.1 + c.1 + shade_center) * 0.25);
-    let lights = corners
-        .map(|(a, b, c)| smooth_blend([a.0, b.0, c.0], light_center).with_emission(quad.emission));
+    let lights = corners.map(|(a, b, c)| {
+        smooth_blend([a.0, b.0, c.0], light_center, spread).with_emission(quad.emission)
+    });
     let face_shade = cardinal(quad.shade_face);
     let mut out = [VertexLight::flat(0.0, LightLevels(0)); 4];
     for (vertex, &target) in remap(quad.direction).iter().enumerate() {
@@ -678,8 +686,21 @@ mod tests {
 
     #[test]
     fn smooth_blend_keeps_a_dark_centre_dark() {
-        let blended = smooth_blend([LightLevels(0); 3], LightLevels::new(0, 2));
+        let blended = smooth_blend(
+            [LightLevels(0); 3],
+            LightLevels::new(0, 2),
+            LightLevels::new(0, 2),
+        );
         assert_eq!(blended.block, 8.0);
+    }
+
+    #[test]
+    fn a_pack_spreads_only_an_emissive_blocks_share() {
+        let full = LightLevels::FULL_BRIGHT;
+        let share = smooth_blend([LightLevels::new(0, 4); 3], full, LightLevels::new(0, 4));
+        assert_eq!((share.block, share.sky), (108.0, 60.0));
+        let all = smooth_blend([LightLevels::new(0, 4); 3], full, full);
+        assert_eq!((all.block, all.sky), (108.0, 240.0));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 {
+  "emissive": ["fiery_block"],
   "giant_blocks": {
     "twilightforest:giant_cobblestone": { "texture": "minecraft:block/cobblestone" },
     "twilightforest:giant_leaves": { "texture": "minecraft:block/oak_leaves" },

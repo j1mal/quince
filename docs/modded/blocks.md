@@ -8,7 +8,7 @@ not in the export, so it lives in `modded/compat/<mod>.json`, read by
 | Section | Meaning |
 |---|---|
 | `tints` | `color` is `grass`, `foliage`, `{constant}` or `{hue_wave}`; `blocks` and `items` are listed apart because mods register them apart; `from_index` skips lower tint indexes |
-| `emissive` | drawn at full brightness |
+| `emissive` | drawn at full brightness (the block's `emissiveRendering`, which the export doesn't say). Corners beside such a block get only its share of the light, as Embeddium does it. Not for Blue Skies: its glow depends on how the chunk is built, and beside Embeddium it comes and goes |
 | `step_speed` | horizontal speed kept each tick when walking on the block |
 | `fluids` | `still` and `flowing` sprites, and the `fog` seen from inside |
 | `cauldrons` | `blocks` that hold a fluid of the Moonlight library, with the surface's height in pixels per `level`; `fluids` gives each one's `texture`, `color` and `light`. Read by `world/cauldrons.rs`; an unknown fluid shows no surface |
