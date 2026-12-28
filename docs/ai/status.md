@@ -111,7 +111,7 @@ Known problems:
 - Mods' glass, ice and clouds (1,272 blocks) hide the sides between two of a kind (2026-12-28): the Aether's clouds compared with the real client, other glass
   seen before and after in ours. Needs a new export (`culls_same.json`). The exporter only asks about two blocks in the same state, so a side could be missing
   between two in different states; none was seen. See-through sections blend from far to near, with or without a pack (glass walls looked at in game);
-  faces inside one section aren't sorted yet. Over an ocean at 16 chunks it costs 0.3 ms a frame in the debug build, the frame rate stayed the same.
+  faces inside a section are sorted for the nearest sections. Signs and name tags show through glass, ice and water, tinted. Not looked at with a shader pack. Over an ocean at 16 chunks it costs 0.3 ms a frame in the debug build, the frame rate stayed the same.
 - Sleepers are lit just above the bed, as in vanilla (2026-12-28). A villager under a low ceiling was almost black; seen before and after in ours only.
 - Digging speed follows the mods that change it (2026-12-28; before, such blocks broke early and came back, aether grass with an iron shovel every time): the Aether's rules for
   normal, zanite and skyjade tools, its Redux's harder blocks, Galosphere's budding amethyst. 11 pairs of tool and block tried in game; the times come from reading the
