@@ -1,4 +1,5 @@
 {
+  "emissive": ["glow_shroom_block"],
   "looks_by_id": {
     "with": "quark:toretoise",
     "rare_one_in": 2048,

@@ -1,4 +1,5 @@
 {
+  "emissive": ["cloudcap_spores"],
   "dig_speeds": [
     {
       "hardness": {

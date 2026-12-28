@@ -1,4 +1,12 @@
 {
+  "emissive": [
+    "abyssal_egg",
+    "altar_of_abyss",
+    "altar_of_amethyst",
+    "altar_of_fire",
+    "altar_of_void",
+    "emp"
+  ],
   "shown_items": [
     {
       "entities": ["cataclysm:altar_of_fire"],

@@ -1,4 +1,5 @@
 {
+  "emissive": ["ender_residue", "transmutation_table"],
   "glowing": { "alexsmobs:entity/farseer/transmutation_table_glow": ["alexsmobs:entity/farseer/transmutation_table", 0.5] },
   "painted": {
     "alexsmobs:terrapin": [
