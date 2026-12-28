@@ -540,12 +540,9 @@ impl GameState {
         let fixed = self.environment.fixed_time;
         self.sky_state.mod_sky = mod_sky::of(&self.dimension);
         let time = self.clocks.total_ticks(self.default_clock.as_deref());
-        let day_time = |time| {
-            self.sky_state
-                .mod_sky
-                .map_or(time, |sky| sky.day_time(time))
-        };
-        self.sky_state.day_time = day_time(fixed.unwrap_or(time));
+        let shown = fixed.unwrap_or(time);
+        let mod_sky = self.sky_state.mod_sky;
+        self.sky_state.day_time = mod_sky.map_or(shown, |sky| sky.day_time(shown));
         self.sky_state.world_day_time = time;
     }
 
