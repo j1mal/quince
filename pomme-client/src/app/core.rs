@@ -4868,6 +4868,7 @@ impl AppCore {
             game.server_simulation_distance,
             steered,
         );
+        super::shulkers::push_player(game);
         let (me, my_eye) = (game.player.entity_id, *game.player.eye_pos());
         let (positions, kinds) = (&game.entity_positions, &game.entity_kinds);
         game.entity_store.tick_wither_heads(|id| {
