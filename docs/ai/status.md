@@ -122,8 +122,9 @@ Known problems:
   (2026-12-28; before, neither did anything): heights equal to the real client's on the same server to 0.1 block; in water and gliding only read.
 - Portstones and sharestones have their runes and warp stones, and the warp plate's screen its own name (2026-12-28; compared with the real client: portstones, lime and red
   sharestones, one plate; the plate's arrows filling not watched). Food and other items lie on
-  campfires, stoves, skillets and cutting boards (compared with the real client, except the stoves of My Nether's, Twilight and Ender's Delight). **Open, being done:**
-  Supplementaries' pedestal, item shelf and jar still look empty, and cooking food gives off no smoke.
+  campfires, stoves, skillets and cutting boards (compared with the real client, except the stoves of My Nether's, Twilight and Ender's Delight). Cooking food smokes, and
+  Supplementaries' pedestals, item shelves and jars show their items (compared too). Open: a globe or end crystal on a pedestal, the floating name of a renamed item there or on a
+  shelf; fish and liquids in jars weren't looked at.
 - A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
