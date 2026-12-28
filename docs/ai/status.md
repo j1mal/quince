@@ -139,6 +139,7 @@ Known problems:
   cages (nothing is drawn), caught mobs' hopping and floating, their held items and armour, a rabbit is too big; still missing: notice board, wind vane, hourglass, bubble block,
   plants in hanging pots and flower boxes. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, Cataclysm's altar of
   fire and heads. The foot end of Comforts' sleeping bags is missing. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
+- The boss bars of Mowzie's Mobs and Cataclysm show in their own frames (nine compared with the real client). Not seen yet: The Harbinger, Ancient Remnant and second phases.
 - A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
