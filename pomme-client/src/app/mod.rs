@@ -9,6 +9,7 @@ mod install;
 pub mod level_load;
 mod mob_particles;
 pub mod modded_level;
+mod mount;
 pub(crate) mod phantom;
 pub mod phases;
 mod sniffer;

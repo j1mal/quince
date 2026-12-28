@@ -134,6 +134,19 @@ pub(crate) fn water_contact(
     })
 }
 
+/// How high lava reaches in `bounds`.
+pub(crate) fn lava_height(
+    chunks: &crate::world::chunk::ChunkStore,
+    block_state_table: BlockStateTable,
+    tags: &BlockTags,
+    bounds: &crate::physics::aabb::Aabb,
+) -> f64 {
+    fluid_contact(chunks, block_state_table, tags, bounds, |kind| {
+        kind == FluidKind::Lava
+    })
+    .height
+}
+
 /// [`water_contact`] for the fluids `counts` holds for.
 fn fluid_contact(
     chunks: &crate::world::chunk::ChunkStore,

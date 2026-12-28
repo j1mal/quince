@@ -3289,7 +3289,7 @@ impl AppCore {
                     y_rot_deg,
                     x_rot_deg,
                 } => {
-                    if let Some(id) = game.steered_boat()
+                    if let Some(id) = game.steered_vehicle()
                         && let Some(boat) = game.entity_store.living.get(&id)
                     {
                         let moved =
@@ -3970,7 +3970,7 @@ impl AppCore {
                     // Vanilla `handleMoveEntity`: an entity this client moves
                     // only takes the position as the base later moves decode
                     // against.
-                    if game.steered_boat() == Some(id) {
+                    if game.steered_vehicle() == Some(id) {
                         game.entity_store.shift_living_base(id, dvec3(dx, dy, dz));
                     } else {
                         game.entity_store
@@ -3988,7 +3988,7 @@ impl AppCore {
                     x_rot_deg,
                     on_ground,
                 } => {
-                    if game.steered_boat() == Some(id) {
+                    if game.steered_vehicle() == Some(id) {
                         game.entity_store.shift_living_base(id, dvec3(dx, dy, dz));
                     } else {
                         game.entity_store
@@ -4007,7 +4007,7 @@ impl AppCore {
                     x_rot_deg,
                     on_ground,
                 } => {
-                    if game.steered_boat() != Some(id) {
+                    if game.steered_vehicle() != Some(id) {
                         game.entity_store
                             .rotate_living(id, y_rot_deg, x_rot_deg, on_ground);
                         game.non_living_store
@@ -4044,7 +4044,7 @@ impl AppCore {
                     // `handleEntityPositionSync` (no velocity) only moves the
                     // base of an entity this client moves; a teleport still
                     // moves it.
-                    if velocity.is_none() && game.steered_boat() == Some(id) {
+                    if velocity.is_none() && game.steered_vehicle() == Some(id) {
                         game.entity_store.set_living_base(id, position);
                     } else {
                         game.entity_store.teleport_living(id, position, on_ground);
@@ -4760,7 +4760,7 @@ impl AppCore {
         // A passenger ticks after its vehicle, so the player waits for the
         // remote entities when riding one it doesn't move itself.
         game.rider_yaw_turn = 0.0;
-        if game.riding_vehicle_id.is_some() && game.steered_boat().is_none() {
+        if game.riding_vehicle_id.is_some() && game.steered_vehicle().is_none() {
             self.tick_remote_entities(game);
             self.tick_local_player(renderer, connection, game);
         } else {
@@ -4839,6 +4839,8 @@ impl AppCore {
         // Vanilla `Level.isThundering`.
         game.entity_store.thundering =
             game.environment.has_weather && f64::from(game.sky_state.thunder()) > 0.9;
+        game.entity_store.game_time = game.sky_state.game_time as i64;
+        let steered = game.steered_vehicle();
         *game.player.velocity += game.entity_store.tick_living(
             &game.chunk_store,
             game.block_registry.block_state_table(),
@@ -4846,7 +4848,7 @@ impl AppCore {
             push_box,
             pusher_allowed,
             game.server_simulation_distance,
-            game.controlled_vehicle_id,
+            steered,
         );
         let (me, my_eye) = (game.player.entity_id, *game.player.eye_pos());
         let (positions, kinds) = (&game.entity_positions, &game.entity_kinds);
@@ -5072,10 +5074,9 @@ impl AppCore {
         // Vanilla LocalPlayer.aiStep ride-jump charge. `was_jump_pressed`
         // still holds last tick's key here (movement::tick overwrites it
         // below), matching vanilla's wasJumping sampled before input.tick().
-        // Equine jump cooldown is always 0, so the cooldown gate collapses
-        // into the vehicle check.
         let jump_held = input.performing_action(Action::Jump);
-        if game.riding_jumpable_vehicle() {
+        let jumpable = game.jumpable_vehicle();
+        if jumpable.is_some_and(|e| e.camel.jump_cooldown(0.0) <= 0.0) {
             let p = &mut game.player;
             if p.jump_riding_ticks < 0 {
                 p.jump_riding_ticks += 1;
@@ -5085,12 +5086,17 @@ impl AppCore {
             }
             if p.was_jump_pressed && !jump_held {
                 p.jump_riding_ticks = -10;
-                // Vanilla also calls vehicle.onPlayerJump() for client horse
-                // physics; pomme has no vehicle physics, the server moves us.
+                let charge = (p.jump_riding_scale * 100.0).floor() as i32;
+                if let Some(mount) = game
+                    .controlled_vehicle_id
+                    .and_then(|id| game.entity_store.living.get_mut(&id))
+                {
+                    crate::entity::mount::on_player_jump(mount, charge);
+                }
                 connection.packet_tx.send(GamePacket::PlayerCommand {
                     entity: p.entity_id,
                     action: PlayerCommand::StartRidingJump,
-                    data: (p.jump_riding_scale * 100.0).floor() as i32,
+                    data: charge,
                 });
             } else if !p.was_jump_pressed && jump_held {
                 p.jump_riding_ticks = 0;
@@ -5247,8 +5253,14 @@ impl AppCore {
         }
         // The vehicle ticks before its passenger.
         Self::tick_steered_boat(game, connection);
+        game.held_kinds = hand_stacks.map(|stack| stack.map(|stack| stack.kind));
+        super::mount::tick(game);
         let vehicle = game.riding_vehicle_id.map(|_| movement::Vehicle {
-            jumpable: game.riding_jumpable_vehicle(),
+            can_sprint: game.steered_mount().is_some_and(|id| {
+                game.entity_store.living[&id].entity_type
+                    == pomme_registry::builtin::EntityKind::Camel
+            }),
+            jumpable: game.jumpable_vehicle().is_some(),
         });
         let extra_boxes = game.collidable_player_boxes();
         movement::tick(
@@ -5476,7 +5488,7 @@ impl AppCore {
             },
         });
         if let Some(boat) = game
-            .steered_boat()
+            .steered_vehicle()
             .and_then(|id| game.entity_store.living.get(&id))
         {
             connection.packet_tx.send_raw(move_vehicle_packet(boat));

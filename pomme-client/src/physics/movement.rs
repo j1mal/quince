@@ -27,7 +27,7 @@ use crate::world::piston::{self, MovingPiston};
 // attribute is a double that its reader casts.
 const VERTICAL_DRAG: f32 = 0.98;
 const HORIZONTAL_DRAG: f32 = 0.91;
-const GROUND_ACCEL_FACTOR: f32 = 0.216_000_02;
+pub(crate) const GROUND_ACCEL_FACTOR: f32 = 0.216_000_02;
 const INPUT_DAMPING: f32 = 0.98;
 const AIR_ACCELERATION: f32 = 0.02;
 const WATER_ACCELERATION: f32 = 0.02;
@@ -65,9 +65,10 @@ static SIN: std::sync::LazyLock<Box<[f32]>> = std::sync::LazyLock::new(|| {
 /// The vehicle the player rides, as the sprint and flight-toggle gates see it.
 #[derive(Clone, Copy)]
 pub struct Vehicle {
-    /// `jumpableVehicle() != null`. Pomme's controllable vehicles are saddled
-    /// equines, so this also stands in for `vehicleCanSprint`.
+    /// `jumpableVehicle() != null`.
     pub jumpable: bool,
+    /// `vehicleCanSprint`.
+    pub can_sprint: bool,
 }
 
 pub fn tick(
@@ -456,7 +457,10 @@ pub fn tick_dead(
     // skips LivingEntity.die for players, so the current ordinary player pose
     // remains authoritative until Player.updatePlayerPose runs at tick end.
     let neutral = InputState::released();
-    let vehicle = is_passenger.then_some(Vehicle { jumpable: false });
+    let vehicle = is_passenger.then_some(Vehicle {
+        jumpable: false,
+        can_sprint: false,
+    });
     update_sprint_state(player, &neutral, false, false, vehicle);
     player.update_water_state(world.chunks, world.block_state_table, tags, is_passenger);
     player.tick_eye_height();
@@ -558,7 +562,7 @@ fn jump_boost_power(player: &LocalPlayer) -> f32 {
         .map_or(0.0, |amplifier| 0.1 * (amplifier as f32 + 1.0))
 }
 
-pub(super) fn is_climbable_state(block_state_data: &BlockStateData, tags: &BlockTags) -> bool {
+pub(crate) fn is_climbable_state(block_state_data: &BlockStateData, tags: &BlockTags) -> bool {
     tags.contains("minecraft:climbable", block_state_data.id())
 }
 
@@ -726,7 +730,7 @@ fn tick_land(
     overwrite_flying_vy(player, saved_vy);
 }
 
-fn water_falling_adjusted_y(
+pub(crate) fn water_falling_adjusted_y(
     movement_y: f64,
     base_gravity: f64,
     is_falling: bool,
@@ -855,7 +859,7 @@ fn overwrite_flying_vy(player: &mut LocalPlayer, saved_vy: f64) {
 
 /// Vanilla `LevelReader.containsAnyLiquid`: any fluid in an overlapped cell,
 /// whatever its height.
-fn contains_any_liquid(world: CollisionWorld<'_>, aabb: &Aabb) -> bool {
+pub(crate) fn contains_any_liquid(world: CollisionWorld<'_>, aabb: &Aabb) -> bool {
     let x0 = aabb.min.x.floor() as i32;
     let x1 = aabb.max.x.ceil() as i32;
     let y0 = aabb.min.y.floor() as i32;
@@ -1226,7 +1230,7 @@ fn update_sprint_state(
     let may_sprint = !player.effects.has("blindness")
         && vehicle.map_or(
             player.food > SPRINT_HUNGER_THRESHOLD || player.may_fly,
-            |v| v.jumpable,
+            |v| v.can_sprint,
         );
     let sprinting_possible = |allowed_in_shallow_water: bool| {
         may_sprint && (allowed_in_shallow_water || !in_shallow_water)
@@ -1479,7 +1483,7 @@ fn move_relative(
     player.velocity.z += z;
 }
 
-fn movement_delta(
+pub(crate) fn movement_delta(
     forward: f32,
     strafe: f32,
     speed: f32,

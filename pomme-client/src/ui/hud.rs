@@ -25,9 +25,10 @@ pub enum ContextualBarKind<'a> {
         arrow_frame_1: bool,
     },
     /// Ride-jump charge meter (vanilla `JumpableVehicleBar`).
-    // TODO: cooldown overlay when camel/nautilus dash mounts land.
     JumpableVehicle {
         charge: f32,
+        /// A camel that has just dashed.
+        cooldown: bool,
     },
 }
 
@@ -1010,8 +1011,11 @@ pub fn build_hud(
             (experience_progress.clamp(0.0, 1.0) * 183.0) as i32,
             SpriteId::ExperienceBarProgress,
         )),
+        ContextualBarKind::JumpableVehicle { cooldown: true, .. } => {
+            Some((182, SpriteId::JumpBarCooldown))
+        }
         // Vanilla JumpableVehicleBar: Mth.lerpDiscrete(scale, 0, 182).
-        ContextualBarKind::JumpableVehicle { charge } => Some((
+        ContextualBarKind::JumpableVehicle { charge, .. } => Some((
             (charge.clamp(0.0, 1.0) * 181.0).floor() as i32 + i32::from(charge > 0.0),
             SpriteId::JumpBarProgress,
         )),
