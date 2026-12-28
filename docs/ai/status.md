@@ -131,6 +131,8 @@ Known problems:
 - The creative menu lacks the saved hotbars and their tab (Pomme has none), and Ctrl with the pick key doesn't copy a chest's contents.
 - Worn armour shimmers when enchanted, but not the armour drawn from recordings (mods'), nor with a shader pack.
 - Armour trims show on icons and worn, but not on armour drawn from recordings, nor with materials a mod adds.
+- Tooltips and the light on the slot under the mouse are 1.20.1's in a pack (2026-12-28; sword, empty bundle and golden apple compared; before, an ornate frame and orange brackets
+  from pictures 1.20.1 doesn't read). Icons in tooltip lines are 8 wide instead of 9 and drumsticks lack their outline; bundles in the creative inventory lack their count.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits and its "bad meal" words. Quark's numbers don't turn green or red, with an arrow, beside the item in hand or worn. The creative menu lacks the shulker box picture and "Right-Click to Equip". The needle of a compass doesn't turn (Pomme).
 - A shield's icon differs with patterns: Fabrication draws the banner's own full-size pictures on it in the real client.
 - A pack's animated ender chest shows its first picture only.
@@ -216,7 +218,7 @@ Sophisticated Storage (barrels only).
    kit) and its loot, 310 blocks back on foot and home; not compared with the real client.
    **Still unplayed: the Aether's dungeons, the Twilight Forest past the Naga, the other dimensions.**
 2. Quest boards and parties.
-3. **Mods' screens**, what is left (a second session has these tasks): the ornate frame is on all our tooltips, but on items' only in the real client; the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
+3. **Mods' screens**, what is left (a second session has these tasks): the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
    `blue_skies:mount_inventory`, `amendments:lectern_edit`. The exporter's last fix (messages name their menu) is built, never run.
    About 15,400 creative items, mostly Every Compat's, also show names made from their ids: the exporter's text export
    (`LangCapture`) was fixed but never completed a run.
