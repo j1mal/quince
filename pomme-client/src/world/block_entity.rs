@@ -973,6 +973,12 @@ impl SignTexts {
     }
 }
 
+/// `rgb` with its channels scaled and cut to whole numbers.
+pub fn scale_color(rgb: u32, by: f32) -> u32 {
+    let scale = |shift: u32| ((((rgb >> shift) & 0xFF) as f32 * by) as u32).min(0xFF);
+    scale(16) << 16 | scale(8) << 8 | scale(0)
+}
+
 /// Vanilla `SignText`: one face's lines, dye and glow.
 // TODO: `filtered_messages`, shown in place of `messages` when the
 // account's text filtering is on.
@@ -1030,8 +1036,7 @@ impl SignText {
         if self.is_black() && self.has_glowing_text {
             return 0xF0EBCC;
         }
-        let scale = |shift: u32| (((self.text_color() >> shift) & 0xFF) as f32 * 0.4) as u32;
-        scale(16) << 16 | scale(8) << 8 | scale(0)
+        scale_color(self.text_color(), 0.4)
     }
 
     /// The colour its text is written in, the screen's `textColor`: the dye

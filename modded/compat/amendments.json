@@ -1,4 +1,12 @@
 {
+  "signs": {
+    "known_by": "assets/minecraft/blockstates/oak_sign.json",
+    "models": "amendments:block/signs/",
+    "standing": 0.7083333,
+    "wall": 0.5208333,
+    "out": 0.0635,
+    "brighter": 1.2
+  },
   "ceiling_banners": {"entity": "amendments:ceiling_banner", "blocks": "amendments:ceiling_banner_"},
   "records": {
     "blocks": ["jukebox"],

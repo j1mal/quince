@@ -83,6 +83,12 @@ pub fn wood_index(wood: &str) -> Option<usize> {
     }
 }
 
+/// The wood of that number, if it's a mod's.
+pub fn wood_name(index: usize) -> Option<&'static str> {
+    let index = index.checked_sub(SIGN_WOOD_NAMES.len())?;
+    Some(woods().names.get(index)?)
+}
+
 /// The block entity of the sign block `name`; `None` for any other block.
 pub fn block_kind(name: &str) -> Option<BlockEntityKind> {
     let (wood, kind) = match name.strip_suffix("_hanging_sign") {

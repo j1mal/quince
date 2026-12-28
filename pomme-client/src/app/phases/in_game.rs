@@ -6645,8 +6645,8 @@ pub fn update_game(
                     light: block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
                     writing: Writing::Sign(
                         block,
-                        [&texts.front, &texts.back]
-                            .map(|text| SignFace::new(text, outline_visible)),
+                        [(&texts.front, true), (&texts.back, false)]
+                            .map(|(text, front)| SignFace::of(text, block, front, outline_visible)),
                     ),
                 })
             })
