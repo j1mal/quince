@@ -6940,6 +6940,11 @@ pub fn update_game(
                     tags: game.recipe_book.item_tags(),
                     time: game.sky_state.game_time as i64,
                     partial_tick,
+                    clock: crate::world::clocks::Time::of(
+                        &game.dimension,
+                        game.sky_state.world_day_time as i64,
+                        (game.sky_state.game_time as i64, partial_tick),
+                    ),
                     has_texture: &|texture| gfx.renderer.has_custom_texture(texture),
                 },
                 (pos.corner() - anchor).as_vec3(),

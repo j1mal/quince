@@ -19,7 +19,7 @@ use crate::world::block_entity::{DYE_COLOR_NAMES, StoredBlockEntity};
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
 use crate::world::shown_items::y_rot;
-use crate::world::{flags, globes, records, statues};
+use crate::world::{clocks, flags, globes, records, statues};
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -82,6 +82,7 @@ pub fn push_bell(
 /// Every texture that [`push_figures`] may use.
 pub fn figure_textures() -> impl Iterator<Item = String> {
     let named = globes::textures().chain(statues::textures());
+    let named = named.chain(clocks::textures());
     named.map(str::to_owned).chain(flags::textures())
 }
 
@@ -91,11 +92,13 @@ pub struct Surroundings<'a> {
     pub tags: &'a ItemTags,
     pub time: i64,
     pub partial_tick: f32,
+    pub clock: clocks::Time,
     pub has_texture: &'a dyn Fn(&CustomTexture) -> bool,
 }
 
-/// The cloth of a flag, the ball of a globe, the figure of a statue or the
-/// record on a jukebox, if the block is one that is `near` enough to be drawn.
+/// The cloth of a flag, the ball of a globe, the figure of a statue, the
+/// hands of a clock or the record on a jukebox, if the block is one that is
+/// `near` enough to be drawn.
 pub fn push_figures(
     quads: &mut Vec<CustomQuad>,
     (block, pos, entity): (&BlockStateData, BlockPos, &StoredBlockEntity),
@@ -172,6 +175,10 @@ pub fn push_figures(
         }
         let render = CustomRender::CutoutNoCull;
         push(Some(shown.texture), &shown.faces, render, [255; 3]);
+    } else if let Some((texture, faces)) = clocks::hands(block, around.clock) {
+        if near(clocks::VIEW_DISTANCE) {
+            push(Some(texture), &faces, CustomRender::Cutout, [255; 3]);
+        }
     } else if let Some(layers) = flags::layers(block.id(), nbt)
         && near(flags::VIEW_DISTANCE)
     {

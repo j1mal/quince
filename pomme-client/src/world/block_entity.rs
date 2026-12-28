@@ -329,6 +329,7 @@ fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
         .or_else(|| modded_signs::block_kind(name))
         .or_else(|| addition_kind(name))
         .or_else(|| super::shown_items::entity_of(name))
+        .or_else(|| super::clocks::entity_of(name))
 }
 
 /// The blocks with a book or a bell drawn over their model.

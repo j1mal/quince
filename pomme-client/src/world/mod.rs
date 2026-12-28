@@ -8,6 +8,7 @@ pub mod candle_skulls;
 pub mod cauldrons;
 pub mod chunk;
 pub mod clock;
+pub mod clocks;
 pub mod conduit;
 pub mod environment;
 pub mod flags;
