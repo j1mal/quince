@@ -1427,31 +1427,48 @@ fn translate_chunk_769_indirect() {
     assert!(translation_for(769).translate_game_frame(frame).is_none());
 }
 
-/// `chunks_biomes` carries biome containers in their pre-1.21.6 layout up to
-/// 1.21.5, so it drops there; from 1.21.6 it passes through.
+/// `chunks_biomes` loses its containers' length prefixes, sent up to 1.21.4,
+/// and the padding of 1.20.1 and 1.21.5.
 #[test]
-fn chunks_biomes_drop_before_1_21_6() {
-    let empty = |protocol| {
+fn chunks_biomes_lose_lengths_and_padding() {
+    let long = 0x5555_5555_5555_5555u64.to_be_bytes();
+    // One biome, then two in one bit each.
+    let native = [&[0, 7, 1, 2, 3, 9][..], &long].concat();
+    let prefixed = [&[0, 7, 0, 1, 2, 3, 9, 1][..], &long].concat();
+    let frame = |protocol, sections: &[u8]| {
         let mut frame = Vec::new();
         wire::write_varint(
             &mut frame,
             old_id(protocol, Direction::Clientbound, "chunks_biomes"),
         );
-        wire::write_varint(&mut frame, 0);
-        frame.into_boxed_slice()
+        frame.push(1);
+        frame.extend((-2i32).to_be_bytes()); // z
+        frame.extend(3i32.to_be_bytes()); // x
+        wire::write_varint(&mut frame, sections.len() as u32);
+        frame.extend_from_slice(sections);
+        frame
     };
-    for protocol in [769, 770] {
-        assert!(
-            translation_for(protocol)
-                .translate_game_frame(empty(protocol))
-                .is_none()
-        );
+    let padded = [&native[..], &[0, 0]].concat();
+    for (protocol, sections) in [
+        (763, &prefixed),
+        (769, &prefixed),
+        (770, &padded),
+        (772, &native),
+    ] {
+        let ChunkPacket::Biomes(columns) = translate_and_read(
+            protocol,
+            frame(protocol, sections),
+            "chunks_biomes",
+            chunk::read,
+        ) else {
+            panic!("chunks_biomes decodes to biomes");
+        };
+        assert_eq!((columns.len(), columns[0].x, columns[0].z), (1, 3, -2));
+        assert_eq!(&*columns[0].data, &native[..], "{protocol}");
     }
-    assert!(
-        translation_for(772)
-            .translate_game_frame(empty(772))
-            .is_some()
-    );
+    // A container cut short.
+    let cut = frame(769, &prefixed[..12]).into_boxed_slice();
+    assert!(translation_for(769).translate_game_frame(cut).is_none());
 }
 
 /// A `player_chat` frame with everything but the chat type fixed: 765 sends a

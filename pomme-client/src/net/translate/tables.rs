@@ -92,6 +92,9 @@ impl Translation {
             if ids.v774.as_ref().is_some_and(|v| id == v.level_chunk_id) {
                 slot.get_or_insert(Rewrite::Context(Self::rewrite_chunk_774));
             }
+            if ids.v770.as_ref().is_some_and(|v| id == v.chunks_biomes_id) {
+                slot.get_or_insert(Rewrite::Context(Self::rewrite_biomes_770));
+            }
             if ids.v774.as_ref().is_some_and(|v| id == v.set_time_id) {
                 slot.get_or_insert(Rewrite::Context(Self::rewrite_time_774));
             }

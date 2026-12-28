@@ -27,7 +27,8 @@ arms by 45 degrees for the diagonal ones. Glass panes' diagonal arms aren't cove
 
 `seasons` holds a season mod's year: the message that says how far it is, the biome tags it treats apart, and a list of
 `looks`, each with the colours laid over grass and leaves, how much of their saturation stays, the birches' colour and
-how much colder it gets. The numbers are the mod's config as the pack ships it.
+how much colder it gets. `rain` makes a part of the year rainy or dry whatever the biome says: Serene Seasons' tropical
+biomes have no rain in the middle of their dry season, and even deserts have it in the middle of the wet one. The numbers are the mod's config as the pack ships it.
 
 ## Fluids
 
