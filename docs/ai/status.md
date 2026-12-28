@@ -99,6 +99,9 @@ Known problems:
 - Biome colours of mods' own (50 blocks of the Aether, its Redux and Deep Aether; the Aether's grass was blue): compared with the real client in the
   Aether, the same greens (2026-12-28). Needs a new export (`tints.json`, `biome_colours.json`); with an older one it stays blue. Far terrain has one
   colour for all biomes.
+- Mods' glass, ice and clouds (1,272 blocks) hide the sides between two of a kind (2026-12-28): the Aether's clouds compared with the real client, other glass
+  seen before and after in ours. Needs a new export (`culls_same.json`). The exporter only asks about two blocks in the same state, so a side could be missing
+  between two in different states; none was seen. Far see-through faces look drawn in the wrong order (patches in the Aether's clouds), cause not known.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
