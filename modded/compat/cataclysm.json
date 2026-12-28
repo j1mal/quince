@@ -1,0 +1,22 @@
+{
+  "shown_items": [
+    {
+      "entities": ["cataclysm:altar_of_fire"],
+      "items": "Items",
+      "display": "ground",
+      "steps": [{ "move": [0.5, 1, 0.5] }, { "spin_smoothly": 1 }]
+    },
+    {
+      "entities": ["cataclysm:altar_of_amethyst"],
+      "items": "Items",
+      "display": "ground",
+      "steps": [{ "move": [0.5, 1.15, 0.5] }, { "spin_smoothly": 1 }]
+    },
+    {
+      "entities": ["cataclysm:altar_of_abyss"],
+      "items": "Items",
+      "display": "ground",
+      "steps": [{ "move": [0.5, 0.9, 0.5] }, { "spin_smoothly": 1 }]
+    }
+  ]
+}

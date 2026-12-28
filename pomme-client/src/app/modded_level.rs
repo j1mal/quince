@@ -82,15 +82,7 @@ fn tick_food(game: &mut GameState, camera_pos: DVec3) {
         }
         let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
         let properties = game.block_registry.block_state_data(state).properties();
-        let around = Around {
-            properties,
-            nbt: &entity.nbt,
-            time: 0,
-            partial_tick: 0.0,
-            pos: *pos,
-            tags: game.recipe_book.item_tags(),
-            solid: false,
-        };
+        let around = Around::new(entity, properties, *pos, game.recipe_book.item_tags());
         for shown in &entity.shown {
             let Some(rule) = shown.smoke(properties).filter(|_| fastrand::f32() < 0.2) else {
                 continue;

@@ -8,5 +8,31 @@
   },
   "models": {
     "item/bundle": "vanillabackport:item/bundle"
-  }
+  },
+  "shown_items": [
+    {
+      "entities": ["minecraft:shelf"],
+      "items": "Items",
+      "steps": [
+        { "move": [0.5, 0.5, 0.5] },
+        { "face": "facing" },
+        { "turn_y": 180 },
+        { "move_by_slot": [[0.3125, 0, 0.27], [0, 0, 0.27], [-0.3125, 0, 0.27]] },
+        { "scale": 0.25 },
+        { "fit": { "bottom": false } }
+      ],
+      "cases": [{
+        "tag": "align_items_to_bottom",
+        "is": 1,
+        "steps": [
+        { "move": [0.5, 0.5, 0.5] },
+        { "face": "facing" },
+        { "turn_y": 180 },
+        { "move_by_slot": [[0.3125, -0.25, 0.27], [0, -0.25, 0.27], [-0.3125, -0.25, 0.27]] },
+        { "scale": 0.25 },
+        { "fit": { "bottom": true } }
+      ]
+      }]
+    }
+  ]
 }

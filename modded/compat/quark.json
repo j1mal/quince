@@ -36,5 +36,15 @@
   "slot_hints": {
     "equip": "quark.misc.equip_armor",
     "open_box": "quark.misc.open_shulker"
-  }
+  },
+  "shown_items": [
+    {
+      "entities": ["quark:matrix_enchanting"],
+      "blocks": ["quark:matrix_enchanter"],
+      "book": true,
+      "items": "Items",
+      "slots": [0],
+      "steps": [{ "move": [0.5, 0.8, 0.5] }, { "scale": 0.6 }, { "stand_up": 1.4 }]
+    }
+  ]
 }

@@ -15,6 +15,9 @@ use pomme_registry::builtin::{BlockEntityKind, ItemKind};
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
 use super::block::PropMap;
+use super::block::item_model::DisplayContext;
+use super::block_entity::StoredBlockEntity;
+use super::open_book::EnchantingBook;
 use crate::position::BlockPos;
 use crate::recipe::ItemTags;
 use crate::util::JavaRandom;
@@ -26,6 +29,12 @@ const MAX_SLOTS: usize = 64;
 #[serde(deny_unknown_fields)]
 struct Rule {
     entities: Vec<String>,
+    /// The blocks these belong to, where a block has another name.
+    #[serde(default)]
+    blocks: Vec<String>,
+    /// It has an enchanting table's book over it.
+    #[serde(default)]
+    book: bool,
     /// The properties the block must have.
     #[serde(default)]
     when: HashMap<String, String>,
@@ -33,8 +42,19 @@ struct Rule {
     item: Option<String>,
     #[serde(default)]
     glint: bool,
-    /// Or where the entity keeps its own: a list of stacks with their slots.
+    /// Or where the entity keeps its own: a list of stacks with their slots,
+    /// or a single one.
     items: Option<String>,
+    /// Those of these slots only.
+    slots: Option<Vec<usize>>,
+    /// Up to three of each stack, one of every stack at a time.
+    #[serde(default)]
+    by_threes: bool,
+    /// Only while a player is near.
+    #[serde(default)]
+    when_near: bool,
+    #[serde(default)]
+    display: Display,
     /// Lit as the block above it.
     #[serde(default)]
     light_above: bool,
@@ -46,6 +66,16 @@ struct Rule {
     cases: Vec<Case>,
     /// Each item smokes while the block is lit.
     smoke: Option<Smoke>,
+}
+
+/// The display of the item's model that is used.
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Display {
+    #[default]
+    Fixed,
+    Ground,
+    Gui,
 }
 
 #[derive(serde::Deserialize)]
@@ -93,6 +123,23 @@ enum Step {
         of: Vec<(String, f32)>,
         other: f32,
     },
+    /// The same for a move.
+    MoveByItem {
+        of: Vec<(String, [f32; 3])>,
+        other: [f32; 3],
+    },
+    /// While the block has this property.
+    MoveIf {
+        property: String,
+        is: String,
+        by: [f32; 3],
+    },
+    /// By what the item's own display moves it.
+    MoveAsDisplayed,
+    /// Up by so much of the item's size on display.
+    RiseBySize(f32),
+    /// Around the upright, evenly with the others.
+    Around,
     /// To the south for a block that faces south, and with it from there.
     Face(String),
     /// While the block has this property.
@@ -107,6 +154,39 @@ enum Step {
     SpinSmoothly(f64),
     /// Up and down: how far, and the ticks its sine's angle is divided by.
     Bob([f32; 2]),
+    /// The same between ticks too, each item so many ticks after the last.
+    Float {
+        far: f32,
+        ticks: f32,
+        #[serde(default)]
+        apart: f32,
+    },
+    /// Down and up again at an even speed, in so many ticks.
+    Hover {
+        far: f32,
+        ticks: f32,
+        apart: f32,
+    },
+    /// By quarters, the side the nearest player is on to the front.
+    ToPlayer,
+    /// As an enchanting table's book turns.
+    WithBook,
+    /// Flat while nobody is near, else upright, so much higher and turned to
+    /// the player.
+    StandUp(f32),
+    /// Small and low while nobody is near.
+    Grow,
+    /// More of the item the more there are in the stack, as one lying about
+    /// has them.
+    Dropped,
+    /// The same, each so much further on, from half of that before the
+    /// middle.
+    Fan([f32; 3]),
+    /// To half a block in width and a quarter in height, about its middle or
+    /// from its bottom. A flat item keeps its size.
+    Fit {
+        bottom: bool,
+    },
     /// More of the item the more there are in the stack, each this much
     /// higher and up to `spread` to the side.
     Pile {
@@ -124,19 +204,24 @@ enum Step {
 struct Rules {
     all: Vec<Rule>,
     of_entity: HashMap<BlockEntityKind, Vec<usize>>,
+    of_block: HashMap<String, BlockEntityKind>,
 }
 
 impl Rules {
     fn new(all: Vec<Rule>) -> Self {
         let mut of_entity: HashMap<_, Vec<usize>> = HashMap::new();
+        let mut of_block = HashMap::new();
         for (at, rule) in all.iter().enumerate() {
-            for entity in &rule.entities {
-                if let Ok(kind) = entity.parse() {
-                    of_entity.entry(kind).or_default().push(at);
-                }
+            for kind in rule.entities.iter().flat_map(|entity| entity.parse()) {
+                of_entity.entry(kind).or_default().push(at);
+                of_block.extend(rule.blocks.iter().map(|block| (block.clone(), kind)));
             }
         }
-        Self { all, of_entity }
+        Self {
+            all,
+            of_entity,
+            of_block,
+        }
     }
 
     fn of(&self, kind: BlockEntityKind) -> impl Iterator<Item = &Rule> {
@@ -155,6 +240,8 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| {
 pub struct Shown {
     rule: &'static Rule,
     slot: usize,
+    /// Which one it is of how many.
+    nth: (usize, usize),
     /// What its copies are scattered by.
     seed: i64,
     pub stack: ItemStackData,
@@ -178,6 +265,12 @@ pub struct Around<'a> {
     pub tags: &'a ItemTags,
     /// Whether the item looks like a block.
     pub solid: bool,
+    /// Its book, or what else follows the player as one.
+    pub book: Option<EnchantingBook>,
+    /// What the item's display does to it.
+    pub displayed: Mat4,
+    /// Its model's least and greatest corner.
+    pub bounds: Option<[Vec3; 2]>,
 }
 
 /// What a block entity of `kind` with this data shows; nothing for most.
@@ -188,15 +281,46 @@ pub fn held(kind: BlockEntityKind, nbt: &NbtCompound) -> Vec<Shown> {
 /// The entity of the block `name`, if it has the block's name and may show
 /// items.
 pub fn entity_of(name: &str) -> Option<BlockEntityKind> {
-    let kind = name.parse().ok()?;
-    RULES.of_entity.contains_key(&kind).then_some(kind)
+    let named = || name.parse().ok();
+    let kind = RULES.of_block.get(name).copied().or_else(named)?;
+    let has = RULES.of_entity.contains_key(&kind);
+    has.then(|| vanilla_kind(kind))
+}
+
+/// An enchanting table for one of `kind` that has its book, else `kind`.
+pub fn vanilla_kind(kind: BlockEntityKind) -> BlockEntityKind {
+    match RULES.of(kind).any(|rule| rule.book) {
+        true => BlockEntityKind::EnchantingTable,
+        false => kind,
+    }
+}
+
+/// Whether what `kind` shows depends on where the players are.
+pub fn follows_players(kind: BlockEntityKind) -> bool {
+    RULES.of(kind).any(Rule::follows_players)
+}
+
+impl Step {
+    fn follows_players(&self) -> bool {
+        matches!(
+            self,
+            Self::ToPlayer | Self::WithBook | Self::StandUp(_) | Self::Grow
+        )
+    }
 }
 
 impl Rule {
+    fn follows_players(&self) -> bool {
+        let solid = self.solid.iter().flat_map(|solid| &solid.steps);
+        let mut steps = self.steps.iter().chain(solid);
+        self.when_near || steps.any(Step::follows_players)
+    }
+
     fn held(&'static self, nbt: &NbtCompound) -> Vec<Shown> {
         let shown = |slot, stack| Shown {
             rule: self,
             slot,
+            nth: (0, 1),
             seed: seed(&stack),
             stack,
         };
@@ -216,11 +340,22 @@ impl Rule {
             let stack = crate::net::old_items::of_tag(tag);
             Some(shown(slot, stack.as_present()?.clone()))
         });
-        always
+        let slots = self.slots.as_ref();
+        let kept = kept.filter(|it| slots.is_none_or(|slots| slots.contains(&it.slot)));
+        let mut all: Vec<_> = always
             .map(|stack| shown(0, stack))
             .into_iter()
             .chain(kept)
-            .collect()
+            .collect();
+        if self.by_threes {
+            let row = |at| all.iter().filter(move |it| at < it.stack.count).cloned();
+            all = (0..3).flat_map(row).collect();
+        }
+        let many = all.len();
+        for (at, shown) in all.iter_mut().enumerate() {
+            shown.nth = (at, many);
+        }
+        all
     }
 }
 
@@ -232,6 +367,7 @@ fn list<'a>(nbt: &'a NbtCompound, path: &str) -> Option<&'a [NbtCompound]> {
     }
     match nbt.get(name)? {
         NbtTag::List(NbtList::Compound(list)) => Some(list),
+        NbtTag::Compound(one) => Some(std::slice::from_ref(one)),
         _ => None,
     }
 }
@@ -247,22 +383,33 @@ impl Shown {
         when.all(|(name, value)| properties.get(name) == Some(value))
     }
 
+    pub fn display(&self) -> DisplayContext {
+        match self.rule.display {
+            Display::Fixed => DisplayContext::Fixed,
+            Display::Ground => DisplayContext::Ground,
+            Display::Gui => DisplayContext::Gui,
+        }
+    }
+
     /// Each copy's pose from the block's corner.
     pub fn poses(&self, around: &Around) -> Vec<Mat4> {
         let property = |name: &str| around.properties.get(name);
         let Some(steps) = self.steps(around) else {
             return Vec::new();
         };
+        if self.rule.when_near && around.open() <= 0.0 {
+            return Vec::new();
+        }
         let copies = self.copies(steps);
         let mut random = JavaRandom::new(self.seed);
         let copies = 0..copies;
-        let many = copies.end > 1;
         copies
+            .clone()
             .map(|copy| {
                 let steps = steps.iter().map(|step| {
                     let place = Place {
                         copy,
-                        many,
+                        copies: copies.end,
                         random: &mut random,
                     };
                     self.step(step, property, around, place)
@@ -305,8 +452,13 @@ impl Shown {
         tag.is_some_and(|tag| tag.contains(&self.stack.kind.to_u32()))
     }
 
-    /// `getModelCount`, as Farmer's Delight counts.
+    /// `getModelCount`, as Farmer's Delight counts or as vanilla does.
     fn copies(&self, steps: &[Step]) -> usize {
+        let counted = |step: &Step| matches!(step, Step::Dropped | Step::Fan(_));
+        if steps.iter().any(counted) {
+            let more = [1, 16, 32, 48].map(|over| usize::from(self.stack.count > over));
+            return 1 + more.iter().sum::<usize>();
+        }
         let piled = steps.iter().any(|step| matches!(step, Step::Pile { .. }));
         if !piled || self.stack.count <= 1 {
             return 1;
@@ -325,6 +477,11 @@ impl Shown {
     ) -> Mat4 {
         let turn_y = |by: f32| Mat4::from_rotation_y(by.to_radians());
         let time = around.time as f64;
+        let smooth = time + f64::from(around.partial_tick);
+        let is = |name: &str| match name.strip_prefix('#') {
+            Some(tag) => self.is_tagged(around.tags, tag),
+            None => name.parse() == Ok(self.stack.kind),
+        };
         match step {
             Step::Move(by) => Mat4::from_translation((*by).into()),
             Step::MoveBySlot(by) => {
@@ -337,19 +494,30 @@ impl Shown {
             Step::TurnZ(by) => Mat4::from_rotation_z(by.to_radians()),
             Step::TurnYBySlot(by) => turn_y((by * self.slot as f32) % 360.0),
             Step::TurnZByItem { of, other } => {
-                let is = |name: &str| match name.strip_prefix('#') {
-                    Some(tag) => self.is_tagged(around.tags, tag),
-                    None => name.parse() == Ok(self.stack.kind),
-                };
                 let of = of.iter().find(|(name, _)| is(name));
                 Mat4::from_rotation_z(of.map_or(*other, |(_, by)| *by).to_radians())
             }
+            Step::MoveByItem { of, other } => {
+                let of = of.iter().find(|(name, _)| is(name));
+                Mat4::from_translation(of.map_or(*other, |(_, by)| *by).into())
+            }
+            Step::MoveIf {
+                property: of,
+                is,
+                by,
+            } => match property(of) == Some(is) {
+                true => Mat4::from_translation((*by).into()),
+                false => Mat4::IDENTITY,
+            },
+            Step::MoveAsDisplayed => Mat4::from_translation(around.displayed.w_axis.truncate()),
+            Step::RiseBySize(by) => up(around.size() * by),
+            Step::Around => {
+                let (at, many) = self.nth;
+                turn_y(360.0 * at as f32 / many.max(1) as f32)
+            }
             Step::Face(name) => turn_y(-y_rot(property(name))),
             Step::Spin(by) => turn_y(((time * by) % 360.0) as f32),
-            Step::SpinSmoothly(by) => {
-                let time = time + f64::from(around.partial_tick);
-                turn_y(((time * by) % 360.0) as f32)
-            }
+            Step::SpinSmoothly(by) => turn_y(((smooth * by) % 360.0) as f32),
             Step::TurnYIf {
                 property: of,
                 is,
@@ -367,16 +535,59 @@ impl Shown {
                 });
                 each.fold(Mat4::IDENTITY, |pose, step| pose * step)
             }
-            Step::Bob([far, ticks]) => {
-                let up = (time / f64::from(*ticks)).sin() as f32 * far;
-                Mat4::from_translation(Vec3::Y * up)
+            Step::Bob([far, ticks]) => up((time / f64::from(*ticks)).sin() as f32 * far),
+            Step::Float { far, ticks, apart } => {
+                let time = smooth + self.nth.0 as f64 * f64::from(*apart);
+                up((time / f64::from(*ticks)).sin() as f32 * far)
             }
+            Step::Hover { far, ticks, apart } => {
+                let time = smooth + self.slot as f64 * f64::from(*apart);
+                let part = (time / f64::from(*ticks)).rem_euclid(1.0) as f32;
+                up((part * 2.0 - 1.0).abs() * far)
+            }
+            Step::ToPlayer => turn_y(around.follow(EnchantingBook::side)),
+            Step::WithBook => Mat4::from_rotation_y(-around.follow(EnchantingBook::turn)),
+            Step::StandUp(far) => {
+                let open = around.open();
+                let turn = -around.follow(EnchantingBook::turn).to_degrees() - 90.0;
+                turn_y(turn * open)
+                    * Mat4::from_translation(Vec3::new(
+                        0.0,
+                        open * far,
+                        (open * std::f32::consts::PI).sin(),
+                    ))
+                    * Mat4::from_rotation_x((90.0 * (1.0 - open)).to_radians())
+                    * up((smooth * 0.06).sin() as f32 * open * 0.2)
+            }
+            Step::Grow => {
+                let open = around.open();
+                up(0.25 * around.size() * open - 0.15 * (1.0 - open))
+                    * Mat4::from_scale(Vec3::splat(0.2 + 0.8 * open))
+            }
+            Step::Dropped => {
+                let far = if around.solid { 0.15 } else { 0.075 };
+                let mut aside = || match place.copy {
+                    0 => 0.0,
+                    _ => (place.random.next_float() * 2.0 - 1.0) * far,
+                };
+                let (x, y) = (aside(), aside());
+                let z = match around.solid {
+                    true => aside(),
+                    false => 0.09375 * (place.copy as f32 - (place.copies - 1) as f32 * 0.5),
+                };
+                Mat4::from_translation(Vec3::new(x, y, z))
+            }
+            Step::Fan(by) => {
+                let far = Vec3::from(*by) * (place.copy as f32 - 1.0) * 0.5;
+                Mat4::from_translation(far % 0.09)
+            }
+            Step::Fit { bottom } => around.fit(*bottom),
             Step::Pile {
                 rise,
                 spread,
                 one_centred,
             } => {
-                let mut aside = || match *one_centred && !place.many {
+                let mut aside = || match *one_centred && place.copies == 1 {
                     true => 0.0,
                     false => (place.random.next_float() * 2.0 - 1.0) * spread,
                 };
@@ -384,6 +595,76 @@ impl Shown {
                 Mat4::from_translation(Vec3::new(x, rise * (place.copy + 1) as f32, z))
             }
         }
+    }
+}
+
+fn up(by: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::Y * by)
+}
+
+impl<'a> Around<'a> {
+    /// At the start of time, for an item that isn't known yet.
+    pub fn new(
+        entity: &'a StoredBlockEntity,
+        properties: &'a PropMap,
+        pos: BlockPos,
+        tags: &'a ItemTags,
+    ) -> Self {
+        Self {
+            properties,
+            nbt: &entity.nbt,
+            time: 0,
+            partial_tick: 0.0,
+            pos,
+            tags,
+            solid: false,
+            book: entity.book,
+            displayed: Mat4::IDENTITY,
+            bounds: None,
+        }
+    }
+
+    fn follow(&self, of: impl Fn(&EnchantingBook, f32) -> f32) -> f32 {
+        self.book.map_or(0.0, |book| of(&book, self.partial_tick))
+    }
+
+    fn open(&self) -> f32 {
+        self.follow(EnchantingBook::open)
+    }
+
+    /// How tall its display makes it.
+    fn size(&self) -> f32 {
+        self.displayed.y_axis.truncate().length()
+    }
+
+    /// `ShelfRenderer`'s size and shift, from the box around the item on
+    /// display.
+    // TODO: a chest, head or shield, which has no model of its own, may be
+    // twice as high there.
+    fn fit(&self, bottom: bool) -> Mat4 {
+        let Some([low, high]) = self.bounds else {
+            return Mat4::IDENTITY;
+        };
+        let corners = (0..8).map(|at| {
+            let side = |bit: usize, low: f32, high: f32| if at & bit == 0 { low } else { high };
+            self.displayed.transform_point3(Vec3::new(
+                side(1, low.x, high.x),
+                side(2, low.y, high.y),
+                side(4, low.z, high.z),
+            ))
+        });
+        let none = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        let (low, high) = corners.fold(none, |(low, high), at| (low.min(at), high.max(at)));
+        let size = high - low;
+        let scale = if size.min_element() < 0.06255 {
+            1.0
+        } else {
+            2.0f32
+                .min(1.0 / size.x.max(1e-5))
+                .min(1.0 / size.y.max(1e-5))
+        };
+        let middle = if bottom { 0.0 } else { size.y / 2.0 };
+        Mat4::from_scale(Vec3::splat(scale)) * up(-low.y - middle)
     }
 }
 
@@ -396,7 +677,7 @@ fn as_long(at: BlockPos) -> i64 {
 /// Which copy of an item it is.
 struct Place<'a> {
     copy: usize,
-    many: bool,
+    copies: usize,
     random: &'a mut JavaRandom,
 }
 
@@ -414,26 +695,33 @@ pub fn y_rot(facing: Option<&str>) -> f32 {
 mod tests {
     use super::*;
 
-    /// The rule of `entity`, from whatever file has it.
+    /// The first rule of `entity`.
     fn rule(entity: &str) -> &'static Rule {
+        rules(entity)[0]
+    }
+
+    /// The rules of `entity`, from whatever file has them.
+    fn rules(entity: &str) -> Vec<&'static Rule> {
         #[derive(serde::Deserialize)]
         struct File {
             #[serde(default)]
             shown_items: Vec<Rule>,
         }
         let files = crate::compat::FILES.iter();
-        let mut rules = files.flat_map(|(id, json)| {
+        let rules = files.flat_map(|(id, json)| {
             let file: File = serde_json::from_str(json).unwrap_or_else(|e| panic!("{id}: {e}"));
             file.shown_items
         });
         let has = |rule: &Rule| rule.entities.iter().any(|name| name == entity);
-        Box::leak(Box::new(rules.find(has).unwrap()))
+        let rules = rules.filter(has).map(|rule| &*Box::leak(Box::new(rule)));
+        rules.collect()
     }
 
     fn shown(entity: &str, slot: usize, stack: ItemStackData) -> Shown {
         Shown {
             rule: rule(entity),
             slot,
+            nth: (slot, slot + 1),
             seed: 0,
             stack,
         }
@@ -448,6 +736,9 @@ mod tests {
             pos: BlockPos::new(0, 0, 0),
             tags: &ItemTags::default(),
             solid,
+            book: None,
+            displayed: Mat4::IDENTITY,
+            bounds: None,
         };
         shown.poses(&around)
     }
@@ -495,6 +786,74 @@ mod tests {
         );
         // Turned by one side, the next slot is where the first was.
         assert!(near(at(0, "west"), second));
+    }
+
+    #[test]
+    fn an_anvils_items_lie_on_its_two_ends() {
+        let shown = |slot| {
+            let rules = rules("easyanvils:anvil");
+            let of_slot = |rule: &&'static Rule| rule.slots == Some(vec![slot]);
+            let rule = rules.into_iter().find(of_slot).unwrap();
+            Shown {
+                rule,
+                ..shown("easyanvils:anvil", slot, apple(1))
+            }
+        };
+        let at = |slot, facing| {
+            let pose = poses(&shown(slot), facing, &NbtCompound::new(), false)[0];
+            let up = pose.transform_vector3(Vec3::Y).normalize();
+            (middle(&pose), up)
+        };
+        let near = |a: (Vec3, Vec3), at: [f32; 3], up: Vec3| {
+            (a.0 - Vec3::from(at)).length() < 1e-4 && (a.1 - up).length() < 1e-4
+        };
+        assert!(near(at(0, "east"), [0.25, 1.0375, 0.5], Vec3::NEG_Z));
+        assert!(near(at(1, "east"), [0.75, 1.0375, 0.5], Vec3::Z));
+        assert!(near(at(0, "south"), [0.5, 1.0375, 0.25], Vec3::X));
+        assert!(near(at(0, "north"), [0.5, 1.0375, 0.75], Vec3::NEG_X));
+    }
+
+    #[test]
+    fn a_shelf_item_fills_its_place() {
+        let shown = shown("minecraft:shelf", 0, apple(1));
+        let entity = StoredBlockEntity::new(BlockEntityKind::Chest, NbtCompound::new());
+        let properties = PropMap::from_pairs(vec![("facing", "south")]);
+        let tags = ItemTags::default();
+        let place = |low, high| {
+            let around = Around {
+                bounds: Some([low, high]),
+                ..Around::new(&entity, &properties, BlockPos::new(0, 0, 0), &tags)
+            };
+            let pose = shown.poses(&around)[0];
+            (pose.transform_point3(low), pose.transform_point3(high))
+        };
+        // A quarter of a block high, in the middle of its place.
+        let (low, high) = place(Vec3::splat(-0.5), Vec3::new(0.5, 0.0, 0.5));
+        assert!((high.y - low.y - 0.125).abs() < 1e-4, "{low} {high}");
+        assert!(((high.y + low.y) / 2.0 - 0.5).abs() < 1e-4);
+        let (low, high) = place(Vec3::splat(-0.1), Vec3::splat(0.1));
+        assert!((high.y - low.y - 0.1).abs() < 1e-4, "{low} {high}");
+    }
+
+    #[test]
+    fn what_floats_over_a_table_waits_for_a_player() {
+        let shown = shown("minecraft:enchanting_table", 0, apple(1));
+        let nbt = NbtCompound::new();
+        assert!(poses(&shown, "north", &nbt, false).is_empty());
+        assert!(shown.rule.follows_players());
+        assert!(rule("tradingpost:trading_post").follows_players());
+        assert!(!rule("minecraft:campfire").follows_players());
+    }
+
+    #[test]
+    fn more_of_an_item_shows_as_more() {
+        for (count, copies) in [(1, 1), (2, 2), (17, 3), (33, 4), (64, 5)] {
+            for entity in ["another_furniture:shelf", "alexsmobs:capsid_te"] {
+                let shown = shown(entity, 0, apple(count));
+                let poses = poses(&shown, "north", &NbtCompound::new(), false);
+                assert_eq!(poses.len(), copies);
+            }
+        }
     }
 
     #[test]

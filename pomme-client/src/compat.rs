@@ -152,6 +152,18 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/visualworkbench.json"),
     ),
     (
+        "another_furniture",
+        include_str!("../../modded/compat/another_furniture.json"),
+    ),
+    (
+        "barteringstation",
+        include_str!("../../modded/compat/barteringstation.json"),
+    ),
+    (
+        "cataclysm",
+        include_str!("../../modded/compat/cataclysm.json"),
+    ),
+    (
         "farmersdelight",
         include_str!("../../modded/compat/farmersdelight.json"),
     ),
