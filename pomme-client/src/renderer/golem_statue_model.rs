@@ -1,5 +1,7 @@
 //! The models of copper golems' statues, which Pomme leaves out.
 
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_3, FRAC_PI_4, PI};
+
 use glam::Vec3;
 
 use super::entity_model::{BakedEntityModel, EntityPart, ModelCube, bake_model_y_up};
@@ -87,7 +89,7 @@ pub fn bake() -> Vec<BakedEntityModel> {
             "body_r1",
             Some(0),
             [0.0, -1.0, -4.325],
-            [0.0, 0.0, -3.1416],
+            [0.0, 0.0, -PI],
             vec![boxed((3, 18), [-4.0, -3.0, -2.2], [8.0, 6.0, 3.0], 0.0)],
         ),
         part(
@@ -113,7 +115,7 @@ pub fn bake() -> Vec<BakedEntityModel> {
             "right_arm_r1",
             Some(3),
             [0.0, 0.0893, 0.1198],
-            [-1.0472, 0.0, 0.0],
+            [-FRAC_PI_3, 0.0, 0.0],
             vec![boxed(
                 (36, 16),
                 [-3.075, -0.9733, -1.9966],
@@ -132,7 +134,7 @@ pub fn bake() -> Vec<BakedEntityModel> {
             "left_arm_r1",
             Some(5),
             [0.0, -0.0015, -0.0808],
-            [-1.0472, 0.0, 0.0],
+            [-FRAC_PI_3, 0.0, 0.0],
             vec![boxed(
                 (50, 16),
                 [0.075, -1.0443, -1.8997],
@@ -151,7 +153,7 @@ pub fn bake() -> Vec<BakedEntityModel> {
             "right_leg_r1",
             Some(7),
             [0.05, -1.9, 1.075],
-            [-1.5708, 0.0, 0.0],
+            [-FRAC_PI_2, 0.0, 0.0],
             vec![boxed((0, 27), [-2.0, 0.975, 0.0], [4.0, 5.0, 4.0], 0.0)],
         ),
         part(
@@ -165,7 +167,7 @@ pub fn bake() -> Vec<BakedEntityModel> {
             "left_leg_r1",
             Some(9),
             [0.05, -2.0, 1.075],
-            [-1.5708, 0.0, 0.0],
+            [-FRAC_PI_2, 0.0, 0.0],
             vec![boxed((16, 27), [-2.0, 0.975, 0.0], [4.0, 5.0, 4.0], 0.0)],
         ),
     ];
@@ -249,7 +251,7 @@ pub fn bake() -> Vec<BakedEntityModel> {
             "left_leg_r1",
             Some(9),
             [1.0, 0.0, 0.0],
-            [0.7854, 0.0, 0.0],
+            [FRAC_PI_4, 0.0, 0.0],
             vec![boxed((16, 27), [-2.088, -0.1, -2.0], [4.0, 5.0, 4.0], 0.0)],
         ),
     ];

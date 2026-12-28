@@ -62,7 +62,8 @@ pub(crate) fn sum(name: &str, picture: impl Fn(&str) -> Option<Image>) -> Option
     if below_width != width {
         return Some((pixels, width, height));
     }
-    for (pixel, below) in pixels.chunks_exact_mut(4).zip(below.chunks_exact(4)) {
+    let (pixel_rows, _) = pixels.as_chunks_mut::<4>();
+    for (pixel, below) in pixel_rows.iter_mut().zip(below.as_chunks::<4>().0) {
         if pixel[3] == 0 {
             continue;
         }
