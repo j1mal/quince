@@ -11,6 +11,7 @@ pub mod environment;
 pub mod framed_items;
 pub mod level;
 pub mod light;
+pub mod map_tints;
 pub mod maps;
 pub mod mimics;
 pub mod modded_signs;

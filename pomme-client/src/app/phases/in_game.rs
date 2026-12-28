@@ -7097,17 +7097,18 @@ pub fn update_game(
     } else {
         [held_stack(main_stack), held_stack(inventory.offhand())]
     };
+    let (held_items, shown_hands, use_anim) =
+        super::carried::in_hands(game, held_items, shown_hands, use_anim);
     let hand_maps = super::maps::in_hands(
         &mut gfx.renderer,
         &game.maps,
         held_items.each_ref().map(Option::as_ref),
+        shown_hands,
         swing_progress,
         core.menu.main_hand_right(),
         player_light,
     );
     gfx.renderer.set_hand_maps(hand_maps);
-    let (held_items, shown_hands, use_anim) =
-        super::carried::in_hands(game, held_items, shown_hands, use_anim);
     let use_anim = super::carried::act(game, use_anim, !core.menu.main_hand_right(), partial_tick);
     // Recompute after this frame's state changes (a finished benchmark releases
     // the cursor mid-frame), so the renderer doesn't re-hide it from a stale

@@ -57,6 +57,7 @@ use crate::world::block::block_registry::BlockDefinitions;
 use crate::world::block_entity::PotWobble;
 use crate::world::chunk::ChunkStore;
 use crate::world::environment::EnvironmentProbe;
+use crate::world::map_tints;
 
 /// A server pack's status, as `ServerboundResourcePackPacket`.
 fn send_pack_status(connection: &ConnectionHandle, id: uuid::Uuid, action: ResourcePackAction) {
@@ -712,6 +713,9 @@ impl GameState {
         self.biome_climate = Arc::new(colors);
         self.mesh_dispatcher
             .set_biome_climate(Arc::clone(&self.biome_climate));
+        let climates = Arc::clone(&self.biome_climate);
+        let colormaps = self.mesh_dispatcher.colormaps();
+        self.maps.recolor(map_tints::colors(climates, colormaps));
         self.sync_distant_colors();
     }
 
@@ -3003,7 +3007,11 @@ impl AppCore {
                     game.player.experience_progress = progress;
                     game.player.experience_level = level;
                 }
-                NetworkEvent::Map(update) => game.maps.update(update),
+                NetworkEvent::Map(update) => {
+                    let climates = Arc::clone(&game.biome_climate);
+                    let tint = map_tints::colors(climates, game.mesh_dispatcher.colormaps());
+                    game.maps.update(update, tint);
+                }
                 NetworkEvent::Waypoint {
                     operation,
                     waypoint,

@@ -377,7 +377,8 @@ fn value(data: &mut Reader, kinds: &HashMap<u8, String>, depth: u32) -> Option<O
 }
 
 /// A compound as 1.20.1 writes it, with a name; `Some(None)` for none.
-fn named_nbt(data: &mut Reader) -> Option<Option<NbtCompound>> {
+/// 1.20.1's NBT with a name at its root; `Some(None)` for an empty one.
+pub(crate) fn named_nbt(data: &mut Reader) -> Option<Option<NbtCompound>> {
     let start = data.pos();
     let kind = data.u8().ok()?;
     if kind == 0 {

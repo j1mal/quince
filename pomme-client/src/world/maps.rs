@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use pomme_item::ItemStackData;
 use pomme_registry::builtin::DataComponentKind;
 
+use super::map_tints::{TintUpdate, Tints};
+
 /// A map's side in texels.
 pub const SIDE: usize = 128;
 /// The least recently told ones are dropped past this many.
@@ -111,10 +113,12 @@ pub struct MapUpdate {
     /// All of them, if they changed.
     pub markers: Option<Vec<Marker>>,
     pub patch: Option<Patch>,
+    pub tints: Option<TintUpdate>,
 }
 
 pub struct Map {
     colors: Vec<u8>,
+    tints: Option<Box<Tints>>,
     pub markers: Vec<Marker>,
     /// No two pictures have the same.
     pub version: u64,
@@ -123,7 +127,12 @@ pub struct Map {
 
 impl Map {
     pub fn rgba(&self) -> Vec<u8> {
-        self.colors.iter().flat_map(|&color| rgba(color)).collect()
+        let plain = self.colors.iter().flat_map(|&color| rgba(color));
+        let mut picture: Vec<u8> = plain.collect();
+        if let Some(tints) = &self.tints {
+            tints.apply(&self.colors, &mut picture, rgba);
+        }
+        picture
     }
 }
 
@@ -138,7 +147,8 @@ impl Maps {
         self.maps.get(&id)
     }
 
-    pub fn update(&mut self, update: MapUpdate) {
+    /// `tint` is the colour of a block in a biome.
+    pub fn update(&mut self, update: MapUpdate, tint: impl Fn(&str, &str) -> [f32; 3]) {
         if self.maps.len() >= MOST && !self.maps.contains_key(&update.id) {
             let oldest = self.maps.iter().min_by_key(|(_, map)| map.told);
             if let Some(oldest) = oldest.map(|(&id, _)| id) {
@@ -148,6 +158,7 @@ impl Maps {
         self.clock += 1;
         let map = self.maps.entry(update.id).or_insert_with(|| Map {
             colors: vec![0; SIDE * SIDE],
+            tints: None,
             markers: Vec::new(),
             version: self.clock,
             told: 0,
@@ -162,6 +173,23 @@ impl Maps {
                 map.colors[start..start + patch.width].copy_from_slice(colors);
             }
             map.version = self.clock;
+        }
+        if let Some(tints) = update.tints {
+            map.tints.get_or_insert_default().update(tints, tint);
+            map.version = self.clock;
+        }
+    }
+}
+
+impl Maps {
+    /// The biomes have other colours, as with a season.
+    pub fn recolor(&mut self, tint: impl Fn(&str, &str) -> [f32; 3]) {
+        for map in self.maps.values_mut() {
+            if let Some(tints) = &mut map.tints {
+                tints.recolor(&tint);
+                self.clock += 1;
+                map.version = self.clock;
+            }
         }
     }
 }
@@ -180,20 +208,25 @@ pub fn id_of(stack: &ItemStackData) -> Option<i32> {
 mod tests {
     use super::*;
 
+    fn none(_: &str, _: &str) -> [f32; 3] {
+        [1.0; 3]
+    }
+
     fn patch(id: i32, at: [u8; 2], size: [u8; 2], colors: &[u8]) -> MapUpdate {
         MapUpdate {
             id,
             markers: None,
             patch: Patch::new(at, size, colors),
+            tints: None,
         }
     }
 
     #[test]
     fn parts_add_up_to_a_picture() {
         let mut maps = Maps::default();
-        maps.update(patch(3, [1, 2], [2, 2], &[4, 5, 6, 7]));
+        maps.update(patch(3, [1, 2], [2, 2], &[4, 5, 6, 7]), none);
         let first = maps.get(3).unwrap().version;
-        maps.update(patch(3, [2, 3], [1, 1], &[34]));
+        maps.update(patch(3, [2, 3], [1, 1], &[34]), none);
         let map = maps.get(3).unwrap();
         assert_ne!(map.version, first);
         let picture = map.rgba();
@@ -210,7 +243,7 @@ mod tests {
     #[test]
     fn markers_alone_leave_the_picture() {
         let mut maps = Maps::default();
-        maps.update(patch(1, [0, 0], [1, 1], &[4]));
+        maps.update(patch(1, [0, 0], [1, 1], &[4]), none);
         let version = maps.get(1).unwrap().version;
         let marker = Marker {
             kind: 0,
@@ -218,11 +251,15 @@ mod tests {
             y: 2,
             turn: 3,
         };
-        maps.update(MapUpdate {
-            id: 1,
-            markers: Some(vec![marker]),
-            patch: None,
-        });
+        maps.update(
+            MapUpdate {
+                id: 1,
+                markers: Some(vec![marker]),
+                patch: None,
+                tints: None,
+            },
+            none,
+        );
         let map = maps.get(1).unwrap();
         assert_eq!(
             (map.version, map.markers.as_slice()),
@@ -234,7 +271,7 @@ mod tests {
     fn the_oldest_maps_make_room() {
         let mut maps = Maps::default();
         for id in 0..=MOST as i32 {
-            maps.update(patch(id, [0, 0], [1, 1], &[4]));
+            maps.update(patch(id, [0, 0], [1, 1], &[4]), none);
         }
         assert_eq!(maps.maps.len(), MOST);
         assert!(maps.get(0).is_none() && maps.get(1).is_some());

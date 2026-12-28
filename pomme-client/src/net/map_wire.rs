@@ -7,10 +7,14 @@ use pomme_protocol::{Direction, PacketTable, Phase};
 
 use super::NetworkEvent;
 use super::handler::send_ordered;
+use crate::world::block::synced::named_nbt;
+use crate::world::map_tints::TintUpdate;
 use crate::world::maps::{MapUpdate, Marker, Patch, SIDE};
 
 /// More than anyone could tell apart on a map.
 const MAX_MARKERS: usize = 1024;
+/// `FriendlyByteBuf.readComponent`'s.
+const MAX_NAME: usize = 262_144;
 
 /// Decodes a map's update; `None` for any other packet.
 pub(super) fn handle_raw_map_packet(
@@ -22,8 +26,11 @@ pub(super) fn handle_raw_map_packet(
     if name != Some("map_item_data") {
         return None;
     }
-    // What a mod (Moonlight) writes after vanilla's part is left alone.
-    let update = read(&mut Reader::new(payload));
+    let mut r = Reader::new(payload);
+    let update = read(&mut r).map(|update| MapUpdate {
+        tints: read_tints(&mut r),
+        ..update
+    });
     Some(update.map(|update| send_ordered(event_tx, NetworkEvent::Map(update))))
 }
 
@@ -52,7 +59,38 @@ fn read(r: &mut Reader) -> DecodeResult<MapUpdate> {
         let patch = Patch::new([x, z], [width, height], colors);
         Some(patch.ok_or_else(|| r.error("map patch out of bounds"))?)
     };
-    Ok(MapUpdate { id, markers, patch })
+    Ok(MapUpdate {
+        id,
+        markers,
+        patch,
+        tints: None,
+    })
+}
+
+/// What Moonlight writes after vanilla's part (`MapItemDataPacketMixin`): the
+/// map's place, mods' own markers and mods' data. Anything else there is left
+/// alone, as is a marker with more to it than the usual.
+fn read_tints(r: &mut Reader) -> Option<TintUpdate> {
+    if r.remaining() == 0 {
+        return None;
+    }
+    r.optional(|r| {
+        r.identifier()?;
+        Ok((r.varint()?, r.varint()?))
+    })
+    .ok()?;
+    r.optional(|r| {
+        r.list(MAX_MARKERS, |r| {
+            r.identifier()?;
+            r.bytes(3)?;
+            r.optional(|r| r.utf(MAX_NAME))
+        })
+    })
+    .ok()?;
+    if !r.bool().ok()? {
+        return None;
+    }
+    TintUpdate::read(&named_nbt(r)??)
 }
 
 #[cfg(test)]
@@ -82,6 +120,25 @@ mod tests {
         );
         assert_eq!((markers.len(), markers[1].kind), (2, 10));
         assert_eq!(read.patch, Patch::new([5, 6], [2, 1], &[40, 41]));
+    }
+
+    #[test]
+    fn mods_data_after_the_map_is_read_or_left() {
+        let tints = |body: &[u8]| read_tints(&mut Reader::new(body));
+        let place = [1, 3, b'a', b':', b'b', 5, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F];
+        let marker = [1, 1, 3, b'm', b':', b'x', 1, 2, 3, 1, 2, b'"', b'"'];
+        let mut data = vec![1, 10, 0, 0, 10, 0, 9];
+        data.extend_from_slice(b"positions");
+        data.extend_from_slice(&[7, 0, 5]);
+        data.extend_from_slice(b"pos_4");
+        data.extend_from_slice(&[0, 0, 0, 1, 17, 0, 0]);
+        let whole = [&place[..], &marker, &data].concat();
+        assert!(tints(&whole).is_some());
+        assert!(tints(&[&[0, 0][..], &data].concat()).is_some());
+        for end in 0..whole.len() {
+            assert!(tints(&whole[..end]).is_none(), "cut at {end}");
+        }
+        assert!(tints(&[0, 0, 0]).is_none(), "nothing told");
     }
 
     #[test]

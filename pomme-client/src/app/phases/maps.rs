@@ -13,6 +13,7 @@ use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
 };
 use crate::renderer::pipelines::hand::{HandMaps, map_arm, one_handed_arm};
+use crate::renderer::pipelines::held_item::HandRenderSelection;
 use crate::world::maps::{MARKERS, Maps, SIDE, id_of};
 
 /// A quad from `min` to `max` of a map's own texels, `z` away from it, that
@@ -179,6 +180,7 @@ pub fn in_hands(
     renderer: &mut Renderer,
     maps: &Maps,
     stacks: [Option<&ItemStackData>; 2],
+    shown: HandRenderSelection,
     swing: [f32; 2],
     main_right: bool,
     light: LightLevels,
@@ -190,7 +192,7 @@ pub fn in_hands(
         ..Default::default()
     };
     for (hand, id) in ids.into_iter().enumerate() {
-        let Some(id) = id else {
+        let Some(id) = id.filter(|_| [shown.main, shown.off][hand]) else {
             continue;
         };
         let pose = if hand == 0 && stacks[1].is_none() {
