@@ -103,6 +103,11 @@ pub fn on(block: &BlockStateData, time: i64) -> impl Iterator<Item = Shown<'stat
     RULES.on(block, time)
 }
 
+/// Whether the block `name` ever shows an item.
+pub fn shows(name: &str) -> bool {
+    RULES.of_block.contains_key(name)
+}
+
 /// `Direction.toYRot`; south's for anything that isn't level.
 pub fn y_rot(facing: Option<&str>) -> f32 {
     match facing {

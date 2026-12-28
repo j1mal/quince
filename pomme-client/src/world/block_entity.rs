@@ -315,6 +315,14 @@ fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
     rendered_kind(name)
         .or_else(|| modded_signs::block_kind(name))
         .or_else(|| addition_kind(name))
+        .or_else(|| shown_kind(name))
+}
+
+/// A mod's block that shows an item whatever its entity holds. Not every mod
+/// names the entity as its block, and then any that draws nothing will do.
+fn shown_kind(name: &str) -> Option<BlockEntityKind> {
+    let shows = super::shown_items::shows(name);
+    shows.then(|| name.parse().unwrap_or(BlockEntityKind::Jukebox))
 }
 
 /// The blocks with a book or a bell drawn over their model.
@@ -473,6 +481,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         || crate::world::mimics::is_mimic(name)
         || crate::world::block::synced::is_synced(name)
         || crate::world::block::tag_models::is_drawn(name)
+        || super::shown_items::shows(name)
         || matches!(
         name,
         // Signs

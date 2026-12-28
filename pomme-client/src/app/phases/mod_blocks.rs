@@ -277,8 +277,10 @@ pub fn push_stone(quads: &mut Vec<CustomQuad>, block: &BlockStateData, corner: V
     if property("half") != Some("lower") {
         return;
     }
+    // A sharestone has a side it faces too, but its runes don't turn with it.
+    let facing = property("facing").filter(|_| sheet == PORTSTONE_RUNES);
     let pose = Mat4::from_translation(corner + vec3(0.5, 0.0, 0.5))
-        * Mat4::from_rotation_y(-y_rot(property("facing")).to_radians())
+        * Mat4::from_rotation_y(-y_rot(facing).to_radians())
         * Mat4::from_rotation_x(PI)
         * Mat4::from_translation(vec3(0.0, -2.0, 0.0))
         * Mat4::from_scale(Vec3::splat(0.5 * 1.01 / 16.0));
