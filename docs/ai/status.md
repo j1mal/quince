@@ -96,8 +96,11 @@ Known problems:
 - Chunks of a modded world appear at once, as in 1.20.1 (2026-12-28). Before, they faded in, seen as a bright patch with straight edges on the sea at night.
 - Items in item frames show in Better MC, whose Fast Item Frames makes frames blocks (2026-12-28; compared with the real client). **Open:** maps in frames show the item, not the
   picture, as we keep no map data; the name of a named item over its frame. Block states with an empty model draw nothing, as they should (open boss doorways, chairs' upper halves).
+- Mobs, held and dropped items and block entities are lit as in the real client with Moonlight Lib, whose setting lights them as blocks (2026-12-28; before, their sides were too
+  dark). Held paper, iron golem and white sheep identical, shulker box and the Nether within 1 of 255; other mobs, chests, boats and armour not measured. The setting comes from our data
+  file, not the pack's config. White sheep have their tint, also without a pack.
 - Glowing parts of mods' blocks (Forge's `forge_data`, 106 blocks): 30 of 8 mods compared with the real client at night, alike (2026-12-28). Glowing parts of
-  items (88 models) do too: three in the hand and five on the ground compared, alike; 3D item models only tested in code. **Open:** the flat front of a held item is 17% darker than in the real client (cause unknown). GregTech's machines still glow as before (looked at 2026-12-28); one placed by command
+  items (88 models) do too: three in the hand and five on the ground compared, alike; 3D item models only tested in code. GregTech's machines still glow as before (looked at 2026-12-28); one placed by command
   already running looks idle until its chunk is sent again.
 - Biome colours of mods' own (50 blocks of the Aether, its Redux and Deep Aether; the Aether's grass was blue): compared with the real client in the
   Aether, the same greens (2026-12-28). Needs a new export (`tints.json`, `biome_colours.json`); with an older one it stays blue. Far terrain has one
