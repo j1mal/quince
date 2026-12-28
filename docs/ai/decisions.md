@@ -2,6 +2,10 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2026-12-28: maps follow the season.** Supplementaries keeps the first colour it met for a block, biome and shade until the
+  game closes, so the real client's maps show the season of the first look at them. Ours change with the biomes.
+- **2026-12-28: tooltips in a pack have 1.20.1's box, never a picture** (`ui/old_tooltip.rs`). Resource packs for several versions
+  bring tooltip pictures that 1.20.1 doesn't read; the export copies them along.
 - **2026-12-28: how mods change digging speed is written down per mod** (`dig_speeds`). The rules are Java code on the server, which
   no exporter can read out as data, and there are only a few. Better MC's settings are assumed: a server that switches off
   the Redux's "Vanilla-Consistent Mining Speeds" or Galosphere's slow budding amethyst digs faster than we show.

@@ -9,6 +9,7 @@ use crate::renderer::{MAX_FRAMES_IN_FLIGHT, packing, rhi, shader, util};
 use crate::resources::pack_resources::{POMME_ICON, POMME_ICONS_FONT, POMME_UI_FONT};
 use crate::resources::{ResourceError, ResourceId, ResourceManager, resource_id};
 use crate::ui::font::{FontSources, GLYPH_ATLAS_SIZE, GlyphInfo, GlyphMap};
+use crate::ui::old_tooltip;
 use crate::ui::text::{InlineObject, PREFIX_CODE, TextSpan, font_spans};
 use crate::world::block::item_model::ItemHolder;
 
@@ -1246,6 +1247,13 @@ impl MenuGeometry {
     /// `TooltipRenderUtil`'s background and frame over `bg`; 9 and 10 are the
     /// two sprites' own `.mcmeta` nine-slice borders.
     fn push_tooltip_frame(&self, vertices: &mut Vec<Vertex>, [x, y, w, h]: [f32; 4], px: f32) {
+        if old_tooltip::shown() {
+            let text = [x + 12.0 * px, y + 12.0 * px, w - 24.0 * px, h - 24.0 * px];
+            for ([x, y, w, h], [top, bottom]) in old_tooltip::parts(text, px) {
+                push_gradient_rect(vertices, x, y, w, h, 0.0, top, bottom);
+            }
+            return;
+        }
         let white = [1.0f32; 4];
         if let Some(bg) = self.sprite_atlas.regions.get(&SpriteId::TooltipBackground) {
             push_nine_slice(vertices, x, y, w, h, bg, 9.0 * px, white);

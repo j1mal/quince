@@ -9,7 +9,7 @@ use serde_json::Value;
 use simdnbt::owned::NbtCompound;
 
 use super::common::{self, FONT_SIZE};
-use super::recorded_screen;
+use super::{old_tooltip, recorded_screen};
 use crate::renderer::pipelines::entity_renderer::dye_color_tint;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
 
@@ -72,18 +72,16 @@ pub fn push(
     let at = ((cursor.0 / gs).floor(), (cursor.1 / gs).floor());
     let (x, y) = position(at, screen, size);
 
-    for (sprite, border) in [
-        (SpriteId::TooltipBackground, 9.0),
-        (SpriteId::TooltipFrame, 10.0),
-    ] {
-        elements.push(MenuElement::NineSlice {
-            x: (x - 12.0) * gs,
-            y: (y - 12.0) * gs,
-            w: (size.0 + 24.0) * gs,
-            h: (size.1 + 24.0) * gs,
-            sprite,
-            border: border * gs,
-            tint: common::WHITE,
+    let text = [x, y, size.0, size.1].map(|at| at * gs);
+    for ([x, y, w, h], [color_top, color_bottom]) in old_tooltip::parts(text, gs) {
+        elements.push(MenuElement::GradientRect {
+            x,
+            y,
+            w,
+            h,
+            corner_radius: 0.0,
+            color_top,
+            color_bottom,
         });
     }
     let line = |line: &TooltipLine, y: f32| MenuElement::TextSpans {
