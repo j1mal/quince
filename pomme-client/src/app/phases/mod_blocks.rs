@@ -3,6 +3,7 @@
 use std::f32::consts::PI;
 
 use glam::{DVec3, Mat4, Vec3, vec3};
+use simdnbt::owned::NbtCompound;
 
 use crate::position::BlockPos;
 use crate::recipe::ItemTags;
@@ -19,7 +20,7 @@ use crate::world::block_entity::{DYE_COLOR_NAMES, StoredBlockEntity};
 use crate::world::cauldrons::Surface;
 use crate::world::paintings::Piece;
 use crate::world::shown_items::y_rot;
-use crate::world::{flags, globes, records, statues};
+use crate::world::{blackboards, clocks, flags, globes, jars, records, statues};
 
 /// `BlockEntityRenderer.getViewDistance`.
 pub const VIEW_DISTANCE: f64 = 64.0;
@@ -79,9 +80,45 @@ pub fn push_bell(
     }
 }
 
+/// What the jar `block` at `origin` is filled with, seen from `eye`. The sides
+/// that face away are hidden (`entityTranslucentCull`).
+pub fn push_fillings(
+    quads: &mut Vec<CustomQuad>,
+    atlas: &AtlasUVMap,
+    (block, nbt): (&str, &NbtCompound),
+    (origin, eye): (Vec3, Vec3),
+    light: LightLevels,
+) {
+    for filling in jars::fillings(block, nbt) {
+        let sprite = atlas.get_region(filling.texture);
+        let light = LightLevels::new(light.sky(), light.block().max(filling.light)).lane();
+        let [_, r, g, b] = filling.color.to_be_bytes();
+        let seen = |face: &&Face| (eye - origin - face.corners[0].0).dot(face.normal) > 0.0;
+        quads.extend(filling.faces.iter().filter(seen).map(|face| CustomQuad {
+            texture: CustomTexture::BlockAtlas,
+            render: match filling.clear {
+                true => CustomRender::Translucent,
+                false => CustomRender::Cutout,
+            },
+            corners: face.corners.map(|(at, [u, v])| CustomVertex {
+                position: (origin + at).into(),
+                uv: [
+                    sprite.u_min + (sprite.u_max - sprite.u_min) * u,
+                    sprite.v_min + (sprite.v_max - sprite.v_min) * v,
+                ],
+                color: [r, g, b, 255],
+                normal: pack_normal(face.normal),
+                light,
+            }),
+        }));
+    }
+}
+
 /// Every texture that [`push_figures`] may use.
 pub fn figure_textures() -> impl Iterator<Item = String> {
     let named = globes::textures().chain(statues::textures());
+    let named = named.chain(clocks::textures()).chain(jars::textures());
+    let named = named.chain(blackboards::textures());
     named.map(str::to_owned).chain(flags::textures())
 }
 
@@ -91,11 +128,15 @@ pub struct Surroundings<'a> {
     pub tags: &'a ItemTags,
     pub time: i64,
     pub partial_tick: f32,
+    pub clock: clocks::Time,
+    /// The time in the real world.
+    pub millis: i64,
     pub has_texture: &'a dyn Fn(&CustomTexture) -> bool,
 }
 
-/// The cloth of a flag, the ball of a globe, the figure of a statue or the
-/// record on a jukebox, if the block is one that is `near` enough to be drawn.
+/// The cloth of a flag, the ball of a globe, the figure of a statue, the
+/// hands of a clock or the record on a jukebox, if the block is one that is
+/// `near` enough to be drawn.
 pub fn push_figures(
     quads: &mut Vec<CustomQuad>,
     (block, pos, entity): (&BlockStateData, BlockPos, &StoredBlockEntity),
@@ -113,6 +154,12 @@ pub fn push_figures(
     // A record lies on its block, and is lit as what is above it.
     let light = light([pos.x, pos.y + i32::from(record.is_some()), pos.z]);
     let now = (around.time, around.partial_tick);
+    if let Some(strokes) = blackboards::drawing(block.id(), block.properties(), &entity.nbt) {
+        if near(blackboards::VIEW_DISTANCE) {
+            push_strokes(quads, &strokes, origin, light);
+        }
+        return;
+    }
     let mut push_as = |texture: CustomTexture, faces: &[Face], render, color: [u8; 3]| {
         let [r, g, b] = color;
         quads.extend(faces.iter().map(|face| CustomQuad {
@@ -172,6 +219,27 @@ pub fn push_figures(
         }
         let render = CustomRender::CutoutNoCull;
         push(Some(shown.texture), &shown.faces, render, [255; 3]);
+    } else if let Some((texture, faces)) = clocks::hands(block, around.clock) {
+        if near(clocks::VIEW_DISTANCE) {
+            push(Some(texture), &faces, CustomRender::Cutout, [255; 3]);
+        }
+    } else if let Some((sheet, [fish, glow])) =
+        jars::swimming(block.id(), nbt, (around.millis, pos))
+    {
+        if near(jars::VIEW_DISTANCE) {
+            let render = CustomRender::CutoutNoCull;
+            push(Some(sheet), &[fish], render, [255; 3]);
+            push(Some(sheet), &[glow], render, [255; 3]);
+            let lamp = LightLevels::new(light.sky(), 15).lane();
+            for corner in quads
+                .iter_mut()
+                .rev()
+                .take(1)
+                .flat_map(|quad| &mut quad.corners)
+            {
+                corner.light = lamp;
+            }
+        }
     } else if let Some(layers) = flags::layers(block.id(), nbt)
         && near(flags::VIEW_DISTANCE)
     {
@@ -190,6 +258,36 @@ pub fn push_figures(
             );
         }
     }
+}
+
+/// The chalk on a blackboard at `origin`, shaded as its block is.
+fn push_strokes(
+    quads: &mut Vec<CustomQuad>,
+    strokes: &[blackboards::Stroke],
+    origin: Vec3,
+    light: LightLevels,
+) {
+    quads.extend(strokes.iter().filter_map(|stroke| {
+        let texture = crate::entity::recorded::texture_index(stroke.texture)?;
+        let shade = u32::from(side_shade(stroke.face.normal));
+        let [_, r, g, b] = stroke.color.to_be_bytes();
+        let [r, g, b] = [r, g, b].map(|part| (u32::from(part) * shade / 255) as u8);
+        let light = match stroke.glows {
+            true => LightLevels::new(light.sky(), 15),
+            false => light,
+        };
+        Some(CustomQuad {
+            texture: CustomTexture::Recorded(texture),
+            render: CustomRender::Cutout,
+            corners: stroke.face.corners.map(|(at, uv)| CustomVertex {
+                position: (origin + at).into(),
+                uv,
+                color: [r, g, b, 255],
+                normal: pack_normal(Vec3::Y),
+                light: light.lane(),
+            }),
+        })
+    }));
 }
 
 /// One block of a painting `size` blocks wide and high: a slab a texel thick

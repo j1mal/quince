@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use pomme_item::components::PotionContents;
+use simdnbt::Mutf8Str;
 use simdnbt::owned::NbtCompound;
 
 use super::block::BlockStateData;
@@ -21,13 +22,31 @@ struct Cauldrons {
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Fluid {
-    texture: String,
+pub(super) struct Fluid {
+    pub texture: String,
     /// `RRGGBB`, unless the fluid has a colour of its own; without one it is
     /// never tinted.
     color: Option<String>,
     #[serde(default)]
-    light: u8,
+    pub light: u8,
+}
+
+impl Fluid {
+    /// `RRGGBB`, with the colour of its own that `held` may give it.
+    pub fn color(&self, held: Option<&NbtCompound>) -> u32 {
+        let Some(color) = &self.color else {
+            return 0xFF_FFFF;
+        };
+        let own = held.and_then(|held| held.compound("tag").or_else(|| held.compound("NBT")));
+        own.and_then(own_color)
+            .or_else(|| u32::from_str_radix(color, 16).ok())
+            .map_or(0xFF_FFFF, |color| color & 0xFF_FFFF)
+    }
+}
+
+/// Which fluid a tank's tag says it holds.
+pub(super) fn id(held: &NbtCompound) -> Option<&Mutf8Str> {
+    held.string("id").or_else(|| held.string("Fluid"))
 }
 
 /// The surface to draw in a cauldron.
@@ -63,8 +82,9 @@ static CAULDRONS: LazyLock<Cauldrons> = LazyLock::new(|| {
     all
 });
 
-fn atlas_name(texture: &str) -> &str {
-    texture.strip_prefix("minecraft:").unwrap_or(texture)
+/// A block texture's name in the atlas, where Minecraft's own have no folder.
+pub(super) fn atlas_name(texture: &str) -> &str {
+    texture.strip_prefix("minecraft:block/").unwrap_or(texture)
 }
 
 /// The surfaces' images, for the blocks atlas.
@@ -88,18 +108,11 @@ pub fn surface(block: &BlockStateData, nbt: &NbtCompound) -> Option<Surface> {
 
 fn held(nbt: &NbtCompound, height: f32) -> Option<Surface> {
     let held = nbt.compound("FluidHolder")?;
-    let id = held.string("id").or_else(|| held.string("Fluid"))?;
-    let fluid = CAULDRONS.fluids.get(&*id.to_str())?;
-    let color = fluid.color.as_deref().map_or(0xFF_FFFF, |color| {
-        let own = held.compound("tag").or_else(|| held.compound("NBT"));
-        own.and_then(own_color)
-            .or_else(|| u32::from_str_radix(color, 16).ok())
-            .unwrap_or(0xFF_FFFF)
-    });
+    let fluid = CAULDRONS.fluids.get(&*id(held)?.to_str())?;
     let ink = nbt.byte("glow_ink").is_some_and(|ink| ink != 0);
     Some(Surface {
         texture: atlas_name(&fluid.texture),
-        color: color & 0xFF_FFFF,
+        color: fluid.color(Some(held)),
         height,
         light: fluid.light.max(if ink { GLOW_INK_LIGHT } else { 0 }),
     })

@@ -52,6 +52,8 @@ pub struct StoredBlockEntity {
     pub framed: Option<Box<super::framed_items::Framed>>,
     /// The items its renderer shows.
     pub shown: Vec<super::shown_items::Shown>,
+    /// The mob in a jar or a cage.
+    pub caught: Option<Box<super::jars::Caught>>,
 }
 
 impl StoredBlockEntity {
@@ -76,8 +78,10 @@ impl StoredBlockEntity {
             (kind == BlockEntityKind::Vault).then(|| VaultDisplay::from_nbt(&nbt, registries));
         let framed = super::framed_items::held(&nbt).map(Box::new);
         let shown = super::shown_items::held(kind, &nbt);
+        let caught = super::jars::Caught::held(&nbt).map(Box::new);
         let follows = super::shown_items::follows_players(kind);
         let kind = super::shown_items::vanilla_kind(kind);
+        let kind = super::ceiling_banners::vanilla_kind(kind);
         let follows = follows || kind == BlockEntityKind::EnchantingTable;
         Self {
             kind,
@@ -95,6 +99,7 @@ impl StoredBlockEntity {
             vault,
             framed,
             shown,
+            caught,
         }
     }
 
@@ -299,6 +304,7 @@ pub fn rendered_kind(name: &str) -> Option<BlockEntityKind> {
         s if s.ends_with("copper_chest") => Some(BlockEntityKind::Chest),
         s if s == "shulker_box" || s.ends_with("_shulker_box") => Some(BlockEntityKind::ShulkerBox),
         s if s.ends_with("_banner") => Some(BlockEntityKind::Banner),
+        s if super::ceiling_banners::is_ceiling_banner(s) => Some(BlockEntityKind::Banner),
         s if SkullKind::from_block(s).is_some() => Some(BlockEntityKind::Skull),
         s if s.ends_with("copper_golem_statue") => Some(BlockEntityKind::CopperGolemStatue),
         "decorated_pot" => Some(BlockEntityKind::DecoratedPot),
@@ -329,6 +335,8 @@ fn synthesized_kind(name: &str) -> Option<BlockEntityKind> {
         .or_else(|| modded_signs::block_kind(name))
         .or_else(|| addition_kind(name))
         .or_else(|| super::shown_items::entity_of(name))
+        .or_else(|| super::clocks::entity_of(name))
+        .or_else(|| super::blackboards::entity_of(name))
 }
 
 /// The blocks with a book or a bell drawn over their model.
@@ -756,10 +764,15 @@ pub struct BannerBlock {
     /// Index into [`DYE_COLOR_NAMES`] (`AbstractBannerBlock.getColor`).
     pub color: u8,
     pub angle: f32,
+    /// Where it is, if it isn't where vanilla has it.
+    pub hung: Option<Mat4>,
 }
 
 impl BannerBlock {
     pub fn of(name: &str, props: &crate::world::block::PropMap) -> Option<Self> {
+        if let Some(banner) = super::ceiling_banners::of(name, props) {
+            return Some(banner);
+        }
         let (color, wall) = match name.strip_suffix("_wall_banner") {
             Some(color) => (color, true),
             None => (name.strip_suffix("_banner")?, false),
@@ -768,12 +781,16 @@ impl BannerBlock {
             wall,
             color: DYE_COLOR_NAMES.iter().position(|&n| n == color)? as u8,
             angle: attachment_angle(wall, props)?,
+            hung: None,
         })
     }
 
     /// `BannerRenderer.modelTransformation`, block-local.
     pub fn transformation(self) -> Mat4 {
         const SIZE: f32 = 0.6666667;
+        if let Some(hung) = self.hung {
+            return hung;
+        }
         Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
             * Mat4::from_rotation_y((-self.angle).to_radians())
             * Mat4::from_scale(Vec3::new(SIZE, -SIZE, -SIZE))
