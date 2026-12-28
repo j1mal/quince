@@ -292,9 +292,15 @@ pub fn old_footer(data: &ItemStackData, usual: Vec<TooltipLine>) -> Vec<TooltipL
     let weight = contents(data).and_then(|contents| weight(&contents.items));
     let full = weight.map_or(0, |weight| weight.mul_and_truncate(64));
     let mut footer: Vec<_> = usual.into_iter().skip(1).collect();
-    let count = footer.iter_mut().flat_map(|line| &mut line.spans);
-    if let Some(count) = count.into_iter().find(|span| span.text == "0/64") {
-        count.text = format!("{full}/64");
+    let text = |line: &TooltipLine| {
+        line.spans
+            .iter()
+            .map(|span| &*span.text)
+            .collect::<String>()
+    };
+    if let Some(count) = footer.iter_mut().find(|line| text(line) == "0/64") {
+        count.spans.truncate(1);
+        count.spans[0].text = format!("{full}/64");
     }
     footer
 }
@@ -364,8 +370,10 @@ mod tests {
         let mut stack = ItemStack::Present(ItemStackData::new(ItemKind::Bundle, 1));
         let pearl = ItemStack::Present(ItemStackData::new(ItemKind::EnderPearl, 2));
         set_contents(&mut stack, BundleContents { items: vec![pearl] });
-        let lines = ["Bundle", "0/64", "Minecraft"]
+        let mut lines = ["Bundle", "0", "Minecraft"]
             .map(|text| TooltipLine::new(text.to_owned(), crate::ui::common::WHITE));
+        let rest = TooltipLine::new("/64".to_owned(), crate::ui::common::WHITE);
+        lines[1].spans.extend(rest.spans);
         let footer = old_footer(stack.as_present().unwrap(), lines.into());
         let texts: Vec<_> = footer.iter().map(|line| &*line.spans[0].text).collect();
         assert_eq!(texts, ["8/64", "Minecraft"]);
