@@ -5278,6 +5278,13 @@ impl AppCore {
             self.send_player_command(connection, game, PlayerCommand::StartFallFlying);
         }
         Self::send_input_packet(input, connection, game);
+        crate::world::notice_boards::ask_for_maps(
+            (game.tick_count, self.user.uuid),
+            *game.player.position,
+            &game.chunk_store.block_entities,
+            &game.maps,
+            |packet| connection.packet_tx.send(packet),
+        );
         if game.riding_vehicle_id.is_some() {
             self.send_passenger_packets(connection, game);
         } else {

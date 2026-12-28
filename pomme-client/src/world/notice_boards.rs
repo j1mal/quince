@@ -5,15 +5,18 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use glam::{Mat4, Vec3, vec3};
+use glam::{DVec3, Mat4, Vec3, vec3};
+use pomme_protocol::serverbound::GamePacket;
 use pomme_registry::builtin::BlockEntityKind;
 use serde::Deserialize;
 use simdnbt::owned::NbtCompound;
+use uuid::Uuid;
 
 use super::bell::Face;
 use super::block::BlockStateData;
-use super::block_entity::{DYE_COLOR_NAMES, SignText};
-use super::shown_items::y_rot;
+use super::block_entity::{BlockEntities, DYE_COLOR_NAMES, SignText};
+use super::maps::Maps;
+use super::shown_items::{as_long, y_rot};
 use crate::entity::saved_int;
 use crate::ui::text::component_from_json;
 
@@ -24,6 +27,9 @@ pub const TEXT_DISTANCE: f64 = 48.0;
 pub const MOST_PAGES: usize = 64;
 /// The most of a page that is read, in characters. A written book has less.
 const LONGEST: usize = 2048;
+/// Every how many ticks missing maps are asked for, and how many at once; ours.
+const ASK_AGAIN: u64 = 40;
+const ASK_FOR: usize = 8;
 /// How far off the board things are, in blocks.
 const OFF: f32 = 0.008;
 
@@ -33,6 +39,16 @@ struct Boards {
     blocks: Vec<String>,
     /// The flag's image that each pattern's item shows.
     patterns: HashMap<String, String>,
+    ask: Ask,
+}
+
+/// The message that asks for the map on a board: the board's place and the
+/// player follow.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ask {
+    channel: String,
+    message: u8,
 }
 
 static BOARDS: LazyLock<Option<Boards>> = LazyLock::new(|| {
@@ -116,6 +132,32 @@ pub fn pinned(kind: BlockEntityKind, nbt: &NbtCompound) -> Option<Pinned> {
     }
 }
 
+/// Asks for the maps on boards near `eye` that the server hasn't sent, which
+/// it does by itself only to who carries one. Runs once per tick.
+pub fn ask_for_maps(
+    (tick, player): (u64, Uuid),
+    eye: DVec3,
+    blocks: &BlockEntities,
+    maps: &Maps,
+    send: impl Fn(GamePacket),
+) {
+    let Some(boards) = BOARDS.as_ref().filter(|_| tick.is_multiple_of(ASK_AGAIN)) else {
+        return;
+    };
+    let missing = blocks.near(eye, VIEW_DISTANCE).filter(|(_, entity)| {
+        matches!(entity.pinned, Some(Pinned::Map { id, .. }) if maps.get(id).is_none())
+    });
+    for (pos, _) in missing.take(ASK_FOR) {
+        let mut data = vec![boards.ask.message];
+        data.extend(as_long(*pos).to_be_bytes());
+        data.extend(player.as_bytes());
+        send(GamePacket::CustomPayload {
+            id: boards.ask.channel.clone(),
+            data,
+        });
+    }
+}
+
 /// The middle of the paper on `block` and its axes, from the block's corner,
 /// if what is on it shows.
 pub fn front(block: &BlockStateData) -> Option<Mat4> {
@@ -185,13 +227,18 @@ mod tests {
         pinned("supplementaries:notice_board".parse().ok()?, &nbt)
     }
 
+    fn spans(text: &pomme_text::Component) -> String {
+        let spans = crate::ui::text::format_component_spans(text, [0.0; 4]);
+        spans.into_iter().map(|span| span.text).collect()
+    }
+
     #[test]
     fn a_book_shows_one_page() {
         let pages =
             |pages: Vec<Mutf8String>| vec![("pages".into(), NbtTag::List(NbtList::String(pages)))];
         let two = || pages(vec!["{\"text\":\"one\"}".into(), "plain two".into()]);
         let shown = |page| match board("minecraft:written_book", two(), page) {
-            Some(Pinned::Page(text)) => text.messages[0].to_string(),
+            Some(Pinned::Page(text)) => spans(&text.messages[0]),
             _ => panic!("no page"),
         };
         assert_eq!(shown(0), "one");

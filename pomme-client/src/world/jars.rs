@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn a_caught_mob_stands_where_it_was_saved() {
         let pig = Caught::held(&mob("minecraft:pig", 0.5, vec![-3.25, 64.1, 7.5])).unwrap();
-        assert_eq!((pig.kind, pig.scale), (EntityKind::Pig, 0.5));
+        assert!(matches!(pig.mob, Mob::Vanilla(EntityKind::Pig)) && pig.scale == 0.5);
         assert!((pig.at - DVec3::new(0.75, 0.1, 0.5)).length() < 1e-9);
         let odd = Caught::held(&mob("minecraft:pig", 1.0, vec![f64::NAN, 0.0, 0.0])).unwrap();
         assert_eq!(odd.at, DVec3::ZERO);
@@ -390,6 +390,21 @@ mod tests {
             assert!(Caught::held(&mob("minecraft:pig", scale, vec![])).is_none());
         }
         assert!(Caught::held(&mob("no:such", 1.0, vec![])).is_none());
+    }
+
+    #[test]
+    fn a_mods_mob_only_moves_if_its_mod_makes_it() {
+        let recording: &'static Recording =
+            Box::leak(Box::new(recorded::tests::recording(0).unwrap()));
+        let mut caught = Caught::held(&mob("minecraft:pig", 0.5, vec![0.5, 0.0, 0.5])).unwrap();
+        assert!(caught.posed(0.0, (0, 0.0)).is_empty());
+        caught.mob = Mob::Recorded(recording);
+        let corner = |caught: &Caught, time| caught.posed(0.0, (time, 0.0))[0].corners[0].0;
+        let still = corner(&caught, 0);
+        assert_eq!(still, corner(&caught, 7));
+        caught.lively = true;
+        assert_ne!(still, corner(&caught, 7));
+        assert!(corner(&caught, i64::MIN).is_finite());
     }
 
     #[test]
