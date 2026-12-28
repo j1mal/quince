@@ -129,8 +129,9 @@ Known problems:
   crafting tables, enchanting tables, anvils, trading posts, shelves, tool hooks, pedestals, altars and capsids (the Altar of Abyss and Better End's infusion pedestal only from code);
   still missing there: crystals and beams on Better End's pedestals, the altars' beam and sigil. Also the same now: book piles, candles on
   skulls, enderman heads, copper golem statues, and the Aether's and Blue Skies' chests (Christmas paper only on 24-26 December; that date only tested in code). An enderman head's mouth
-  stays shut, a pile without items is empty, Umbral Skies' slider trophy is too dark. Being done, missing
-  parts: flags, globes, statue, notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, the jukebox's record, plants in hanging pots
+  stays shut, a pile without items is empty, Umbral Skies' slider trophy is too dark. Supplementaries' flags wave
+  with their patterns, its globes show the world's own map and spin (the spin only watched in ours), its statues show their figure with what it holds. **Being done:** blocks that a mod's own
+  renderer draws (chests, trophies, signs) are up to a quarter too dark, from corner shadows they shouldn't have; then the missing parts: notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, the jukebox's record, plants in hanging pots
   and flower boxes, ceiling banners. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, the slider trophy, Cataclysm's altar of
   fire and heads. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
 - A cauldron with mixed potions
