@@ -1,5 +1,9 @@
 {
   "menu_keys": {"storage_remote": {"channel": "storagenetwork:main_channel", "data": [13]}},
+  "recorded_screens": {
+    "storagenetwork:export_kabel": {"ghosts": "tag.ioStorage.filters.Items", "ghosts_from": 1},
+    "storagenetwork:import_filter_kabel": {"ghosts": "tag.ioStorage.filters.Items", "ghosts_from": 1}
+  },
   "item_list": {
     "channel": "storagenetwork:main_channel",
     "list": 2,

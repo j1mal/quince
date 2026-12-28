@@ -126,8 +126,7 @@ impl View<'_> {
             x,
             y,
             color: 0x40_4040,
-            fact: None,
-            centred: false,
+            ..Text::default()
         };
         self.texts(&[title], state);
         let mut images = Vec::new();

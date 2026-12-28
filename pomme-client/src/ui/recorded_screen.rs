@@ -4,6 +4,7 @@
 //! [`Bar`]. Its buttons send what the exporter overheard ([`press`]), and what
 //! they change is another of its looks ([`state`]).
 
+mod amend;
 mod choices;
 mod eyes;
 mod offers;
@@ -13,6 +14,7 @@ mod state;
 pub mod stock;
 mod tools;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -70,6 +72,9 @@ struct Row {
     filled: Vec<usize>,
     /// Where the block keeps the items of its ghosts.
     ghosts: Option<String>,
+    /// How many ghosts come before the list's first.
+    #[serde(default)]
+    ghosts_from: usize,
     scroll: Option<scroll::Row>,
     choices: Option<choices::Row>,
     #[serde(default)]
@@ -130,7 +135,7 @@ struct RowImage {
     uv: [f32; 4],
 }
 
-#[derive(serde::Deserialize, Clone)]
+#[derive(serde::Deserialize, Clone, Default)]
 struct Text {
     text: String,
     x: f32,
@@ -140,6 +145,23 @@ struct Text {
     fact: Option<String>,
     #[serde(default)]
     centred: bool,
+    /// Or its right end.
+    #[serde(default)]
+    right: bool,
+    /// What is around the value, which goes where `{}` is.
+    says: Option<String>,
+    #[serde(default)]
+    shadow: bool,
+}
+
+impl Text {
+    /// What it says when its fact is `value`.
+    fn said<'a>(&self, value: &'a str) -> Cow<'a, str> {
+        match &self.says {
+            Some(says) => says.replace("{}", value).into(),
+            None => value.into(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -284,6 +306,7 @@ pub struct RecordedScreen {
     filled: Vec<usize>,
     /// The path to the list of its ghosts in the block entity's tag.
     ghosts: Option<Vec<String>>,
+    ghosts_from: usize,
     scroll: Option<scroll::Scroll>,
     choices: Option<choices::Choices>,
     /// The same menu with other numbers of slots.
@@ -442,6 +465,7 @@ impl RecordedScreen {
             when,
             filled: row.filled,
             ghosts: ghosts.map(|path| path.split('.').map(str::to_owned).collect()),
+            ghosts_from: row.ghosts_from,
             scroll,
             choices,
             sizes: Vec::new(),
@@ -508,6 +532,7 @@ impl RecordedScreen {
                 when: Vec::new(),
                 filled: Vec::new(),
                 ghosts: None,
+                ghosts_from: 0,
                 scroll: None,
                 choices: None,
                 sizes: Vec::new(),
@@ -565,8 +590,7 @@ impl RecordedScreen {
             x: 8.0,
             y,
             color: 0x40_4040,
-            fact: None,
-            centred: false,
+            ..Text::default()
         };
         Self {
             width: 176.0,
@@ -583,6 +607,7 @@ impl RecordedScreen {
             when: Vec::new(),
             filled: Vec::new(),
             ghosts: None,
+            ghosts_from: 0,
             scroll: None,
             choices: None,
             sizes: Vec::new(),
@@ -601,9 +626,11 @@ impl Screens {
         let mut all = Self::default();
         for (name, row) in rows {
             // A screen that failed to record has an empty or partial row.
-            let screen = serde_json::from_value(row)
-                .ok()
-                .and_then(|row| RecordedScreen::new(row, &mut all.textures));
+            let row = serde_json::from_value(row).ok();
+            let screen = row.and_then(|mut row| {
+                amend::amend(&name, &mut row);
+                RecordedScreen::new(row, &mut all.textures)
+            });
             match screen {
                 Some(screen) => {
                     all.by_menu.insert(name, screen);
@@ -919,9 +946,11 @@ impl View<'_> {
         for text in texts {
             let [mut x, y, _, _] = self.panel.rect([text.x, text.y, 0.0, 0.0]);
             let said = text.fact.as_ref().and_then(|fact| state.said.get(fact));
-            if let Some(said) = said.filter(|_| text.centred) {
+            let said = said.map(|value| text.said(value));
+            if let Some(said) = said.as_ref().filter(|_| text.centred || text.right) {
                 let width = |text| (self.around.width)(text, FONT_SIZE * self.panel.scale);
-                x += (width(&text.text) - width(said)) / 2.0;
+                let more = width(&text.text) - width(said);
+                x += if text.right { more } else { more / 2.0 };
             }
             if state.offers.hides(&text.text, [text.x, text.y]) {
                 continue;
@@ -933,7 +962,7 @@ impl View<'_> {
             }
             let shown = match text.text.as_str() {
                 _ if other.is_some() => other.unwrap_or_default(),
-                _ if said.is_some() => said.map_or("", String::as_str),
+                _ if said.is_some() => said.as_deref().unwrap_or_default(),
                 text if !recorded.is_empty() && text == recorded => self.title,
                 "Inventory" => crate::lang::translate("container.inventory").unwrap_or("Inventory"),
                 text => text,
@@ -945,12 +974,26 @@ impl View<'_> {
             } else {
                 color
             };
-            self.elements.push(MenuElement::TextFlat {
-                x,
-                y,
-                text: shown.into(),
-                scale: FONT_SIZE * self.panel.scale,
-                color: crate::ui::text::argb32(color),
+            let scale = FONT_SIZE * self.panel.scale;
+            let color = crate::ui::text::argb32(color);
+            let shown = shown.to_owned();
+            self.elements.push(if text.shadow {
+                MenuElement::Text {
+                    x,
+                    y,
+                    text: shown,
+                    scale,
+                    color,
+                    centered: false,
+                }
+            } else {
+                MenuElement::TextFlat {
+                    x,
+                    y,
+                    text: shown,
+                    scale,
+                    color,
+                }
             });
         }
     }
