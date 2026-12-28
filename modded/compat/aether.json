@@ -1,7 +1,19 @@
 {
   "glowing": { "aether:entity/mobs/slider/slider_awake_glow": "aether:entity/mobs/slider/slider_awake" },
   "christmas_chests": { "chest_mimic": "minecraft:entity/chest/normal" },
-  "skies": { "aether:the_aether": { "day": 72000, "clouds": 9.5, "horizon": -4096 } },
+  "skies": {
+    "aether:the_aether": {
+      "day": 72000,
+      "clouds": 9.5,
+      "horizon": -4096,
+      "sunrise": [[0.65, 0.25, 0.4], [0.3, 0.7, 0]],
+      "weather": [
+        { "sky": [0.61, 0.2], "clouds": [0.725, 0.8], "fog": [0.9, 0.9, 0.936] },
+        { "sky": [0.48, 0.21], "clouds": [0.5, 0.7], "fog": [0.83, 0.83, 0.88] }
+      ],
+      "fades": { "sun_out": 38400, "sun_in": 71400, "speed": 0.00167 }
+    }
+  },
   "dig_speeds": [
     { "worn": { "tools": ["aether:zanite_"] } },
     {

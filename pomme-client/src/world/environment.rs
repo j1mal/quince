@@ -619,7 +619,7 @@ pub fn rgb_hex(rgb: u32) -> Vec3 {
 
 /// `ColorModifier.BLEND_TO_GRAY_*`: the colour toward its greyscale scaled by
 /// `brightness`, by `factor`; an ARGB colour keeps its alpha.
-fn blend_to_gray(rgb: Vec3, (brightness, factor): (f32, f32)) -> Vec3 {
+pub fn blend_to_gray(rgb: Vec3, (brightness, factor): (f32, f32)) -> Vec3 {
     let gray = rgb.dot(Vec3::new(0.3, 0.59, 0.11));
     rgb.lerp(Vec3::splat((gray * brightness).clamp(0.0, 1.0)), factor)
 }
