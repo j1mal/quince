@@ -10,10 +10,10 @@ use pomme_item::ItemStack;
 use super::press::Message;
 use super::{State as Screen, View, choices};
 use crate::player::inventory::item_resource_name;
-use crate::renderer::pipelines::menu_overlay::MenuElement;
+use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
 use crate::ui::common::{self, SLOT_SIZE, SLOT_STRIDE};
 use crate::ui::pack_tooltips;
-use crate::ui::text::argb32;
+use crate::ui::text::{TextSpan, argb32};
 use crate::ui::text_edit::TextFieldState;
 
 /// An item icon is a block this much smaller, turned as the preview has it.
@@ -70,6 +70,8 @@ struct Preview {
 #[serde(deny_unknown_fields)]
 struct Mode {
     button: [f32; 4],
+    /// A translation key.
+    tip: String,
     shift: [f32; 2],
     /// From the furthest to the nearest.
     blocks: Vec<[f32; 3]>,
@@ -261,6 +263,11 @@ impl View<'_> {
         let preview = &kind.preview;
         for (at, mode) in preview.modes.iter().enumerate() {
             let over = self.panel.holds(self.cursor, mode.button);
+            if over {
+                let tip = crate::lang::translate(&mode.tip).unwrap_or(&mode.tip);
+                let span = TextSpan::new(tip.to_owned(), common::WHITE);
+                self.tooltip = Some(vec![TooltipLine::from_spans(vec![span])]);
+            }
             if over && self.input.left_pressed && self.press().is_some() {
                 state.tools.mode = at;
                 state.tools.typing = false;

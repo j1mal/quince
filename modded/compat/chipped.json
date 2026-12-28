@@ -23,10 +23,10 @@
         "edge": 20,
         "first": 3,
         "modes": [
-          {"button": [9, 121, 18, 18], "shift": [0, 0], "blocks": [[0, 0, 0]]},
-          {"button": [27, 121, 18, 18], "shift": [0, 0], "blocks": [[0, 0, 1], [0, 0, 0], [0, 0, -1]]},
-          {"button": [45, 121, 18, 18], "shift": [0, 0], "blocks": [[0, -1, 0], [0, 0, 0], [0, 1, 0]]},
-          {"button": [63, 121, 18, 18], "shift": [-7, 5], "blocks": [[0, 0, 0], [0, 0, -1], [0, 1, 0], [0, 1, -1]]}
+          {"button": [9, 121, 18, 18], "tip": "text.chipped.single", "shift": [0, 0], "blocks": [[0, 0, 0]]},
+          {"button": [27, 121, 18, 18], "tip": "text.chipped.horizontal", "shift": [0, 0], "blocks": [[0, 0, 1], [0, 0, 0], [0, 0, -1]]},
+          {"button": [45, 121, 18, 18], "tip": "text.chipped.vertical", "shift": [0, 0], "blocks": [[0, -1, 0], [0, 0, 0], [0, 1, 0]]},
+          {"button": [63, 121, 18, 18], "tip": "text.chipped.two_by_two", "shift": [-7, 5], "blocks": [[0, 0, 0], [0, 0, -1], [0, 1, 0], [0, 1, -1]]}
         ]
       }
     }
