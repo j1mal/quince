@@ -197,6 +197,8 @@ fn living_end(view: &View, e: &LivingEntity) -> End {
             height: dims.height,
             eye_height: (eye.y - position.y) as f32,
             is_baby: e.is_baby,
+            camel_anchor: (e.entity_type == EntityKind::Camel)
+                .then(|| e.camel_seat_height(true, partial)),
         },
         light: entity_light(
             view.world_light,
@@ -248,6 +250,7 @@ fn holder(view: &View, id: i32) -> Option<(End, RopeHolder)> {
             height: dims.height,
             eye_height,
             is_baby: false,
+            camel_anchor: None,
         },
         light: entity_light(
             view.world_light,
@@ -336,6 +339,7 @@ fn local_player_holder(view: &View) -> (End, RopeHolder) {
             height,
             eye_height,
             is_baby: false,
+            camel_anchor: None,
         },
         light: entity_light(
             view.world_light,
@@ -462,6 +466,7 @@ mod tests {
             height: 0.9,
             eye_height: 0.8,
             is_baby: false,
+            camel_anchor: None,
         };
         let reach = |render_distance| render_reach(&pig, render_distance);
         assert!((reach(2) - 57.6).abs() < 1e-4);

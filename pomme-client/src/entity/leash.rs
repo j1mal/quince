@@ -15,6 +15,8 @@ pub struct LeashBody {
     pub height: f32,
     pub eye_height: f32,
     pub is_baby: bool,
+    /// How high a camel's back is now, which sits down and gets up.
+    pub camel_anchor: Option<f32>,
 }
 
 /// `Vec3.xRot`.
@@ -35,14 +37,13 @@ fn offset(y: f32, z: f32) -> DVec3 {
 
 /// `Leashable.getLeashOffset` of each override, the default being the eye
 /// height out front by 0.4 of the width.
-// TODO: `Camel.getLeashOffset` while it sits or changes pose
-// (`getBodyAnchorAnimationYOffset`); pomme doesn't track the camel's pose.
 pub fn leash_offset(kind: EntityKind, body: LeashBody) -> DVec3 {
     let LeashBody {
         width,
         height,
         eye_height: eye,
         is_baby,
+        camel_anchor,
     } = body;
     match kind {
         EntityKind::Allay => DVec3::new(0.0, f64::from(eye) * 0.6, f64::from(width) * 0.1),
@@ -55,7 +56,7 @@ pub fn leash_offset(kind: EntityKind, body: LeashBody) -> DVec3 {
             };
             DVec3::new(
                 0.0,
-                f64::from(height) - sit_offset - (0.2 * scale),
+                camel_anchor.map_or(f64::from(height) - sit_offset, f64::from) - (0.2 * scale),
                 f64::from(width * 0.56),
             )
         }
@@ -264,6 +265,7 @@ mod tests {
         height: 0.9,
         eye_height: 0.8,
         is_baby: false,
+        camel_anchor: None,
     };
 
     #[test]

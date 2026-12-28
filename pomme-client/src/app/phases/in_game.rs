@@ -367,6 +367,8 @@ pub struct GameState {
     /// Vehicle we are the controlling (first) passenger of, from
     /// `SetPassengers` (vanilla `getControlledVehicle`).
     pub controlled_vehicle_id: Option<i32>,
+    /// What the player holds in either hand, as of this tick.
+    pub held_kinds: [Option<ItemKind>; 2],
     /// Vehicle we are any passenger of (vanilla `getVehicle`).
     pub riding_vehicle_id: Option<i32>,
     /// Every vehicle's passengers, in `SetPassengers` order.
@@ -785,6 +787,7 @@ impl GameState {
             last_saving_indicator_value: 0.0,
             xp_display_start_tick: i64::MIN,
             controlled_vehicle_id: None,
+            held_kinds: [None; 2],
             riding_vehicle_id: None,
             vehicle_passengers: HashMap::new(),
             leash_holders: HashMap::new(),
@@ -852,16 +855,25 @@ impl GameState {
         }
     }
 
-    /// Vanilla `LocalPlayer.jumpableVehicle() != null`: controlling a saddled
-    /// equine. Equine `getJumpCooldown()` is always 0; camels/nautilus (dash
-    /// cooldown) aren't tracked by the entity store yet.
-    pub fn riding_jumpable_vehicle(&self) -> bool {
+    /// Vanilla `LocalPlayer.jumpableVehicle()`.
+    // TODO: the nautilus.
+    pub fn jumpable_vehicle(&self) -> Option<&crate::entity::LivingEntity> {
         self.controlled_vehicle_id
             .and_then(|id| self.entity_store.living.get(&id))
-            .is_some_and(|e| {
-                crate::entity::is_equine(&e.entity_type)
-                    && e.equipment(EquipmentSlot::Saddle).is_some()
-            })
+            .filter(|e| crate::entity::mount::can_jump(e))
+    }
+
+    /// The mount this client moves, as it does its boat.
+    pub fn steered_mount(&self) -> Option<i32> {
+        self.controlled_vehicle_id.filter(|id| {
+            let mount = self.entity_store.living.get(id);
+            mount.is_some_and(|e| crate::entity::mount::is_steered(e, self.held_kinds))
+        })
+    }
+
+    /// What this client moves with its rider (`isLocalInstanceAuthoritative`).
+    pub fn steered_vehicle(&self) -> Option<i32> {
+        self.steered_boat().or_else(|| self.steered_mount())
     }
 
     /// The ridden vehicle when it is living; the living-store lookup is
@@ -873,8 +885,6 @@ impl GameState {
 
     /// The boat this client moves (`isLocalInstanceAuthoritative`): the one
     /// the player is the first passenger of.
-    // TODO: other vehicles a player steers are its client's to move too;
-    // Pomme leaves them to the server.
     pub fn steered_boat(&self) -> Option<i32> {
         self.controlled_vehicle_id.filter(|id| {
             self.entity_store
@@ -895,8 +905,7 @@ impl GameState {
 
     /// Where passenger `id` (a `kind`) of `vehicle_id` rides: its feet, for
     /// a rider facing `rider_yaw`, and how a boat turns it.
-    // TODO: the vehicles whose `positionRider` adds more (horses rearing,
-    // camels, striders, `Minecart.positionRider`'s `rotateWithMinecart` turn).
+    // TODO: `Minecart.positionRider`'s `rotateWithMinecart` turn.
     fn seat(&self, vehicle_id: i32, id: i32, kind: EntityKind, rider_yaw: f32) -> Option<Seat> {
         let passengers = self.vehicle_passengers.get(&vehicle_id)?;
         let index = passengers.iter().position(|&p| p == id)?;
@@ -933,14 +942,16 @@ impl GameState {
         };
         let animal = crate::entity::is_animal(kind);
         let boat = vehicle.filter(|v| crate::entity::is_boat(v.entity_type));
+        let mount = vehicle.filter(|v| crate::entity::mount::is_mount(v.entity_type));
         let point = match (boat, non_living) {
             (Some(v), _) => {
                 crate::entity::boat::passenger_attachment(v, index, passengers.len(), animal)
             }
             (None, Some(v)) => v.passenger_attachment(index, kind),
-            (None, None) => {
-                EntityDimensions::passenger_attachment(vehicle_kind, height, index, yaw)
-            }
+            (None, None) => mount.map_or_else(
+                || EntityDimensions::passenger_attachment(vehicle_kind, height, index, yaw),
+                |mount| crate::entity::mount::seat(mount, index, passengers.len(), animal),
+            ),
         };
         let full = passengers.len() == crate::entity::boat::max_passengers(vehicle_kind);
         Some(Seat {
@@ -4584,12 +4595,14 @@ pub fn update_game(
             Locator,
             Empty,
         }
-        let can_jump_bar = game.riding_jumpable_vehicle();
+        let jumpable = game.jumpable_vehicle();
+        let can_jump_bar = jumpable.is_some();
+        let jump_cooldown = jumpable.is_some_and(|e| e.camel.jump_cooldown(0.0) > 0.0);
         let jump_charge = game.player.jump_riding_scale;
         let xp_prioritized =
             is_survival && game.xp_display_start_tick + 100 > game.tick_count as i64;
         let bar_choice = if game.waypoints.has_waypoints() {
-            if can_jump_bar && jump_charge > 0.0 {
+            if can_jump_bar && (jump_charge > 0.0 || jump_cooldown) {
                 BarChoice::Jump
             } else if xp_prioritized {
                 BarChoice::Xp
@@ -4636,6 +4649,7 @@ pub fn update_game(
         let bar = match bar_choice {
             BarChoice::Jump => hud::ContextualBarKind::JumpableVehicle {
                 charge: jump_charge,
+                cooldown: jump_cooldown,
             },
             BarChoice::Xp => hud::ContextualBarKind::Experience,
             BarChoice::Locator => hud::ContextualBarKind::Locator {
