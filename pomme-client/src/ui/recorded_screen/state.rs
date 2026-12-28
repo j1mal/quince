@@ -207,7 +207,8 @@ impl State {
         let places = screen
             .buttons
             .iter()
-            .filter(|button| button.ghost.is_some());
+            .filter(|button| button.ghost.is_some())
+            .skip(screen.ghosts_from);
         let places: Vec<_> = places.map(|button| corner(button.rect)).collect();
         for entry in kept.iter().take(MAX_GHOSTS) {
             let number = entry
