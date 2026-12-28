@@ -133,7 +133,8 @@ Known problems:
   with their patterns, its globes show the world's own map and spin (the spin only watched in ours), its statues show their figure with what it holds. Blocks that a mod's own
   renderer draws (about 370: chests, trophies, signs) are lit without corner shadows (five compared in the open, in a corner and in the dark). Blocks that glow by themselves (Cataclysm's altars and
   egg, ender residue, the transmutation table, fiery blocks and more) are drawn at full light; Blue Skies' ores stay dark, as they mostly do in the real client, where their glow comes and goes.
-  **Being done,** the missing parts: notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, the jukebox's record, plants in hanging pots
+  The record lies on a jukebox and turns while it plays.
+  **Being done,** the missing parts: notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, plants in hanging pots
   and flower boxes, ceiling banners. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, Cataclysm's altar of
   fire and heads. The foot end of Comforts' sleeping bags is missing. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
 - A cauldron with mixed potions
