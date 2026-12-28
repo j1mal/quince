@@ -64,6 +64,22 @@ static PICKS: LazyLock<Picks> = LazyLock::new(|| {
         .unwrap_or_default()
 });
 
+/// Whether another block, the one on a wall, gives the torch `item` when
+/// picked.
+pub fn has_wall_torch(item: &str) -> bool {
+    static STANDING: LazyLock<std::collections::HashSet<&str>> = LazyLock::new(|| {
+        let picks = PICKS.blocks.iter();
+        picks
+            .filter(|(block, _)| block.contains("wall") && block.contains("torch"))
+            .filter_map(|(_, pick)| match pick {
+                BlockPick::One(Stack::Item(item)) => Some(item.as_str()),
+                _ => None,
+            })
+            .collect()
+    });
+    STANDING.contains(item.strip_prefix("minecraft:").unwrap_or(item))
+}
+
 /// What a player asks the server for after a pick.
 #[derive(Debug, PartialEq)]
 pub enum Pick {

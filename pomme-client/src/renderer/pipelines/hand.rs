@@ -40,6 +40,38 @@ pub struct HandMaps {
     pub arms: Vec<(Mat4, bool)>,
     /// Which hands hold one, the main one first.
     pub hands: [bool; 2],
+    /// What else they hold in a place of its own.
+    pub blocks: [Option<HeldBlock>; 2],
+}
+
+/// A block's own model in a hand, in place of its item's.
+pub struct HeldBlock {
+    pub mesh: std::sync::Arc<str>,
+    pub tints: std::sync::Arc<[u32]>,
+    /// From the middle of the block to the hands' space.
+    pub place: Mat4,
+}
+
+impl HandMaps {
+    /// Puts the blocks in place of the items.
+    pub fn place_blocks(
+        &mut self,
+        items: &mut [Option<super::held_item::HeldItemInfo>; 2],
+        anims: &mut [Option<super::held_item::UseAnim>; 2],
+    ) {
+        for (hand, block) in self.blocks.iter_mut().enumerate() {
+            let Some(block) = block.take() else { continue };
+            anims[hand] = Some(super::held_item::UseAnim::Carry(block.place));
+            items[hand] = Some(super::held_item::HeldItemInfo {
+                display: None,
+                model: block.mesh.to_string(),
+                item_tints: block.tints.to_vec(),
+                has_3d_model: true,
+                charged_crossbow: false,
+                shield: false,
+            });
+        }
+    }
 }
 
 /// Everything the arms of a frame share.
@@ -298,7 +330,7 @@ fn arm_matrix(swing_progress: f32, invert: f32) -> Mat4 {
 
 /// `PlayerModel`'s arm pivots at (-5, 2, 0) on the right and (5, 2, 0) on the
 /// left; `renderHand` sets their zRot to 0.1 and -0.1.
-fn arm_part(invert: f32) -> Mat4 {
+pub fn arm_part(invert: f32) -> Mat4 {
     let pivot = Vec3::new(invert * -5.0 / 16.0, 2.0 / 16.0, 0.0);
     Mat4::from_translation(pivot) * Mat4::from_rotation_z(invert * 0.1)
 }

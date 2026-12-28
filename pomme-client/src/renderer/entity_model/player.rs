@@ -32,6 +32,9 @@ pub enum PlayerArmPose {
     Spyglass,
     TootHorn,
     Brush,
+    /// Amendments' own two, for what it draws as a block.
+    HoldsTorch,
+    HoldsLantern,
 }
 
 impl PlayerArmPose {
@@ -305,6 +308,11 @@ fn play_action(model: &BakedEntityModel, m: &mut ModelPose, p: &Parts, s: &Playe
     }
 }
 
+/// An arm raised to `x` with the head, down to `lowest`.
+fn follow_head(x: f32, lowest: f32) -> f32 {
+    x.clamp(-2.4, lowest)
+}
+
 /// `poseRightArm` and `poseLeftArm`.
 fn pose_arm(m: &mut ModelPose, p: &Parts, s: &PlayerState, right: bool) {
     let arm = p.arm(right);
@@ -331,6 +339,8 @@ fn pose_arm(m: &mut ModelPose, p: &Parts, s: &PlayerState, right: bool) {
         PlayerArmPose::CrossbowCharge => {
             animate_crossbow_charge(m, p.arms(), s.arms.ticks_using_item, right);
         }
+        PlayerArmPose::HoldsTorch => m.rot[arm].x = follow_head(head.x - 1.4, -0.2),
+        PlayerArmPose::HoldsLantern => m.rot[arm].x = follow_head(head.x - 1.2, -0.5),
         PlayerArmPose::CrossbowHold => animate_crossbow_hold(m, p.arms(), p.head, right),
         PlayerArmPose::Spyglass => {
             let crouch = if s.is_crouching { 0.2617994 } else { 0.0 };

@@ -431,6 +431,34 @@ fn panda_eating_particles(game: &mut GameState, camera_pos: glam::DVec3) {
     }
 }
 
+/// `LivingEntity.updateUsingItem` for the other players: the crumbs of what
+/// each eats. The sound is the server's broadcast.
+fn eating_particles(game: &mut GameState, camera_pos: glam::DVec3) {
+    for e in game.entity_store.living.values() {
+        if e.entity_type != pomme_registry::builtin::EntityKind::Player {
+            continue;
+        }
+        let hand = if e.uses_offhand {
+            pomme_item::components::EquipmentSlot::Offhand
+        } else {
+            pomme_item::components::EquipmentSlot::Mainhand
+        };
+        let Some((ticks, pomme_item::ItemStack::Present(food))) =
+            e.use_item_ticks.zip(e.equipment(hand))
+        else {
+            continue;
+        };
+        if crate::player::interaction::drops_crumbs(food, ticks) {
+            game.particle_store.add_eating_particles(
+                &crate::particle::item_particle_texture(food.kind),
+                e.eye_position(1.0).into(),
+                e.look_dir,
+                camera_pos,
+            );
+        }
+    }
+}
+
 /// `Ravager.handleEntityEvent(69)`: the roar's poof cloud at the ravager's
 /// centre and `applyRoarKnockbackClient` on the local player, the one entity
 /// the client is authoritative for.
@@ -4748,6 +4776,7 @@ impl AppCore {
         super::breeze::tick(&mut self.audio, game, renderer.camera_render_position());
         super::copper_golem::tick(&self.audio, game);
         panda_eating_particles(game, renderer.camera_render_position());
+        eating_particles(game, renderer.camera_render_position());
         super::mob_particles::tick(game, renderer.camera_render_position());
     }
 

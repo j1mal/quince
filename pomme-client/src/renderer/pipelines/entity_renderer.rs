@@ -4226,6 +4226,12 @@ impl EntityRenderer {
         self.part_frames(info, anchor, ["right_arm", "left_arm"], true)
     }
 
+    /// The way the model faces before any part of it turns, in vanilla's
+    /// frame. A part's own transform does both flips.
+    pub fn body_frame(info: &EntityRenderInfo, anchor: glam::DVec3) -> glam::Mat4 {
+        Self::entity_matrix(info, anchor) * glam::Mat4::from_scale(glam::Vec3::new(-1.0, -1.0, 1.0))
+    }
+
     /// Where each of [`crate::entity::worn::LIMBS`] is, for a wearer of modded
     /// gear.
     pub fn limb_frames(

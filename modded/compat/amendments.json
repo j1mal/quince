@@ -8,6 +8,13 @@
     "brighter": 1.2
   },
   "ceiling_banners": {"entity": "amendments:ceiling_banner", "blocks": "amendments:ceiling_banner_"},
+  "held_blocks": {
+    "torches": ["glow_up:glow_torch", "supplementaries:sconce", "supplementaries:sconce_soul", "supplementaries:sconce_green", "supplementaries:sconce_lever", "suppsquared:sconce_lever_soul"],
+    "lanterns": ["enlightened_end:xenon_lantern"],
+    "no_lanterns_of": ["bbb", "extlights", "betterendforge", "spelunkery", "galosphere", "tconstruct", "enigmaticlegacy", "beautify"],
+    "shown_as": { "supplementaries:sconce_lever": "supplementaries:sconce" },
+    "lantern_size": 0.625
+  },
   "records": {
     "blocks": ["jukebox"],
     "textures": "amendments:block/music_discs",

@@ -1309,6 +1309,20 @@ impl ParticleStore {
         }
     }
 
+    /// One mouthful's of [`Self::add_item_use_particles`] by someone the camera
+    /// sees at `eye_pos`.
+    pub fn add_eating_particles(
+        &mut self,
+        texture: &str,
+        eye_pos: DVec3,
+        look: crate::entity::components::LookDirection,
+        camera_pos: DVec3,
+    ) {
+        if !beyond_particle_range(camera_pos, eye_pos) {
+            self.add_item_use_particles(5, texture, eye_pos, look.x_rot_deg(), look.y_rot_deg());
+        }
+    }
+
     /// Vanilla `handleEntityEvent(3)` on a `ThrownEgg` or `Snowball`: eight
     /// particles of `texture` at the projectile.
     pub fn add_thrown_item_break_particles(
