@@ -8,6 +8,10 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 - **2026-12-28: what a recording misses is added from the mods' data files** (`recorded_screens`), such as which number a
   text follows. The exporter only finds a block's filter list when its first place is the list's first item, and it can't tell
   a counter from a fixed text. Teaching it both would mean recording every pack again; a line per screen works with any export.
+- **2026-12-28: Inmis' panel of upgrades is described, not recorded** (`upgrade_panel`). It opens only once its button
+  is pressed, is laid out by the window's size, and shows what the item itself keeps. So the mod's file says which
+  upgrades there are, their fields and rows, and the order of the message; `upgrades.rs` has the mod's measures.
+  Seedflow takes any item here while the panel is open; the server drops what can't be planted, as shown on reopening.
 - **2026-12-28: Curios' eyes are drawn from what the server says, not from the recording** (`slot_eyes`). Twelve that count
   independently make more looks than a recording can hold, and which kind of slot is where differs between servers. Only the
   first page (48 slots) and the newer of Curios' two screens are done.
