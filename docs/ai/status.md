@@ -105,8 +105,11 @@ Known problems:
 - Sleepers are lit just above the bed, as in vanilla (2026-12-28). A villager under a low ceiling was almost black; seen before and after in ours only.
 - Digging speed follows the mods that change it (2026-12-28; before, such blocks broke early and came back, aether grass with an iron shovel every time): the Aether's rules for
   normal, zanite and skyjade tools, its Redux's harder blocks, Galosphere's budding amethyst. 11 pairs of tool and block tried in game; the times come from reading the
-  mods, not from a stopwatch in the real client, and assume Better MC's settings. **A block may still come back** with the crab claw at the end of its reach and while
-  carrying something with Carry On. Slower than it should be: zanite rings and pendants, leaf piles with shears. Not read yet: Illager Invasion, Quark, Delightful, Extra Compat.
+  mods, not from a stopwatch in the real client, and assume Better MC's settings. No digging beyond the
+  crab claw's limit, nor while carrying with Carry On (chest seen in game; the claw's limit is read from the mod). Slower than it should be, so nothing comes back: zanite
+  rings and pendants, leaf piles with shears, Illager Invasion's platinum trim, Quark's deepslate, two weapons of Delightful and Extra Compat.
+- Reach and step height from mods count (2026-12-28; before, nothing that lengthens the reach did: spears, valkyrie tools, giant tools, the crab claw). Tried: the claw,
+  a longer hit and a higher step set by command; not each weapon. Slow falling probably does nothing (a TODO of Pomme's in `physics/movement.rs`); being looked at.
 - Not drawn yet: the runes on portstones and sharestones, floating warp stones. A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
@@ -199,7 +202,9 @@ Sophisticated Storage (barrels only).
    logs, holystone, ambrosium and zanite there without commands, and made and used an altar. Falling off the Aether's edge works. **With a golden parachute
    the player ends up hanging in the air with an empty inventory; the real client does exactly the same**, as the server changes the dimension twice in one tick and
    then fails by itself. Leaving and joining again brings everything back.
-   **Still unplayed: the rest of the Aether, the Twilight Forest and other dimensions on foot, another mod's boss, long travel** (the second session's next task).
+   The Twilight Forest: its portal, the Naga beaten without commands in the fight (second attempt, a fresh
+   kit) and its loot, 310 blocks back on foot and home; not compared with the real client.
+   **Still unplayed: the Aether's dungeons, the Twilight Forest past the Naga, the other dimensions.**
 2. Quest boards and parties.
 3. **Mods' screens**, what is left (a second session has these tasks): Inmis' settings wrench (its panel of ten upgrades isn't recorded); the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
    `blue_skies:mount_inventory`, `amendments:lectern_edit`. The exporter's last fix (messages name their menu) is built, never run.
