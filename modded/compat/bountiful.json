@@ -40,6 +40,7 @@
       "mark_shade": "88000000",
       "knob": {"texture": "minecraft:textures/gui/container/villager2.png", "rect": [166, 18, 6, 27], "uv": [0, 0.77734375, 0.01171875, 0.8828125]},
       "bar": 140,
+      "track": "ff000000",
       "choose": [
         {"channel": "bountiful:select_bounty", "data": ["01", {"text": "{\"index\":%index,\"uuidString\":\"%player\"}"}]}
       ],
