@@ -1,3 +1,4 @@
+mod mount_gear;
 mod old_mobs;
 
 use std::collections::HashMap;
@@ -304,6 +305,8 @@ pub struct EntityRenderInfo {
     /// Vanilla `StriderRenderer`'s `SimpleEquipmentLayer`: the saddle
     /// item's `strider_saddle` layers, adults only.
     pub saddle: Option<ArmorRenderInfo>,
+    /// What it wears in `EquipmentSlot.BODY`, which horses show.
+    pub body_armor: Option<ArmorRenderInfo>,
     /// Vanilla `isVehicle`, `StriderRenderState.isRidden`.
     pub is_ridden: bool,
     pub bee: entity_model::BeeAnims,
@@ -453,6 +456,7 @@ impl Default for EntityRenderInfo {
             happy_ghast_harness: None,
             happy_ghast: entity_model::HappyGhastAnims::default(),
             saddle: None,
+            body_armor: None,
             is_ridden: false,
             bee: entity_model::BeeAnims::default(),
             fox: entity_model::FoxAnims::default(),
@@ -632,6 +636,7 @@ struct ArmorAssetDef {
     llama_body: Vec<ArmorLayerDef>,
     happy_ghast_body: Vec<ArmorLayerDef>,
     strider_saddle: Vec<ArmorLayerDef>,
+    mounts: mount_gear::PerLayer<ArmorLayerDef>,
 }
 
 struct ArmorTextureLayer {
@@ -677,6 +682,7 @@ struct ArmorAsset {
     llama_body: Vec<ArmorTextureLayer>,
     happy_ghast_body: Vec<ArmorTextureLayer>,
     strider_saddle: Vec<ArmorTextureLayer>,
+    mounts: mount_gear::PerLayer<ArmorTextureLayer>,
 }
 
 struct ArmorMesh {
@@ -699,6 +705,7 @@ struct ArmorMeshes {
     happy_ghast_harness: [ArmorMesh; 2],
     /// `STRIDER_SADDLE`.
     strider_saddle: ArmorMesh,
+    mounts: mount_gear::Meshes,
     /// `ELYTRA` and `ELYTRA_BABY`.
     elytra: [ArmorMesh; 2],
 }
@@ -914,12 +921,14 @@ fn load_armor_asset_defs(resources: &dyn ResourceManager) -> HashMap<String, Arm
             let llama_body = layers("llama_body");
             let happy_ghast_body = layers("happy_ghast_body");
             let strider_saddle = layers("strider_saddle");
+            let mounts = mount_gear::LAYERS.map(layers);
             (!humanoid.is_empty()
                 || !leggings.is_empty()
                 || !wings.is_empty()
                 || !llama_body.is_empty()
                 || !happy_ghast_body.is_empty()
-                || !strider_saddle.is_empty())
+                || !strider_saddle.is_empty()
+                || mounts.iter().any(|layers| !layers.is_empty()))
             .then_some((
                 id,
                 ArmorAssetDef {
@@ -929,6 +938,7 @@ fn load_armor_asset_defs(resources: &dyn ResourceManager) -> HashMap<String, Arm
                     llama_body,
                     happy_ghast_body,
                     strider_saddle,
+                    mounts,
                 },
             ))
         })
@@ -987,6 +997,9 @@ fn load_armor_assets(
                     llama_body: def.llama_body.into_iter().map(build).collect(),
                     happy_ghast_body: def.happy_ghast_body.into_iter().map(build).collect(),
                     strider_saddle: def.strider_saddle.into_iter().map(build).collect(),
+                    mounts: def
+                        .mounts
+                        .map(|layers| layers.into_iter().map(build).collect()),
                 },
             )
         })
@@ -1025,6 +1038,7 @@ fn build_armor_meshes(device: &rhi::backend::Device) -> ArmorMeshes {
             build_armor_mesh(device, entity_model::bake_happy_ghast_harness_model(baby))
         }),
         strider_saddle: build_armor_mesh(device, entity_model::bake_strider_model()),
+        mounts: mount_gear::Meshes::new(device),
         elytra: [false, true]
             .map(|baby| build_armor_mesh(device, entity_model::bake_elytra_model(baby))),
     }
@@ -1040,6 +1054,7 @@ fn destroy_armor_assets(device: &rhi::backend::Device, assets: &mut HashMap<Stri
             .chain(asset.llama_body)
             .chain(asset.happy_ghast_body)
             .chain(asset.strider_saddle)
+            .chain(asset.mounts.into_iter().flatten())
     }) {
         layer.texture.destroy(device);
         layer.set.destroy(device);
@@ -2451,7 +2466,6 @@ fn mob_definitions() -> Vec<MobDef> {
             adult_overlays: vec![],
             baby_overlays: vec![],
         },
-        // TODO: saddle and horse-armor equipment layers.
         MobDef {
             kind: EntityKind::Horse,
             anim: AnimationType::Equine,
@@ -3493,7 +3507,10 @@ impl EntityRenderer {
                 let layers = self.equipment_layers(harness, |asset| &asset.happy_ghast_body);
                 self.push_equipment_draws(vi, v, mesh, layers, worn, instances, &mut records);
             }
-            if let Some(saddle) = v.info.saddle.as_ref().filter(|_| !v.info.is_baby) {
+            self.push_mount_gear(vi, v, instances, &mut records);
+            if v.info.entity_kind == EntityKind::Strider
+                && let Some(saddle) = v.info.saddle.as_ref().filter(|_| !v.info.is_baby)
+            {
                 let mesh = &self.armor_meshes.strider_saddle;
                 let layers = self.equipment_layers(saddle, |asset| &asset.strider_saddle);
                 self.push_equipment_draws(vi, v, mesh, layers, worn, instances, &mut records);
@@ -4831,6 +4848,7 @@ impl EntityRenderer {
             .chain([&mut self.armor_meshes.baby_llama_decor])
             .chain(self.armor_meshes.happy_ghast_harness.iter_mut())
             .chain([&mut self.armor_meshes.strider_saddle])
+            .chain(self.armor_meshes.mounts.iter_mut())
             .chain(self.armor_meshes.elytra.iter_mut())
         {
             std::mem::take(&mut mesh.vertex_buffer).destroy(device);

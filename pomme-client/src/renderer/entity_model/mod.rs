@@ -24,6 +24,7 @@ mod elytra;
 mod end_crystal;
 mod ender_dragon;
 mod endermite;
+mod equine_gear;
 mod fox;
 mod ghast;
 mod goat;
@@ -68,6 +69,7 @@ pub use elytra::*;
 pub use end_crystal::*;
 pub use ender_dragon::*;
 pub use endermite::*;
+pub use equine_gear::*;
 pub use fox::*;
 pub use ghast::*;
 pub use goat::*;
@@ -429,6 +431,19 @@ fn bake_parts(parts: Vec<EntityPart>, tex_w: u32, tex_h: u32, y_down: bool) -> B
 }
 
 pub fn bake_pig_model() -> BakedEntityModel {
+    bake_model(pig_parts(), 64, 64)
+}
+
+/// `ModelLayers.PIG_SADDLE`: the pig's own, 0.5 larger.
+pub fn bake_pig_saddle_model() -> BakedEntityModel {
+    let mut parts = pig_parts();
+    for cube in parts.iter_mut().flat_map(|part| &mut part.cubes) {
+        cube.deformation = 0.5;
+    }
+    bake_model(parts, 64, 64)
+}
+
+fn pig_parts() -> Vec<EntityPart> {
     let mut parts = vec![
         EntityPart {
             name: "head".into(),
@@ -479,7 +494,7 @@ pub fn bake_pig_model() -> BakedEntityModel {
         ..pig_leg
     };
     parts.extend(quadruped_legs(3.0, 18.0, -5.0, 7.0, pig_leg, pig_leg_left));
-    bake_model(parts, 64, 64)
+    parts
 }
 
 pub fn bake_baby_pig_model() -> BakedEntityModel {

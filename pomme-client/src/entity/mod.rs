@@ -81,6 +81,21 @@ const EVENT_SWAP_HANDS: i8 = 55;
 
 /// 1.21.5, whose mobs wear a saddle in a slot of its own.
 const SADDLE_EQUIPMENT: i32 = 770;
+/// 1.20.5, whose horses wear armour on their `BODY`, not their `CHEST`.
+const BODY_SLOT: i32 = 766;
+
+/// Whether an entry of the data of a mount older than that says it is
+/// saddled: `AbstractHorse.FLAG_SADDLE`, `Pig` and `Strider.DATA_SADDLE_ID`.
+fn saddle_flag(kind: EntityKind, index: u8, value: MetaValue) -> Option<bool> {
+    match (kind, index, value) {
+        (EntityKind::Pig, 18, MetaValue::Bool(on)) => Some(on),
+        (EntityKind::Strider, 20, MetaValue::Bool(on)) => Some(on),
+        (k, 18, MetaValue::Byte(flags)) if is_equine(&k) || k == EntityKind::Camel => {
+            Some(flags & 4 != 0)
+        }
+        _ => None,
+    }
+}
 
 /// Whether a shared entity flags byte is invisible (vanilla `isInvisible`).
 pub fn shared_flags_invisible(flags: u8) -> bool {
@@ -1626,6 +1641,10 @@ impl LivingEntity {
     }
 
     pub fn set_equipment(&mut self, slot: EquipmentSlot, item: ItemStack) {
+        let old = slot == EquipmentSlot::Chest
+            && self.entity_type == EntityKind::Horse
+            && crate::version::session_protocol() < BODY_SLOT;
+        let slot = if old { EquipmentSlot::Body } else { slot };
         if item.is_present() {
             self.equipment.insert(slot, item);
         } else {
@@ -2774,12 +2793,10 @@ impl EntityStore {
         entity.swirls.read(index, &value);
         let kind = entity.entity_type;
         let index = normalize_player_index(kind, normalize_ageable_index(kind, index));
-        // `AbstractHorse.FLAG_SADDLE`, from before a saddle was equipment.
-        if let (18, Byte(flags)) = (index, value)
-            && (is_equine(&kind) || kind == EntityKind::Camel)
+        if let Some(saddled) = saddle_flag(kind, index, value)
             && crate::version::session_protocol() < SADDLE_EQUIPMENT
         {
-            let saddle = if flags & 4 != 0 {
+            let saddle = if saddled {
                 ItemStack::new(ItemKind::Saddle, 1)
             } else {
                 ItemStack::Empty
@@ -3987,6 +4004,17 @@ mod tests {
         assert_eq!(store.living[&1].carried_block, Some(9));
         store.apply_entity_data(1, 16, MetaValue::OptionalBlockState(None));
         assert_eq!(store.living[&1].carried_block, None);
+    }
+
+    #[test]
+    fn old_mounts_say_they_are_saddled_in_their_data() {
+        use MetaValue::{Bool, Byte};
+        let horse = |flags| saddle_flag(EntityKind::Horse, 18, Byte(flags));
+        assert_eq!((horse(0x06), horse(0x02)), (Some(true), Some(false)));
+        assert_eq!(saddle_flag(EntityKind::Pig, 18, Bool(true)), Some(true));
+        assert_eq!(saddle_flag(EntityKind::Strider, 20, Bool(true)), Some(true));
+        assert_eq!(saddle_flag(EntityKind::Strider, 19, Bool(true)), None);
+        assert_eq!(saddle_flag(EntityKind::Creeper, 18, Bool(true)), None);
     }
 
     #[test]
