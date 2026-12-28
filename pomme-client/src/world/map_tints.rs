@@ -48,7 +48,7 @@ impl TintUpdate {
                 let Some(NbtTag::ByteArray(texels)) = positions.get(&format!("pos_{x}")) else {
                     continue;
                 };
-                let texels = texels.iter().take(SIDE - z).map(|&texel| texel as u8);
+                let texels = texels.iter().take(SIDE - z).copied();
                 columns.push((x, z, texels.collect()));
             }
         }
@@ -136,7 +136,7 @@ impl Tints {
     pub fn apply(&self, packed: &[u8], picture: &mut [u8], plain: impl Fn(u8) -> [u8; 4]) {
         let mut made = HashMap::new();
         let texels = self.texels.iter().zip(packed);
-        for ((&texel, &color), out) in texels.zip(picture.chunks_exact_mut(4)) {
+        for ((&texel, &color), out) in texels.zip(picture.as_chunks_mut::<4>().0) {
             let (Some(&tint), Some((block, _))) = (self.colors.get(&texel), parts(texel)) else {
                 continue;
             };
@@ -152,7 +152,7 @@ impl Tints {
                 let [r, g, b] = tinted([r, g, b], bright, tint);
                 [r, g, b, a]
             });
-            out.copy_from_slice(rgba);
+            *out = *rgba;
         }
     }
 }
