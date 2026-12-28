@@ -125,6 +125,12 @@ Known problems:
   campfires, stoves, skillets and cutting boards (compared with the real client, except the stoves of My Nether's, Twilight and Ender's Delight). Cooking food smokes, and
   Supplementaries' pedestals, item shelves and jars show their items (compared too). Open: a globe or end crystal on a pedestal, the floating name of a renamed item there or on a
   shelf; fish and liquids in jars weren't looked at.
+- **Blocks that show something only in the real client** (2026-12-28: about 110 blocks placed in both; claude-2 is working through them in this order). Easy: items on the crafting
+  table, enchanting tables, anvil, vanilla's shelves, tool hook, Another Furniture's shelves, trading posts, the pedestals and altars of Better End, Galosphere and Cataclysm, the
+  capsid. Look like another block: Supplementaries' book piles and enderman head, candles on skulls, the copper golem's statue, the Aether's chest mimic (Christmas paper). Missing
+  parts: flags, globes, statue, notice board, blackboard, clock, wind vane, hourglass, bubble block, mobs and liquids in jars and cages, the jukebox's record, plants in hanging pots
+  and flower boxes, ceiling banners. Later: Twilight Forest's skull candles, red thread and insects, the oceanographer table, the netherite bell, the slider trophy, Cataclysm's altar of
+  fire and heads. Not judged: skull piles, Handcrafted's plates, the grave, buoys, text on sign posts and doormats, magnetised blocks.
 - A cauldron with mixed potions
   has one colour, and one with a fluid we don't list looks empty. Only dyes and water were seen in cauldrons.
 - The ground thrown up by the axe's slam always looks like dirt.
@@ -137,7 +143,7 @@ Known problems:
 - Worn armour shimmers when enchanted, but not the armour drawn from recordings (mods'), nor with a shader pack.
 - Armour trims show on icons and worn, but not on armour drawn from recordings, nor with materials a mod adds.
 - Tooltips and the light on the slot under the mouse are 1.20.1's in a pack (2026-12-28; sword, empty bundle and golden apple compared; before, an ornate frame and orange brackets
-  from pictures 1.20.1 doesn't read). Icons and food rows in tooltips look like Quark's (six items compared; a potion's row not), but a mod's own food with a bad effect looks like good food: the export has no food effects. Waybound's "Used in quests" line is missing. Vanilla's own items stack, wear and feed as the pack has them (potions and stews to 16, pumpkin pie no food, a shulker shell worn on the head: seen in ours; placing a pie and drinking from a stack not tried). Bundles in the creative inventory lack their count.
+  from pictures 1.20.1 doesn't read). Icons and food rows in tooltips look like Quark's (six items compared; a potion's row not), but a mod's own food with a bad effect looks like good food: the export has no food effects. Waybound's "Used in quests" line is missing. Vanilla's own items stack, wear and feed as the pack has them (potions and stews to 16, pumpkin pie no food, a shulker shell worn on the head: placing a pie, drinking from a stack: seen in ours). Bundles in the creative inventory lack their count.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits and its "bad meal" words. Quark's numbers don't turn green or red, with an arrow, beside the item in hand or worn. The creative menu lacks the shulker box picture and "Right-Click to Equip". The needle of a compass doesn't turn (Pomme).
 - A shield's icon differs with patterns: Fabrication draws the banner's own full-size pictures on it in the real client.
 - A pack's animated ender chest shows its first picture only.
