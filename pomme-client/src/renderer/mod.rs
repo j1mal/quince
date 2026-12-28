@@ -2587,6 +2587,7 @@ impl Renderer {
                 &self.ctx.device,
                 name,
                 &self.render_assets.flat_item_layers(name),
+                self.render_assets.flat_item_lights(name),
                 &self.atlas.uv_map,
             );
             false
@@ -3593,6 +3594,7 @@ fn warm_item_meshes(
                 device,
                 name,
                 &render_assets.flat_item_layers(name),
+                render_assets.flat_item_lights(name),
                 uv_map,
             );
         }

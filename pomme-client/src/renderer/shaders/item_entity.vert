@@ -35,7 +35,7 @@ void main() {
     v_tint = resolve_item_tint(tint_index, item_tint_slice.x, item_tint_slice.y);
     v_fog = total_fog_value(rel, fog_env, camera_pos.w, fog_color.w);
     v_fog_color = fog_color.rgb;
-    v_world_light = light_lane_color(instance_light);
+    v_world_light = light_lane_color(least_light(instance_light, light_tint.gb));
     v_overlay = instance_overlay;
     v_glint = item_glint(tex_coords);
 }
