@@ -836,7 +836,10 @@ const NO_LIGHT: LightLevels = LightLevels::new(0, 0);
 /// A vertex's baked shade, and the least block and sky light it shows
 /// (`least_light`).
 fn pack_shade(shade: f32, least: LightLevels) -> u32 {
-    with_least((shade.clamp(0.0, 1.0) * 255.0 + 0.5) as u32, least)
+    with_least(
+        crate::renderer::chunk::mesher::pack_light_tint(shade, 0),
+        least,
+    )
 }
 
 fn with_least(packed: u32, least: LightLevels) -> u32 {
