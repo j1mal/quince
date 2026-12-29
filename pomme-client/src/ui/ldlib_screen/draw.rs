@@ -9,7 +9,7 @@ use pomme_protocol::wire::{write_utf, write_varint};
 use serde_json::json;
 
 use super::wire::{PRESS, Shows, State};
-use super::{Fills, Kind, Picture, Screen, Spans, WHITE, Widget, fluids, spans};
+use super::{Fills, Kind, Output, Picture, Screen, Spans, WHITE, Widget, fluids, spans};
 use crate::chat_component::{ClickEvent, HoverEvent};
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
@@ -21,6 +21,7 @@ use crate::ui::container::{
 use crate::ui::recorded_screen::Around;
 use crate::ui::text::{TextSpan, argb32, format_component_spans, span_text};
 use crate::ui::text_edit::{SystemClipboard, TextFieldState};
+use crate::world::block::model::Direction;
 
 const WHOLE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const LINE: f32 = 9.0;
@@ -54,6 +55,21 @@ enum Press {
     Side(usize),
     /// A button in a text.
     Text,
+    /// The machine, which takes the mouse itself.
+    Scene,
+}
+
+/// What the mouse does this frame, for a scene.
+pub(super) struct Mouse {
+    pub at: (f32, f32),
+    /// Pixels in a GUI unit.
+    pub scale: f32,
+    pub pressed: Option<u32>,
+    pub released: bool,
+    pub held: bool,
+    pub wheel: f32,
+    pub shift: bool,
+    pub control: bool,
 }
 
 /// A place that takes the mouse.
@@ -99,6 +115,9 @@ pub fn build(
         scrolled: &mut state.scrolled,
         typing: state.typing.as_ref(),
         contents: slots,
+        fields: &state.fields,
+        side: state.scene.selected,
+        scene: None,
         clip: None,
         size: [screen_w, screen_h],
         spots: Vec::new(),
@@ -108,8 +127,10 @@ pub fn build(
     let View {
         spots,
         slots: places,
+        scene,
         ..
     } = view;
+    state.scene.rect = scene;
 
     // The one drawn last lies on top.
     let spot = spots
@@ -129,6 +150,18 @@ pub fn build(
         (Some(spot), Some(button)) => state.press(screen, spot, button as u32, input.shift, around),
         _ => false,
     };
+    let mouse = Mouse {
+        at: cursor,
+        scale: panel.scale,
+        pressed: button.map(|button| button as u32),
+        released: input.mouse_released,
+        held: input.left_held || input.right_held,
+        wheel: around.wheel,
+        shift: input.shift,
+        control: around.control,
+    };
+    let over = spot.is_some_and(|spot| matches!(spot.press, Press::Scene));
+    state.turn_scene(screen, around.menu, over, &mouse);
     if let Some(spot) = spot.filter(|_| around.wheel != 0.0) {
         state.turn_circuit(screen, spot, slots, around);
     }
@@ -218,7 +251,7 @@ impl State {
         let mut data = Vec::new();
         let mut about = 1;
         match spot.press {
-            Press::Nothing => return false,
+            Press::Nothing | Press::Scene => return false,
             Press::Field => {
                 let Kind::Field { length, .. } = spot.widget.kind else {
                     return false;
@@ -411,6 +444,11 @@ struct View<'a> {
     scrolled: &'a mut HashMap<usize, f32>,
     typing: Option<&'a (usize, TextFieldState)>,
     contents: &'a [ItemStack],
+    /// What the machine says of itself, and its chosen side.
+    fields: &'a HashMap<String, i32>,
+    side: Option<Direction>,
+    /// Where the machine is shown, in pixels.
+    scene: Option<[f32; 4]>,
     /// What shows of the widgets being drawn, if not all.
     clip: Option<[f32; 4]>,
     /// The game's window, in pixels.
@@ -427,7 +465,13 @@ impl View<'_> {
         let (Some(widget), Some(shows)) = (screen.widgets.get(at), self.shows.get(at)) else {
             return;
         };
-        if shows.hidden {
+        let output = widget.output.as_ref().map(|output| self.output(output));
+        // A label for it is there while the machine puts out by itself.
+        let hidden = match (&widget.kind, output) {
+            (Kind::Label { .. }, Some((_, auto))) => !auto,
+            _ => shows.hidden,
+        };
+        if hidden {
             return;
         }
         let [x, y, w, h] = widget.rect;
@@ -483,7 +527,18 @@ impl View<'_> {
             }
             Kind::Button | Kind::Cycle | Kind::Shown { button: true } => press = Press::Button,
             Kind::Slot(num) => self.slots.push((*num, [x + 1.0, y + 1.0])),
+            Kind::Scene => {
+                self.elements.push(MenuElement::PictureInPicture);
+                self.scene = Some(self.panel.rect(rect));
+                press = Press::Scene;
+            }
             _ => {}
+        }
+        if let (Some(own), Some((look, _))) = (&widget.output, output) {
+            tips = &own.tips[look];
+            if let Some(looks) = &own.looks {
+                self.picture(&looks[look.saturating_sub(1)], rect, WHOLE, 0.0);
+            }
         }
         if let Some(picture) = &widget.hover
             && self.panel.holds(self.cursor, rect)
@@ -545,6 +600,19 @@ impl View<'_> {
             }
             _ => {}
         }
+    }
+
+    /// How the chosen side stands to where the machine puts out, by the place
+    /// of what is said of it, and whether it does so by itself.
+    fn output(&self, output: &Output) -> (usize, bool) {
+        let field = |name: &str| self.fields.get(name).copied();
+        let auto = field(&output.auto) == Some(1);
+        let look = match self.side {
+            None => 0,
+            Some(side) if field(&output.side) != Some(side as i32) => 1,
+            Some(_) => 2 + usize::from(auto),
+        };
+        (look, auto)
     }
 
     /// Has the mouse mean something in `rect`, as far as that shows.

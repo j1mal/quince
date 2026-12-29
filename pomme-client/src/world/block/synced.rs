@@ -255,6 +255,17 @@ fn placed_by(table: &Table, block: &str, nbt: &NbtCompound) -> Option<Placed> {
     })
 }
 
+/// A number, or a side, in the field `name` of `block`'s block entity.
+pub fn number(block: &str, nbt: &NbtCompound, name: &str) -> Option<i32> {
+    let value = value_of(nbt.compound(TAG)?, TABLE.field(block, name)?)?;
+    if let Some(name) = value.string() {
+        let name = name.to_str().to_lowercase();
+        let side = Direction::VALUES.iter().find(|side| side.name() == name);
+        return side.map(|&side| side as i32);
+    }
+    value.int().or_else(|| value.byte().map(i32::from))
+}
+
 /// The bits set in a Java `BitSet`'s bytes.
 fn bits(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
     (0..bytes.len() * 8).filter(|bit| bytes[bit / 8] & 1 << (bit % 8) != 0)

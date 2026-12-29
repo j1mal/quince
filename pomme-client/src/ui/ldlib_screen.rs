@@ -6,6 +6,7 @@
 
 mod draw;
 mod fluids;
+pub mod scene;
 mod wire;
 
 use std::collections::HashMap;
@@ -395,6 +396,8 @@ enum Kind {
         button: bool,
     },
     Button,
+    /// The machine itself, whose sides can be chosen.
+    Scene,
     Slot(u16),
     Side(Extra),
     Tabs {
@@ -403,6 +406,41 @@ enum Kind {
         chosen: Option<Picture>,
     },
     Notes(Vec<Extra>),
+}
+
+/// A button or label for the side a machine puts out at.
+struct Output {
+    /// The synced fields with the side, and whether it does so by itself.
+    side: String,
+    auto: String,
+    /// The button for another side, for this one, and if it does so by itself.
+    looks: Option<[Picture; 3]>,
+    /// What it says: with no side chosen, then for each look.
+    tips: [Vec<Spans>; 4],
+}
+
+impl Output {
+    fn new(raw: &Raw, row: &Value) -> Option<Self> {
+        let row = row.as_object()?;
+        let text = |name: &str| row.get(name)?.as_str();
+        let look = |at: usize| Picture::at(raw, row.get("looks")?.get(at)?, 0);
+        let looks = || Some([look(0)?, look(1)?, look(2)?]);
+        let tips = |end: &str, many: bool| match text("tips") {
+            Some(name) => says(&format!("{name}.{end}"), many),
+            None => Vec::new(),
+        };
+        Some(Self {
+            side: text("side")?.to_owned(),
+            auto: text("auto")?.to_owned(),
+            looks: looks(),
+            tips: [
+                tips("unselected", true),
+                tips("other_direction", true),
+                tips("disabled", false),
+                tips("enabled", false),
+            ],
+        })
+    }
 }
 
 struct Widget {
@@ -418,6 +456,8 @@ struct Widget {
     tips: Vec<Spans>,
     /// The text of its pictures.
     says: Option<Spans>,
+    /// It shows where the machine puts things out.
+    output: Option<Output>,
     /// It leads to the page before.
     back: bool,
     hidden: bool,
@@ -454,6 +494,22 @@ impl Screen {
     /// Another page of the same screen.
     pub fn page(&self, number: usize) -> Option<&'static Screen> {
         page(self.place, number)
+    }
+
+    /// The synced fields that its buttons and labels show.
+    pub fn fields(&self) -> impl Iterator<Item = &str> {
+        let outputs = self.widgets.iter().filter_map(|it| it.output.as_ref());
+        outputs.flat_map(|output| [output.side.as_str(), &output.auto])
+    }
+
+    /// The colour of what is shown at the side that field names.
+    pub fn outputs(&self) -> impl Iterator<Item = (&str, &str, [f32; 4])> {
+        self.widgets.iter().filter_map(|widget| {
+            let (Kind::Label { color, .. }, Some(output)) = (&widget.kind, &widget.output) else {
+                return None;
+            };
+            Some((output.side.as_str(), output.auto.as_str(), *color))
+        })
     }
 
     pub fn menu(&'static self) -> &'static RecordedScreen {
@@ -540,6 +596,9 @@ impl Maker<'_> {
             hover: picture("hoverTexture"),
             tips: tips(&whole, "tips"),
             says: whole.get("says").map(|says| spans(says, WHITE)),
+            output: whole
+                .get("output")
+                .and_then(|row| Output::new(self.raw, row)),
             back: truth(&whole, "back"),
             hidden: truth(&whole, "hidden"),
             inactive: truth(&whole, "inactive"),
@@ -583,6 +642,7 @@ impl Maker<'_> {
                     behind: picture("yBarB"),
                     slider: picture("yBarF"),
                 },
+                "SceneWidget" => Kind::Scene,
                 "WidgetGroup" => Kind::Group,
                 "ProgressWidget" => Kind::Progress(picture("progressTexture")),
                 "LabelWidget" => Kind::Label {

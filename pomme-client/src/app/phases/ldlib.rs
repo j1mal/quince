@@ -3,15 +3,30 @@
 
 use std::time::Instant;
 
+use glam::{Vec2, Vec3, vec2};
 use pomme_item::ItemStack;
 
 use crate::app::phases::in_game::{ContainerScreen, GameState, OpenContainer};
 use crate::audio::AudioEngine;
 use crate::net::sender::PacketSender;
+use crate::position::BlockPos;
+use crate::renderer::chunk::atlas::AtlasRegion;
+use crate::renderer::chunk::block_lighter::LightLevels;
+use crate::renderer::chunk::mesh_source::MeshSource;
+use crate::renderer::entity_model::pack_normal;
+use crate::renderer::pipelines::custom_geometry::{
+    CustomQuad, CustomRender, CustomTexture, CustomVertex,
+};
 use crate::renderer::pipelines::menu_overlay::MenuElement;
+use crate::renderer::{EntityPreview, Renderer};
 use crate::ui::container::{ContainerInput, ContainerResult, DragState};
+use crate::ui::ldlib_screen::scene::{Eye, Scene};
 use crate::ui::ldlib_screen::{self, Message, Screen, State};
 use crate::ui::recorded_screen::Around;
+use crate::world::block::model::{BakedQuad, Direction};
+use crate::world::block::render_assets::{BlockRenderView, ModelSeed};
+use crate::world::block::synced;
+use crate::world::chunk::ChunkStore;
 
 pub enum Taken {
     Opened(Box<OpenContainer>),
@@ -52,7 +67,13 @@ pub fn take(game: &mut GameState, message: Message) -> Taken {
                 return Taken::Unknown(menu);
             };
             tracing::info!("The server opened LDLib menu {menu}");
-            Taken::Opened(Box::new(open(menu, screen, &data)))
+            let mut open = open(menu, screen, &data);
+            if let Some(state) = &mut open.ldlib {
+                let look = game.player.look_dir;
+                state.scene = Scene::seen(look.y_rot_deg(), look.x_rot_deg());
+                state.block = block;
+            }
+            Taken::Opened(Box::new(open))
         }
     }
 }
@@ -84,6 +105,202 @@ pub fn show(game: &mut GameState, open: OpenContainer) {
     game.inv_last_click = None;
     game.open_container = Some(open);
     game.sync_container_from_inventory();
+}
+
+/// Reads the machine's fields that the screen shows, and draws the machine
+/// where the screen has it.
+pub fn scene(
+    open: &mut OpenContainer,
+    chunks: &ChunkStore,
+    view: BlockRenderView<'_>,
+    renderer: &Renderer,
+) -> Option<EntityPreview> {
+    let (ContainerScreen::Ldlib(screen), Some(state)) = (open.screen, &mut open.ldlib) else {
+        return None;
+    };
+    let at = state.block?;
+    let block_at = |at: BlockPos| chunks.get_block_state(at.x, at.y, at.z);
+    let block = view.block_state_table().block_state_data(block_at(at)).id();
+    let nbt = chunks.block_entities.get(&at).map(|entity| &entity.nbt);
+    for field in screen.fields() {
+        if let Some(number) = nbt.and_then(|nbt| synced::number(block, nbt, field)) {
+            state.fields.insert(field.to_owned(), number);
+        }
+    }
+
+    let eye = state.scene.eye()?;
+    let mut quads = Vec::new();
+    let mut add = |by: Option<Direction>| {
+        let by = by.map_or([0; 3], |side| side.offset());
+        let at = BlockPos::new(at.x + by[0], at.y + by[1], at.z + by[2]);
+        let state = block_at(at);
+        let own = view.get_baked_model(state, ModelSeed::First);
+        let id = view.block_state_table().block_state_data(state).id();
+        let own = own.and_then(|model| {
+            let entity = chunks.block_entities.get(&at);
+            let placed = entity.and_then(|entity| synced::placed(id, &entity.nbt));
+            synced::quads(model, placed.as_ref())
+        });
+        let plain = || view.model_quads(state, ModelSeed::First);
+        let shown = match &own {
+            Some(own) => own.iter().collect(),
+            None => plain().unwrap_or_default(),
+        };
+        let tints = view.display_tints(state, &shown);
+        let from = glam::IVec3::from(by).as_vec3() - 0.5;
+        for quad in shown {
+            let tint = quad.tint_index.and_then(|index| tints.get(index as usize));
+            let tint = tint.copied().unwrap_or(0xFF_FFFF);
+            let region = renderer.uv_map().region(quad.texture);
+            let ghost = by != [0; 3];
+            push_block_quad(&mut quads, &eye, quad, region, (from, tint), ghost);
+        }
+    };
+    add(None);
+    // What is around it shines through, the farthest first.
+    let mut around = Direction::VALUES;
+    let far = |side: &Direction| eye.distance(side.step().as_vec3());
+    around.sort_by(|a, b| far(b).total_cmp(&far(a)));
+    around.into_iter().for_each(|side| add(Some(side)));
+
+    let scene = &state.scene;
+    if let Some(side) = scene.selected {
+        push_frame(&mut quads, &eye, side, 0.0, [0.0, 1.0, 0.0, 1.0]);
+    }
+    if let Some(side) = scene.hovered.filter(|_| scene.hovered != scene.selected) {
+        push_frame(&mut quads, &eye, side, 0.0, [1.0; 4]);
+    }
+    for (side, auto, mut color) in screen.outputs() {
+        let Some(side) = state.fields.get(side) else {
+            continue;
+        };
+        if state.fields.get(auto) != Some(&1) {
+            color[3] = 143.0 / 255.0;
+        }
+        push_frame(&mut quads, &eye, Direction::from_3d(*side), 1.0, color);
+    }
+    Some(EntityPreview {
+        rect: state.scene.rect?,
+        info: None,
+        blocks: Vec::new(),
+        quads,
+    })
+}
+
+/// How often a side is cut in each direction, as its picture is drawn without
+/// regard to how far its corners are.
+const CUTS: usize = 4;
+
+fn push_block_quad(
+    quads: &mut Vec<CustomQuad>,
+    eye: &Eye,
+    quad: &BakedQuad,
+    region: AtlasRegion,
+    (from, tint): (Vec3, u32),
+    ghost: bool,
+) {
+    let corners = quad.positions.map(|at| Vec3::from(at) + from);
+    let out = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
+    if !eye.sees(corners[0], out) {
+        return;
+    }
+    let shade = match quad.shade_face {
+        Some(Direction::Down) => 0.5,
+        Some(Direction::North | Direction::South) => 0.8,
+        Some(Direction::East | Direction::West) => 0.6,
+        _ => 1.0,
+    };
+    let [_, r, g, b] = tint.to_be_bytes();
+    let [r, g, b] = [r, g, b].map(|part| (f32::from(part) * shade) as u8);
+    let color = [r, g, b, if ghost { 110 } else { 255 }];
+    let render = match ghost {
+        true => CustomRender::Translucent,
+        false => CustomRender::Cutout,
+    };
+    let uvs = quad.uvs.map(|[u, v]| {
+        vec2(
+            region.u_min + (region.u_max - region.u_min) * u,
+            region.v_min + (region.v_max - region.v_min) * v,
+        )
+    });
+    let corner = |a: usize, b: usize| {
+        let (a, b) = (a as f32 / CUTS as f32, b as f32 / CUTS as f32);
+        let at = corners[0]
+            .lerp(corners[1], a)
+            .lerp(corners[3].lerp(corners[2], a), b);
+        let uv = uvs[0].lerp(uvs[1], a).lerp(uvs[3].lerp(uvs[2], a), b);
+        Some((eye.place(at)?, uv))
+    };
+    for a in 0..CUTS {
+        for b in 0..CUTS {
+            let part = [(a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1)];
+            let [Some(p), Some(q), Some(r), Some(s)] = part.map(|(a, b)| corner(a, b)) else {
+                continue;
+            };
+            quads.push(CustomQuad {
+                texture: CustomTexture::BlockAtlas,
+                render,
+                corners: [p, q, r, s].map(|(at, uv)| vertex(at, uv, color)),
+            });
+        }
+    }
+}
+
+/// `SceneWidget.drawFacingBorder`: a line around a side, `inner` pixels of the
+/// block further in than the outermost, seen through all else.
+fn push_frame(
+    quads: &mut Vec<CustomQuad>,
+    eye: &Eye,
+    side: Direction,
+    inner: f32,
+    color: [f32; 4],
+) {
+    let out = side.step().as_vec3();
+    let up = if side.axis() == 1 { Vec3::Z } else { Vec3::Y };
+    let across = up.cross(out);
+    let color = color.map(|part| (part * 255.0) as u8);
+    let (near, far) = (2.0 * inner, 16.0 - 2.0 * inner);
+    let lines = [
+        [near, near, far, near + 1.0],
+        [near, far - 1.0, far, far],
+        [near, near + 1.0, near + 1.0, far - 1.0],
+        [far - 1.0, near + 1.0, far, far - 1.0],
+    ];
+    for [x0, y0, x1, y1] in lines {
+        let corner = |(x, y): (f32, f32)| {
+            let at = out * 0.5 + across * (x / 16.0 - 0.5) + up * (y / 16.0 - 0.5);
+            // Before everything, whatever is nearer.
+            Some(eye.place(at)?.truncate().extend(FRONT))
+        };
+        let [Some(p), Some(q), Some(r), Some(s)] =
+            [(x0, y0), (x0, y1), (x1, y1), (x1, y0)].map(corner)
+        else {
+            continue;
+        };
+        // Both ways round, as it is seen from behind too.
+        for corners in [[p, q, r, s], [s, r, q, p]] {
+            quads.push(CustomQuad {
+                texture: CustomTexture::White,
+                render: CustomRender::Translucent,
+                corners: corners.map(|at| vertex(at, Vec2::splat(0.5), color)),
+            });
+        }
+    }
+}
+
+/// How far to the front a frame is, of the 1000 that `PictureInPicture` has.
+const FRONT: f32 = 900.0;
+
+fn vertex(at: Vec3, uv: Vec2, color: [u8; 4]) -> CustomVertex {
+    CustomVertex {
+        position: at.into(),
+        uv: uv.into(),
+        color,
+        // The shade is in the colour, so this looks to the light: up, which is
+        // less on a screen.
+        normal: pack_normal(Vec3::NEG_Y),
+        light: LightLevels::FULL_BRIGHT.lane(),
+    }
 }
 
 /// Draws the screen and sends what was pressed.

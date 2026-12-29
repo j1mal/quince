@@ -9,6 +9,7 @@ use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::write_varint;
 use serde_json::Value;
 
+use super::scene::Scene;
 use super::{Kind, Screen, Spans, Widget, spans};
 use crate::net::NetworkEvent;
 use crate::position::BlockPos;
@@ -119,6 +120,11 @@ pub struct State {
     pub(super) scrolled: HashMap<usize, f32>,
     /// The field that is typed into.
     pub(super) typing: Option<(usize, TextFieldState)>,
+    /// The machine whose screen it is, and how a page shows it.
+    pub block: Option<BlockPos>,
+    pub scene: Scene,
+    /// The numbers in the machine's fields that the screen shows.
+    pub fields: HashMap<String, i32>,
 }
 
 impl State {
@@ -152,6 +158,9 @@ impl State {
             open: None,
             scrolled: HashMap::new(),
             typing: None,
+            block: None,
+            scene: Scene::default(),
+            fields: HashMap::new(),
         }
     }
 
@@ -168,6 +177,8 @@ impl State {
         let outbox = std::mem::take(&mut self.outbox);
         let pressed = self.pressed;
         *self = Self {
+            block: self.block,
+            scene: self.scene.again(),
             before,
             outbox,
             pressed,
@@ -285,8 +296,19 @@ impl State {
 
     /// Tells the server that something was done with `widget`.
     pub(super) fn act(&mut self, menu: i32, widget: &Widget, about: u32, data: &[u8]) {
+        self.act_at(menu, &widget.path, about, data);
+    }
+
+    /// The same with the group that `widget` is in.
+    pub(super) fn act_above(&mut self, menu: i32, widget: &Widget, about: u32, data: &[u8]) {
+        if let Some((_, above)) = widget.path.split_last() {
+            self.act_at(menu, above, about, data);
+        }
+    }
+
+    fn act_at(&mut self, menu: i32, path: &[u32], about: u32, data: &[u8]) {
         let mut inner = Vec::new();
-        for &child in &widget.path {
+        for &child in path {
             write_varint(&mut inner, CHILD as u32);
             write_varint(&mut inner, child);
         }
@@ -314,6 +336,7 @@ impl Widget {
                 | Kind::NamedGroup
                 | Kind::CountedGroup
                 | Kind::Side(_)
+                | Kind::Scene
         )
     }
 }

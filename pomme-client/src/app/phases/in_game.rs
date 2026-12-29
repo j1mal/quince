@@ -5592,33 +5592,39 @@ pub fn update_game(
                     closing = super::recorded::send(&mut container.recorded, sender, &core.audio);
                     result
                 }
-                ContainerScreen::Ldlib(screen) => super::ldlib::build(
-                    &mut elements,
-                    (sw, sh, gs),
-                    core.input.cursor_pos(),
-                    &input,
-                    screen,
-                    &crate::ui::recorded_screen::Around {
-                        menu: container.id,
-                        player: (core.user.uuid, &core.user.username),
-                        registries: &game.registries,
-                        tags: game.recipe_book.item_tags(),
-                        advanced: core.menu.advanced_item_tooltips,
-                        control: core.input.ctrl_held(),
-                        wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
-                        typed: &text_events,
-                        width: &|t, s| gfx.renderer.menu_text_width(t, s),
-                        spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
-                        solid: &|_| false,
-                    },
-                    container,
-                    (
-                        &game.cursor_item,
-                        &mut game.inv_drag,
-                        &mut game.inv_last_click,
-                    ),
-                    (&connection.packet_tx, &core.audio),
-                ),
+                ContainerScreen::Ldlib(screen) => {
+                    let result = super::ldlib::build(
+                        &mut elements,
+                        (sw, sh, gs),
+                        core.input.cursor_pos(),
+                        &input,
+                        screen,
+                        &crate::ui::recorded_screen::Around {
+                            menu: container.id,
+                            player: (core.user.uuid, &core.user.username),
+                            registries: &game.registries,
+                            tags: game.recipe_book.item_tags(),
+                            advanced: core.menu.advanced_item_tooltips,
+                            control: core.input.ctrl_held(),
+                            wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
+                            typed: &text_events,
+                            width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
+                            solid: &|_| false,
+                        },
+                        container,
+                        (
+                            &game.cursor_item,
+                            &mut game.inv_drag,
+                            &mut game.inv_last_click,
+                        ),
+                        (&connection.packet_tx, &core.audio),
+                    );
+                    let view = game.block_registry.render_view();
+                    entity_preview =
+                        super::ldlib::scene(container, &game.chunk_store, view, &gfx.renderer);
+                    result
+                }
                 ContainerScreen::Merchant => {
                     let scroll = if bundle_scrolls { 0.0 } else { menu_scroll.1 };
                     let kind = container.click_kind(&game.recipe_book);

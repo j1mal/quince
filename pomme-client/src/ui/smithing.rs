@@ -304,7 +304,7 @@ fn armor_stand_preview(panel: &Panel, result: &ItemStack) -> EntityPreview {
             (x1 - x0) * s,
             (y1 - y0) * s,
         ],
-        info: EntityRenderInfo {
+        info: Some(EntityRenderInfo {
             entity_kind: pomme_registry::builtin::EntityKind::ArmorStand,
             body_y_rot_deg,
             head_x_rot_deg: 25.0,
@@ -321,7 +321,7 @@ fn armor_stand_preview(panel: &Panel, result: &ItemStack) -> EntityPreview {
             skip_cull: true,
             gui_pose: Some(gui_pose),
             ..EntityRenderInfo::default()
-        },
+        }),
         blocks: Vec::new(),
         quads: Vec::new(),
     }

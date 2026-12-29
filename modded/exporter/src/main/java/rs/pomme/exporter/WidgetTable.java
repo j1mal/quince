@@ -56,6 +56,8 @@ final class WidgetTable {
     private final Map<Object, JsonElement> texts = new java.util.IdentityHashMap<>();
     /** The buttons that lead to the page before. */
     private final Set<Object> backs = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** Buttons and labels for the side a machine puts out at. */
+    private final Map<Object, JsonObject> outputs = new java.util.IdentityHashMap<>();
     private Class<?> widget;
     private Class<?> group;
     private Class<?> picture;
@@ -114,6 +116,7 @@ final class WidgetTable {
                 }
                 texts.clear();
                 backs.clear();
+                outputs.clear();
                 names.addProperty(entry.name(), trees.computeIfAbsent(row, tree -> trees.size()));
             } catch (Throwable e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -292,6 +295,9 @@ final class WidgetTable {
         if (texts.containsKey(from)) {
             row.add("says", texts.get(from));
         }
+        if (outputs.containsKey(from)) {
+            row.add("output", outputs.get(from));
+        }
         flag(row, "back", backs.contains(from));
         // A scrolled group hides what is out of its sight.
         flag(row, "hidden", !(boolean) widget.getMethod("isVisible").invoke(from) && held(held(from, "parent"), "scrollYOffset") == null);
@@ -334,6 +340,13 @@ final class WidgetTable {
             backs.add(held(from, "backButton"));
             texts.put(held(from, "menuButton"), new com.google.gson.JsonPrimitive("+"));
         }
+        // The page's name, which its own class asks for as it is drawn.
+        Object page = held(from, "titleBar") == null ? null : held(from, "currentPage");
+        if (page != null) {
+            JsonObject title = Component.Serializer.toJsonTree(((Component) call(page, "getTitle")).copy().withStyle(net.minecraft.ChatFormatting.BLACK)).getAsJsonObject();
+            texts.put(held(held(from, "titleBar"), "tabTitle"), title);
+        }
+        outputs(from);
         Object side = held(from, "configurator");
         Object view = held(from, "view");
         if (side != null && group.isInstance(view)) {
@@ -357,6 +370,41 @@ final class WidgetTable {
                 ResourceLocation name = (ResourceLocation) held(modes[i], "registryName");
                 texts.put(inside.get(2 * i + 1), Component.Serializer.toJsonTree(Component.translatable(name.toLanguageKey())));
             }
+        }
+    }
+
+    /** Finds what shows, on the page of a machine's sides, where it puts items and fluids. */
+    private void outputs(Object from) {
+        if (!(held(from, "configHandlers") instanceof Object[] handlers)) {
+            return;
+        }
+        for (Object handler : handlers) {
+            Object button = held(handler, "ioModeButton");
+            if (button == null) {
+                continue;
+            }
+            boolean fluids = handler.getClass().getSimpleName().contains("Fluid");
+            JsonObject row = new JsonObject();
+            row.addProperty("side", fluids ? "outputFacingFluids" : "outputFacingItems");
+            row.addProperty("auto", fluids ? "autoOutputFluids" : "autoOutputItems");
+            // Its label is of a class inside the handler's.
+            for (Object child : (List<?>) held(from, "widgets")) {
+                if (held(child, "this$0") == handler) {
+                    outputs.put(child, row);
+                }
+            }
+            JsonObject own = row.deepCopy();
+            own.addProperty("tips", fluids ? "gtceu.gui.fluid_auto_output" : "gtceu.gui.item_auto_output");
+            JsonArray looks = new JsonArray();
+            for (String look : List.of("TEXTURE_OFF", "TEXTURE_OUTPUT", "TEXTURE_AUTO")) {
+                try {
+                    looks.add(value(read(handler.getClass().getDeclaredField(look), null), 0));
+                } catch (NoSuchFieldException e) {
+                    warn.accept("no " + look + " in " + handler.getClass());
+                }
+            }
+            own.add("looks", looks);
+            outputs.put(button, own);
         }
     }
 
