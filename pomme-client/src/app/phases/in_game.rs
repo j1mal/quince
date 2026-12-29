@@ -5197,6 +5197,7 @@ pub fn update_game(
         let cursor = core.input.cursor_pos();
         let raw_left = core.input.left_just_pressed();
         let raw_right = core.input.right_just_pressed();
+        super::recorded::close_book(game, &connection.packet_tx);
         let recipe_context = if game.inventory_open {
             Some((
                 crate::ui::recipe_book::RecipeBookScreenSpec::player(0),
@@ -5217,6 +5218,9 @@ pub fn update_game(
                         ),
                         container.slots.clone(),
                     )),
+                    ContainerScreen::Recorded(screen) => {
+                        super::recorded::recipe_book(container, screen, game.player.game_mode)
+                    }
                     _ => None,
                 })
         };
@@ -5565,6 +5569,7 @@ pub fn update_game(
                             wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
                             typed: &text_events,
                             width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            moved: main_x_offset,
                             spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
                             solid: &|item| {
                                 gfx.renderer.render_assets().get_item_model(item).is_some()

@@ -24,6 +24,7 @@
       }
     }
   },
+  "recipe_book": { "aether:accessories": { "button": [142, 61], "closed": true } },
   "slot_eyes": {
     "aether:accessories": {
       "texture": "curios:textures/gui/inventory.png",

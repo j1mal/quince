@@ -574,7 +574,8 @@ pub fn resolve_gesture(
     last_click: &mut Option<(u16, Instant)>,
 ) -> (Vec<ClickOperation>, bool) {
     let carrying = cursor_item.is_present();
-    let outside = !panel.contains(cursor);
+    // Forge has mods' slots beside the panel; pressing one is not outside.
+    let outside = hovered.is_none() && !panel.contains(cursor);
     let mut ops = resolve_key_ops(input, hovered, slots, cursor_item);
 
     if let Some(active) = drag {

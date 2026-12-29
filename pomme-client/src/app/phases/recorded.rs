@@ -1,6 +1,7 @@
 //! What a recorded screen has to do with the world around it: the block or
 //! entity its menu belongs to, and what its buttons send.
 
+use pomme_item::ItemStack;
 use pomme_item::components::CustomData;
 use pomme_protocol::codec::Reader;
 use simdnbt::owned::{NbtCompound, NbtTag};
@@ -12,9 +13,10 @@ use crate::player::interaction::HitResult;
 use crate::position::BlockPos;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
 use crate::ui::container::{ContainerInput, Panel};
+use crate::ui::recipe_book::RecipeBookScreenSpec;
 use crate::ui::recorded_screen::links::{self, Leads, State as Links};
 use crate::ui::recorded_screen::{
-    ChoiceTools, Fact, OfferList, Place, SlotEyes, State, UpgradePanel, stock,
+    ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, UpgradePanel, stock,
 };
 
 /// How far from the player a menu's block may be.
@@ -33,6 +35,7 @@ pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
     // A plain screen has its slots where the player would stand.
     let recorded = crate::ui::recorded_screen::of_menu(menu).is_some();
     state.player = crate::compat::player_in_menu(menu).filter(|_| recorded);
+    state.book = crate::compat::menu_book(menu).filter(|_| recorded);
     state.offers = OfferList::of_menu(menu).filter(|_| recorded).into();
     let first = Reader::new(data).block_pos().ok();
     let named = first.map(|(x, y, z)| BlockPos::new(x, y, z)).filter(|at| {
@@ -50,6 +53,35 @@ pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
         game.block_registry.block_state_data(block).id().to_owned()
     });
     state
+}
+
+/// Closes the recipe book as a screen opens that wants it closed.
+pub fn close_book(game: &mut GameState, sender: &PacketSender) {
+    let container = game.open_container.as_mut();
+    let book = container.and_then(|container| container.recorded.book.as_mut());
+    if book.is_some_and(|book| std::mem::take(&mut book.closed)) {
+        game.recipe_book_ui.close(&mut game.recipe_book, sender);
+    }
+}
+
+/// The recipe book beside the open screen, if it has one, and the menu's
+/// slots for it.
+pub fn recipe_book(
+    container: &OpenContainer,
+    screen: &RecordedScreen,
+    game_mode: u8,
+) -> Option<(RecipeBookScreenSpec, Vec<ItemStack>)> {
+    let book = container.recorded.book?;
+    if book.survival && crate::player::is_creative(game_mode) {
+        return None;
+    }
+    let [toggle_x, toggle_y] = book.button;
+    let mut spec = RecipeBookScreenSpec::player(container.id);
+    (spec.toggle_x, spec.toggle_y) = (toggle_x, toggle_y);
+    spec.panel_w = container.recorded.shown(screen).width();
+    spec.grid_x = screen.slot_x(1)?;
+    spec.alone = book.alone;
+    Some((spec, container.slots.clone()))
 }
 
 /// Has the open recorded screen look as the world and its menu say.

@@ -81,6 +81,8 @@ final class ClientExport {
             if ("screens".equals(System.getProperty("pomme.export.only"))) {
                 export.screens.save = export::saveScreens;
             }
+            // The recipes need no menu opened.
+            export.toured = "recipes".equals(System.getProperty("pomme.export.only"));
             MinecraftForge.EVENT_BUS.addListener(export::tick);
             MinecraftForge.EVENT_BUS.addListener(export::chat);
             MinecraftForge.EVENT_BUS.addListener(ClientExport::draw);
@@ -180,6 +182,13 @@ final class ClientExport {
                 }
                 Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, screens only", out);
+                game.stop();
+                return;
+            }
+            if ("recipes".equals(System.getProperty("pomme.export.only"))) {
+                RecipeCapture.write(game, out.resolve("recipes.json"), warnings::add, vanilla);
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, recipes only", out);
                 game.stop();
                 return;
             }

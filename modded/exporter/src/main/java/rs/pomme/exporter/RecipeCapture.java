@@ -27,6 +27,11 @@ import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.CookingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeType;
 
 /**
  * Records every recipe the pack's JEI can show: its category, its slots and what the category
@@ -102,9 +107,49 @@ public final class RecipeCapture implements IModPlugin {
             ClientExport.JSON.toJson(categories, out);
             list(out, "ingredients", ingredients);
             list(out, "drawings", drawings);
+            out.write(",\"book\":");
+            ClientExport.JSON.toJson(book(), out);
             out.write("}");
         }
         ExporterMod.LOG.info("Captured {} recipes in {} categories", count, categories.size());
+    }
+
+    /** The recipes a recipe book has, by name: its tab, a number of 26's recipe_book_category, and its group. */
+    private JsonObject book() {
+        JsonObject rows = new JsonObject();
+        for (Recipe<?> recipe : game.level.getRecipeManager().getRecipes()) {
+            int tab = tab(recipe);
+            if (tab < 0 || recipe.isSpecial() || recipe.isIncomplete()) {
+                continue;
+            }
+            JsonArray row = new JsonArray();
+            row.add(tab);
+            row.add(recipe.getGroup());
+            rows.add(recipe.getId().toString(), row);
+        }
+        return rows;
+    }
+
+    private static int tab(Recipe<?> recipe) {
+        if (recipe instanceof CraftingRecipe crafting && recipe.getType() == RecipeType.CRAFTING) {
+            return switch (crafting.category()) {
+                case BUILDING -> 0;
+                case REDSTONE -> 1;
+                case EQUIPMENT -> 2;
+                case MISC -> 3;
+            };
+        }
+        if (!(recipe instanceof AbstractCookingRecipe cooking)) {
+            return -1;
+        }
+        int kind = cooking.category().ordinal();
+        if (recipe.getType() == RecipeType.SMELTING) {
+            return 4 + kind;
+        }
+        if (recipe.getType() == RecipeType.BLASTING) {
+            return cooking.category() == CookingBookCategory.BLOCKS ? 7 : 8;
+        }
+        return recipe.getType() == RecipeType.SMOKING ? 9 : -1;
     }
 
     private static void list(Writer out, String name, Map<String, Integer> rows) throws IOException {

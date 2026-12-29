@@ -15,6 +15,9 @@
     "curios:curios_container_v2": [26, 8, 49, 70],
     "curios:curios_container": [26, 8, 49, 70]
   },
+  "recipe_book": {
+    "curios:curios_container_v2": { "button": [104, 61], "alone": true, "survival": true }
+  },
   "slot_eyes": {
     "curios:curios_container_v2": {
       "texture": "curios:textures/gui/inventory_revamp.png",

@@ -348,6 +348,10 @@ impl PartialEq for RecordedScreen {
 impl Eq for RecordedScreen {}
 
 impl RecordedScreen {
+    pub fn slot_x(&self, num: usize) -> Option<f32> {
+        self.slots.get(num).map(|slot| slot.x)
+    }
+
     pub fn width(&self) -> f32 {
         self.width
     }
@@ -771,6 +775,8 @@ pub struct Around<'a> {
     pub typed: &'a [TextInputEvent],
     pub width: &'a dyn Fn(&str, f32) -> f32,
     pub spans_width: &'a dyn Fn(&[crate::ui::text::TextSpan], f32) -> f32,
+    /// How far to the right a recipe book moves the screen.
+    pub moved: f32,
     /// Whether the item of that name has a model for an icon, not a picture.
     pub solid: &'a dyn Fn(&str) -> bool,
 }
@@ -795,7 +801,8 @@ pub fn build(
 ) -> ContainerResult {
     let kind = ContainerKind::Recorded(screen);
     let shown = state.shown(screen);
-    let panel = push_backdrop(elements, screen_w, screen_h, gs, shown.width, shown.height);
+    let mut panel = push_backdrop(elements, screen_w, screen_h, gs, shown.width, shown.height);
+    panel.ox += around.moved * panel.scale;
     let mut view = View {
         elements,
         panel: &panel,
@@ -910,6 +917,7 @@ pub fn build(
     elements.extend(above);
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
     let named = hovered.filter(|&at| slots.get(usize::from(at)).is_none_or(ItemStack::is_empty));
+    let covered = tooltip.is_some();
     let tooltip = tooltip.or_else(|| state.eyes.name(named?.into()));
     if let Some(lines) = tooltip.filter(|_| cursor_item.is_empty()) {
         common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
@@ -933,6 +941,13 @@ pub fn build(
         drag,
         last_click,
     );
+    // A window beside the main one is part of the screen.
+    let mut images = shown.images.iter();
+    result.clicked_outside &= !images.any(|image| panel.holds(cursor, image.rect));
+    if covered {
+        // What is said of it hides what would be of the item.
+        result.hovered = None;
+    }
     pointer |= result.pointer;
     result.pointer = pointer;
     result

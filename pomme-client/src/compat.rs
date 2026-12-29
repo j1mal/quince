@@ -86,6 +86,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/distraction_free_recipes.json"),
     ),
     (
+        "recipeessentials",
+        include_str!("../../modded/compat/recipeessentials.json"),
+    ),
+    (
         "elytraslot",
         include_str!("../../modded/compat/elytraslot.json"),
     ),
@@ -253,6 +257,41 @@ static PLAYERS: LazyLock<HashMap<String, [f32; 4]>> = LazyLock::new(|| {
 /// Where the menu type `menu` shows the player.
 pub fn player_in_menu(menu: &str) -> Option<[f32; 4]> {
     PLAYERS.get(menu).copied()
+}
+
+/// The recipe book a mod's menu has, by the menu's name.
+static BOOKS: LazyLock<HashMap<String, MenuBook>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        recipe_book: HashMap<String, MenuBook>,
+    }
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.recipe_book)
+        .collect()
+});
+
+/// A recipe book for the four crafting slots a menu starts with.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MenuBook {
+    /// Where the button for it is.
+    pub button: [f32; 2],
+    /// It hides the screen while open.
+    #[serde(default)]
+    pub alone: bool,
+    /// It is closed when the screen opens.
+    #[serde(default)]
+    pub closed: bool,
+    /// Not in creative mode.
+    #[serde(default)]
+    pub survival: bool,
+}
+
+pub fn menu_book(menu: &str) -> Option<MenuBook> {
+    BOOKS.get(menu).copied()
 }
 
 /// Mods' items whose use does on the client what one of our keys does, such as

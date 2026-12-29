@@ -4,6 +4,8 @@
 //! be read with every mod's reader at hand. A recipe's number, which the native
 //! book goes by, is its place in that table.
 
+use std::sync::LazyLock;
+
 use pomme_item::ItemStackData;
 use pomme_registry::builtin::DataComponentKind;
 use pomme_protocol::codec::{DecodeResult, Reader};
@@ -18,6 +20,7 @@ use crate::recipe::{
 };
 use crate::recipe_table::{self, RecipeTable, Role};
 use crate::ui::creative_tab_data::BUILDING_BLOCKS_ITEMS;
+use crate::ui::pack_tooltips;
 
 /// The channel the translation hands these packets on by, which no native
 /// packet stands for.
@@ -72,6 +75,9 @@ pub(super) fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
             })))
         }
     };
+    if let Err(error) = &read {
+        tracing::warn!("A packet of recipes can't be read: {error:?}");
+    }
     Some(read.map_err(|error| format!("{error:?}")))
 }
 
@@ -116,31 +122,82 @@ fn names(reader: &mut Reader<'_>) -> DecodeResult<Vec<String>> {
     Ok(names)
 }
 
+/// The section `whole_recipe_book` of a mod's file: the book has every recipe
+/// from the start, and the server tells of none.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Whole {
+    /// Those there is enough for come first, then the ones used most.
+    craftable_first: bool,
+}
+
+static WHOLE: LazyLock<Option<Whole>> =
+    LazyLock::new(|| pack_tooltips::section("whole_recipe_book"));
+
+/// Sorts the buttons `shown` as the pack's mods do, if any does. `of` tells
+/// whether one of a button's recipes can be made, and which they are.
+pub fn best_first<I: Iterator<Item = u32>>(
+    shown: &mut [usize],
+    book: &RecipeBookState,
+    of: impl Fn(usize) -> (bool, I),
+) {
+    let whole = pomme_modpack::active().and(WHOLE.as_ref());
+    if !whole.is_some_and(|whole| whole.craftable_first) {
+        return;
+    }
+    shown.sort_by_cached_key(|&index| {
+        let (craftable, recipes) = of(index);
+        let placed = |id| book.placed.get(&id).copied().unwrap_or(0);
+        std::cmp::Reverse(match craftable {
+            true => 1000,
+            false => recipes.map(placed).fold(0, u32::saturating_add),
+        })
+    });
+}
+
 /// What the server said before the table was read.
 #[derive(Default)]
-pub struct Waiting(Vec<Unlocked>);
+pub struct Waiting {
+    told: Vec<Unlocked>,
+    /// Every recipe is in the book, or needn't be.
+    whole: bool,
+}
 
 impl Waiting {
     pub fn push(&mut self, unlocked: Unlocked) {
         if matches!(unlocked.what, What::All(_)) {
-            self.0.clear();
+            self.told.clear();
         }
-        let named: usize = self.0.iter().map(|all| all.names.len() + 1).sum();
+        let named: usize = self.told.iter().map(|all| all.names.len() + 1).sum();
         if named < MAX_RECIPES {
-            self.0.push(unlocked);
+            self.told.push(unlocked);
         }
     }
 
     /// Puts them in the book once the table is there; the new ones are for a
     /// toast.
     pub fn apply(&mut self, book: &mut RecipeBookState) -> Vec<RecipeDisplay> {
-        if self.0.is_empty() {
+        if pomme_modpack::active().is_none() || (self.whole && self.told.is_empty()) {
+            return Vec::new();
+        }
+        let whole = WHOLE.is_some();
+        if !whole && self.told.is_empty() {
             return Vec::new();
         }
         let Some(table) = recipe_table::get() else {
             return Vec::new();
         };
-        let all = std::mem::take(&mut self.0).into_iter();
+        if !std::mem::replace(&mut self.whole, true) && whole {
+            let entries = table.for_books().filter_map(|place| {
+                Some(RecipeBookAddEntry {
+                    contents: entry(table, place)?,
+                    highlight: false,
+                    notification: false,
+                })
+            });
+            book.apply_add(entries.collect(), true);
+        }
+        let all = std::mem::take(&mut self.told).into_iter();
         all.flat_map(|unlocked| unlocked.apply(table, book)).collect()
     }
 }
@@ -234,11 +291,12 @@ fn entry(table: &RecipeTable, place: u32) -> Option<RecipeBookEntry> {
         "minecraft:smoking" => (smelted(ItemKind::Smoker, 100), 9),
         _ => return None,
     };
+    let (category, group) = recipe.book.unwrap_or((tab, None));
     Some(RecipeBookEntry {
         id: place,
         display,
-        group: None,
-        category: tab,
+        group,
+        category,
         crafting_requirements: Some(needs),
     })
 }

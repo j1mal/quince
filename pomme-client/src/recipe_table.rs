@@ -62,6 +62,8 @@ pub struct RecipeTable {
     places: Vec<(u32, u32)>,
     /// The places of those with a name.
     names: HashMap<String, u32>,
+    /// What the pack says of its recipe books; empty if nothing.
+    book: HashMap<String, (u32, Option<u32>)>,
     /// The recipes an item comes out of and goes into, places in `places`.
     made_by: HashMap<ItemKind, Vec<u32>>,
     used_by: HashMap<ItemKind, Vec<u32>>,
@@ -88,6 +90,8 @@ pub struct Category {
 pub struct Recipe {
     /// What the server calls it.
     name: Option<String>,
+    /// Its tab in the recipe book, and the group it shares a button with.
+    pub book: Option<(u32, Option<u32>)>,
     drawing: u32,
     pub slots: Vec<Slot>,
 }
@@ -136,6 +140,9 @@ struct Raw {
     categories: Vec<RawCategory>,
     ingredients: Vec<Vec<RawIngredient>>,
     drawings: Vec<Drawing>,
+    /// The recipes a recipe book has, by name: their tab and group.
+    #[serde(default)]
+    book: HashMap<String, (u32, String)>,
 }
 
 /// Its place, role and ingredients.
@@ -157,6 +164,17 @@ enum RawIngredient {
     Item(String, i32),
     Tagged(String, i32, String),
     Other { name: String },
+}
+
+/// The same with a number for each group, the empty one being none.
+fn grouped(book: HashMap<String, (u32, String)>) -> HashMap<String, (u32, Option<u32>)> {
+    let mut numbers: HashMap<String, u32> = HashMap::new();
+    let rows = book.into_iter().map(|(name, (tab, group))| {
+        let next = numbers.len() as u32;
+        let group = (!group.is_empty()).then(|| *numbers.entry(group).or_insert(next));
+        (name, (tab, group))
+    });
+    rows.collect()
 }
 
 /// What 1.20.1 calls the item `name`.
@@ -204,6 +222,7 @@ impl RecipeTable {
             drawings: raw.drawings,
             places: Vec::new(),
             names: HashMap::new(),
+            book: grouped(raw.book),
             made_by: HashMap::new(),
             used_by: HashMap::new(),
             items: Vec::new(),
@@ -269,6 +288,7 @@ impl RecipeTable {
                 }
             }
             recipes.push(Recipe {
+                book: name.as_ref().and_then(|name| self.book.get(name).copied()),
                 name,
                 drawing,
                 slots: known,
@@ -330,6 +350,18 @@ impl RecipeTable {
 
     pub fn name_of(&self, place: u32) -> Option<&str> {
         self.recipe(place)?.name.as_deref()
+    }
+
+    /// Those a recipe book can have. Without the pack's word on it, all but
+    /// JEI's own.
+    pub fn for_books(&self) -> impl Iterator<Item = u32> + '_ {
+        let all = (0..self.places.len() as u32).filter_map(|place| Some((place, self.recipe(place)?)));
+        let listed = all.filter(|(_, recipe)| match (&recipe.name, self.book.is_empty()) {
+            (Some(name), true) => !name.contains(":jei."),
+            (Some(_), false) => recipe.book.is_some(),
+            (None, _) => false,
+        });
+        listed.map(|(place, _)| place)
     }
 
     /// The recipe at `place`, with its category's id.

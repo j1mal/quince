@@ -197,7 +197,9 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   `minecraft:constant` tints of their item definitions.
 - `biome_colours.json`: the mods' own biome colours by number, each `{biome: "#rrggbb"}`, taken at one place of each biome.
 - `recipes.json`, for the recipe viewer: every recipe category the pack's own viewer shows, with each
-  recipe's size and its inputs and outputs in place. Read by `recipe_table.rs`.
+  recipe's size and its inputs and outputs in place. Read by `recipe_table.rs`. `book` has the ones a
+  recipe book can show, by name: `[tab, group]`, the tab a number of 26's `recipe_book_category`.
+  Without it the tabs are guessed.
 - `entities/entities.json`, by type: `width`, `height`, `category`, `living`,
   `eye_height`, and for one that draws something `file`, `idle_frames`,
   `idle_ticks`, `walk_frames`, `walk_length` and `parts`, each `{"texture",

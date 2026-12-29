@@ -118,6 +118,8 @@ pub struct State {
     pub offers: offers::State,
     pub block: Option<BlockPos>,
     pub entity: Option<i32>,
+    /// The recipe book it has.
+    pub book: Option<crate::compat::MenuBook>,
     /// Where the player is shown.
     pub player: Option<[f32; 4]>,
     /// The same in this frame's pixels, and how large a pixel is.
