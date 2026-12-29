@@ -9,16 +9,26 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.IdMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.StateHolder;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * What LDLib's block entities (GregTech's machines and pipes) send of themselves. Its messages
@@ -28,6 +38,8 @@ import net.minecraft.world.level.block.state.properties.Property;
 final class SyncTable {
     private static final String LIBRARY = "com.lowdragmc.lowdraglib.syncdata.";
     private static final String MACHINE = "com.gregtechceu.gtceu.api.machine.MachineDefinition";
+
+    private static final String GREGTECH = "com.gregtechceu.gtceu.api.";
 
     /** More than any machine's model uses. */
     private static final int TINTS = 16;
@@ -76,6 +88,9 @@ final class SyncTable {
             table.add("looks", looks());
             machines(blocks, table);
             table.add("colors", colors(blocks));
+            table.add("machines", kinds(blocks));
+            pipes(blocks, table);
+            items(table);
         } catch (ClassNotFoundException e) {
             // LDLib without GregTech.
         } catch (Throwable e) {
@@ -169,6 +184,115 @@ final class SyncTable {
             }
         }
         return result;
+    }
+
+    /** By block, where a machine can face and what tools do with it. */
+    private static JsonObject kinds(List<Export.BlockEntry> blocks) throws ReflectiveOperationException {
+        Class<?> machine = Class.forName(GREGTECH + "block.IMachineBlock");
+        JsonObject result = new JsonObject();
+        for (Export.BlockEntry entry : blocks) {
+            if (!machine.isInstance(entry.block())) {
+                continue;
+            }
+            Object definition = machine.getMethod("getDefinition").invoke(entry.block());
+            Class<?> type = definition.getClass();
+            JsonObject row = new JsonObject();
+            row.addProperty("faces", String.valueOf(type.getMethod("getRotationState").invoke(definition)).toLowerCase(Locale.ROOT));
+            if ((boolean) type.getMethod("isAllowExtendedFacing").invoke(definition)) {
+                row.addProperty("spins", true);
+            }
+            result.add(entry.name(), row);
+        }
+        return result;
+    }
+
+    /** By block, a pipe's kind, its tool, its icons and the boxes of its middle and of each arm. */
+    private void pipes(List<Export.BlockEntry> blocks, JsonObject table) throws ReflectiveOperationException {
+        Class<?> pipe = Class.forName(GREGTECH + "block.PipeBlock");
+        Class<?> placed = Class.forName(GREGTECH + "blockentity.PipeBlockEntity");
+        Field boxes = pipe.getDeclaredField("shapes");
+        boxes.setAccessible(true);
+        Method kind = Class.forName(GREGTECH + "pipenet.IPipeType").getMethod("type");
+        Map<JsonObject, Integer> shapes = new LinkedHashMap<>();
+        JsonObject result = new JsonObject();
+        for (Export.BlockEntry entry : blocks) {
+            if (!pipe.isInstance(entry.block())) {
+                continue;
+            }
+            try {
+                BlockEntity made = ((EntityBlock) entry.block()).newBlockEntity(BlockPos.ZERO, entry.states().get(0));
+                JsonObject row = new JsonObject();
+                row.addProperty("kind", kind.invoke(pipe.getField("pipeType").get(entry.block())).toString());
+                row.addProperty("tool", toolName(placed.getMethod("getPipeTuneTool").invoke(made)));
+                row.addProperty("blocks", (boolean) placed.getMethod("canHaveBlockedFaces").invoke(made));
+                Method icon = placed.getMethod("getPipeTexture", boolean.class);
+                row.addProperty("joined_icon", image(icon.invoke(made, true)));
+                row.addProperty("free_icon", image(icon.invoke(made, false)));
+                JsonObject shape = new JsonObject();
+                for (Map.Entry<?, ?> part : ((Map<?, ?>) boxes.get(entry.block())).entrySet()) {
+                    String side = part.getKey() == null ? "middle" : part.getKey().toString();
+                    JsonArray list = new JsonArray();
+                    ((VoxelShape) part.getValue()).toAabbs().forEach(box -> {
+                        JsonArray numbers = new JsonArray();
+                        for (double number : new double[] {box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ}) {
+                            numbers.add(number);
+                        }
+                        list.add(numbers);
+                    });
+                    shape.add(side, list);
+                }
+                row.addProperty("shape", shapes.computeIfAbsent(shape, it -> shapes.size()));
+                result.add(entry.name(), row);
+            } catch (Throwable e) {
+                warn.accept(entry.name() + ": pipe: " + e);
+            }
+        }
+        table.add("pipes", result);
+        JsonArray list = new JsonArray();
+        shapes.keySet().forEach(list::add);
+        table.add("pipe_shapes", list);
+    }
+
+    /** What the items that are tools are, and those that go on a side of a block as a cover. */
+    private void items(JsonObject table) throws ReflectiveOperationException {
+        Method types = Class.forName(GREGTECH + "item.tool.ToolHelper").getMethod("getToolTypes", ItemStack.class);
+        Method cover = Class.forName("com.gregtechceu.gtceu.common.item.CoverPlaceBehavior")
+                .getMethod("isCoverBehaviorItem", ItemStack.class, BooleanSupplier.class, Predicate.class);
+        BooleanSupplier covered = () -> true;
+        Predicate<Object> fits = any -> true;
+        JsonObject tools = new JsonObject();
+        JsonArray covers = new JsonArray();
+        for (Item item : BuiltInRegistries.ITEM) {
+            String name = BuiltInRegistries.ITEM.getKey(item).toString();
+            try {
+                ItemStack stack = new ItemStack(item);
+                TreeSet<String> own = new TreeSet<>();
+                for (Object type : (Set<?>) types.invoke(null, stack)) {
+                    own.add(toolName(type));
+                }
+                if (!own.isEmpty()) {
+                    tools.add(name, strings(List.copyOf(own)));
+                }
+                if ((boolean) cover.invoke(null, stack, covered, fits)) {
+                    covers.add(name);
+                }
+            } catch (Throwable e) {
+                warn.accept(name + ": kinds of tool: " + e);
+            }
+        }
+        table.add("tools", tools);
+        table.add("cover_items", covers);
+    }
+
+    private static String toolName(Object type) throws ReflectiveOperationException {
+        return (String) type.getClass().getField("name").get(type);
+    }
+
+    /** The image of one of LDLib's textures, as an atlas names it. */
+    private static String image(Object texture) throws ReflectiveOperationException {
+        ResourceLocation at = (ResourceLocation) texture.getClass().getField("imageLocation").get(texture);
+        String path = at.getPath().replaceFirst("^textures/", "").replaceFirst("\\.png$", "");
+        return at.getNamespace() + ":" + path;
     }
 
     @SuppressWarnings("unchecked")
