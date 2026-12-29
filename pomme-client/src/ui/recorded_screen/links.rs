@@ -24,7 +24,6 @@ pub const INVENTORY: &str = "inventory";
 const SLIDE_MS: f32 = 180.0;
 
 #[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Row {
     /// Where it is on each screen that has it.
     at: HashMap<String, [f32; 4]>,

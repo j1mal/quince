@@ -2993,6 +2993,12 @@ fn build_item_list(
         && !game.player.effects.is_empty()
         && crate::ui::pack_hud::lists_effects();
     let panel_w = panel_w + if effects { 60.0 } else { 0.0 };
+    // The recipe book moves the inventory to the right.
+    let moved = game.inventory_open.then(|| {
+        let kind = crate::recipe::RecipeBookType::Crafting;
+        crate::ui::recipe_book::main_x_offset(&game.recipe_book, kind, sw, gs)
+    });
+    let panel_w = panel_w + 2.0 * moved.unwrap_or_default();
     let keys = !game.wants_text_input();
     // The slot under the pointer in the last frame.
     if keys && let Some((_, slot, _)) = game.bundle_hovered {

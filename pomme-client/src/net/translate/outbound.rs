@@ -86,6 +86,11 @@ impl Translation {
             return Vec::new();
         };
         let old = ids.outbound.get(id as usize).copied().flatten();
+        if let Some(frames) = self.modded.as_ref().and_then(|m| {
+            m.recipe_book(id, old?, &frame[pos..])
+        }) {
+            return frames;
+        }
         if let (Some(items), Some(old)) = (&ids.items, old)
             && id == items.set_creative_mode_slot_id
         {

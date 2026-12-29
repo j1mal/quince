@@ -516,6 +516,7 @@ impl Translation {
         if let Some(frame) = self.modded.as_ref().and_then(|m| {
             m.forge_message(wire_id, &raw[id_end..], &mut state.menu_data)
                 .or_else(|| m.trading_post(wire_id, &raw[id_end..], state))
+                .or_else(|| m.unlocked_recipes(wire_id, &raw[id_end..]))
         }) {
             return self.translate_game_frame_with_state(frame.into_boxed_slice(), state);
         }

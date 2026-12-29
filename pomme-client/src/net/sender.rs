@@ -88,7 +88,7 @@ impl PacketSender {
         recipe_display_id: RecipeDisplayId,
         use_max_items: bool,
     ) -> bool {
-        if crate::version::session_protocol() < 768 {
+        if crate::version::session_protocol() < 768 && pomme_modpack::active().is_none() {
             tracing::warn!(
                 protocol = crate::version::session_protocol(),
                 "recipe placement is unavailable on pre-1.21.2 recipe protocol"
@@ -122,7 +122,7 @@ impl PacketSender {
     }
 
     pub fn recipe_book_seen_recipe(&self, recipe_display_id: RecipeDisplayId) -> bool {
-        if crate::version::session_protocol() < 768 {
+        if crate::version::session_protocol() < 768 && pomme_modpack::active().is_none() {
             tracing::warn!(
                 protocol = crate::version::session_protocol(),
                 "recipe-book seen action is unavailable on pre-1.21.2 recipe protocol"

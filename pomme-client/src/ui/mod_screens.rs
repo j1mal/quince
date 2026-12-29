@@ -30,6 +30,7 @@ pub struct ModScreens {
     pub quests_open: bool,
     pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,
+    pub old_recipes: crate::net::old_recipes::Waiting,
     pub dialogue: Option<super::dialogue::Conversation>,
     /// Over the open menu that it shows.
     pub waystones: Option<Waystones>,

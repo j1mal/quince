@@ -3471,6 +3471,9 @@ impl AppCore {
                 NetworkEvent::RecipeBookSettings(settings) => {
                     game.recipe_book.apply_settings(settings);
                 }
+                NetworkEvent::OldRecipes(unlocked) => {
+                    game.mod_screens.old_recipes.push(*unlocked);
+                }
                 NetworkEvent::RecipeData(data) => {
                     game.recipe_book.data = data;
                 }
@@ -5279,6 +5282,11 @@ impl AppCore {
             jumpable: game.jumpable_vehicle().is_some(),
         });
         let extra_boxes = game.collidable_player_boxes();
+        let toasts = game.mod_screens.old_recipes.apply(&mut game.recipe_book);
+        if !toasts.is_empty() {
+            let entries = toasts.iter().map(crate::net::recipe_wire::toast_entry);
+            game.toasts.add_recipes(entries.collect());
+        }
         game.player.back_wings = game.curios.glides(game.player.entity_id);
         movement::tick(
             &mut game.player,

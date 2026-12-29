@@ -82,6 +82,10 @@ pub const FILES: &[(&str, &str)] = &[
     ("citadel", include_str!("../../modded/compat/citadel.json")),
     ("curios", include_str!("../../modded/compat/curios.json")),
     (
+        "distraction_free_recipes",
+        include_str!("../../modded/compat/distraction_free_recipes.json"),
+    ),
+    (
         "elytraslot",
         include_str!("../../modded/compat/elytraslot.json"),
     ),
