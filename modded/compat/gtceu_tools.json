@@ -1,0 +1,19 @@
+{
+  "about": "What GregTech's tools show on a block: BlockHighlightRenderer, IToolGridHighlight. MaterialBlock.use only acts on frames: clicks_pass.",
+  "clicks_pass": ["_ore", "_block"],
+  "folder": "gtceu:textures/gui/overlay/tool_",
+  "tools": {
+    "wrench": ["forge:tools/wrenches", "forge:tools/wrench"],
+    "wire_cutter": ["forge:tools/wire_cutters"],
+    "screwdriver": ["forge:tools/screwdrivers"],
+    "crowbar": ["forge:tools/crowbars"],
+    "mallet": ["forge:tools/mallets"],
+    "hammer": ["forge:tools/hammers"]
+  },
+  "pipes": [
+    {"ends": ["_wire", "_cable"], "tool": "wire_cutter", "joined": "wire_connect", "apart": "wire_block"},
+    {"ends": ["_laser_pipe", "_optical_pipe"], "tool": "wire_cutter", "joined": "pipe_connect", "apart": "pipe_block"},
+    {"ends": ["_fluid_pipe", "_item_pipe"], "tool": "wrench", "joined": "pipe_connect", "apart": "pipe_block", "blockable": true},
+    {"ends": ["_duct_pipe"], "tool": "wrench", "joined": "pipe_connect", "apart": "pipe_block"}
+  ]
+}

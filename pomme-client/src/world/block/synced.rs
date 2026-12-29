@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
+use pomme_block::BlockState;
 use pomme_protocol::codec::Reader;
 use pomme_registry::builtin::BlockEntityKind;
 use serde::Deserialize;
@@ -14,7 +15,7 @@ use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
 use super::condition::Condition;
 use super::model::{BakedModel, BakedQuad, Direction};
-use super::render_assets::Tint;
+use super::render_assets::{BlockRenderView, ModelSeed, Tint};
 use super::{BlockStateTable, PropMap, side_pictures};
 use crate::net::NetworkEvent;
 use crate::net::registry_holder::RegistryHolder;
@@ -159,6 +160,38 @@ pub struct Placed {
     paint: Option<u32>,
     /// Its covers, and where it puts things out.
     pictures: Vec<side_pictures::Picture>,
+    /// The material of the frame round a pipe.
+    frame: Option<String>,
+}
+
+impl Placed {
+    pub fn is_joined(&self, side: Direction) -> bool {
+        self.joined & 1 << side as u8 != 0
+    }
+
+    pub fn is_blocked(&self, side: Direction) -> bool {
+        self.blocked & 1 << side as u8 != 0
+    }
+
+    /// The frame round a pipe: its block, and that one's model without the
+    /// sides that have a cover.
+    pub fn frame(
+        &self,
+        registry: BlockRenderView<'_>,
+        seed: ModelSeed,
+    ) -> Option<(BlockState, Vec<BakedQuad>)> {
+        let name = format!("{}_frame", self.frame.as_ref()?);
+        let state = registry.block_state_table().first_state_of(&name)?;
+        let covered = |side| self.pictures.iter().any(|picture| picture.covers(side));
+        let bare = |quad: &&BakedQuad| !quad.cullface.is_some_and(covered);
+        let quads = registry.model_quads(state, seed)?;
+        Some((state, quads.into_iter().filter(bare).cloned().collect()))
+    }
+
+    /// The value its look has for `name`.
+    pub fn look(&self, name: &str) -> Option<&str> {
+        self.look.as_ref()?.get(name)
+    }
 }
 
 impl PartialEq for PropMap {
@@ -262,6 +295,10 @@ fn placed_by(table: &Table, block: &str, nbt: &NbtCompound) -> Option<Placed> {
             .filter(|&color| color != -1)
             .map(|color| color as u32 & 0xFF_FFFF),
         pictures: pictures(table, block, &value),
+        frame: value("frameMaterial")
+            .and_then(NbtTag::string)
+            .map(|name| name.to_str().into_owned())
+            .filter(|name| !name.is_empty()),
     })
 }
 
@@ -285,7 +322,7 @@ fn pictures<'a>(
 }
 
 /// A side by its number, or by its name as a block entity's data has it.
-fn side_of(value: &NbtTag) -> Option<Direction> {
+pub fn side_of(value: &NbtTag) -> Option<Direction> {
     if let Some(name) = value.string() {
         let name = name.to_str().to_lowercase();
         let mut sides = Direction::VALUES.into_iter();
@@ -316,6 +353,21 @@ pub fn number(block: &str, nbt: &NbtCompound, name: &str) -> Option<i32> {
         Some(_) => side_of(value).map(|side| side as i32),
         None => number_of(value),
     }
+}
+
+/// Whether LDLib sends `block`'s field `name`.
+pub fn has_field(block: &str, name: &str) -> bool {
+    TABLE.field(block, name).is_some()
+}
+
+/// What the data of `block`'s block entity says of its field `name`.
+pub fn field<'a>(block: &str, nbt: &'a NbtCompound, name: &str) -> Option<&'a NbtTag> {
+    value_of(nbt.compound(TAG)?, TABLE.field(block, name)?)
+}
+
+/// A yes or no: a byte in a block entity's data, a number in a message.
+pub fn is_on(value: &NbtTag) -> bool {
+    number_of(value).is_some_and(|on| on != 0)
 }
 
 /// The bits set in a Java `BitSet`'s bytes.

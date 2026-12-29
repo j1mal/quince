@@ -7155,6 +7155,9 @@ pub fn update_game(
             eye,
             anchor,
         );
+        if block_outline.is_some() {
+            super::tool_grid::draw(&mut custom_quads, game, &core.input, (anchor, eye), millis);
+        }
     }
     let in_wall = block_over_view(game, gfx);
     if let Some(sprite) = in_wall {

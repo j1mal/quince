@@ -55,6 +55,9 @@ struct ToolProperties {
     /// Block tag to mining speed.
     speeds: BTreeMap<String, f32>,
     level: Option<i32>,
+    /// The mods' own `needs_*_tool` tags it isn't good enough for.
+    #[serde(default)]
+    too_hard: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -357,6 +360,8 @@ impl ToolProperties {
             let missing = (1..).zip(tiers).filter(|(needed, _)| level < *needed);
             rules.extend(missing.map(|(_, tag)| rule(tag, None, Some(false))));
         }
+        let too_hard = self.too_hard.iter();
+        rules.extend(too_hard.map(|tag| rule(tag, None, Some(false))));
         let speeds = self.speeds.iter();
         rules.extend(speeds.map(|(tag, speed)| rule(tag, Some(*speed), Some(true))));
         Tool {

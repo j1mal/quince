@@ -214,10 +214,11 @@ impl RecipeTable {
         kinds.dedup();
         table.items = kinds
             .into_iter()
-            .map(|kind| Item {
-                stack: ItemStackData::new(kind, 1),
-                words: format!("{} {}", kind.to_str(), crate::lang::item_display_name(kind))
-                    .to_lowercase(),
+            .map(|kind| {
+                let stack = ItemStackData::new(kind, 1);
+                let name = crate::ui::common::item_display_name(&stack);
+                let words = format!("{} {name}", kind.to_str()).to_lowercase();
+                Item { stack, words }
             })
             .collect();
         table

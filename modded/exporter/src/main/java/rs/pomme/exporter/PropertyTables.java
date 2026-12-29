@@ -2,17 +2,22 @@ package rs.pomme.exporter;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -29,6 +34,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.ToolAction;
 import net.minecraftforge.common.ToolActions;
 import net.minecraftforge.coremod.api.ASMAPI;
@@ -248,14 +254,96 @@ final class PropertyTables {
                 speeds.addProperty(mining.tag(), stack.getDestroySpeed(mining.sample().defaultBlockState()));
             }
         }
+        modTags(stack, speeds);
         if (speeds.size() == 0) {
             return null;
         }
         row.add("speeds", speeds);
+        JsonArray tooHard = tooHard(stack, speeds);
+        if (!tooHard.isEmpty()) {
+            row.add("too_hard", tooHard);
+        }
         if (item instanceof TieredItem tiered) {
             row.addProperty("level", tiered.getTier().getLevel());
         }
         return row;
+    }
+
+    /** Whether a tag says how good a tool must be, as {@code needs_iron_tool} does. */
+    private static boolean isTier(TagKey<Block> tag) {
+        String path = tag.location().getPath();
+        return path.startsWith("needs_") && path.endsWith("_tool");
+    }
+
+    /**
+     * The tiers' tags beyond the game's three whose blocks the tool digs in vain. {@code level} says
+     * it for those three.
+     */
+    private static JsonArray tooHard(ItemStack stack, JsonObject speeds) {
+        JsonArray tags = new JsonArray();
+        BuiltInRegistries.BLOCK.getTagNames()
+                .filter(PropertyTables::isTier)
+                .filter(tag -> tag != BlockTags.NEEDS_STONE_TOOL && tag != BlockTags.NEEDS_IRON_TOOL
+                        && tag != BlockTags.NEEDS_DIAMOND_TOOL)
+                .sorted(Comparator.comparing(tag -> tag.location().toString()))
+                .forEach(tag -> {
+                    boolean met = false;
+                    for (Holder<Block> block : BuiltInRegistries.BLOCK.getTagOrEmpty(tag)) {
+                        BlockState state = block.value().defaultBlockState();
+                        if (!isDug(state, speeds)) {
+                            continue;
+                        }
+                        if (stack.isCorrectToolForDrops(state)) {
+                            return;
+                        }
+                        met = true;
+                    }
+                    if (met) {
+                        tags.add(Export.name(tag.location()));
+                    }
+                });
+        return tags;
+    }
+
+    private static boolean isDug(BlockState state, JsonObject speeds) {
+        return speeds.keySet().stream()
+                .anyMatch(tag -> state.is(TagKey.create(Registries.BLOCK, new ResourceLocation(tag))));
+    }
+
+    /**
+     * Adds the mods' own tags of the same kind, such as Forge's {@code mineable/wrench}: those with a
+     * block that the tool digs fast and no other tag here covers. A block that needs a better tool
+     * says nothing, and one slow block is enough to leave a tag out.
+     */
+    private static void modTags(ItemStack stack, JsonObject speeds) {
+        List<TagKey<Block>> tags = BuiltInRegistries.BLOCK.getTagNames()
+                .filter(tag -> tag.location().getPath().startsWith("mineable/"))
+                .sorted(Comparator.comparing(tag -> tag.location().toString()))
+                .toList();
+        for (TagKey<Block> tag : tags) {
+            String name = Export.name(tag.location());
+            if (speeds.has(name)) {
+                continue;
+            }
+            float speed = 0;
+            boolean fresh = false;
+            for (Holder<Block> block : BuiltInRegistries.BLOCK.getTagOrEmpty(tag)) {
+                BlockState state = block.value().defaultBlockState();
+                if (state.getTags().anyMatch(PropertyTables::isTier)) {
+                    continue;
+                }
+                float own = stack.getDestroySpeed(state);
+                if (own <= 1 || speed != 0 && own != speed || !stack.isCorrectToolForDrops(state)) {
+                    speed = 0;
+                    break;
+                }
+                speed = own;
+                fresh |= !isDug(state, speeds);
+            }
+            if (speed > 0 && fresh) {
+                speeds.addProperty(name, speed);
+            }
+        }
     }
 
     /** Whether a type carries nothing after its id, and is shown however far away it is. */

@@ -14,7 +14,7 @@ use crate::renderer::chunk::{joined, leaf_faces, patches};
 use crate::resources::{ResourceId, resource_id};
 use crate::shaderpack::block_ids::{BlockIds, PackBlockIds};
 use crate::world::block::model::{
-    CardinalLighting, Direction, direction_from_positions, face_positions, face_uvs,
+    BakedQuad, CardinalLighting, Direction, direction_from_positions, face_positions, face_uvs,
 };
 use crate::world::block::render_assets::{BlockRenderView, ModelSeed, OwnedBlockRenderView, Tint};
 use crate::world::block::{
@@ -2214,17 +2214,24 @@ fn emit_block_model(
             .get_baked_model(state, seed)
             .and_then(|model| synced::quads(model, snapshot.synced.get(&spot.pos)))
     {
-        emit_quads(
-            sink,
-            model_pos,
-            state,
-            quads.iter(),
-            snapshot,
-            uv_map,
-            bx,
-            by,
-            bz,
-        );
+        let mut emit = |state, quads: &[BakedQuad]| {
+            emit_quads(
+                sink,
+                model_pos,
+                state,
+                quads.iter(),
+                snapshot,
+                uv_map,
+                bx,
+                by,
+                bz,
+            );
+        };
+        emit(state, &quads);
+        let placed = snapshot.synced.get(&spot.pos);
+        if let Some((frame, quads)) = placed.and_then(|placed| placed.frame(registry, seed)) {
+            emit(frame, &quads);
+        }
     } else if by_mod {
         emit_mimic(
             sink, model_pos, state, seed, snapshot, registry, uv_map, bx, by, bz,
