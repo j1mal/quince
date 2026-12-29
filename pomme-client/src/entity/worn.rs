@@ -219,7 +219,8 @@ pub fn asset_of(item: &pomme_item::ItemStack) -> Option<std::sync::Arc<str>> {
 
 /// What the Curios item `name` looks like.
 pub fn curio(name: &str) -> Option<&'static Worn> {
-    super::recorded::worn().curios.get(name)
+    let curio = super::recorded::worn().curios.get(name);
+    curio.or_else(|| armor(name).filter(|_| super::back_wings::is_armor(name)))
 }
 
 /// The recordings of what is worn, with their dyes.

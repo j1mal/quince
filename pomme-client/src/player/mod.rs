@@ -371,6 +371,8 @@ pub struct LocalPlayer {
     /// `LocalPlayer.aiStep` started gliding this tick, so its
     /// `START_FALL_FLYING` command is still to go out.
     pub start_fall_flying: bool,
+    /// Wings worn outside the armour slots, as a mod allows.
+    pub back_wings: bool,
     /// `LocalPlayer.wasFallFlying`, as of the last tick's start check.
     pub was_fall_flying: bool,
     /// A glide began since the last tick, so its elytra wind is still to start.
@@ -529,6 +531,7 @@ impl LocalPlayer {
             prev_velocity: Velocity::new(0.0, 0.0, 0.0),
             fall_flying_pose: false,
             start_fall_flying: false,
+            back_wings: false,
             was_fall_flying: false,
             start_elytra_wind: false,
             air_supply: MAX_AIR_SUPPLY,
@@ -766,7 +769,8 @@ impl LocalPlayer {
         if self.flying || self.on_ground || is_passenger || self.effects.has("levitation") {
             return false;
         }
-        EquipmentSlot::ALL.iter().any(|&slot| {
+        self.back_wings
+            || EquipmentSlot::ALL.iter().any(|&slot| {
             self.inventory
                 .equipped(slot, selected)
                 .is_some_and(|stack| {
@@ -777,6 +781,13 @@ impl LocalPlayer {
                         && !stack.next_damage_will_break()
                 })
         })
+    }
+
+    /// What starts a glide on [`Self::back_wings`], where a mod has its own
+    /// message for it.
+    pub fn back_wings_glide(&self) -> Option<pomme_protocol::serverbound::GamePacket> {
+        let wings = self.back_wings.then(crate::entity::back_wings::glide);
+        wings.flatten()
     }
 
     /// FALL_FLYING is sized as SWIMMING is.

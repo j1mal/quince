@@ -2,14 +2,18 @@
 //! use for backpacks, capes and trinkets; its `curios:main` channel says who
 //! wears what, which no vanilla packet does.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Cursor;
 
 use pomme_protocol::wire::write_utf;
+use pomme_item::ItemStack;
+use pomme_item::components::MaxDamage;
+use pomme_registry::builtin::ItemKind;
 use simdnbt::owned::{Nbt, NbtCompound};
 
 use super::NetworkEvent;
-use crate::entity::worn;
+use crate::entity::{back_wings, worn};
 use crate::renderer::pipelines::entity_renderer::ArmorRenderInfo;
 
 const CHANNEL: &str = "curios:main";
@@ -33,10 +37,18 @@ type Slot = (String, i32);
 
 #[derive(Clone, Debug, Default)]
 struct Worn {
-    item: Option<ArmorRenderInfo>,
+    item: Item,
     /// Shown instead of the item.
-    cosmetic: Option<ArmorRenderInfo>,
+    cosmetic: Item,
     hidden: bool,
+}
+
+/// What is in a slot, as far as it matters outside its menu.
+#[derive(Clone, Debug, Default)]
+pub struct Item {
+    look: Option<ArmorRenderInfo>,
+    /// An elytra that isn't about to break.
+    glides: bool,
 }
 
 /// What one message says.
@@ -48,7 +60,7 @@ pub enum Change {
     Stack {
         slot: Slot,
         cosmetic: bool,
-        item: Option<ArmorRenderInfo>,
+        item: Item,
     },
     Hidden {
         slot: Slot,
@@ -76,6 +88,7 @@ struct Kind {
 /// A slot as a menu has it; some have no eye.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
+    pub kind: String,
     pub eye: Option<Eye>,
     pub icon: Option<String>,
 }
@@ -148,18 +161,30 @@ impl Wearers {
             .flat_map(|gear| gear.worn.values());
         slots
             .filter_map(|worn| {
-                let item = worn.item.as_ref().filter(|_| !worn.hidden);
-                worn.cosmetic.as_ref().or(item).cloned()
+                let item = worn.item.look.as_ref().filter(|_| !worn.hidden);
+                worn.cosmetic.look.as_ref().or(item).cloned()
             })
             .collect()
     }
 
-    /// `entity`'s slots, as many as a menu has at once.
-    pub fn slots(&self, entity: i32) -> Vec<Shown> {
+    /// Whether `entity` can glide on what is in its slots, shown or not.
+    pub fn glides(&self, entity: i32) -> bool {
+        let gear = self.gear.get(&entity);
+        gear.is_some_and(|gear| gear.worn.values().any(|worn| worn.item.glides))
+    }
+
+    /// `entity`'s slots, as many as a menu has at once: those of `kinds`, or
+    /// the ones Curios' own menus have.
+    pub fn slots(&self, entity: i32, kinds: &[String]) -> Vec<Shown> {
         let Some(gear) = self.gear.get(&entity) else {
             return Vec::new();
         };
-        let kinds = gear.kinds.iter().filter(|kind| kind.visible);
+        let named = |id: &String| gear.kinds.iter().find(|kind| kind.id == *id);
+        let kinds: Vec<&Kind> = match kinds {
+            [] => gear.kinds.iter().filter(|kind| kind.visible).collect(),
+            _ => kinds.iter().filter_map(named).collect(),
+        };
+        let kinds = kinds.into_iter();
         let slots = kinds.flat_map(|kind| (0..kind.slots).map(move |index| (kind, index)));
         slots
             .take(SLOTS_OF_A_PAGE)
@@ -168,7 +193,8 @@ impl Wearers {
                 let hidden = gear.worn.get(&slot).is_some_and(|worn| worn.hidden);
                 let eye = kind.toggles.then_some(Eye { slot, hidden });
                 let icon = self.icons.get(&kind.id).cloned();
-                Shown { eye, icon }
+                let kind = kind.id.clone();
+                Shown { kind, eye, icon }
             })
             .collect()
     }
@@ -198,7 +224,8 @@ impl Gear {
                 };
                 let info = item
                     .string("id")
-                    .and_then(|name| shown_item(&name.to_str(), item.compound("tag")));
+                    .map(|name| read_item(&name.to_str(), item.compound("tag")))
+                    .unwrap_or_default();
                 self.change((id.to_owned(), index), |worn| {
                     if cosmetic {
                         worn.cosmetic = info;
@@ -225,15 +252,49 @@ fn entries<'a>(tag: &'a NbtCompound, handler: &str, list: &str) -> Vec<&'a NbtCo
     compounds.map_or_else(Vec::new, |all| all.iter().collect())
 }
 
-/// How the item `name` shows when worn, with the dye its 1.20.1 `tag` has.
-fn shown_item(name: &str, tag: Option<&NbtCompound>) -> Option<ArmorRenderInfo> {
-    worn::curio(name)?;
+/// The export leaves the game's own namespace out.
+fn with_namespace(name: &str) -> Cow<'_, str> {
+    match name.contains(':') {
+        true => name.into(),
+        false => format!("minecraft:{name}").into(),
+    }
+}
+
+/// The item `name` in a slot, with its 1.20.1 `tag`: how it shows when worn,
+/// with its dye, and whether it is an elytra to glide on.
+fn read_item(name: &str, tag: Option<&NbtCompound>) -> Item {
+    let is_elytra = back_wings::is_elytra(name);
+    let asset_id = if worn::curio(name).is_some() {
+        name.into()
+    } else if is_elytra {
+        back_wings::asset(name).into()
+    } else {
+        return Item::default();
+    };
     let color = tag.and_then(|tag| tag.compound("display")?.int("color"));
-    Some(ArmorRenderInfo {
-        asset_id: name.into(),
+    let enchanted = tag.and_then(|tag| tag.list("Enchantments")?.compounds());
+    let look = ArmorRenderInfo {
+        asset_id,
         dyed_color: color.map(|color| color as u32 & 0x00ff_ffff),
+        foil: is_elytra && enchanted.is_some_and(|all| !all.is_empty()),
         ..Default::default()
-    })
+    };
+    let damage = tag.and_then(|tag| tag.int("Damage")).unwrap_or(0);
+    Item {
+        look: Some(look),
+        glides: is_elytra && holds(damage, max_damage(name)),
+    }
+}
+
+/// `ElytraItem.isFlyEnabled`: the next damage won't break it.
+fn holds(damage: i32, max: Option<i32>) -> bool {
+    max.is_none_or(|max| damage < max.saturating_sub(1))
+}
+
+fn max_damage(name: &str) -> Option<i32> {
+    let kind = name.parse::<ItemKind>().ok()?;
+    let stack = ItemStack::from(kind);
+    Some(stack.component::<MaxDamage>()?.amount)
 }
 
 /// The event for a `custom_payload`, if it is one of Curios'.
@@ -284,14 +345,15 @@ fn read(cur: &mut Cursor<&[u8]>, kind: u8) -> Option<(i32, Change)> {
         return Some((entity, Change::Hidden { slot, hidden }));
     }
     let item = if byte(cur)? == 0 {
-        None
+        Item::default()
     } else {
         let id = varint(cur)?;
         byte(cur)?; // count
         let tag = nbt(cur)?;
         let pack = pomme_modpack::active()?;
         let name = pack.registries.name_of("item", id);
-        name.and_then(|name| shown_item(name, tag.as_ref()))
+        name.map(|name| read_item(&with_namespace(name), tag.as_ref()))
+            .unwrap_or_default()
     };
     let cosmetic = int(cur)? == COSMETIC;
     Some((
@@ -348,11 +410,14 @@ fn nbt(cur: &mut Cursor<&[u8]>) -> Option<Option<NbtCompound>> {
 mod tests {
     use super::*;
 
-    fn item(name: &str) -> Option<ArmorRenderInfo> {
-        Some(ArmorRenderInfo {
-            asset_id: name.into(),
-            ..Default::default()
-        })
+    fn item(name: &str) -> Item {
+        Item {
+            look: Some(ArmorRenderInfo {
+                asset_id: name.into(),
+                ..Default::default()
+            }),
+            glides: false,
+        }
     }
 
     fn slot() -> Slot {
@@ -381,7 +446,7 @@ mod tests {
         assert_eq!(shown(&wearers), ["mod:pack"]);
         stack(&mut wearers, true, item("mod:cape"));
         assert_eq!(shown(&wearers), ["mod:cape"]);
-        stack(&mut wearers, true, None);
+        stack(&mut wearers, true, Item::default());
         wearers.apply(
             3,
             Change::Hidden {
@@ -411,7 +476,7 @@ mod tests {
         gear.read("charm", &kind(1, 0, 1));
         gear.read("back", &kind(1, 1, i32::MAX));
         let mut wearers = Wearers::default();
-        assert!(wearers.slots(3).is_empty());
+        assert!(wearers.slots(3, &[]).is_empty());
         wearers.apply(3, Change::All(gear));
         let slot = ("ring".to_owned(), 1);
         wearers.apply(3, Change::Hidden { slot, hidden: true });
@@ -419,7 +484,9 @@ mod tests {
         icons.extend(b"ring\x05a:b/c");
         let icons = super::read(&mut Cursor::new(&icons), SET_ICONS);
         wearers.apply(0, icons.unwrap().1);
-        let slots = wearers.slots(3);
+        let secret = wearers.slots(3, &["secret".to_owned(), "gone".to_owned()]);
+        assert_eq!(secret.len(), 1);
+        let slots = wearers.slots(3, &[]);
         assert_eq!(slots.len(), SLOTS_OF_A_PAGE);
         let icon = |at: usize| slots[at].icon.as_deref();
         assert_eq!((icon(1), icon(2)), (Some("a:b/c"), None));
@@ -436,6 +503,25 @@ mod tests {
         let press = eyes[1].as_ref().map(Eye::press);
         let data = [&[4, 4][..], b"ring", &[0, 0, 0, 1]].concat();
         assert_eq!(press, Some(("curios:main", data)));
+    }
+
+    #[test]
+    fn an_elytra_in_a_slot_glides_even_when_hidden() {
+        let mut wearers = Wearers::default();
+        let item = Item {
+            glides: true,
+            ..item("minecraft:elytra")
+        };
+        let change = Change::Stack {
+            slot: slot(),
+            cosmetic: false,
+            item,
+        };
+        wearers.apply(3, change);
+        let (slot, hidden) = (slot(), true);
+        wearers.apply(3, Change::Hidden { slot, hidden });
+        assert!(wearers.glides(3) && !wearers.glides(4));
+        assert!(holds(430, Some(432)) && !holds(431, Some(432)));
     }
 
     #[test]

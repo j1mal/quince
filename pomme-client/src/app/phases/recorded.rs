@@ -10,6 +10,9 @@ use crate::audio::AudioEngine;
 use crate::net::sender::PacketSender;
 use crate::player::interaction::HitResult;
 use crate::position::BlockPos;
+use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
+use crate::ui::container::{ContainerInput, Panel};
+use crate::ui::recorded_screen::links::{self, Leads, State as Links};
 use crate::ui::recorded_screen::{
     ChoiceTools, Fact, OfferList, Place, SlotEyes, State, UpgradePanel, stock,
 };
@@ -26,6 +29,7 @@ pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
     state.tools = ChoiceTools::of_menu(menu);
     state.eyes = SlotEyes::of_menu(menu);
     state.upgrades = UpgradePanel::of_menu(menu, data);
+    state.links = Links::of_screen(menu);
     // A plain screen has its slots where the player would stand.
     let recorded = crate::ui::recorded_screen::of_menu(menu).is_some();
     state.player = crate::compat::player_in_menu(menu).filter(|_| recorded);
@@ -61,7 +65,7 @@ pub fn follow(game: &mut GameState, selected: u8) {
         return;
     };
     let (curios, player) = (&game.curios, game.player.entity_id);
-    state.eyes.follow(|| curios.slots(player));
+    state.eyes.follow(|kinds| curios.slots(player, kinds));
     let (follows, held) = screen.follows();
     if !follows && state.list.is_none() {
         return;
@@ -110,6 +114,48 @@ fn keep(tag: &mut NbtCompound, fact: &str, value: i32) {
 fn held_tag(player: &crate::player::LocalPlayer, selected: u8) -> Option<NbtCompound> {
     let stack = player.inventory.held_stack(selected)?;
     stack.component::<CustomData>()?.nbt.compound()
+}
+
+/// The mods' buttons on the player's own inventory, whose window is `panel`.
+/// They go in `elements`, and take their presses out of `input`.
+#[allow(clippy::too_many_arguments)]
+pub fn inventory_buttons(
+    game: &mut GameState,
+    elements: &mut Vec<MenuElement>,
+    panel: &Panel,
+    cursor: (f32, f32),
+    input: &mut ContainerInput,
+    user: (uuid::Uuid, &str),
+    sender: &PacketSender,
+    audio: &AudioEngine,
+) -> Option<Vec<TooltipLine>> {
+    let state = &mut game.mod_screens.inventory_buttons;
+    let carried = &game.cursor_item;
+    let pointed = links::on_inventory(state, elements, panel, cursor, input, user, carried);
+    if let Some((leads, packets)) = pointed.pressed {
+        for packet in packets {
+            sender.send(packet);
+        }
+        audio.play_ui_sound("ui.button.click", 1.0, 1.0);
+        if leads == Leads::Quests {
+            game.open_quests(sender);
+        }
+    }
+    pointed.tooltip.filter(|_| game.cursor_item.is_empty())
+}
+
+/// Has the player's own inventory follow the open menu, which the server was
+/// told of: it closes that menu itself.
+pub fn back_to_inventory(game: &mut GameState) {
+    let carried = std::mem::take(&mut game.cursor_item);
+    game.close_menu();
+    game.cursor_item = carried;
+    game.container_was_open = None;
+    if crate::player::is_creative(game.player.game_mode) {
+        game.open_creative_inventory();
+    } else {
+        game.inventory_open = true;
+    }
 }
 
 /// Sends what was pressed; whether the screen closes.

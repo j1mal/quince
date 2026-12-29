@@ -124,6 +124,10 @@ pub struct State {
     pub preview: Option<([f32; 4], f32)>,
     pub outbox: Vec<GamePacket>,
     pub closing: bool,
+    /// The inventory opens in its place.
+    pub back: bool,
+    /// The buttons that lead between it and the inventory.
+    pub links: super::links::State,
     /// A button was pressed, for its sound.
     pub pressed: bool,
 }

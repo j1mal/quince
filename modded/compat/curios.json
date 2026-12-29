@@ -1,4 +1,15 @@
 {
+  "inventory_buttons": [
+    {
+      "at": { "inventory": [26, 8, 14, 14], "curios:curios_container_v2": [26, 8, 14, 14] },
+      "to": "curios:curios_container_v2",
+      "texture": "curios:textures/gui/inventory.png",
+      "size": [256, 256],
+      "from": [[50, 0], [50, 14]],
+      "opens": [{ "channel": "curios:main", "data": ["00", { "is": "nothing", "as": "item" }] }],
+      "back": [{ "channel": "curios:main", "data": ["01", { "is": "cursor", "as": "item" }] }]
+    }
+  ],
   "menu_keys": { "worn_items": { "channel": "curios:main", "data": [0, 0] } },
   "player_in_menu": {
     "curios:curios_container_v2": [26, 8, 49, 70],

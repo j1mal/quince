@@ -1,0 +1,15 @@
+{
+  "back_wings": {
+    "textures": {
+      "minecraft:elytra": "minecraft:textures/entity/equipment/wings/elytra.png",
+      "deeperdarker:soul_elytra": "deeperdarker:textures/entity/soul_elytra.png",
+      "mekanism:hdpe_elytra": "mekanism:textures/entity/hdpe_elytra.png",
+      "mna:spectral_elytra": "mna:textures/entity/elytra.png",
+      "mythicmetals:celestium_elytra": "mythicmetals:textures/models/celestium_elytra.png",
+      "netherelytra:netherite_elytra": "netherelytra:textures/entity/netherite_elytra.png",
+      "wooden_elytra:wooden_elytra": "wooden_elytra:textures/entities/wooden_elytra.png"
+    },
+    "armor": ["alexsmobs:tarantula_hawk_elytra"],
+    "glide": { "channel": "caelus:main", "data": [0] }
+  }
+}

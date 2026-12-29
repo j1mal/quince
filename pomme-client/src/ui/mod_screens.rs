@@ -28,6 +28,7 @@ pub struct ModScreens {
     pub jade: super::jade::Jade,
     pub quests: QuestBook,
     pub quests_open: bool,
+    pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,
     pub dialogue: Option<super::dialogue::Conversation>,
     /// Over the open menu that it shows.

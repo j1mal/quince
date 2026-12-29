@@ -3221,7 +3221,10 @@ impl AppCore {
                         MenuKind::Smithing => Some(ContainerScreen::Smithing),
                         MenuKind::Stonecutter => Some(ContainerScreen::Stonecutter),
                         MenuKind::Merchant => Some(ContainerScreen::Merchant),
-                        other => crate::ui::recorded_screen::of_menu(other.to_str())
+                        other => crate::ui::recorded_screen::of_menu_for(
+                            other.to_str(),
+                            crate::player::is_creative(game.player.game_mode),
+                        )
                             .or_else(|| crate::ui::recorded_screen::plain(36))
                             .map(ContainerScreen::Recorded),
                     };
@@ -5276,6 +5279,7 @@ impl AppCore {
             jumpable: game.jumpable_vehicle().is_some(),
         });
         let extra_boxes = game.collidable_player_boxes();
+        game.player.back_wings = game.curios.glides(game.player.entity_id);
         movement::tick(
             &mut game.player,
             input,
@@ -5330,7 +5334,12 @@ impl AppCore {
 
         Self::send_abilities_packet(connection, game);
         if std::mem::take(&mut game.player.start_fall_flying) {
-            self.send_player_command(connection, game, PlayerCommand::StartFallFlying);
+            match game.player.back_wings_glide() {
+                Some(message) => connection.packet_tx.send(message),
+                None => {
+                    self.send_player_command(connection, game, PlayerCommand::StartFallFlying);
+                }
+            }
         }
         Self::send_input_packet(input, connection, game);
         crate::world::notice_boards::ask_for_maps(

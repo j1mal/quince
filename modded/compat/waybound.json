@@ -1,3 +1,11 @@
 {
+  "inventory_buttons": [
+    {
+      "at": { "inventory": [126, 61, 20, 18] },
+      "to": "quests",
+      "item": "waybound:quest_book",
+      "tips": ["waybound.quests"]
+    }
+  ],
   "item_keys": { "waybound:quest_book": "key.quince.quests" }
 }

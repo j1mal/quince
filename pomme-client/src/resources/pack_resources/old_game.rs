@@ -91,7 +91,7 @@ static SWAPPED: LazyLock<HashMap<String, ResourceId>> = LazyLock::new(|| {
 
 /// Mob textures drawn a little differently since, or that packs change, under
 /// the names the old game had for them.
-const RENAMED_TEXTURES: [(&str, &str); 3] = [
+const RENAMED_TEXTURES: [(&str, &str); 4] = [
     (
         "textures/entity/beacon/beacon_beam.png",
         "textures/entity/beacon_beam.png",
@@ -99,6 +99,10 @@ const RENAMED_TEXTURES: [(&str, &str); 3] = [
     (
         "textures/entity/blaze/blaze.png",
         "textures/entity/blaze.png",
+    ),
+    (
+        "textures/entity/equipment/wings/elytra.png",
+        "textures/entity/elytra.png",
     ),
     (
         "textures/entity/sheep/sheep_wool.png",
