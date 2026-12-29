@@ -38,8 +38,10 @@ struct Kind {
     icons: Vec<String>,
 }
 
-static KINDS: LazyLock<HashMap<String, Kind>> =
-    LazyLock::new(|| pack_tooltips::section("slot_eyes").unwrap_or_default());
+static KINDS: LazyLock<HashMap<String, Kind>> = LazyLock::new(|| {
+    let mods = pack_tooltips::sections::<HashMap<String, Kind>>("slot_eyes");
+    mods.flatten().collect()
+});
 
 /// The texture of a picture on 1.20.1's block atlas.
 fn texture_of(icon: &str) -> Option<String> {
