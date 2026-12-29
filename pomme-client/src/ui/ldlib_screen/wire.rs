@@ -2,6 +2,8 @@
 //! message is about one widget: the numbers of the children that lead there,
 //! what it is about, and the widget's own data.
 
+use std::collections::HashMap;
+
 use pomme_protocol::codec::Reader;
 use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::write_varint;
@@ -11,6 +13,7 @@ use super::{Kind, Screen, Spans, Widget, spans};
 use crate::net::NetworkEvent;
 use crate::position::BlockPos;
 use crate::ui::text::argb32;
+use crate::ui::text_edit::TextFieldState;
 use crate::world::block::synced::named_nbt;
 
 const CHANNEL: &str = "ldlib:networking";
@@ -20,6 +23,8 @@ const UPDATE: u8 = 1;
 const ACTION: u8 = 4;
 /// What says that the message is for a child.
 const CHILD: i32 = 1;
+/// What says that a child's first message follows.
+const NEW_CHILD: i32 = 2;
 /// The kind of screen a machine opens, whose data starts with its block.
 const MACHINE: &str = "gtceu:machine";
 const MAX_NAME: usize = 256;
@@ -105,21 +110,21 @@ pub struct State {
     pub outbox: Vec<GamePacket>,
     /// Something was pressed, for its sound.
     pub pressed: bool,
+    /// The page to turn to, and those that led here.
+    pub(super) turn: Option<usize>,
+    pub(super) before: Vec<usize>,
+    /// The side button that is folded out.
+    pub(super) open: Option<usize>,
+    /// How far each scrolled group is, by its place.
+    pub(super) scrolled: HashMap<usize, f32>,
+    /// The field that is typed into.
+    pub(super) typing: Option<(usize, TextFieldState)>,
 }
 
 impl State {
     /// The screen as it opens with `data`.
     pub fn new(screen: &Screen, data: &[u8]) -> Self {
-        let shows = screen.widgets.iter().map(|widget| Shows {
-            hidden: widget.hidden,
-            ..Shows::default()
-        });
-        let mut state = Self {
-            shows: shows.collect(),
-            cursor_count: None,
-            outbox: Vec::new(),
-            pressed: false,
-        };
+        let mut state = Self::empty(screen);
         let mut data = Reader::new(data);
         // The first messages follow each other without a length, so a screen
         // that isn't quite the recorded one can only be read up to there.
@@ -132,8 +137,64 @@ impl State {
         state
     }
 
+    fn empty(screen: &Screen) -> Self {
+        let shows = screen.widgets.iter().map(|widget| Shows {
+            hidden: widget.hidden,
+            ..Shows::default()
+        });
+        Self {
+            shows: shows.collect(),
+            cursor_count: None,
+            outbox: Vec::new(),
+            pressed: false,
+            turn: None,
+            before: Vec::new(),
+            open: None,
+            scrolled: HashMap::new(),
+            typing: None,
+        }
+    }
+
+    /// Whether the keyboard belongs to a field.
+    pub fn typing(&self) -> bool {
+        self.typing.is_some()
+    }
+
+    /// The page that was asked for since the last time, with nothing on it
+    /// yet: the server sends what its widgets show.
+    pub fn turned(&mut self, screen: &Screen) -> Option<&'static Screen> {
+        let next = screen.page(self.turn.take()?)?;
+        let before = std::mem::take(&mut self.before);
+        let outbox = std::mem::take(&mut self.outbox);
+        let pressed = self.pressed;
+        *self = Self {
+            before,
+            outbox,
+            pressed,
+            ..Self::empty(next)
+        };
+        Some(next)
+    }
+
+    /// Goes to a page as GregTech's frame does, which remembers the way.
+    pub(super) fn go(&mut self, from: usize, to: usize) {
+        if to == 0 {
+            self.before.clear();
+        } else if self.before.last() == Some(&to) {
+            self.before.pop();
+        } else {
+            self.before.push(from);
+        }
+        self.turn = Some(to);
+    }
+
     fn first(&mut self, screen: &Screen, at: usize, data: &mut Reader) -> Option<()> {
         let widget = screen.widgets.get(at)?;
+        // It says nothing for its children.
+        if matches!(widget.kind, Kind::Modes) {
+            self.shows.get_mut(at)?.chosen = data.varint().ok()?;
+            return Some(());
+        }
         for &child in &widget.children {
             if !screen.widgets.get(child)?.client {
                 self.first(screen, child, data)?;
@@ -149,7 +210,7 @@ impl State {
                 }
             }
             Kind::Lines { .. } => shows.lines = components(data)?,
-            Kind::Field { color } => shows.lines = plain(data, *color)?,
+            Kind::Field { color, .. } => shows.lines = plain(data, *color)?,
             Kind::NamedGroup => shows.lines = plain(data, argb32(u32::MAX))?,
             Kind::CountedGroup => shows.chosen = data.i32().ok()?.try_into().unwrap_or(0),
             Kind::Tank { .. } => {
@@ -181,21 +242,27 @@ impl State {
         let (widget, about) = loop {
             let widget = screen.widgets.get(at)?;
             let about = data.var_i32().ok()?;
-            if about != CHILD || !widget.is_group() {
+            if !matches!(about, CHILD | NEW_CHILD) || !widget.is_group() {
                 break (widget, about);
             }
             let child = data.varint().ok()? as usize;
             at = *widget.children.get(child)?;
+            // A page that was turned to, a part at a time.
+            if about == NEW_CHILD {
+                return self.first(screen, at, &mut data);
+            }
         };
         let shows = self.shows.get_mut(at)?;
         match (&widget.kind, about) {
             (Kind::Progress(_), 0) => shows.progress = progress(&mut data)?,
+            (Kind::Progress(_), 1) => shows.lines = components(&mut data)?,
+            (Kind::Modes, 0) => shows.chosen = data.varint().ok()?,
             (Kind::Label { color, .. }, -1) => shows.lines = plain(&mut data, *color)?,
             (Kind::Label { color, .. }, -2) => {
                 shows.lines = vec![component(&mut data, *color)?];
             }
             (Kind::Lines { .. }, 1) => shows.lines = components(&mut data)?,
-            (Kind::Field { color }, 1) => shows.lines = plain(&mut data, *color)?,
+            (Kind::Field { color, .. }, 1) => shows.lines = plain(&mut data, *color)?,
             (Kind::NamedGroup, 3) => shows.lines = plain(&mut data, argb32(u32::MAX))?,
             (Kind::Tank { .. }, 0) => shows.capacity = data.varlong().ok()?,
             (Kind::Tank { .. }, 1) => shows.fluid = None,
@@ -240,7 +307,13 @@ impl Widget {
     fn is_group(&self) -> bool {
         matches!(
             self.kind,
-            Kind::Group | Kind::NamedGroup | Kind::CountedGroup | Kind::Side(_)
+            Kind::Group
+                | Kind::Scrolled { .. }
+                | Kind::Sides
+                | Kind::Modes
+                | Kind::NamedGroup
+                | Kind::CountedGroup
+                | Kind::Side(_)
         )
     }
 }
@@ -252,8 +325,30 @@ fn progress(data: &mut Reader) -> Option<f32> {
 }
 
 fn component(data: &mut Reader, color: [f32; 4]) -> Option<Spans> {
-    let text = data.utf(MAX_TEXT).ok()?;
-    Some(spans(&serde_json::from_str(text).ok()?, color))
+    let mut text = serde_json::from_str(data.utf(MAX_TEXT).ok()?).ok()?;
+    keep_clicks(&mut text);
+    Some(spans(&text, color))
+}
+
+/// What a text that is a button starts with, in place of an address.
+pub(super) const PRESS: &str = "@!";
+
+/// LDLib's buttons in texts are links to no address, for which the game would
+/// refuse the whole text. As commands they are read, and never run.
+fn keep_clicks(text: &mut Value) {
+    match text {
+        Value::Array(all) => all.iter_mut().for_each(keep_clicks),
+        Value::Object(row) => {
+            if let Some(Value::Object(click)) = row.get_mut("clickEvent")
+                && let Some(value) = click.get("value").and_then(Value::as_str)
+                && value.starts_with('@')
+            {
+                click.insert("action".to_owned(), "run_command".into());
+            }
+            row.values_mut().for_each(keep_clicks);
+        }
+        _ => {}
+    }
 }
 
 fn components(data: &mut Reader) -> Option<Vec<Spans>> {

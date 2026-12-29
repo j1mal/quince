@@ -52,6 +52,10 @@ final class WidgetTable {
     private final Map<JsonElement, Integer> groups = new HashMap<>();
     private final JsonArray groupRows = new JsonArray();
     private final JsonObject parents = new JsonObject();
+    /** What the server doesn't know of a picture: the text that is only looked up on a client. */
+    private final Map<Object, JsonElement> texts = new java.util.IdentityHashMap<>();
+    /** The buttons that lead to the page before. */
+    private final Set<Object> backs = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private Class<?> widget;
     private Class<?> group;
     private Class<?> picture;
@@ -102,7 +106,14 @@ final class WidgetTable {
                 JsonObject row = new JsonObject();
                 row.addProperty("width", (int) screen.getClass().getMethod("getWidth").invoke(screen));
                 row.addProperty("height", (int) screen.getClass().getMethod("getHeight").invoke(screen));
-                row.add("root", widget(screen.getClass().getField("mainGroup").get(screen), 0));
+                Object main = screen.getClass().getField("mainGroup").get(screen);
+                row.add("root", widget(main, 0));
+                JsonArray pages = pages(main, entry.name());
+                if (!pages.isEmpty()) {
+                    row.add("pages", pages);
+                }
+                texts.clear();
+                backs.clear();
                 names.addProperty(entry.name(), trees.computeIfAbsent(row, tree -> trees.size()));
             } catch (Throwable e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -113,11 +124,16 @@ final class WidgetTable {
         table.add("blocks", names);
         JsonObject usual = usual(trees.keySet());
         Map<JsonElement, Integer> times = new HashMap<>();
-        trees.keySet().forEach(tree -> count(tree.getAsJsonObject().get("root"), times));
+        trees.keySet().forEach(tree -> roots(tree).forEach(root -> count(root, times)));
         JsonArray screens = new JsonArray();
         for (JsonElement tree : trees.keySet()) {
             JsonObject row = tree.getAsJsonObject().deepCopy();
             row.add("root", shorter(tree.getAsJsonObject().get("root"), usual, times));
+            if (row.has("pages")) {
+                JsonArray pages = new JsonArray();
+                row.getAsJsonArray("pages").forEach(page -> pages.add(shorter(page, usual, times)));
+                row.add("pages", pages);
+            }
             screens.add(row);
         }
         table.add("classes", parents);
@@ -128,12 +144,55 @@ final class WidgetTable {
         return table;
     }
 
+    /** The trees of a screen: its first page's, then those behind its tabs. */
+    private static JsonArray roots(JsonElement tree) {
+        JsonArray all = new JsonArray();
+        all.add(tree.getAsJsonObject().get("root"));
+        if (tree.getAsJsonObject().has("pages")) {
+            all.addAll(tree.getAsJsonObject().getAsJsonArray("pages"));
+        }
+        return all;
+    }
+
+    /** The whole screen as it is behind each side tab, in their order; the frame is turned back to the first. */
+    private JsonArray pages(Object main, String name) throws ReflectiveOperationException {
+        JsonArray pages = new JsonArray();
+        List<?> inside = (List<?>) group.getField("widgets").get(main);
+        Object frame = inside.isEmpty() ? null : inside.get(0);
+        if (frame == null || held(frame, "sideTabsWidget") == null) {
+            return pages;
+        }
+        java.lang.reflect.Method turn = null;
+        for (Class<?> at = frame.getClass(); at != null && turn == null; at = at.getSuperclass()) {
+            for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+                if (method.getName().equals("navigate") && method.getParameterCount() == 1) {
+                    turn = method;
+                }
+            }
+        }
+        if (turn == null) {
+            return pages;
+        }
+        turn.setAccessible(true);
+        try {
+            for (Object tab : List.copyOf((List<?>) held(held(frame, "sideTabsWidget"), "subTabs"))) {
+                turn.invoke(frame, tab);
+                pages.add(widget(main, 0));
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // A page's number is its place, so those after it are left out too.
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            warn.accept(name + ": page " + pages.size() + ": " + cause + at(cause));
+        }
+        return pages;
+    }
+
     /** For each class the fields all its widgets have, where most of them have the same value. */
     private static JsonObject usual(Iterable<JsonElement> trees) {
         Map<String, Integer> widgets = new TreeMap<>();
         Map<String, Map<String, Map<JsonElement, Integer>>> values = new TreeMap<>();
         for (JsonElement tree : trees) {
-            tally(tree.getAsJsonObject().getAsJsonObject("root"), widgets, values);
+            roots(tree).forEach(root -> tally(root.getAsJsonObject(), widgets, values));
         }
         JsonObject usual = new JsonObject();
         values.forEach((kind, fields) -> {
@@ -229,7 +288,13 @@ final class WidgetTable {
         rect.add(number(size, "width"));
         rect.add(number(size, "height"));
         row.add("rect", rect);
-        flag(row, "hidden", !(boolean) widget.getMethod("isVisible").invoke(from));
+        words(from);
+        if (texts.containsKey(from)) {
+            row.add("says", texts.get(from));
+        }
+        flag(row, "back", backs.contains(from));
+        // A scrolled group hides what is out of its sight.
+        flag(row, "hidden", !(boolean) widget.getMethod("isVisible").invoke(from) && held(held(from, "parent"), "scrollYOffset") == null);
         flag(row, "inactive", !(boolean) widget.getMethod("isActive").invoke(from));
         flag(row, "client", (boolean) widget.getMethod("isClientSideWidget").invoke(from));
         JsonArray tips = new JsonArray();
@@ -262,6 +327,39 @@ final class WidgetTable {
         return row;
     }
 
+    /** Remembers what the pictures of the widgets in `from` say, where its class decides that. */
+    private void words(Object from) throws ReflectiveOperationException {
+        if (held(from, "backButton") != null && held(from, "menuButton") != null) {
+            texts.put(held(from, "backButton"), new com.google.gson.JsonPrimitive(" <"));
+            backs.add(held(from, "backButton"));
+            texts.put(held(from, "menuButton"), new com.google.gson.JsonPrimitive("+"));
+        }
+        Object side = held(from, "configurator");
+        Object view = held(from, "view");
+        if (side != null && group.isInstance(view)) {
+            List<?> inside = (List<?>) group.getField("widgets").get(view);
+            if (inside.size() > 1) {
+                texts.put(inside.get(1), Component.Serializer.toJsonTree((Component) call(side, "getTitle")));
+            }
+        }
+        if (!group.isInstance(from)) {
+            return;
+        }
+        List<?> inside = (List<?>) group.getField("widgets").get(from);
+        if (held(from, "textField") != null && held(from, "onChanged") != null && inside.size() == 3) {
+            texts.put(inside.get(0), new com.google.gson.JsonPrimitive("-1"));
+            texts.put(inside.get(2), new com.google.gson.JsonPrimitive("+1"));
+        }
+        // The machine's modes: a button and a picture with its name for each.
+        if (kind(from.getClass()).endsWith("$MachineModeConfigurator")) {
+            Object[] modes = (Object[]) call(held(held(from, "this$0"), "machine"), "getRecipeTypes");
+            for (int i = 0; i < modes.length && 2 * i + 1 < inside.size(); i++) {
+                ResourceLocation name = (ResourceLocation) held(modes[i], "registryName");
+                texts.put(inside.get(2 * i + 1), Component.Serializer.toJsonTree(Component.translatable(name.toLanguageKey())));
+            }
+        }
+    }
+
     /** What GregTech's own frame draws from things that are no widgets: tabs, side buttons and notes. */
     private void fancy(JsonObject row, Object from) throws ReflectiveOperationException {
         Object button = held(from, "configurator");
@@ -273,6 +371,13 @@ final class WidgetTable {
                 if (value != null) {
                     side.add(picture, value);
                 }
+            }
+            // So has it other words.
+            if (side.has("pressed") && press(button, true)) {
+                JsonArray on = tips((List<?>) call(button, "getTooltips"));
+                press(button, false);
+                side.add("tips", tips((List<?>) call(button, "getTooltips")));
+                side.add("tips_on", on);
             }
             row.add("button", side);
         }
@@ -294,6 +399,27 @@ final class WidgetTable {
             }
             row.add("notes", all);
         }
+    }
+
+    private static JsonArray tips(List<?> lines) {
+        JsonArray tips = new JsonArray();
+        lines.forEach(line -> tips.add(Component.Serializer.toJsonTree((Component) line)));
+        return tips;
+    }
+
+    /** Sets what a switch beside the window takes itself for; false if it can't be. */
+    private static boolean press(Object button, boolean on) {
+        for (Class<?> at = button.getClass(); at != null; at = at.getSuperclass()) {
+            try {
+                Field field = at.getDeclaredField("isPressed");
+                field.setAccessible(true);
+                field.setBoolean(button, on);
+                return true;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                // Its parent may have it.
+            }
+        }
+        return false;
     }
 
     private JsonObject shown(Object of, String icon, String lines) throws ReflectiveOperationException {
@@ -323,6 +449,9 @@ final class WidgetTable {
 
     /** What the field `name` holds; null if there is none. */
     private static Object held(Object of, String name) {
+        if (of == null) {
+            return null;
+        }
         for (Class<?> at = of.getClass(); at != null && at != Object.class; at = at.getSuperclass()) {
             for (Field field : at.getDeclaredFields()) {
                 if (field.getName().equals(name) && !Modifier.isStatic(field.getModifiers())) {
@@ -392,7 +521,14 @@ final class WidgetTable {
             return Component.Serializer.toJsonTree(text);
         }
         if (of instanceof ItemStack stack) {
-            return new com.google.gson.JsonPrimitive(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            String name = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            if (!stack.hasTag()) {
+                return new com.google.gson.JsonPrimitive(name);
+            }
+            JsonObject row = new JsonObject();
+            row.addProperty("id", name);
+            row.addProperty("tag", stack.getTag().toString());
+            return row;
         }
         if (of instanceof Slot slot) {
             JsonObject row = new JsonObject();

@@ -32,6 +32,7 @@ pub const FILES: &[(&str, &str)] = &[
         "galosphere",
         include_str!("../../modded/compat/galosphere.json"),
     ),
+    ("gtceu", include_str!("../../modded/compat/gtceu.json")),
     (
         "alexsmobs",
         include_str!("../../modded/compat/alexsmobs.json"),

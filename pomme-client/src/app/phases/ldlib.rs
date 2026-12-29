@@ -94,8 +94,8 @@ pub fn build(
     cursor: (f32, f32),
     input: &ContainerInput,
     screen: &'static Screen,
-    (state, slots): (&mut Option<State>, &[ItemStack]),
     around: &Around,
+    open: &mut OpenContainer,
     (held, drag, last_click): (
         &ItemStack,
         &mut Option<DragState>,
@@ -103,10 +103,24 @@ pub fn build(
     ),
     (sender, audio): (&PacketSender, &AudioEngine),
 ) -> ContainerResult {
-    let state = state.get_or_insert_with(|| State::new(screen, &[]));
+    let state = open.ldlib.get_or_insert_with(|| State::new(screen, &[]));
+    let slots = &mut open.slots;
     let result = ldlib_screen::build(
         elements, size, cursor, input, screen, state, around, slots, held, drag, last_click,
     );
+    if let Some(next) = state.turned(screen) {
+        // The player's own slots stay; the server fills the others anew.
+        let (old, new) = (screen.menu(), next.menu());
+        slots.resize(new.slot_count(), ItemStack::Empty);
+        for (at, slot) in slots.iter_mut().enumerate() {
+            let own = new.player_menu_slot(at);
+            if own.is_none() || own != old.player_menu_slot(at) {
+                *slot = ItemStack::Empty;
+            }
+        }
+        open.screen = ContainerScreen::Ldlib(next);
+        *drag = None;
+    }
     for packet in state.outbox.drain(..) {
         sender.send(packet);
     }

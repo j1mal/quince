@@ -12,9 +12,11 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use parking_lot::Mutex;
-use pomme_item::ItemStack;
+use pomme_item::components::{CustomData, Nbt};
+use pomme_item::{ItemStack, ItemStackData};
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use simdnbt::owned::NbtTag;
 
 pub use self::draw::build;
 pub use self::wire::{Message, State, event};
@@ -31,6 +33,8 @@ const MAX_SLOTS: usize = 2048;
 const MAX_LAYERS: usize = 8;
 /// The most images the screens may use.
 const MAX_IMAGES: usize = 4096;
+/// The longest text typed into a field.
+const MAX_TYPED: usize = 256;
 const WHITE: [f32; 4] = [1.0; 4];
 
 /// The export's `widgets.json`.
@@ -57,6 +61,9 @@ struct Raw {
 #[derive(Deserialize)]
 struct RawScreen {
     root: Value,
+    /// The same behind each side tab.
+    #[serde(default)]
+    pages: Vec<Value>,
 }
 
 static RAW: LazyLock<Raw> = LazyLock::new(|| {
@@ -82,17 +89,29 @@ pub fn textures() -> Vec<ResourceId> {
         .collect()
 }
 
-/// The screen of the block `name`. Each is made once and kept.
+/// The screen of the block `name`, as it opens.
 pub fn of_block(name: &str) -> Option<&'static Screen> {
-    static MADE: LazyLock<Mutex<HashMap<usize, Option<&'static Screen>>>> =
-        LazyLock::new(Default::default);
-    let place = *RAW.blocks.get(name)?;
-    *MADE.lock().entry(place).or_insert_with(|| {
-        let screen = Screen::new(&RAW, &RAW.screens.get(place)?.root);
-        if screen.is_none() {
-            tracing::warn!("The screen of {name} is unusable");
-        }
-        screen.map(|screen| &*Box::leak(Box::new(screen)))
+    let screen = page(*RAW.blocks.get(name)?, 0);
+    if screen.is_none() {
+        tracing::warn!("The screen of {name} is unusable");
+    }
+    screen
+}
+
+/// A page of a screen: the first, or the one behind a tab. Each is made once
+/// and kept.
+fn page(place: usize, page: usize) -> Option<&'static Screen> {
+    type Made = HashMap<(usize, usize), Option<&'static Screen>>;
+    static MADE: LazyLock<Mutex<Made>> = LazyLock::new(Default::default);
+    let raw = RAW.screens.get(place)?;
+    let root = match page {
+        0 => &raw.root,
+        _ => raw.pages.get(page - 1)?,
+    };
+    *MADE.lock().entry((place, page)).or_insert_with(|| {
+        let mut screen = Screen::new(&RAW, root)?;
+        (screen.place, screen.page) = (place, page);
+        Some(&*Box::leak(Box::new(screen)))
     })
 }
 
@@ -153,11 +172,15 @@ enum Picture {
         empty: Option<Box<Picture>>,
         full: Option<Box<Picture>>,
     },
-    Item(ItemStack),
-    /// Whatever the widget is called.
+    Item {
+        stack: ItemStack,
+        scale: f32,
+    },
+    /// What the widget says, or whatever the page is called.
     Title {
         color: [f32; 4],
         shadow: bool,
+        left: bool,
     },
     Filled([f32; 4]),
     Border {
@@ -235,13 +258,15 @@ impl Picture {
                 empty: part("emptyBarArea"),
                 full: part("filledBarArea"),
             },
-            "ItemStackTexture" => {
-                let name = row.get("items")?.as_array()?.first()?.as_str()?;
-                Self::Item(ItemStack::new(crate::recipe_table::item_named(name)?, 1))
-            }
+            "ItemStackTexture" => Self::Item {
+                stack: stack(row.get("items")?.as_array()?.first()?)?,
+                scale: number(row, "scale").unwrap_or(1.0),
+            },
             "TextTexture" => Self::Title {
                 color: color(row, "color"),
                 shadow: truth(row, "dropShadow"),
+                left: (row.get("type").and_then(Value::as_str))
+                    .is_some_and(|kind| kind.starts_with("LEFT")),
             },
             "ColorRectTexture" => Self::Filled(color(row, "color")),
             "ColorBorderTexture" => Self::Border {
@@ -253,6 +278,17 @@ impl Picture {
     }
 }
 
+/// An item by its name, or with its tag.
+fn stack(row: &Value) -> Option<ItemStack> {
+    let name = row.as_str().or_else(|| row.get("id")?.as_str())?;
+    let mut stack = ItemStackData::new(crate::recipe_table::item_named(name)?, 1);
+    if let Some(tag) = row.get("tag").and_then(Value::as_str) {
+        let nbt = Nbt::new(&NbtTag::Compound(super::snbt::read(tag)?));
+        stack = stack.with(&CustomData { nbt });
+    }
+    Some(ItemStack::Present(stack))
+}
+
 type Spans = Vec<TextSpan>;
 
 /// A side button, tab or note of GregTech's frame.
@@ -261,7 +297,11 @@ struct Extra {
     /// The icon while it is switched off, and on.
     states: Option<[Picture; 2]>,
     tips: Vec<Spans>,
+    /// What it says while it is on.
+    tips_on: Vec<Spans>,
     hidden: bool,
+    /// It shows and sets the machine's programmed circuit.
+    circuit: bool,
 }
 
 impl Extra {
@@ -271,16 +311,29 @@ impl Extra {
         Some(Self {
             icon: picture("icon"),
             states: picture("base").and_then(|base| Some([base, picture("pressed")?])),
-            tips: tips(row),
+            tips: tips(row, "tips"),
+            tips_on: tips(row, "tips_on"),
             hidden: truth(row, "hidden"),
+            circuit: row.get("class").and_then(Value::as_str) == Some("CircuitFancyConfigurator"),
         })
     }
 }
 
-fn tips(row: &Map<String, Value>) -> Vec<Spans> {
-    let lines = row.get("tips").and_then(Value::as_array);
+fn tips(row: &Map<String, Value>, name: &str) -> Vec<Spans> {
+    let lines = row.get(name).and_then(Value::as_array);
     let lines = lines.into_iter().flatten();
     lines.map(|line| spans(line, WHITE)).collect()
+}
+
+/// GregTech's texts: `name`, or for some `name.0`, `name.1` and so on.
+fn says(name: &str, many: bool) -> Vec<Spans> {
+    let line = |name: String| spans(&serde_json::json!({ "translate": name }), WHITE);
+    if !many {
+        return vec![line(name.to_owned())];
+    }
+    let names = (0..MAX_DEPTH).map(|at| format!("{name}.{at}"));
+    let known = names.take_while(|name| crate::lang::translate(name).is_some());
+    known.map(line).collect()
 }
 
 fn spans(component: &Value, color: [f32; 4]) -> Spans {
@@ -294,6 +347,17 @@ enum Kind {
     /// One this client can't read the messages of.
     Unknown,
     Group,
+    /// What scrolls when its content is higher than it is.
+    Scrolled {
+        /// The bar's width, what is behind it, and the bar.
+        bar: f32,
+        behind: Option<Picture>,
+        slider: Option<Picture>,
+    },
+    /// The buttons beside the window, one of which may be folded out.
+    Sides,
+    /// A machine's modes: a button and a picture for each.
+    Modes,
     /// A group that ends its first message with a text, or a number.
     NamedGroup,
     CountedGroup,
@@ -304,9 +368,13 @@ enum Kind {
     },
     Lines {
         limit: f32,
+        space: f32,
+        centred: bool,
     },
     Field {
         color: [f32; 4],
+        bordered: bool,
+        length: usize,
     },
     Tank {
         fills: Fills,
@@ -318,6 +386,8 @@ enum Kind {
     Switch {
         base: Option<Picture>,
         pressed: Option<Picture>,
+        /// What it says while it is off, and on.
+        says: Option<[Vec<Spans>; 2]>,
     },
     Cycle,
     /// A picture or button that may be hidden.
@@ -346,6 +416,10 @@ struct Widget {
     overlay: Option<Picture>,
     hover: Option<Picture>,
     tips: Vec<Spans>,
+    /// The text of its pictures.
+    says: Option<Spans>,
+    /// It leads to the page before.
+    back: bool,
     hidden: bool,
     inactive: bool,
     /// The server knows nothing of it.
@@ -353,6 +427,9 @@ struct Widget {
 }
 
 pub struct Screen {
+    /// Its place in the export, and which page it is.
+    place: usize,
+    page: usize,
     size: [f32; 2],
     /// The first is the root.
     widgets: Vec<Widget>,
@@ -372,6 +449,11 @@ impl Eq for Screen {}
 impl Screen {
     pub fn width(&self) -> f32 {
         self.size[0]
+    }
+
+    /// Another page of the same screen.
+    pub fn page(&self, number: usize) -> Option<&'static Screen> {
+        page(self.place, number)
     }
 
     pub fn menu(&'static self) -> &'static RecordedScreen {
@@ -395,6 +477,8 @@ impl Screen {
         let [_, _, w, h] = framed.or(widgets.first())?.rect;
         let slots = slots.into_iter().map(Option::flatten).collect();
         Some(Self {
+            place: 0,
+            page: 0,
             size: [w, h],
             menu: RecordedScreen::of_slots(w, h, slots),
             widgets,
@@ -454,7 +538,9 @@ impl Maker<'_> {
             background: picture("backgroundTexture"),
             overlay: picture("overlay"),
             hover: picture("hoverTexture"),
-            tips: tips(&whole),
+            tips: tips(&whole, "tips"),
+            says: whole.get("says").map(|says| spans(says, WHITE)),
+            back: truth(&whole, "back"),
             hidden: truth(&whole, "hidden"),
             inactive: truth(&whole, "inactive"),
             client: truth(&whole, "client"),
@@ -490,6 +576,13 @@ impl Maker<'_> {
                     .get("button")
                     .and_then(|button| Extra::new(raw, button))
                     .map_or(Kind::Unknown, Kind::Side),
+                "MachineModeFancyConfigurator$MachineModeConfigurator" => Kind::Modes,
+                "ConfiguratorPanel" => Kind::Sides,
+                "DraggableScrollableWidgetGroup" => Kind::Scrolled {
+                    bar: number(row, "yBarWidth").unwrap_or(0.0),
+                    behind: picture("yBarB"),
+                    slider: picture("yBarF"),
+                },
                 "WidgetGroup" => Kind::Group,
                 "ProgressWidget" => Kind::Progress(picture("progressTexture")),
                 "LabelWidget" => Kind::Label {
@@ -498,9 +591,14 @@ impl Maker<'_> {
                 },
                 "ComponentPanelWidget" => Kind::Lines {
                     limit: number(row, "maxWidthLimit").unwrap_or(0.0),
+                    space: number(row, "space").unwrap_or(0.0),
+                    centred: truth(row, "isCenter"),
                 },
                 "TextFieldWidget" => Kind::Field {
                     color: color(row, "textColor"),
+                    bordered: truth(row, "isBordered"),
+                    length: (row.get("maxStringLength").and_then(Value::as_u64))
+                        .map_or(MAX_TYPED, |length| MAX_TYPED.min(length as usize)),
                 },
                 "TankWidget" => Kind::Tank {
                     fills: Fills::new(row.get("fillDirection")),
@@ -511,6 +609,10 @@ impl Maker<'_> {
                 "SwitchWidget" => Kind::Switch {
                     base: picture("baseTexture"),
                     pressed: picture("pressedTexture"),
+                    says: row.get("tooltipText").and_then(Value::as_str).map(|name| {
+                        let many = truth(row, "isMultiLang");
+                        ["disabled", "enabled"].map(|end| says(&format!("{name}.{end}"), many))
+                    }),
                 },
                 "CycleButtonWidget" => Kind::Cycle,
                 "PredicatedImageWidget" => Kind::Shown { button: false },

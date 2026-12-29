@@ -1674,7 +1674,9 @@ impl GameState {
         if self.mod_screens.recipes.typing() {
             return true;
         }
-        if (self.open_container.as_ref()).is_some_and(|open| open.recorded.typing()) {
+        if (self.open_container.as_ref()).is_some_and(|open| {
+            open.recorded.typing() || open.ldlib.as_ref().is_some_and(|open| open.typing())
+        }) {
             return true;
         }
         if self.recipe_book_screen_active() && self.recipe_book_ui.captures_typing() {
@@ -5596,7 +5598,6 @@ pub fn update_game(
                     core.input.cursor_pos(),
                     &input,
                     screen,
-                    (&mut container.ldlib, &container.slots),
                     &crate::ui::recorded_screen::Around {
                         menu: container.id,
                         player: (core.user.uuid, &core.user.username),
@@ -5607,7 +5608,10 @@ pub fn update_game(
                         wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
                         typed: &text_events,
                         width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                        spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
+                        solid: &|_| false,
                     },
+                    container,
                     (
                         &game.cursor_item,
                         &mut game.inv_drag,

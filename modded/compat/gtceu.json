@@ -1,0 +1,9 @@
+{
+  "tag_models": {
+    "gtceu:programmed_circuit": {
+      "tag": ["Configuration"],
+      "models": "gtceu:item/programmed_circuit/%s",
+      "none": "0"
+    }
+  }
+}
