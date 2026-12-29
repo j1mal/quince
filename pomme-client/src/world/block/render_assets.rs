@@ -569,12 +569,14 @@ impl BlockRenderAssets {
             models.flat_map(|model| model.all_quads().map(|quad| quad.texture.name()));
         let pot_patterns = model::POT_PATTERN_TEXTURES.iter().map(String::as_str);
 
+        let side_pictures: Vec<&str> = super::side_pictures::textures().collect();
         let banners = super::banner_items::textures().iter().map(String::as_str);
 
         face_textures
             .chain(quad_textures)
             .chain(pot_patterns)
             .chain(banners)
+            .chain(side_pictures)
     }
 }
 

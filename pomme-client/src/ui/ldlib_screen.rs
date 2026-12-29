@@ -44,6 +44,9 @@ struct Raw {
     /// By block, its place in `screens`.
     #[serde(default)]
     blocks: HashMap<String, usize>,
+    /// The same by the name of a cover on a block.
+    #[serde(default)]
+    covers: HashMap<String, usize>,
     #[serde(default)]
     screens: Vec<RawScreen>,
     /// Widgets found in many places, which name them by number.
@@ -92,7 +95,16 @@ pub fn textures() -> Vec<ResourceId> {
 
 /// The screen of the block `name`, as it opens.
 pub fn of_block(name: &str) -> Option<&'static Screen> {
-    let screen = page(*RAW.blocks.get(name)?, 0);
+    opening(&RAW.blocks, name)
+}
+
+/// The screen of the cover `name`.
+pub fn of_cover(name: &str) -> Option<&'static Screen> {
+    opening(&RAW.covers, name)
+}
+
+fn opening(places: &HashMap<String, usize>, name: &str) -> Option<&'static Screen> {
+    let screen = page(*places.get(name)?, 0);
     if screen.is_none() {
         tracing::warn!("The screen of {name} is unusable");
     }

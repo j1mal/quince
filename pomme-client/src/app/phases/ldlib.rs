@@ -56,14 +56,28 @@ pub fn take(game: &mut GameState, message: Message) -> Taken {
             }
             Taken::Changed
         }
-        Message::Open { menu, block, data } => {
+        Message::Open {
+            menu,
+            block,
+            side,
+            data,
+        } => {
+            let cover = block.zip(side).and_then(|(at, side)| {
+                let entity = game.chunk_store.block_entities.get(&at)?;
+                let state = game.chunk_store.get_block_state(at.x, at.y, at.z);
+                let block = game.block_registry.block_state_data(state).id();
+                synced::cover(block, &entity.nbt, side)
+            });
             let name = block.map(|at| {
                 let state = game.chunk_store.get_block_state(at.x, at.y, at.z);
                 game.block_registry.block_state_data(state).id()
             });
-            let screen = name.and_then(ldlib_screen::of_block);
+            let screen = match (side, &cover) {
+                (None, _) => name.and_then(ldlib_screen::of_block),
+                (Some(_), cover) => cover.as_deref().and_then(ldlib_screen::of_cover),
+            };
             let Some(screen) = screen else {
-                tracing::warn!("The pack has no LDLib screen for {name:?}");
+                tracing::warn!("The pack has no LDLib screen for {name:?}, {cover:?}");
                 return Taken::Unknown(menu);
             };
             tracing::info!("The server opened LDLib menu {menu}");

@@ -84,6 +84,7 @@ final class WidgetTable {
         }
         Player player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 1), "[Export]"));
         JsonObject names = new JsonObject();
+        Object coverable = null;
         for (Export.BlockEntry entry : blocks) {
             if (!(entry.block() instanceof EntityBlock maker)) {
                 continue;
@@ -102,22 +103,10 @@ final class WidgetTable {
                 if (screen == null) {
                     continue;
                 }
-                screen.getClass().getMethod("initWidgets").invoke(screen);
-                // The menu numbers the slots, in the order the widgets added them.
-                menu.getConstructor(screen.getClass(), int.class).newInstance(screen, 1);
-                JsonObject row = new JsonObject();
-                row.addProperty("width", (int) screen.getClass().getMethod("getWidth").invoke(screen));
-                row.addProperty("height", (int) screen.getClass().getMethod("getHeight").invoke(screen));
-                Object main = screen.getClass().getField("mainGroup").get(screen);
-                row.add("root", widget(main, 0));
-                JsonArray pages = pages(main, entry.name());
-                if (!pages.isEmpty()) {
-                    row.add("pages", pages);
+                names.addProperty(entry.name(), screen(screen, player, menu, entry.name()));
+                if (coverable == null) {
+                    coverable = machine.getClass().getMethod("getCoverContainer").invoke(machine);
                 }
-                texts.clear();
-                backs.clear();
-                outputs.clear();
-                names.addProperty(entry.name(), trees.computeIfAbsent(row, tree -> trees.size()));
             } catch (Throwable e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
                 warn.accept(entry.name() + ": screen: " + cause + at(cause));
@@ -125,6 +114,9 @@ final class WidgetTable {
         }
         JsonObject table = new JsonObject();
         table.add("blocks", names);
+        if (coverable != null) {
+            table.add("covers", covers(coverable, player, menu));
+        }
         JsonObject usual = usual(trees.keySet());
         Map<JsonElement, Integer> times = new HashMap<>();
         trees.keySet().forEach(tree -> roots(tree).forEach(root -> count(root, times)));
@@ -145,6 +137,61 @@ final class WidgetTable {
         table.add("screens", screens);
         table.add("pictures", list(pictures));
         return table;
+    }
+
+    /** The screen, laid out as when it opens, as its number in the table. */
+    private int screen(Object screen, Player player, Class<?> menu, String name) throws ReflectiveOperationException {
+        texts.clear();
+        backs.clear();
+        outputs.clear();
+        screen.getClass().getMethod("initWidgets").invoke(screen);
+        // The menu numbers the slots, in the order the widgets added them.
+        menu.getConstructor(screen.getClass(), int.class).newInstance(screen, 1);
+        JsonObject row = new JsonObject();
+        row.addProperty("width", (int) screen.getClass().getMethod("getWidth").invoke(screen));
+        row.addProperty("height", (int) screen.getClass().getMethod("getHeight").invoke(screen));
+        Object main = screen.getClass().getField("mainGroup").get(screen);
+        row.add("root", widget(main, 0));
+        JsonArray pages = pages(main, name);
+        if (!pages.isEmpty()) {
+            row.add("pages", pages);
+        }
+        return trees.computeIfAbsent(row, tree -> trees.size());
+    }
+
+    /** The screens of GregTech's covers, by their names, as each is on some machine. */
+    private JsonObject covers(Object coverable, Player player, Class<?> menu) {
+        JsonObject names = new JsonObject();
+        try {
+            Object all = Class.forName("com.gregtechceu.gtceu.api.registry.GTRegistries").getField("COVERS").get(null);
+            Class<?> screened = Class.forName("com.gregtechceu.gtceu.api.cover.IUICover");
+            Class<?> held = Class.forName("com.gregtechceu.gtceu.api.capability.ICoverable");
+            for (Object definition : (Iterable<?>) all) {
+                String name = String.valueOf(call(definition, "getId"));
+                try {
+                    Object cover = definition.getClass().getMethod("createCoverBehavior", held, net.minecraft.core.Direction.class)
+                            .invoke(definition, coverable, net.minecraft.core.Direction.UP);
+                    if (!screened.isInstance(cover)) {
+                        continue;
+                    }
+                    // A filter's screen is made from its item, of the same name.
+                    ItemStack own = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(new ResourceLocation(name)));
+                    if (!own.isEmpty()) {
+                        Field item = Class.forName("com.gregtechceu.gtceu.api.cover.CoverBehavior").getDeclaredField("attachItem");
+                        item.setAccessible(true);
+                        item.set(cover, own);
+                    }
+                    Object screen = screened.getMethod("createUI", Player.class).invoke(cover, player);
+                    names.addProperty(name, screen(screen, player, menu, name));
+                } catch (Throwable e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    warn.accept(name + ": screen: " + cause + at(cause));
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            warn.accept("covers: " + e);
+        }
+        return names;
     }
 
     /** The trees of a screen: its first page's, then those behind its tabs. */

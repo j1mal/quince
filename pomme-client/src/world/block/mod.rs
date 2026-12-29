@@ -27,6 +27,7 @@ pub(crate) mod pictures;
 pub(crate) mod recorded;
 pub mod render_assets;
 mod render_props;
+mod side_pictures;
 pub mod sound;
 pub mod synced;
 pub mod tag_models;

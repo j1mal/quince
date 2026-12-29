@@ -15,6 +15,7 @@ use crate::net::NetworkEvent;
 use crate::position::BlockPos;
 use crate::ui::text::argb32;
 use crate::ui::text_edit::TextFieldState;
+use crate::world::block::model::Direction;
 use crate::world::block::synced::named_nbt;
 
 const CHANNEL: &str = "ldlib:networking";
@@ -28,6 +29,8 @@ const CHILD: i32 = 1;
 const NEW_CHILD: i32 = 2;
 /// The kind of screen a machine opens, whose data starts with its block.
 const MACHINE: &str = "gtceu:machine";
+/// That of a cover, whose data goes on with its side.
+const COVER: &str = "gtceu:cover";
 const MAX_NAME: usize = 256;
 const MAX_TEXT: usize = 262_144;
 const MAX_LINES: usize = 1024;
@@ -38,6 +41,8 @@ pub enum Message {
     Open {
         menu: i32,
         block: Option<BlockPos>,
+        /// The side of the block, if the screen is of its cover there.
+        side: Option<Direction>,
         data: Vec<u8>,
     },
     Update {
@@ -64,18 +69,25 @@ pub fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
 fn open(data: &mut Reader) -> Result<Message, pomme_protocol::codec::DecodeError> {
     let length = data.varint()? as usize;
     let bytes = data.bytes(length)?;
-    let machine = data.utf(MAX_NAME)? == MACHINE;
+    let kind = data.utf(MAX_NAME)?;
+    let (machine, cover) = (kind == MACHINE, kind == COVER);
     let menu = data.var_i32()?;
     let mut inner = Reader::new(bytes);
-    let block = match machine {
-        true => {
-            let (x, y, z) = inner.block_pos()?;
-            Some(BlockPos::new(x, y, z))
-        }
-        false => None,
-    };
+    let (mut block, mut side) = (None, None);
+    if machine || cover {
+        let (x, y, z) = inner.block_pos()?;
+        block = Some(BlockPos::new(x, y, z));
+    }
+    if cover {
+        side = Direction::VALUES.get(inner.varint()? as usize).copied();
+    }
     let data = bytes[inner.pos()..].to_vec();
-    Ok(Message::Open { menu, block, data })
+    Ok(Message::Open {
+        menu,
+        block,
+        side,
+        data,
+    })
 }
 
 fn update(data: &mut Reader) -> Result<Message, pomme_protocol::codec::DecodeError> {
@@ -487,7 +499,10 @@ mod tests {
         let Some(Ok(NetworkEvent::LdlibScreen(message))) = event(&payload) else {
             panic!("not read");
         };
-        let Message::Open { menu, block, data } = *message else {
+        let Message::Open {
+            menu, block, data, ..
+        } = *message
+        else {
             panic!("not opened");
         };
         assert_eq!((menu, block), (5, Some(BlockPos::new(1, -2, 3))));

@@ -88,6 +88,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   ```json
   {
     "max_stack_size": 1,
+    "name": {"translate": "tagprefix.dust", "with": [{"translate": "material.mod.tin"}]},
     "max_damage": 250,
     "rarity": "rare",
     "food": {"nutrition": 4, "saturation_modifier": 0.3, "always_edible": false},
