@@ -1,22 +1,26 @@
-//! Mobs of mods that players steer: the Aether's moas and winged animals.
+//! Mobs of mods that players steer: the Aether's moas and winged animals, and
+//! dragons (`flying_mount.rs`).
 //! `mounts` in `modded/compat/<mod>.json` gives their numbers
 //! (docs/modded/entities.md); `entity/mount.rs` moves them as it does a horse.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
+use glam::DVec3;
 use pomme_registry::builtin::EntityKind;
 use serde::Deserialize;
 
 use super::LivingEntity;
 use super::components::LookDirection;
 use super::dimensions::EntityDimensions;
-use super::mount::{MountSim, Ride, Rider, tick_modded};
+use super::flying_mount::{Flight, Flying};
+use super::mount::{MountSim, Ride, Rider, tick_flier, tick_modded};
 use super::non_living::NonLivingEntity;
 use crate::attribute::AttributeKind;
 use crate::physics::aabb::Aabb;
 use crate::physics::collision::CollisionWorld;
-use crate::world::block::BlockTags;
+use crate::position::BlockPos;
+use crate::world::block::{BlockTags, FluidKind};
 
 /// Where the translation puts [`State::pack`]. No entity's own data gets
 /// there.
@@ -44,8 +48,9 @@ pub struct Spec {
     jump: f64,
     ground_jump: Option<f64>,
     flaps: Option<Flaps>,
-    /// The fastest it falls unless its rider sneaks.
-    fall: f64,
+    /// The fastest it falls unless its rider sneaks, if that isn't any speed.
+    fall: Option<f64>,
+    pub(super) flight: Option<Flight>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -145,6 +150,8 @@ pub struct State {
     left: u8,
     /// Its breed's place among [`Breeds::speeds`], from 1.
     breed: u8,
+    /// See [`Flight::young`].
+    young: u8,
 }
 
 impl State {
@@ -167,21 +174,27 @@ impl State {
                 _ => 0,
             },
             breed: breed.unwrap_or(0),
+            young: spec.flight.as_ref().map_or(0, |flight| {
+                let age = data(flight.age_entry());
+                let age = age.and_then(|age| pomme_protocol::wire::read_varint(age, &mut 0));
+                flight.young(age.unwrap_or(0) as i32)
+            }),
         }
     }
 
     pub fn pack(self) -> i32 {
         let flags = u8::from(self.saddled) | u8::from(self.sitting) << 1;
-        i32::from_le_bytes([flags, self.left, self.breed, 0])
+        i32::from_le_bytes([flags, self.left, self.breed, self.young])
     }
 
     fn unpack(packed: i32) -> Self {
-        let [flags, left, breed, _] = packed.to_le_bytes();
+        let [flags, left, breed, young] = packed.to_le_bytes();
         Self {
             saddled: flags & 1 != 0,
             sitting: flags & 2 != 0,
             left,
             breed,
+            young,
         }
     }
 }
@@ -202,6 +215,7 @@ pub struct ModdedMount {
     jumping: bool,
     /// The player steered it this tick, so nothing else moves it.
     steered: bool,
+    flying: Flying,
     /// What [`super::mount`] keeps of it.
     sim: MountSim,
 }
@@ -218,6 +232,7 @@ impl ModdedMount {
             jumped: false,
             jumping: false,
             steered: false,
+            flying: Flying::default(),
             sim: MountSim::default(),
         }
     }
@@ -227,6 +242,44 @@ impl ModdedMount {
         self.state = State::unpack(packed);
         let left = self.state.left;
         self.most = if on_ground { left } else { self.most.max(left) };
+    }
+
+    /// How far into its recorded flight it is, if it flies.
+    pub fn beating(&self, partial: f32) -> Option<f32> {
+        self.flying.beating(partial)
+    }
+
+    /// The rest of its tick, `moved` blocks sideways, whoever moved it;
+    /// `steered` if the player did.
+    pub(super) fn watch(
+        &mut self,
+        feet: DVec3,
+        moved: f32,
+        on_ground: bool,
+        steered: bool,
+        world: CollisionWorld<'_>,
+    ) {
+        let Some(flight) = &self.spec.flight else {
+            return;
+        };
+        if !steered {
+            let here = world.block_data(BlockPos::containing(feet));
+            let in_water = here.fluid().kind == FluidKind::Water;
+            let young = self.state.young;
+            self.flying
+                .after(flight, young, feet, [on_ground, in_water], world);
+        }
+        self.flying.beat(moved);
+    }
+
+    /// How large it is beside a grown one.
+    pub fn scale(&self) -> f32 {
+        let flight = self.spec.flight.as_ref();
+        flight.map_or(1.0, |flight| flight.scale(self.state.young))
+    }
+
+    pub fn flight(&self) -> Option<&'static Flight> {
+        self.spec.flight.as_ref()
     }
 
     pub fn is_saddled(&self) -> bool {
@@ -351,10 +404,17 @@ pub fn health(entity: &NonLivingEntity) -> Option<(f32, f32)> {
     Some((health, most.map_or(health, |most| most as f32)))
 }
 
-/// Where a rider sits on a recorded mob, above its feet.
-pub fn seat(entity: &NonLivingEntity) -> f32 {
+/// Where a rider sits on a recorded mob, from its feet.
+pub fn seat(entity: &NonLivingEntity) -> DVec3 {
+    let height = entity.interaction_size.1;
+    let old = f64::from(OLD_SEAT);
+    if let Some(mount) = &entity.mount
+        && let Some(flight) = &mount.spec.flight
+    {
+        return flight.seat(mount.state.young, height, entity.y_rot) + DVec3::Y * old;
+    }
     let own = entity.mount.as_ref().and_then(|mount| mount.spec.seat);
-    own.unwrap_or(entity.interaction_size.1 * 0.75) + OLD_SEAT
+    DVec3::Y * (f64::from(own.unwrap_or(height * 0.75)) + old)
 }
 
 /// The rider's keys.
@@ -362,6 +422,8 @@ pub fn seat(entity: &NonLivingEntity) -> f32 {
 pub struct Keys {
     pub jump: bool,
     pub sneak: bool,
+    /// The key that takes a flying one down.
+    pub descend: bool,
 }
 
 /// One tick of the mod's mount the local player steers, before its own.
@@ -385,6 +447,32 @@ pub fn tick(
 
     let (width, height) = entity.interaction_size;
     let size = EntityDimensions::scalable(width, height);
+    if let Some(flight) = &mount.spec.flight {
+        let (young, now) = (mount.state.young, &mut mount.flying);
+        let value = |kind, other| entity.attributes.value(kind).unwrap_or(other) as f32;
+        let speed = if now.is_flying() {
+            value(AttributeKind::FlyingSpeed, flight.speed)
+        } else {
+            value(AttributeKind::MovementSpeed, 0.0)
+        };
+        let flown = flight.steer(*now, young, look, &rider, keys, speed);
+        let ride = Ride {
+            size,
+            input: [0.0, flown.forward],
+            speed,
+            air: speed * mount.spec.air,
+            jump: flown.lifts_off.then_some(mount.spec.jump),
+        };
+        tick_flier(&mut body, &flown, ride, now, colliders, world, tags);
+        let touches = [body.on_ground, body.is_in_water];
+        let world = world.with_extra_boxes(colliders);
+        now.after(flight, young, *body.position, touches, world);
+        entity.steer_to(&body);
+        mount.steered = true;
+        mount.sim = body.mount;
+        entity.mount = Some(mount);
+        return;
+    }
     let moved = *entity.position - *entity.prev_position;
     let turned = super::wrap_degrees(entity.y_rot - entity.prev_y_rot);
     let walked = moved.x.hypot(moved.z) as f32;
@@ -407,8 +495,11 @@ pub fn tick(
         jump,
     };
     tick_modded(&mut body, rider.look, ride, colliders, world, tags);
-    if body.velocity.y < -mount.spec.fall && !keys.sneak {
-        body.velocity.y = -mount.spec.fall;
+    if let Some(fall) = mount.spec.fall
+        && body.velocity.y < -fall
+        && !keys.sneak
+    {
+        body.velocity.y = -fall;
     }
     mount.after(body.on_ground);
 
@@ -418,23 +509,26 @@ pub fn tick(
     entity.mount = Some(mount);
 }
 
+/// The numbers our own file on `of` has for `name`.
+#[cfg(test)]
+pub(super) fn of_file(of: &str, name: &str) -> &'static Spec {
+    let files = crate::compat::FILES;
+    let (_, json) = files.iter().find(|(file, _)| *file == of).unwrap();
+    let mut file: serde_json::Value = serde_json::from_str(json).unwrap();
+    let mut section: Section = serde_json::from_value(file["mounts"].take()).unwrap();
+    Box::leak(Box::new(section.animals.remove(name).unwrap()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn animals() -> &'static HashMap<String, Spec> {
-        static ANIMALS: LazyLock<HashMap<String, Spec>> = LazyLock::new(|| {
-            let files = crate::compat::FILES;
-            let (_, json) = files.iter().find(|(name, _)| *name == "aether").unwrap();
-            let mut file: serde_json::Value = serde_json::from_str(json).unwrap();
-            let section: Section = serde_json::from_value(file["mounts"].take()).unwrap();
-            section.animals
-        });
-        &ANIMALS
+    fn aether(name: &str) -> &'static Spec {
+        of_file("aether", name)
     }
 
     fn moa(left: u8) -> ModdedMount {
-        let mut moa = ModdedMount::new(&animals()["aether:moa"]);
+        let mut moa = ModdedMount::new(aether("aether:moa"));
         let state = State {
             saddled: true,
             left,
@@ -446,7 +540,7 @@ mod tests {
 
     #[test]
     fn a_mounts_data_says_its_breed_saddle_and_jumps() {
-        let spec = &animals()["aether:moa"];
+        let spec = aether("aether:moa");
         let data: HashMap<u8, &[u8]> = HashMap::from([
             (17, &[1][..]),
             (23, b"\x0caether:black"),
@@ -464,8 +558,22 @@ mod tests {
     }
 
     #[test]
+    fn a_young_dragon_is_small() {
+        let spec = of_file("dragonmounts", "dragonmounts:dragon");
+        let mut age = Vec::new();
+        pomme_protocol::wire::write_varint(&mut age, -36_000_i32 as u32);
+        let data: HashMap<u8, &[u8]> = HashMap::from([(20, &[1][..]), (21, &age)]);
+        let state = State::read(spec, |index| data.get(&index).copied());
+        assert_eq!(State::unpack(state.pack()), state);
+        let mut dragon = ModdedMount::new(spec);
+        dragon.apply(state.pack(), true);
+        assert!(dragon.is_saddled() && (dragon.scale() - 0.665).abs() < 0.01);
+        assert_eq!(moa(3).scale(), 1.0);
+    }
+
+    #[test]
     fn odd_data_is_no_state() {
-        let spec = &animals()["aether:moa"];
+        let spec = aether("aether:moa");
         let state = State::read(spec, |_| Some(&[0xFF, 0xFF, 0xFF][..]));
         assert_eq!(state, State::default());
         let empty = State::read(spec, |_| Some(&[][..]));
@@ -519,7 +627,7 @@ mod tests {
 
     #[test]
     fn a_winged_pig_jumps_once_until_it_lands() {
-        let mut pig = ModdedMount::new(&animals()["aether:phyg"]);
+        let mut pig = ModdedMount::new(aether("aether:phyg"));
         pig.state.saddled = true;
         let mut jumps = 0;
         for tick in 0..50 {

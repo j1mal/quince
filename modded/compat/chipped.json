@@ -30,5 +30,17 @@
         ]
       }
     }
+  },
+  "sticky_blocks": {
+    "chipped:broken_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:cobweb_arch": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:cobweb_floor": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:dense_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:hanging_broken_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:hanging_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:scattered_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:stretched_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:stringy_cobweb": {"speed": [0.25, 0.05, 0.25]},
+    "chipped:thick_cobweb_floor": {"speed": [0.25, 0.05, 0.25]}
   }
 }

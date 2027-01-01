@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -224,7 +225,8 @@ final class ClientExport {
                 return;
             }
             if ("mobs".equals(System.getProperty("pomme.export.only"))) {
-                new EntityCapture(out.resolve("entities"), warnings::add, vanilla).run(game, true);
+                new EntityCapture(out.resolve("entities"), warnings::add, vanilla)
+                        .run(game, Pattern.compile(System.getProperty("pomme.export.mobs", "")));
                 Map<String, byte[]> textures = new TreeMap<>();
                 for (ResourceLocation texture : vanilla.used) {
                     try (InputStream in = game.getResourceManager().open(texture)) {
@@ -261,7 +263,7 @@ final class ClientExport {
             } catch (Throwable e) {
                 warnings.add("worn items: " + e);
             }
-            entities.run(game, false);
+            entities.run(game, null);
             SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
             LangCapture.run(game, warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));

@@ -1,0 +1,5 @@
+{
+  "sticky_blocks": {
+    "soulfulnether:tall_gloomy_fiddlehead": {"speed": [0.8, 0.75, 0.8], "when": {"half": ["upper"]}}
+  }
+}

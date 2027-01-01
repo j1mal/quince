@@ -10,6 +10,7 @@ pub mod dimensions;
 pub mod display;
 pub mod elytra;
 pub mod ender_dragon;
+pub mod flying_mount;
 pub mod frog;
 pub mod glowing;
 pub mod guardian;

@@ -1464,8 +1464,9 @@ impl Renderer {
         block_render: BlockRenderView<'_>,
         eye_pos: Position,
         chunks: &crate::world::chunk::ChunkStore,
-        max_distance: f32,
+        (max_distance, rise): (f32, f32),
     ) {
+        self.camera.third_person_rise = rise;
         if self.camera.mode == camera::CameraMode::FirstPerson || self.camera.top_down().is_some() {
             return;
         }
@@ -1481,6 +1482,7 @@ impl Renderer {
             -fwd
         };
 
+        let eye_pos = eye_pos + self.camera.rise().as_dvec3();
         let mut dist = max;
 
         let m = 0.4;
@@ -1633,6 +1635,14 @@ impl Renderer {
 
     pub fn cycle_camera_mode(&mut self) {
         self.camera.mode = self.camera.mode.cycle();
+    }
+
+    pub fn camera_mode(&self) -> camera::CameraMode {
+        self.camera.mode
+    }
+
+    pub fn set_camera_mode(&mut self, mode: camera::CameraMode) {
+        self.camera.mode = mode;
     }
 
     pub fn is_first_person(&self) -> bool {

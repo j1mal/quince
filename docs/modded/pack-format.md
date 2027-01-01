@@ -251,7 +251,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - An entity's `actions` are what it does once when the server says so. Each has the keys of a
   look, with its frames in `idle_frames` spread over `idle_ticks`, the last at the end, and
   `kind` and `number`: `swing`, `death`, `animation` (its place in an `IAnimatedEntity`'s list),
-  `event` (an entity event) or `data` (the index of synced data, which has to become `value`).
+  `event` (an entity event), `fly` (hovering, of a mob whose class has `setFlying` but tells no one; the client finds out when it flies) or `data` (the index of synced data, which has to become `value`).
   `loop` ones repeat. The exporter tries each on a new entity and keeps those that move it:
   data and events if they start an `AnimationState`, events also if they change one of the
   entity's numbers, which is then ticked beside one left alone. An action draws the most quads

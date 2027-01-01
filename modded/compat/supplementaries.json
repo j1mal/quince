@@ -279,5 +279,8 @@
   },
   "banner_patterns": {
     "supplementaries:dragon": "supplementaries:dragon"
+  },
+  "sticky_blocks": {
+    "supplementaries:bamboo_spikes": {"speed": [0.95, 0.45, 0.95], "when": {"facing": ["up"]}}
   }
 }

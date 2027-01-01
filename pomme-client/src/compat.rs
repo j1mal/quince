@@ -65,6 +65,15 @@ pub const FILES: &[(&str, &str)] = &[
         "subtle_effects",
         include_str!("../../modded/compat/subtle_effects.json"),
     ),
+    ("twigs", include_str!("../../modded/compat/twigs.json")),
+    (
+        "yungscavebiomes",
+        include_str!("../../modded/compat/yungscavebiomes.json"),
+    ),
+    (
+        "soulfulnether",
+        include_str!("../../modded/compat/soulfulnether.json"),
+    ),
     (
         "supplementaries",
         include_str!("../../modded/compat/supplementaries.json"),

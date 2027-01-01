@@ -77,6 +77,8 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Shulkers | Seen in game: all 17 colours, opening, carrying up who stands on the lid (4 of 4), pushing sideways, shooting, the levitation. Only tested in code: the slide after a teleport. The lid's height comes from the game's own table of sines, as the server's does; an exact sine let players fall in |
 | Camels | Seen beside the real client: standing, sitting, babies, saddles. Seen in game: riding, walking, the dash. Our client closed once, without an error, while mounting one; seven more mounts were fine, cause unknown |
 | Frogs, cats | Seen in game: a frog in each of its three colours, jumping, eating a slime, floating; all eleven cats in their colours (an old server never sends the list, so each was the default). The croak is only tested in code. Frogs not compared with the real client |
+| Dragons (Dragon Mounts) | Ridden in game on 2027-01-01: walking, taking off with jump, flying with beating wings, sinking with Z, getting off; the camera behind, the note on the keys, and young dragons at their size. Not compared with the real client side by side; its rules were read from the mod. The wings need a new export (`entities/`). Missing: gliding, folding the wings smoothly, the head turning, flying by camera pitch (F6, off by default) |
+| Blocks that hold you back | Cobwebs, berry bushes, powder snow and 20 blocks of mods slow you (2027-01-01; before, you walked through them at full speed). Measured in game: cobweb, berry bush, powder snow and four of mods'. Not done: for a mount, and powder snow's snowflakes |
 | Sort buttons (ClientSort) | Sorting, filling and moving everything, in chests, ender chests, shulker boxes and the inventory. Same places and result as the real client for one chest; ten random inventories lost nothing and sorted once. Missing: its orders with Shift, Ctrl and Alt, its keys, hoppers, horses and mods' chests |
 | Recipe book and item search | The book has every recipe as Recipe Essentials does, and lays them out (a lever crafted in game). Needs a `recipes.json` with `book` for the right tabs; else they are guessed. The item list beside the inventory shows only for a search, as Distraction Free Recipes does |
 | Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists work with the newest recording. Pressed in game and checked on the server: Storage Network's request table and import cable, the elevator's "Directional", the sawmill, Chipped's mason table, carpenter's table and glassblower with their search, preview and "Craft All" (the first two compared with the real client; doors and panes are flat in the preview). Only opened and looked at: Storage Network's remotes, the bounty board. Inmis' backpacks: the wrench opens the panel of upgrades; three backpacks match the real client, and what is set is saved on the server (Hopper Bridge's settings and filters of more than one page not tried in game). Curios: eye buttons, slot pictures and window size match the real client side by side, presses checked on the server; the second page of slots (over 48) and the button back to the inventory are missing. Used in game on 2026-12-28 and fine: all of Chipped's workbenches, Quark's crafter, the filter cable, the crab trap with its bait. Quark's crate counts (its maximum, 640, is the recording's, so another size in Quark's settings would show wrong), and the export and filtered import cables show their saved filters again. Recorded texts have their shadows (19 of 68 screens; few were looked at). Machines' arrows and fuel fill properly with the newest recording, which had stray bands across 12 screens: altar, freezer, horizonite forge and warp plate seen in game, the other eight only by the rule. Recorded but not tried: the ships, argonauts, red merchant, painting selector |
@@ -182,7 +184,7 @@ Smaller differences still there:
 
 - Vanilla's mobs beside the real client: the drowned lacks its outer layer there (some mod's doing, not traced), the wandering trader has an outline and quest givers have markers, magma cubes keep the newer texture.
   Quark's rare bees and the sparkle of its rare animals are missing, and so are blazes' flames; blazes don't light themselves less as they are hurt.
-- Recorded mobs don't show what they hold or wear. Dragons stand where the real ones flap.
+- Recorded mobs don't show what they hold or wear. Dragons flap only with a new export.
 - Code-drawn items don't move. A code-drawn shield doesn't change its angle in first person when raised.
 - A mob's looks are capped at 160, and a value the exporter didn't try shows the usual look.
 - Blue Skies' shadow armour and two trinkets draw nothing. Llama carpets aren't shown.
@@ -217,6 +219,9 @@ Not done or not checked:
 Seen in game: 35 of 38 common machines; the transformer, energy hatch and drum have none. Eight compared with the real client. Only tested in code: typing into fields, the other
 about 690 machines. Missing: the central monitor's screens, rolling of texts too long for their button, the miner's own note. Needs `widgets.json` and `synced.json` in the export.
 
+**Play (2027-01-01):** placing, cables, power, recipes, covers and hand tools work, seen in game. Not tried: multiblocks, item pipes, joining fluid pipes, electric tools. The tool
+grids haven't been compared with the real client.
+
 Goal 2, worked on by a second Claude session in the worktree `../lanes/d/pomme` (gtceu 7.5.3 alone on Forge 1.20.1, port 25614, reference instance
 `Quince-GTM-reference`). The lead session merges its branches; `../lanes/mail/MERGING.md` says when the second session may.
 
@@ -225,7 +230,7 @@ Ten machines and five pipes were compared with the real client's pictures; paint
 only. It needs an export with `synced.json`, which only a pack with LDLib gets; without it nothing changes (Better MC was tested after the merge).
 
 **The job is about eight tasks, by that session's rough guess 12 to 18 hours of its work:** 1. models with live changes (done); 2. screens, the biggest: the server never
-sends a layout, so the exporter must write down each machine's widgets (in progress); 3. covers, output overlays, frames round pipes, formed
+sends a layout, so the exporter writes down each machine's widgets (works, see above); 3. covers, output overlays, frames round pipes, formed
 multiblocks; 4. contents of chests and tanks, boiler fire, fusion ring; 5. 829 machine items drawn by code, bars, tooltips; 6. wrench grid and
 connecting pipes by hand; 7. recipe pages of 58 types; 8. multiblock preview, ore veins, hazards.
 
@@ -239,7 +244,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-Next: snowflakes in powder snow, other mods' mounts, effects on a mount.
+Next: snowflakes in powder snow, effects on a mount.
 
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up. A scripted player got to iron tools without them in one world (2026-12-27).

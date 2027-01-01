@@ -6,6 +6,7 @@ use pomme_registry::builtin::{EntityKind, ItemKind};
 
 use super::components::LookDirection;
 use super::dimensions::{EntityDimensions, attachment_point};
+use super::flying_mount::{Flown, Flying};
 use super::{EquipmentSlot, LivingEntity, is_equine, living_entity_dimensions};
 use crate::attribute::AttributeKind;
 use crate::physics::aabb::Aabb;
@@ -33,8 +34,9 @@ pub struct MountSim {
     /// `ItemBasedSteering`: the ticks a boost has run, and will.
     boost: Option<i32>,
     boost_total: i32,
-    /// The size of a mod's mount.
+    /// The size of a mod's mount, and the height of its steps if not a block.
     size: Option<EntityDimensions>,
+    step: Option<f32>,
     support: Option<BlockPos>,
     on_ground_no_blocks: bool,
     horizontal_collision: bool,
@@ -319,6 +321,35 @@ pub(super) fn tick_modded(
     travel(mount, ride.input, speeds, in_lava, world, tags);
 }
 
+/// [`tick_modded`] for one that may be flying, `flown` being where to.
+pub(super) fn tick_flier(
+    mount: &mut LivingEntity,
+    flown: &Flown,
+    ride: Ride,
+    now: &Flying,
+    colliders: &[Aabb],
+    world: CollisionWorld<'_>,
+    tags: &BlockTags,
+) {
+    mount.mount.size = Some(ride.size);
+    mount.mount.step = Some(flown.step);
+    start_tick(mount);
+    let in_lava = feel_fluids(mount, world, tags);
+    mount.look_dir = flown.look;
+    if let Some(strength) = ride.jump {
+        mount.velocity.y = strength * f64::from(jump_factor(mount, world, tags));
+    }
+    let world = world.with_extra_boxes(colliders);
+    let Some(push) = flown.push else {
+        let speeds = [ride.speed, ride.air];
+        travel(mount, ride.input, speeds, in_lava, world, tags);
+        return;
+    };
+    mount.velocity += push;
+    move_mount(mount, world, tags);
+    now.hover(&mut mount.velocity);
+}
+
 /// `Entity.baseTick`'s old pose; this client's own moves end the server's.
 fn start_tick(mount: &mut LivingEntity) {
     mount.prev_position = mount.position;
@@ -471,10 +502,9 @@ fn move_mount(mount: &mut LivingEntity, world: CollisionWorld<'_>, tags: &BlockT
     let delta = mount.velocity;
     let ctx = CollisionContext::position(mount.position.y);
     // `maxUpStep`: at least a block with a rider.
-    let step = if mount.entity_type == EntityKind::Camel {
-        1.5
-    } else {
-        1.0
+    let step = match mount.entity_type {
+        EntityKind::Camel => 1.5,
+        _ => f64::from(mount.mount.step.unwrap_or(1.0)),
     };
     let hull = bounds(mount);
     let (movement, _) = resolve_collision(world, hull, delta.into(), step, mount.on_ground, &ctx);

@@ -5294,6 +5294,7 @@ impl AppCore {
         game.held_kinds = hand_stacks.map(|stack| stack.map(|stack| stack.kind));
         super::mount::tick(game);
         super::mount::tick_modded(game, input, connection);
+        super::mount::tick_view(game, input, renderer);
         let vehicle = game.riding_vehicle_id.map(|_| movement::Vehicle {
             can_sprint: game.steered_mount().is_some_and(|id| {
                 game.entity_store.living[&id].entity_type

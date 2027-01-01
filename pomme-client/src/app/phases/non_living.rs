@@ -17,7 +17,7 @@ use crate::entity::non_living::{
     self, NonLivingEntity, PaintingShape, is_arrow, is_hurting_projectile, is_item_frame,
     is_wind_charge,
 };
-use crate::entity::recorded::{Blend, PosedQuad, Recording};
+use crate::entity::recorded::{Blend, Cue, PosedQuad, Recording};
 use crate::position::BlockPos;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
@@ -130,8 +130,9 @@ pub fn name_tags(
         if !shown || far {
             return None;
         }
-        let height = f64::from(recording.size(e.look).1);
-        let eyes = f64::from(recording.eye_height(e.look));
+        let grown = e.grown();
+        let height = f64::from(recording.size(e.look).1 * grown);
+        let eyes = f64::from(recording.eye_height(e.look) * grown);
         let position = *e.lerped_position(partial);
         Some(NameplateRenderInfo {
             position: position + DVec3::Y * (height + 0.5),
@@ -284,7 +285,12 @@ fn push_entity(
         _ if let Some(recording) = e.recording => {
             recorded(&mut out.quads, recording, e, relative, partial, light());
             if recording.living {
-                push_shadow(out, e, position, (recording.size(e.look).0 / 2.0, 1.0));
+                push_shadow(
+                    out,
+                    e,
+                    position,
+                    (recording.size(e.look).0 * e.grown() / 2.0, 1.0),
+                );
             }
         }
         _ if e.display.is_some() => {
@@ -556,10 +562,18 @@ fn recorded(
     let y_rot = e.lerped_y_rot(partial);
     let action = e
         .action
-        .map(|(action, since)| (action, e.tick_count.wrapping_sub(since) as f32 + partial));
+        .map(|(action, since)| (action, e.tick_count.wrapping_sub(since) as f32 + partial))
+        .or_else(|| {
+            let beating = e.mount.as_ref()?.beating(partial)?;
+            Some((recording.action(&Cue::Flying)?, beating))
+        });
     let red = e.hurt_time > 0 || recording.is_dying(action);
+    let grown = e.grown();
     for mut quad in recording.pose(e.look, age, &e.walk, partial, y_rot, action) {
         recording.paint(&mut quad, &e.paint);
+        if grown != 1.0 {
+            quad.corners.iter_mut().for_each(|(at, ..)| *at *= grown);
+        }
         push_recorded(quads, &quad, relative, light, red);
     }
     for (index, piece) in e.body.shown() {
