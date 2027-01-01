@@ -1,0 +1,366 @@
+//! What only a modpack draws over the game: its map, minimap and looked-at
+//! panel, the item list and the screens of its mods.
+
+use super::Gfx;
+use super::in_game::{ContainerScreen, GameState, send_container_clicks};
+use crate::app::core::AppCore;
+use crate::net::connection::ConnectionHandle;
+use crate::renderer::pipelines::menu_overlay::MenuElement;
+use crate::ui::hud;
+
+/// The quest book or recipe viewer, over the game.
+pub(super) fn build_mod_screens(
+    elements: &mut Vec<MenuElement>,
+    (sw, sh, gs): (f32, f32, f32),
+    core: &mut AppCore,
+    gfx: &Gfx,
+    connection: &ConnectionHandle,
+    game: &mut GameState,
+    typed: &[crate::ui::text_edit::TextInputEvent],
+) {
+    use crate::ui::mod_screens::{Action, Frame};
+    if !game.mod_screens.is_open() {
+        return;
+    }
+    // A step smaller than other screens, for the room these need.
+    let size = (sw, sh, if gs > 2.0 { gs - 1.0 } else { gs });
+    if core
+        .input
+        .key_just_pressed(winit::keyboard::KeyCode::Backspace)
+    {
+        game.mod_screens.recipes.back();
+    }
+    let pointer = mod_screen_pointer(core, true);
+    core.input.consume_menu_scroll();
+    let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
+        gfx.renderer.menu_spans_width(spans, scale)
+    };
+    let advanced = core.menu.advanced_item_tooltips;
+    let registries = game.registries.clone();
+    let mut frame = Frame::new(elements, size, pointer, &registries, advanced, &width);
+    frame.typed = typed;
+    let here = crate::ui::waystones::Here {
+        dimension: &game.dimension,
+        at: *game.player.position,
+        creative: crate::player::is_creative(game.player.game_mode),
+    };
+    let mut screens = std::mem::take(&mut game.mod_screens);
+    let mut quests = std::mem::take(&mut game.quests);
+    let shown = map_shown(game);
+    let actions = screens.build(
+        &mut frame,
+        &here,
+        &shown,
+        &mut quests,
+        game.bench().as_ref(),
+    );
+    game.quests = quests;
+    game.mod_screens = screens;
+    if frame.pressed {
+        core.audio.play_ui_click();
+    }
+    for action in actions {
+        match action {
+            Action::Send(packet) => connection.packet_tx.send(packet),
+            Action::Fill(grid) => fill_crafting_grid(&grid, game, connection, &core.audio),
+            Action::Waystones(change) => game.waystones.apply(change),
+            Action::CloseMenu => {
+                game.close_menu();
+                core.apply_cursor_grab(&gfx.window, Some(game));
+            }
+        }
+    }
+    core.input.clear_just_pressed_actions();
+}
+
+/// What the pack's maps show besides the ground.
+pub(super) fn map_shown(game: &GameState) -> crate::ui::mod_map::screen::Shown {
+    use crate::ui::mod_map::{Dot, DotKind, day_steps};
+    let eye = game.player.position.y;
+    let mut dots: Vec<Dot> = game
+        .item_entity_store
+        .positions()
+        .map(|at| Dot::new(at, eye, DotKind::Item))
+        .collect();
+    let others = game.non_living_store.positions();
+    dots.extend(others.map(|(at, living)| {
+        let kind = if living {
+            DotKind::Living
+        } else {
+            DotKind::Other
+        };
+        Dot::new(at, eye, kind)
+    }));
+    let living = game
+        .entity_store
+        .living
+        .values()
+        .filter(|entity| !entity.is_invisible);
+    dots.extend(living.map(|entity| {
+        let kind = match entity.player_uuid {
+            Some(_) => DotKind::Player,
+            None => DotKind::Living,
+        };
+        Dot::new(*entity.position, eye, kind)
+    }));
+    // Players last, over the rest.
+    dots.retain(|dot| dot.color[3] > 0.0);
+    dots.sort_by_key(|dot| dot.kind);
+    crate::ui::mod_map::screen::Shown {
+        at: *game.player.position,
+        yaw: game.player.look_dir.y_rot_deg(),
+        day: day_steps(game.sky_darken()),
+        dots,
+    }
+}
+
+/// What the player looks at, asking the server for what only it knows.
+pub(super) fn build_jade(
+    elements: &mut Vec<MenuElement>,
+    gs: f32,
+    gfx: &Gfx,
+    game: &mut GameState,
+    connection: &ConnectionHandle,
+    selected_slot: u8,
+) {
+    use crate::player::interaction::HitResult;
+    use crate::ui::jade;
+    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
+    if covered || game.hide_gui || game.show_debug || !game.position_set || !jade::in_pack() {
+        return;
+    }
+    let target = game.interaction.target;
+    if let Some(target) = &target {
+        let state = match target {
+            HitResult::Block(hit) => {
+                let at = hit.block_pos;
+                game.chunk_store.get_block_state(at.x, at.y, at.z)
+            }
+            HitResult::Entity(_) => pomme_block::BlockState::AIR,
+        };
+        let block = game.block_registry.block_state_data(state).id();
+        if (game.mod_screens.jade).asks(target, Some(block), game.tick_count) {
+            connection
+                .packet_tx
+                .send(crate::net::jade::request(target, state));
+        }
+    }
+    let eye: glam::DVec3 = game.player.eye_pos().into();
+    let [held, _] = game.player.inventory.hand_stacks(selected_slot);
+    let look = jade::Look {
+        chunks: &game.chunk_store,
+        blocks: &game.block_registry,
+        entities: &game.entity_store,
+        others: &game.non_living_store,
+        eye,
+        creative: game.player.game_mode != 0 && game.player.game_mode != 2,
+        held,
+    };
+    let distance = match &target {
+        Some(HitResult::Block(hit)) => hit.hit_point.distance(eye),
+        Some(HitResult::Entity(hit)) => hit.location.distance(eye),
+        None => game.interaction.block_range(),
+    };
+    let dir = game.player.look_dir.as_vec().as_dvec3();
+    let fluid = jade::fluid_ahead(&look, dir, distance);
+    game.mod_screens.jade.build(
+        elements,
+        gs,
+        target.as_ref(),
+        &look,
+        fluid,
+        &|spans, scale| gfx.renderer.menu_spans_width(spans, scale),
+    );
+}
+
+/// The minimap, and the look at the world that both maps are made from.
+pub(super) fn build_minimap(
+    elements: &mut Vec<MenuElement>,
+    (sw, sh, gs): (f32, f32, f32),
+    gfx: &mut Gfx,
+    game: &mut GameState,
+) {
+    use crate::ui::mod_map;
+    if !mod_map::in_pack() || !game.position_set {
+        return;
+    }
+    let mut map = std::mem::take(&mut game.mod_screens.map);
+    let eye = *game.player.position + glam::DVec3::new(0.0, game.player.eye_height.into(), 0.0);
+    map.tick(
+        game.tick_count,
+        &mod_map::Level {
+            chunks: &game.chunk_store,
+            dimension: &game.dimension,
+            eye,
+            has_sky: game.light_engine.has_sky(),
+            dead: game.dead,
+        },
+        || game.mesh_dispatcher.distant_colors(),
+    );
+    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
+    if !game.hide_gui && !game.show_debug && !covered {
+        let shown = map_shown(game);
+        let at = eye.floor().as_ivec3();
+        let biome = game.chunk_store.biome_id(at.x, at.y, at.z);
+        let biome = crate::net::connection::biome_registry(&game.registries)
+            .and_then(|registry| registry.map.get_index(biome as usize))
+            .map(|(id, _)| mod_map::biome_name(&id.to_string()))
+            .unwrap_or_default();
+        let (yaw_deg, pitch_deg) = gfx.renderer.camera_effective_look_deg();
+        let camera = crate::world::waypoints::WaypointCamera {
+            position: gfx.renderer.camera_render_position(),
+            yaw_deg,
+            pitch_deg,
+            view_rot_proj: gfx.renderer.locator_projection(),
+            fov_y_deg: gfx.renderer.camera_fov_degrees(),
+        };
+        map.build_hud(
+            elements,
+            &mod_map::Hud {
+                screen: (sw, sh),
+                gs,
+                top: hud::effect_icons_height(&game.player.effects) * gs,
+                biome: &biome,
+                shown: &shown,
+                camera: &camera,
+            },
+        );
+    }
+    game.mod_screens.map = map;
+    send_map(gfx, game);
+}
+
+/// Hands the renderer what changed on the map.
+pub(super) fn send_map(gfx: &mut Gfx, game: &mut GameState) {
+    let map = &mut game.mod_screens.map;
+    let picture = gfx.renderer.update_map(map.take_uploads());
+    map.sync_picture(picture);
+}
+
+/// The recipe viewer's item list beside the open inventory; true when it has
+/// the pointer.
+pub(super) fn build_item_list(
+    elements: &mut Vec<MenuElement>,
+    (sw, sh, gs): (f32, f32, f32),
+    core: &mut AppCore,
+    gfx: &Gfx,
+    game: &mut GameState,
+    text_events: &[crate::ui::text_edit::TextInputEvent],
+) -> bool {
+    if pomme_modpack::active().is_none() {
+        return false;
+    }
+    let panel_w = match &game.open_container {
+        Some(container) => match container.screen {
+            ContainerScreen::Recorded(screen) => screen.width(),
+            ContainerScreen::Ldlib(screen) => screen.width(),
+            ContainerScreen::Merchant => 276.0,
+            _ => 176.0,
+        },
+        None => 176.0,
+    };
+    // The effects beside it, whose room it takes on both sides here.
+    let effects = game.effects_screen_panel(sw, sh, gs).is_some()
+        && !game.player.effects.is_empty()
+        && crate::ui::pack_hud::lists_effects();
+    let panel_w = panel_w + if effects { 60.0 } else { 0.0 };
+    // The recipe book moves the inventory to the right.
+    let moved = game.inventory_open.then(|| {
+        let kind = crate::recipe::RecipeBookType::Crafting;
+        crate::ui::recipe_book::main_x_offset(&game.recipe_book, kind, sw, gs)
+    });
+    let panel_w = panel_w + 2.0 * moved.unwrap_or_default();
+    let keys = !game.wants_text_input();
+    // The slot under the pointer in the last frame.
+    if keys && let Some((_, slot, _)) = game.bundle_hovered {
+        let uses = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyU);
+        let recipes = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyR);
+        let stack = game.menu_slots().get(usize::from(slot));
+        if let Some(stack) = stack.and_then(|stack| stack.as_present())
+            && (uses || recipes)
+        {
+            game.mod_screens.recipes.show(stack.kind, uses);
+        }
+    }
+    let pointer = mod_screen_pointer(core, keys);
+    let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
+        gfx.renderer.menu_spans_width(spans, scale)
+    };
+    let registries = game.registries.clone();
+    let advanced = core.menu.advanced_item_tooltips;
+    let mut frame = crate::ui::mod_screens::Frame::new(
+        elements,
+        (sw, sh, gs),
+        pointer,
+        &registries,
+        advanced,
+        &width,
+    );
+    let over = game
+        .mod_screens
+        .build_list(&mut frame, panel_w, text_events);
+    if over && pointer.scroll != 0.0 {
+        core.input.consume_menu_scroll();
+    }
+    over
+}
+
+pub(super) fn mod_screen_pointer(core: &AppCore, keys: bool) -> crate::ui::mod_screens::Pointer {
+    use winit::keyboard::KeyCode;
+    crate::ui::mod_screens::Pointer {
+        at: core.input.cursor_pos(),
+        clicked: core.input.left_just_pressed(),
+        right_clicked: core.input.right_just_pressed(),
+        held: core.input.left_held(),
+        scroll: core.input.menu_scroll(),
+        recipes: keys && core.input.key_just_pressed(KeyCode::KeyR),
+        uses: keys && core.input.key_just_pressed(KeyCode::KeyU),
+    }
+}
+
+/// Lays `grid` out in the open crafting grid, whose old contents go back to
+/// the inventory first.
+pub(super) fn fill_crafting_grid(
+    grid: &crate::player::recipe_fill::Grid,
+    game: &mut GameState,
+    connection: &ConnectionHandle,
+    audio: &crate::audio::AudioEngine,
+) {
+    use crate::player::click::{ClickOperation, QuickMoveClick};
+    let Some((_, columns)) = game.crafting_bench() else {
+        return;
+    };
+    if game.cursor_item.is_present() {
+        return;
+    }
+    for slot in 1..=columns * columns {
+        if game
+            .menu_slots()
+            .get(slot)
+            .is_some_and(|stack| stack.is_present())
+        {
+            let click = QuickMoveClick::Left { slot: slot as u16 };
+            send_container_clicks(
+                game,
+                connection,
+                audio,
+                vec![ClickOperation::QuickMove(click)],
+            );
+        }
+    }
+    let empty = |slot| {
+        game.menu_slots()
+            .get(slot)
+            .is_none_or(|stack: &pomme_item::ItemStack| !stack.is_present())
+    };
+    if !(1..=columns * columns).all(empty) {
+        return;
+    }
+    if let Some(clicks) = game
+        .bench()
+        .and_then(|bench| crate::player::recipe_fill::clicks(&bench, grid))
+    {
+        send_container_clicks(game, connection, audio, clicks);
+        game.mod_screens.close();
+    }
+}

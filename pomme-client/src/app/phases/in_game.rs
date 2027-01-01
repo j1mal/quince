@@ -3,18 +3,20 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use glam::{DVec3, FloatExt as _, Mat4, dvec3};
+use glam::{DVec3, FloatExt as _, dvec3};
 use pomme_item::components::EquipmentSlot;
 use pomme_item::{ItemStack, ItemStackData};
 use pomme_protocol::serverbound::{ContainerClick, GamePacket};
 use pomme_registry::builtin::{BlockEntityKind, EntityKind, ItemKind};
 use pomme_registry::tags::entities::DEFLECTS_PROJECTILES;
-use simdnbt::owned::NbtCompound;
-use uuid::Uuid;
 
 use crate::app::core::{AppCore, PlayerInputState, credits_key_mask};
 use crate::app::input::{Action, InputKey, KeyBindings};
 use crate::app::level_load::LevelLoadTracker;
+use crate::app::phases::kept_mobs::{caught_renders, kept_mob, kept_mob_render};
+use crate::app::phases::pack_screens::{
+    build_item_list, build_jade, build_minimap, build_mod_screens, send_map,
+};
 use crate::app::phases::{Gfx, spawner};
 use crate::app::{TICK_RATE, input};
 use crate::audio::{CATEGORY_AMBIENT, CATEGORY_PLAYERS, CATEGORY_WEATHER, SoundRef};
@@ -1228,7 +1230,7 @@ impl GameState {
     }
 
     /// The open crafting grid's inventory slots and its width.
-    fn crafting_bench(&self) -> Option<(std::ops::Range<usize>, usize)> {
+    pub(super) fn crafting_bench(&self) -> Option<(std::ops::Range<usize>, usize)> {
         match &self.open_container {
             Some(open) if open.screen == ContainerScreen::CraftingTable => Some((10..46, 3)),
             None if self.inventory_open => Some((9..45, 2)),
@@ -1236,7 +1238,7 @@ impl GameState {
         }
     }
 
-    fn bench(&self) -> Option<crate::player::recipe_fill::Bench<'_>> {
+    pub(super) fn bench(&self) -> Option<crate::player::recipe_fill::Bench<'_>> {
         let (inventory, columns) = self.crafting_bench()?;
         Some(crate::player::recipe_fill::Bench {
             slots: self.menu_slots(),
@@ -1275,7 +1277,7 @@ impl GameState {
 
     /// The open screen's panel when it has vanilla's `EffectsInInventory`
     /// (the inventory and creative screens).
-    fn effects_screen_panel(
+    pub(super) fn effects_screen_panel(
         &self,
         sw: f32,
         sh: f32,
@@ -2741,363 +2743,6 @@ pub(crate) fn server_dialog_key(
             }
         }
         _ => core.input.on_menu_key_event(event),
-    }
-}
-
-/// The quest book or recipe viewer, over the game.
-fn build_mod_screens(
-    elements: &mut Vec<MenuElement>,
-    (sw, sh, gs): (f32, f32, f32),
-    core: &mut AppCore,
-    gfx: &Gfx,
-    connection: &ConnectionHandle,
-    game: &mut GameState,
-    typed: &[crate::ui::text_edit::TextInputEvent],
-) {
-    use crate::ui::mod_screens::{Action, Frame};
-    if !game.mod_screens.is_open() {
-        return;
-    }
-    // A step smaller than other screens, for the room these need.
-    let size = (sw, sh, if gs > 2.0 { gs - 1.0 } else { gs });
-    if core
-        .input
-        .key_just_pressed(winit::keyboard::KeyCode::Backspace)
-    {
-        game.mod_screens.recipes.back();
-    }
-    let pointer = mod_screen_pointer(core, true);
-    core.input.consume_menu_scroll();
-    let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
-        gfx.renderer.menu_spans_width(spans, scale)
-    };
-    let advanced = core.menu.advanced_item_tooltips;
-    let registries = game.registries.clone();
-    let mut frame = Frame::new(elements, size, pointer, &registries, advanced, &width);
-    frame.typed = typed;
-    let here = crate::ui::waystones::Here {
-        dimension: &game.dimension,
-        at: *game.player.position,
-        creative: crate::player::is_creative(game.player.game_mode),
-    };
-    let mut screens = std::mem::take(&mut game.mod_screens);
-    let mut quests = std::mem::take(&mut game.quests);
-    let shown = map_shown(game);
-    let actions = screens.build(
-        &mut frame,
-        &here,
-        &shown,
-        &mut quests,
-        game.bench().as_ref(),
-    );
-    game.quests = quests;
-    game.mod_screens = screens;
-    if frame.pressed {
-        core.audio.play_ui_click();
-    }
-    for action in actions {
-        match action {
-            Action::Send(packet) => connection.packet_tx.send(packet),
-            Action::Fill(grid) => fill_crafting_grid(&grid, game, connection, &core.audio),
-            Action::Waystones(change) => game.waystones.apply(change),
-            Action::CloseMenu => {
-                game.close_menu();
-                core.apply_cursor_grab(&gfx.window, Some(game));
-            }
-        }
-    }
-    core.input.clear_just_pressed_actions();
-}
-
-/// What the pack's maps show besides the ground.
-fn map_shown(game: &GameState) -> crate::ui::mod_map::screen::Shown {
-    use crate::ui::mod_map::{Dot, DotKind, day_steps};
-    let eye = game.player.position.y;
-    let mut dots: Vec<Dot> = game
-        .item_entity_store
-        .positions()
-        .map(|at| Dot::new(at, eye, DotKind::Item))
-        .collect();
-    let others = game.non_living_store.positions();
-    dots.extend(others.map(|(at, living)| {
-        let kind = if living {
-            DotKind::Living
-        } else {
-            DotKind::Other
-        };
-        Dot::new(at, eye, kind)
-    }));
-    let living = game
-        .entity_store
-        .living
-        .values()
-        .filter(|entity| !entity.is_invisible);
-    dots.extend(living.map(|entity| {
-        let kind = match entity.player_uuid {
-            Some(_) => DotKind::Player,
-            None => DotKind::Living,
-        };
-        Dot::new(*entity.position, eye, kind)
-    }));
-    // Players last, over the rest.
-    dots.retain(|dot| dot.color[3] > 0.0);
-    dots.sort_by_key(|dot| dot.kind);
-    crate::ui::mod_map::screen::Shown {
-        at: *game.player.position,
-        yaw: game.player.look_dir.y_rot_deg(),
-        day: day_steps(game.sky_darken()),
-        dots,
-    }
-}
-
-/// What the player looks at, asking the server for what only it knows.
-fn build_jade(
-    elements: &mut Vec<MenuElement>,
-    gs: f32,
-    gfx: &Gfx,
-    game: &mut GameState,
-    connection: &ConnectionHandle,
-    selected_slot: u8,
-) {
-    use crate::player::interaction::HitResult;
-    use crate::ui::jade;
-    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
-    if covered || game.hide_gui || game.show_debug || !game.position_set || !jade::in_pack() {
-        return;
-    }
-    let target = game.interaction.target;
-    if let Some(target) = &target {
-        let state = match target {
-            HitResult::Block(hit) => {
-                let at = hit.block_pos;
-                game.chunk_store.get_block_state(at.x, at.y, at.z)
-            }
-            HitResult::Entity(_) => pomme_block::BlockState::AIR,
-        };
-        let block = game.block_registry.block_state_data(state).id();
-        if (game.mod_screens.jade).asks(target, Some(block), game.tick_count) {
-            connection
-                .packet_tx
-                .send(crate::net::jade::request(target, state));
-        }
-    }
-    let eye: glam::DVec3 = game.player.eye_pos().into();
-    let [held, _] = game.player.inventory.hand_stacks(selected_slot);
-    let look = jade::Look {
-        chunks: &game.chunk_store,
-        blocks: &game.block_registry,
-        entities: &game.entity_store,
-        others: &game.non_living_store,
-        eye,
-        creative: game.player.game_mode != 0 && game.player.game_mode != 2,
-        held,
-    };
-    let distance = match &target {
-        Some(HitResult::Block(hit)) => hit.hit_point.distance(eye),
-        Some(HitResult::Entity(hit)) => hit.location.distance(eye),
-        None => game.interaction.block_range(),
-    };
-    let dir = game.player.look_dir.as_vec().as_dvec3();
-    let fluid = jade::fluid_ahead(&look, dir, distance);
-    game.mod_screens.jade.build(
-        elements,
-        gs,
-        target.as_ref(),
-        &look,
-        fluid,
-        &|spans, scale| gfx.renderer.menu_spans_width(spans, scale),
-    );
-}
-
-/// The minimap, and the look at the world that both maps are made from.
-fn build_minimap(
-    elements: &mut Vec<MenuElement>,
-    (sw, sh, gs): (f32, f32, f32),
-    gfx: &mut Gfx,
-    game: &mut GameState,
-) {
-    use crate::ui::mod_map;
-    if !mod_map::in_pack() || !game.position_set {
-        return;
-    }
-    let mut map = std::mem::take(&mut game.mod_screens.map);
-    let eye = *game.player.position + glam::DVec3::new(0.0, game.player.eye_height.into(), 0.0);
-    map.tick(
-        game.tick_count,
-        &mod_map::Level {
-            chunks: &game.chunk_store,
-            dimension: &game.dimension,
-            eye,
-            has_sky: game.light_engine.has_sky(),
-            dead: game.dead,
-        },
-        || game.mesh_dispatcher.distant_colors(),
-    );
-    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
-    if !game.hide_gui && !game.show_debug && !covered {
-        let shown = map_shown(game);
-        let at = eye.floor().as_ivec3();
-        let biome = game.chunk_store.biome_id(at.x, at.y, at.z);
-        let biome = crate::net::connection::biome_registry(&game.registries)
-            .and_then(|registry| registry.map.get_index(biome as usize))
-            .map(|(id, _)| mod_map::biome_name(&id.to_string()))
-            .unwrap_or_default();
-        let (yaw_deg, pitch_deg) = gfx.renderer.camera_effective_look_deg();
-        let camera = crate::world::waypoints::WaypointCamera {
-            position: gfx.renderer.camera_render_position(),
-            yaw_deg,
-            pitch_deg,
-            view_rot_proj: gfx.renderer.locator_projection(),
-            fov_y_deg: gfx.renderer.camera_fov_degrees(),
-        };
-        map.build_hud(
-            elements,
-            &mod_map::Hud {
-                screen: (sw, sh),
-                gs,
-                top: hud::effect_icons_height(&game.player.effects) * gs,
-                biome: &biome,
-                shown: &shown,
-                camera: &camera,
-            },
-        );
-    }
-    game.mod_screens.map = map;
-    send_map(gfx, game);
-}
-
-/// Hands the renderer what changed on the map.
-fn send_map(gfx: &mut Gfx, game: &mut GameState) {
-    let map = &mut game.mod_screens.map;
-    let picture = gfx.renderer.update_map(map.take_uploads());
-    map.sync_picture(picture);
-}
-
-/// The recipe viewer's item list beside the open inventory; true when it has
-/// the pointer.
-fn build_item_list(
-    elements: &mut Vec<MenuElement>,
-    (sw, sh, gs): (f32, f32, f32),
-    core: &mut AppCore,
-    gfx: &Gfx,
-    game: &mut GameState,
-    text_events: &[crate::ui::text_edit::TextInputEvent],
-) -> bool {
-    if pomme_modpack::active().is_none() {
-        return false;
-    }
-    let panel_w = match &game.open_container {
-        Some(container) => match container.screen {
-            ContainerScreen::Recorded(screen) => screen.width(),
-            ContainerScreen::Ldlib(screen) => screen.width(),
-            ContainerScreen::Merchant => 276.0,
-            _ => 176.0,
-        },
-        None => 176.0,
-    };
-    // The effects beside it, whose room it takes on both sides here.
-    let effects = game.effects_screen_panel(sw, sh, gs).is_some()
-        && !game.player.effects.is_empty()
-        && crate::ui::pack_hud::lists_effects();
-    let panel_w = panel_w + if effects { 60.0 } else { 0.0 };
-    // The recipe book moves the inventory to the right.
-    let moved = game.inventory_open.then(|| {
-        let kind = crate::recipe::RecipeBookType::Crafting;
-        crate::ui::recipe_book::main_x_offset(&game.recipe_book, kind, sw, gs)
-    });
-    let panel_w = panel_w + 2.0 * moved.unwrap_or_default();
-    let keys = !game.wants_text_input();
-    // The slot under the pointer in the last frame.
-    if keys && let Some((_, slot, _)) = game.bundle_hovered {
-        let uses = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyU);
-        let recipes = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyR);
-        let stack = game.menu_slots().get(usize::from(slot));
-        if let Some(stack) = stack.and_then(|stack| stack.as_present())
-            && (uses || recipes)
-        {
-            game.mod_screens.recipes.show(stack.kind, uses);
-        }
-    }
-    let pointer = mod_screen_pointer(core, keys);
-    let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
-        gfx.renderer.menu_spans_width(spans, scale)
-    };
-    let registries = game.registries.clone();
-    let advanced = core.menu.advanced_item_tooltips;
-    let mut frame = crate::ui::mod_screens::Frame::new(
-        elements,
-        (sw, sh, gs),
-        pointer,
-        &registries,
-        advanced,
-        &width,
-    );
-    let over = game
-        .mod_screens
-        .build_list(&mut frame, panel_w, text_events);
-    if over && pointer.scroll != 0.0 {
-        core.input.consume_menu_scroll();
-    }
-    over
-}
-
-fn mod_screen_pointer(core: &AppCore, keys: bool) -> crate::ui::mod_screens::Pointer {
-    use winit::keyboard::KeyCode;
-    crate::ui::mod_screens::Pointer {
-        at: core.input.cursor_pos(),
-        clicked: core.input.left_just_pressed(),
-        right_clicked: core.input.right_just_pressed(),
-        held: core.input.left_held(),
-        scroll: core.input.menu_scroll(),
-        recipes: keys && core.input.key_just_pressed(KeyCode::KeyR),
-        uses: keys && core.input.key_just_pressed(KeyCode::KeyU),
-    }
-}
-
-/// Lays `grid` out in the open crafting grid, whose old contents go back to
-/// the inventory first.
-fn fill_crafting_grid(
-    grid: &crate::player::recipe_fill::Grid,
-    game: &mut GameState,
-    connection: &ConnectionHandle,
-    audio: &crate::audio::AudioEngine,
-) {
-    use crate::player::click::{ClickOperation, QuickMoveClick};
-    let Some((_, columns)) = game.crafting_bench() else {
-        return;
-    };
-    if game.cursor_item.is_present() {
-        return;
-    }
-    for slot in 1..=columns * columns {
-        if game
-            .menu_slots()
-            .get(slot)
-            .is_some_and(|stack| stack.is_present())
-        {
-            let click = QuickMoveClick::Left { slot: slot as u16 };
-            send_container_clicks(
-                game,
-                connection,
-                audio,
-                vec![ClickOperation::QuickMove(click)],
-            );
-        }
-    }
-    let empty = |slot| {
-        game.menu_slots()
-            .get(slot)
-            .is_none_or(|stack: &pomme_item::ItemStack| !stack.is_present())
-    };
-    if !(1..=columns * columns).all(empty) {
-        return;
-    }
-    if let Some(clicks) = game
-        .bench()
-        .and_then(|bench| crate::player::recipe_fill::clicks(&bench, grid))
-    {
-        send_container_clicks(game, connection, audio, clicks);
-        game.mod_screens.close();
     }
 }
 
@@ -8143,15 +7788,15 @@ fn build_item_render_infos(
 }
 
 #[derive(Default)]
-struct EntityExtras {
-    variant_index: u32,
-    overlay_tints: [Option<[f32; 4]>; MAX_OVERLAYS],
-    overlay_variants: [u32; MAX_OVERLAYS],
+pub(super) struct EntityExtras {
+    pub(super) variant_index: u32,
+    pub(super) overlay_tints: [Option<[f32; 4]>; MAX_OVERLAYS],
+    pub(super) overlay_variants: [u32; MAX_OVERLAYS],
     head_y_offset: f32,
     head_x_rot_deg_override: Option<f32>,
     flap: f32,
     flap_speed: f32,
-    body_transform: Option<glam::Mat4>,
+    pub(super) body_transform: Option<glam::Mat4>,
     white_overlay_progress: f32,
     render_offset: glam::DVec3,
     armor_stand: crate::renderer::entity_model::ArmorStandPose,
@@ -8166,7 +7811,7 @@ struct EntityExtras {
     hop_elapsed_secs: Option<f32>,
     /// Base-model tint (wolf wet shade, glow squid dimming, tropical fish
     /// base dye); `None` = white.
-    base_tint: Option<[f32; 4]>,
+    pub(super) base_tint: Option<[f32; 4]>,
     eat_anim: f32,
     stand_anim: f32,
     feeding_anim: f32,
@@ -8305,94 +7950,6 @@ fn spawner_renders(
         .collect()
 }
 
-/// The mobs in jars and cages.
-fn caught_renders(
-    game: &GameState,
-    world_light: &WorldLight,
-    partial_tick: f32,
-    eye: DVec3,
-) -> Vec<EntityRenderInfo> {
-    use crate::world::jars;
-    game.chunk_store
-        .block_entities
-        .near(eye, jars::VIEW_DISTANCE)
-        .filter_map(|(&pos, be)| {
-            let caught = be.caught.as_ref()?;
-            // A mod's mob is drawn with the block's other pieces.
-            let jars::Mob::Vanilla(kind) = caught.mob else {
-                return None;
-            };
-            if kind == EntityKind::Player
-                || !is_living_mob(&kind)
-                || pos.center().distance_squared(eye) >= jars::VIEW_DISTANCE.powi(2)
-            {
-                return None;
-            }
-            let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
-            let block = game.block_registry.block_state_data(state);
-            if !jars::holds_mobs(block.id()) {
-                return None;
-            }
-            let entity = caught.entity(|| kept_mob(kind, &caught.data, &game.registries));
-            let y_rot = crate::world::shown_items::y_rot(block.properties().get("facing"));
-            let pose = Mat4::from_scale(glam::Vec3::splat(caught.scale));
-            let light = block_lighter::light_coords(world_light, [pos.x, pos.y, pos.z]);
-            let place = (pos.corner() + caught.at, y_rot, pose);
-            Some(kept_mob_render(game, entity, place, light, partial_tick))
-        })
-        .take(jars::MOST_MOBS)
-        .collect()
-}
-
-/// The mob a block keeps, from its saved `data`.
-fn kept_mob(
-    kind: EntityKind,
-    data: &NbtCompound,
-    registries: &crate::net::registry_holder::RegistryHolder,
-) -> LivingEntity {
-    let mut entity = LivingEntity::new(
-        kind,
-        Position::new(0.0, 0.0, 0.0),
-        LookDirection::new(0.0, 0.0),
-        Uuid::nil(),
-    );
-    entity.apply_spawn_data(data, registries);
-    entity
-}
-
-/// `entity` drawn in a block, standing still at a place, turned and posed.
-fn kept_mob_render(
-    game: &GameState,
-    entity: &LivingEntity,
-    (position, y_rot, pose): (DVec3, f32, Mat4),
-    light: LightLevels,
-    partial_tick: f32,
-) -> EntityRenderInfo {
-    let extras = entity_extras(
-        0,
-        entity,
-        partial_tick,
-        game.sky_state.game_time as i64,
-        game.recipe_book.item_tags(),
-    );
-    EntityRenderInfo {
-        position: position.into(),
-        entity_kind: entity.entity_type,
-        is_baby: entity.is_baby,
-        armor: entity.armor.clone(),
-        main_hand: main_hand_kind(entity),
-        held_items: held_items(entity),
-        body_y_rot_deg: y_rot,
-        body_transform: Some(pose * extras.body_transform.unwrap_or(Mat4::IDENTITY)),
-        variant_index: extras.variant_index,
-        overlay_tints: extras.overlay_tints,
-        overlay_variants: extras.overlay_variants,
-        base_tint: extras.base_tint.unwrap_or(WHITE_TINT),
-        light,
-        ..Default::default()
-    }
-}
-
 fn player_arms(entity: &LivingEntity, partial_tick: f32) -> PlayerArms {
     if entity.entity_type != EntityKind::Player {
         return PlayerArms::default();
@@ -8407,14 +7964,14 @@ fn player_arms(entity: &LivingEntity, partial_tick: f32) -> PlayerArms {
     PlayerArms::new(hands, using, swinging, entity.left_handed)
 }
 
-fn main_hand_kind(entity: &LivingEntity) -> Option<ItemKind> {
+pub(super) fn main_hand_kind(entity: &LivingEntity) -> Option<ItemKind> {
     entity
         .equipment(EquipmentSlot::Mainhand)
         .map(ItemStack::kind)
 }
 
 /// `ArmedEntityRenderState`'s right then left hand items.
-fn held_items(entity: &LivingEntity) -> [Option<ItemStackData>; 2] {
+pub(super) fn held_items(entity: &LivingEntity) -> [Option<ItemStackData>; 2] {
     [true, false].map(|right| entity.item_held_by_arm(right).and_then(held_stack))
 }
 
@@ -8427,7 +7984,7 @@ fn tick_spawners(game: &mut GameState, camera_pos: DVec3) {
     }
 }
 
-fn entity_extras(
+pub(super) fn entity_extras(
     entity_id: i32,
     e: &crate::entity::LivingEntity,
     alpha: f32,
