@@ -1067,6 +1067,20 @@ mod tests {
     }
 
     #[test]
+    fn a_side_button_has_something_for_each_choice() {
+        let row = r#"{"class": "FancySelectorConfigurator", "field": "voidingMode", "names": ["none", "all"],
+            "tips": [{"text": "none"}], "choices": [{"tips": [{"text": "none"}]},
+            {"tips": [{"text": "all"}]}, {"choices": [{"choices": []}]}]}"#;
+        let raw: Raw = serde_json::from_str("{}").unwrap();
+        let side = Extra::new(&raw, &serde_json::from_str(row).unwrap()).unwrap();
+        assert_eq!(side.field.as_deref(), Some("voidingMode"));
+        assert_eq!(side.names, ["none", "all"]);
+        // One that has choices of its own is left out.
+        assert_eq!(side.choices.len(), 2);
+        assert_eq!(side.choices[1].tips[0][0].text, "all");
+    }
+
+    #[test]
     fn bars_fill_their_own_way() {
         assert_eq!(Fills::Up.part(0.25), [0.0, 0.75, 1.0, 0.25]);
         assert_eq!(Fills::Left.part(7.0), [0.0, 0.0, 1.0, 1.0]);
