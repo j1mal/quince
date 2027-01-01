@@ -42,8 +42,7 @@ fn death_fov_divisor(death_time: f32) -> f32 {
 /// Vanilla mouse sensitivity curve from `MouseHandler.turnPlayer`, including
 /// the 0.15 turn scale applied by `Entity.turn`.
 ///
-/// TODO: `turnPlayer`'s other branches are unmodelled — `smoothCamera` and
-/// scoping (`sensitivityMod` without the `* 8.0`).
+/// TODO: `turnPlayer`'s `smoothCamera`.
 fn mouse_sensitivity_multiplier(sensitivity: f32) -> f32 {
     let scaled = sensitivity * 0.6 + 0.2;
     scaled * scaled * scaled * 8.0 * 0.15
@@ -135,6 +134,8 @@ pub struct Camera {
     top_down: Option<f32>,
     aspect_ratio: f32,
     pub base_fov_degrees: f32,
+    /// Through a spyglass, which turns an eighth as far.
+    pub scoping: bool,
     fov_modifier: f32,
     old_fov_modifier: f32,
     /// Unsmoothed fluid multiplier from vanilla `modifyFovBasedOnDeathOrFluid`.
@@ -167,6 +168,7 @@ impl Camera {
             top_down: None,
             aspect_ratio,
             base_fov_degrees: DEFAULT_FOV_DEGREES,
+            scoping: false,
             fov_modifier: 1.0,
             old_fov_modifier: 1.0,
             fluid_fov_factor: 1.0,
@@ -268,7 +270,8 @@ impl Camera {
 
         if input.is_cursor_captured() {
             let (dx, dy) = input.consume_mouse_delta();
-            let mouse_sensitivity = mouse_sensitivity_multiplier(sensitivity);
+            let scope = if self.scoping { 0.125 } else { 1.0 };
+            let mouse_sensitivity = mouse_sensitivity_multiplier(sensitivity) * scope;
             self.turn(
                 dx as f32 * mouse_sensitivity * invert_sign(invert_x),
                 dy as f32 * mouse_sensitivity * invert_sign(invert_y),
@@ -680,8 +683,7 @@ pub struct CameraUniform {
 
 // Vanilla FogType.WATER defaults (EnvironmentAttributes): color 0xFF050533,
 // start -8, end 96. Vanilla scales end by getWaterVision() (min 0.25); we use
-// vision = 1.0. TODO: water-vision ramp (fog brightens as the eyes adjust) and
-// lava fog.
+// vision = 1.0. TODO: water-vision ramp (fog brightens as the eyes adjust).
 
 const WATER_FOG_START: f32 = -8.0;
 const WATER_FOG_END: f32 = 96.0;

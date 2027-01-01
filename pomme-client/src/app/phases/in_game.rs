@@ -4237,10 +4237,14 @@ pub fn update_game(
             sw,
             sh,
             core.menu.vignette.then_some(game.vignette_brightness),
-            gfx.renderer.is_first_person() && head_is_carved_pumpkin(&game.player),
+            gfx.renderer.is_first_person()
+                && !game.interaction.scoping()
+                && head_is_carved_pumpkin(&game.player),
             portal_intensity,
             border_warning,
         );
+        let first_person = gfx.renderer.is_first_person();
+        super::views::push(&mut elements, game, first_person, (sw, sh), dt);
         let is_survival = crate::player::is_survival(game.player.game_mode);
         let air_bubbles = hud::air_bubbles(game.player.air_supply, game.player.eyes_in_water)
             .filter(|_| is_survival);
@@ -6239,7 +6243,7 @@ pub fn update_game(
             + f64::from(game.player.eye_height)
             < horizon
             && !game.player.eyes_in_water,
-        fluid_fog: game.player.eyes_in_mod_fluid.map(|fluid| fluid.fog()),
+        fluid_fog: super::views::close_fog(game, gfx.renderer.camera_render_position()),
         cardinal_light: game.cardinal_light,
         ..game.sky_state.clone()
     };

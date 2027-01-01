@@ -144,7 +144,7 @@ impl ItemContext {
 // TODO: `carried`, `extended_view`, `keybind_down`, `view_entity`,
 // and `component` read false; `context_dimension`,
 // `context_entity_type`, `local_time` and `component` select their fallback;
-// `cooldown`, `crossbow/pull` and `bundle/fullness` read 0.
+// `cooldown` and `bundle/fullness` read 0.
 #[derive(Clone, Debug)]
 enum Condition {
     UsingItem,
@@ -182,6 +182,7 @@ enum Select {
 #[derive(Clone, Debug)]
 enum Range {
     UseDuration { remaining: bool },
+    CrossbowPull,
     UseCycle(f32),
     Damage { normalize: bool },
     Count { normalize: bool },
@@ -930,6 +931,7 @@ impl Range {
             "use_duration" => Self::UseDuration {
                 remaining: flag(node, "remaining", false)?,
             },
+            "crossbow/pull" => Self::CrossbowPull,
             "use_cycle" => match number(node, "period", 1.0)? {
                 period if period > 0.0 => Self::UseCycle(period),
                 _ => return Err("a `period` that isn't positive".to_owned()),
@@ -972,6 +974,11 @@ impl Range {
                 } else {
                     (u.duration - u.remaining) as f32
                 }
+            }),
+            // TODO: other players', whose Quick Charge isn't looked at.
+            Self::CrossbowPull => using.map_or(0.0, |u| {
+                let elapsed = (u.duration - u.remaining) as f32;
+                crate::player::interaction::held::crossbow_pull(elapsed, u.duration)
             }),
             Self::UseCycle(period) => using.map_or(0.0, |u| u.remaining as f32 % period),
             // `getDamageValue` and `getMaxDamage`, which read the components

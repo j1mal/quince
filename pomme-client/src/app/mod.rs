@@ -12,6 +12,7 @@ pub mod modded_level;
 mod mount;
 pub(crate) mod phantom;
 pub mod phases;
+pub mod riptide;
 mod shulkers;
 mod sniffer;
 pub mod state_slot;

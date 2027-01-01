@@ -43,6 +43,7 @@ pub mod recorded;
 pub mod saving;
 pub mod spawner;
 pub mod tool_grid;
+pub mod views;
 pub mod worn;
 
 pub struct Gfx {

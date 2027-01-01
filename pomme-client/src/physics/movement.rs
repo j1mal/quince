@@ -523,7 +523,7 @@ fn update_fly_state(
     let mut toggled = false;
     if player.may_fly {
         if player.game_mode == 3 {
-            // Spectator flight is forced on. TODO: spectator noclip
+            // Spectator flight is forced on.
             if !player.flying {
                 player.flying = true;
                 player.abilities_dirty = true;
@@ -972,14 +972,19 @@ fn apply_collision(
         *player.velocity = DVec3::ZERO;
     }
     let delta = back_off_from_edge(world, player, delta, shift_down, &ctx);
-    let (resolved, on_ground) = resolve_collision(
-        world,
-        aabb,
-        delta.into(),
-        f64::from(step_height(player)),
-        player.on_ground,
-        &ctx,
-    );
+    let (resolved, on_ground) = if is_spectator(player.game_mode) {
+        // `noPhysics`.
+        (delta, false)
+    } else {
+        resolve_collision(
+            world,
+            aabb,
+            delta.into(),
+            f64::from(step_height(player)),
+            player.on_ground,
+            &ctx,
+        )
+    };
 
     let collided = collided_axes(delta, resolved);
     let horizontal_collision = collided[0] || collided[2];

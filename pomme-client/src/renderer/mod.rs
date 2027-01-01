@@ -1520,6 +1520,11 @@ impl Renderer {
         self.camera.third_person_dist = dist.max(0.5) as f32;
     }
 
+    /// A raised spyglass slows the mouse.
+    pub fn set_scoping(&mut self, scoping: bool) {
+        self.camera.scoping = scoping;
+    }
+
     pub fn update_fov_mod(&mut self, modifier: f32) {
         self.camera.update_fov_modifier(modifier);
     }
