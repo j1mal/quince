@@ -38,10 +38,12 @@ use crate::world::block::sound::{BlockSounds, block_sounds_for_id};
 use crate::world::block::{BlockStateData, BlockStateTable, particles};
 use crate::world::chunk::ChunkStore;
 
+mod buckets;
 pub mod dig_speed;
 pub mod held;
 mod modded;
 mod place_entity;
+mod tools;
 use place_entity::{
     PlaceWorld, is_boat_item, is_item_frame_item, is_minecart_item, is_spawn_egg_item,
 };
@@ -268,6 +270,10 @@ pub struct InteractionState {
     last_teleport_seq: u32,
     pending_predictions: HashMap<BlockPos, ServerVerifiedState>,
     fuel_clicks: Vec<FuelClick>,
+    /// What the last uses show at a block, for `app::world_events`.
+    pub world_events: Vec<(u32, BlockPos, u32)>,
+    /// Whether water boils away in this dimension.
+    pub too_hot: bool,
     leads_cut: Vec<i32>,
     /// The key whose action the last item use runs (`compat::item_key`).
     pub item_key: Option<input::Action>,
@@ -320,6 +326,8 @@ impl InteractionState {
             last_teleport_seq: 0,
             pending_predictions: HashMap::new(),
             fuel_clicks: Vec::new(),
+            world_events: Vec::new(),
+            too_hot: false,
             item_key: None,
             picked: false,
             leads_cut: Vec::new(),
@@ -1209,14 +1217,20 @@ impl InteractionState {
             if main_hand && crate::world::block::modded::takes_clicks(id) {
                 return UseResult::Success { swing: true };
             }
+            if let Some(stack) = held
+                && let Some(given) = buckets::give(data, &item_resource_name(stack.kind))
+            {
+                return given;
+            }
         }
         // Vanilla `performUseItemOn`: an item on cooldown passes before
         // `useOn`.
         if held.is_some_and(|stack| self.item_cooldowns.is_on_cooldown(stack)) {
             return UseResult::Pass;
         }
-        // TODO: other `Item.useOn` successes (axes, shovels, flint and steel,
-        // bone meal, paintings, ...) pass here and fall through to `useItem`.
+        // TODO: other `Item.useOn` successes (paintings, ...; without a mod
+        // pack also those of `tools.rs`) pass here and fall through to
+        // `useItem`.
         if let Some(stack) = held
             && let Some(result) = self.item_use_on(
                 world,
@@ -1290,6 +1304,10 @@ impl InteractionState {
         }
         if item == "compass" && target_id == LODESTONE {
             return success;
+        }
+        let around = (player_pos, &mut *dirty_chunks);
+        if let Some(used) = tools::use_on(self, world, audio, hit, &item, around) {
+            return Some(used);
         }
         if !transforms_as_hoe(stack) || blocking_intent {
             return None;
@@ -1395,6 +1413,10 @@ impl InteractionState {
         }
         if is_spawn_egg_item(&item) {
             return self.spawn_egg_use(world, eye_pos, view);
+        }
+
+        if let Some(used) = buckets::use_item(self, world, audio, &item, (eye_pos, view)) {
+            return used;
         }
 
         if stack.kind == ItemKind::Bow {

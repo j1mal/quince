@@ -1376,6 +1376,15 @@ impl ParticleStore {
         }
     }
 
+    /// One `ParticleTypes.ITEM` of `texture`.
+    pub fn add_item_crumb(&mut self, texture: &str, pos: DVec3, vel: DVec3, camera_pos: DVec3) {
+        if let Some(region) = self.item_region(texture)
+            && !beyond_particle_range(camera_pos, pos)
+        {
+            self.push(Particle::breaking_item(pos, vel, region));
+        }
+    }
+
     /// Vanilla `Fox.handleEntityEvent(45)`: eight crumbs of the food in its
     /// mouth, half its look vector ahead of its feet.
     pub fn add_fox_eating_particles(

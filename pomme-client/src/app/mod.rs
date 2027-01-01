@@ -19,6 +19,7 @@ mod shulkers;
 mod sniffer;
 pub mod state_slot;
 mod warden;
+mod world_events;
 
 use std::mem::ManuallyDrop;
 use std::rc::Rc;

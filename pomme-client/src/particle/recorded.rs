@@ -219,6 +219,8 @@ pub(super) struct Playing {
     further: DVec3,
     /// How far its way is turned about the vertical, in radians.
     turn: f64,
+    /// `Particle.setPower`: how many times its speed it was given.
+    power: f64,
     /// How strong it is since it was close to the eyes.
     faded: Option<f32>,
 }
@@ -235,6 +237,19 @@ fn drawn_back(tick: i32, life: i32) -> f32 {
     }
     let lived = (tick as f32 / (life - 1).max(1) as f32).min(1.0);
     1.0 + lived - lived * lived * 2.0
+}
+
+/// How much of its speed a `SpellParticle` keeps every tick.
+const SWIRL_FRICTION: f64 = 0.96;
+
+/// Where a swirl whose recording has it at `way` on `tick`, and went up `first`
+/// on its first, would be with `power` times the speed.
+fn thrown(way: DVec3, tick: i32, first: f64, power: f64) -> DVec3 {
+    // Of its way up, only what it began with is stronger, and not the 0.1 that
+    // all particles have.
+    let began = (power - 1.0) * (first - 0.1);
+    let lasts = (1.0 - SWIRL_FRICTION.powi(tick.max(0))) / (1.0 - SWIRL_FRICTION);
+    dvec3(way.x * power, way.y + began * lasts, way.z * power)
 }
 
 impl Playing {
@@ -261,6 +276,11 @@ impl Playing {
         let [x, y, z] = [&run.x, &run.y, &run.z].map(|c| f64::from(c.at(tick, run.step)));
         let (sin, cos) = self.turn.sin_cos();
         let turned = dvec3(x * cos + z * sin, y, z * cos - x * sin);
+        let turned = if self.power == 1.0 {
+            turned
+        } else {
+            thrown(turned, tick, f64::from(run.y.at(1, run.step)), self.power)
+        };
         turned + self.further * f64::from(drawn_back(tick, run.life))
     }
 }
@@ -374,7 +394,7 @@ impl ParticleStore {
         } else {
             DVec3::ZERO
         };
-        self.play(recording, run, color, pos, further, 0.0);
+        self.play(recording, run, color, pos, (further, 0.0, 1.0));
     }
 
     /// An effect's swirl. Its speed is its colour, which only slows one of
@@ -389,7 +409,32 @@ impl ParticleStore {
         let of = if alike.is_empty() { others } else { alike };
         if let Some(&run) = fastrand::choice(&of) {
             let turn = fastrand::f64() * std::f64::consts::TAU;
-            self.play(recording, run, Some(color), pos, DVec3::ZERO, turn);
+            self.play(recording, run, Some(color), pos, (DVec3::ZERO, turn, 1.0));
+        }
+    }
+
+    /// One of a broken potion's: the pack's `name` in `color`, thrown `power`
+    /// times as fast.
+    pub fn add_thrown_swirl(
+        &mut self,
+        name: &str,
+        color: [f32; 3],
+        pos: DVec3,
+        power: f64,
+        camera_pos: DVec3,
+    ) {
+        if beyond_particle_range(camera_pos, pos) {
+            return;
+        }
+        let Some(recording) = by_options(name) else {
+            return;
+        };
+        // One that is asked for without any speed sets out slower.
+        let fast = |run: &&Run| run.speed[0] != 0.0 || run.speed[2] != 0.0;
+        let runs: Vec<&Run> = recording.runs.iter().filter(fast).collect();
+        if let Some(&run) = fastrand::choice(&runs) {
+            let turn = fastrand::f64() * std::f64::consts::TAU;
+            self.play(recording, run, Some(color), pos, (DVec3::ZERO, turn, power));
         }
     }
 
@@ -399,8 +444,7 @@ impl ParticleStore {
         run: &'static Run,
         color: Option<[f32; 3]>,
         pos: DVec3,
-        further: DVec3,
-        turn: f64,
+        (further, turn, power): (DVec3, f64, f64),
     ) {
         let sprites = recording
             .sprites
@@ -418,6 +462,7 @@ impl ParticleStore {
             landed: 0,
             further,
             turn,
+            power,
             faded: None,
         };
         let at = playing.at(0);

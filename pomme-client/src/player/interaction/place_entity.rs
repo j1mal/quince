@@ -48,7 +48,8 @@ pub(super) struct PlaceWorld<'a> {
 
 /// Which fluids a `ClipContext` ray stops at.
 #[derive(Clone, Copy, PartialEq)]
-enum Fluids {
+pub(super) enum Fluids {
+    None,
     SourceOnly,
     Any,
 }
@@ -79,7 +80,7 @@ impl PlaceWorld<'_> {
         walls || !collision::no_collision(CollisionWorld::new(self.chunks, self.table), aabb, &ctx)
     }
 
-    fn block_data(&self, pos: BlockPos) -> &'static BlockStateData {
+    pub(super) fn block_data(&self, pos: BlockPos) -> &'static BlockStateData {
         self.table
             .block_state_data(self.chunks.get_block_state(pos.x, pos.y, pos.z))
     }
@@ -182,6 +183,17 @@ impl InteractionState {
         look: DVec3,
         fluids: Fluids,
     ) -> Option<DVec3> {
+        Some(self.looked_at(world, eye, look, fluids)?.hit_point)
+    }
+
+    /// [`Self::fluid_clip`] with the block and the side it stops at.
+    pub(super) fn looked_at(
+        &self,
+        world: &PlaceWorld,
+        eye: DVec3,
+        look: DVec3,
+        fluids: Fluids,
+    ) -> Option<BlockHitResult> {
         let end = eye + look * self.block_range;
         collision::traverse_blocks(eye, end, |pos| {
             let data = world.block_data(pos);
@@ -189,11 +201,12 @@ impl InteractionState {
                 .then(|| {
                     let outline = block_shape::outline_shape_holding_data(data, None);
                     let offset = data.outline_shape_position(pos.x, pos.y, pos.z);
-                    clip_shape(eye, end, offset, outline).map(|(point, _)| point)
+                    clip_shape(eye, end, offset, outline)
                 })
                 .flatten();
             let fluid = data.fluid();
             let fluid_hit = (fluid.kind != FluidKind::Empty
+                && fluids != Fluids::None
                 && (fluids == Fluids::Any || fluid.amount == 8 && !fluid.falling))
                 .then(|| {
                     let above = world.block_data(pos.relative(Direction::Up));
@@ -204,19 +217,25 @@ impl InteractionState {
                         f64::from(fluid.height())
                     };
                     let shape: [LocalBox; 1] = [[0.0, 0.0, 0.0, 1.0, height, 1.0]];
-                    clip_shape(eye, end, pos.corner(), &shape).map(|(point, _)| point)
+                    clip_shape(eye, end, pos.corner(), &shape)
                 })
                 .flatten();
-            let distance =
-                |point: Option<DVec3>| point.map_or(f64::MAX, |p| p.distance_squared(eye));
+            let distance = |hit: Option<(DVec3, Direction)>| {
+                hit.map_or(f64::MAX, |(point, _)| point.distance_squared(eye))
+            };
             if block_hit.is_none() && fluid_hit.is_none() {
                 return None;
             }
-            if distance(block_hit) <= distance(fluid_hit) {
+            let hit = if distance(block_hit) <= distance(fluid_hit) {
                 block_hit
             } else {
                 fluid_hit
-            }
+            };
+            hit.map(|(hit_point, face)| BlockHitResult {
+                block_pos: pos,
+                face,
+                hit_point,
+            })
         })
     }
 }
