@@ -2079,7 +2079,7 @@ fn rotate_towards_movement(e: &mut NonLivingEntity, speed: f32) {
 }
 
 /// `FireworkRocketEntity.tick`'s free flight; an attached rocket isn't drawn.
-// TODO: its FIREWORK spark trail.
+// Its sparks are in `app/fireworks.rs`.
 fn tick_firework(e: &mut NonLivingEntity, world: &TickWorld<'_>) {
     // `baseTick` runs first.
     update_in_water(e, world, true);

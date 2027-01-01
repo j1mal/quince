@@ -26,6 +26,7 @@ use crate::world::block::{BlockStateTable, FluidKind};
 use crate::world::chunk::ChunkStore;
 
 pub mod block_colors;
+mod fireworks;
 mod modded;
 mod near_eyes;
 mod recorded;
@@ -85,6 +86,9 @@ enum Kind {
     SmallGust,
     /// A mod's, moving like one of vanilla's.
     Modded(Box<modded::Motion>),
+    /// A firework's.
+    Spark(Box<fireworks::Spark>),
+    Flash,
     /// One the pack's export shows.
     Recorded(Box<recorded::Playing>),
 }
@@ -104,7 +108,7 @@ impl Kind {
         match self {
             Kind::Modded(motion) => motion.translucent(),
             Kind::Recorded(playing) => playing.translucent(),
-            _ => matches!(self, Kind::EndRod),
+            _ => matches!(self, Kind::EndRod | Kind::Spark(_) | Kind::Flash),
         }
     }
 }
@@ -422,8 +426,10 @@ impl Particle {
                 let progress = (self.age as f32 + partial_tick) / self.lifetime as f32;
                 self.size * (1.0 - progress * progress * 0.5)
             }
+            Kind::Flash => fireworks::flash_size(self.age as f32 + partial_tick),
             Kind::Terrain
             | Kind::EndRod
+            | Kind::Spark(_)
             | Kind::Explosion
             | Kind::Poof
             | Kind::Bubble
@@ -448,12 +454,13 @@ impl Particle {
             | Kind::Crit
             | Kind::Bubble
             | Kind::DragonBreath
+            | Kind::Flash
             | Kind::Modded(_)
             | Kind::Recorded(_)
             | Kind::FlyTowards => self.world_light(world),
             // `SimpleAnimatedParticle`, `HugeExplosionParticle`'s and
             // `GustParticle`'s 15728880.
-            Kind::EndRod | Kind::Explosion | Kind::Gust | Kind::SmallGust => {
+            Kind::EndRod | Kind::Spark(_) | Kind::Explosion | Kind::Gust | Kind::SmallGust => {
                 LightLevels::FULL_BRIGHT
             }
         }
@@ -562,7 +569,7 @@ impl Particle {
         self.age += 1;
         self.vel.y -= 0.04 * self.gravity;
         match self.kind {
-            Kind::Terrain | Kind::Smoke | Kind::Poof | Kind::Modded(_) => {
+            Kind::Terrain | Kind::Smoke | Kind::Poof | Kind::Spark(_) | Kind::Modded(_) => {
                 self.move_with_collision(chunks, block_state_table)
             }
             // EndRodParticle.move() and FlameParticle.move() skip collision
@@ -572,6 +579,7 @@ impl Particle {
             }
             // `HugeExplosionParticle.tick` never moves.
             Kind::Explosion
+            | Kind::Flash
             | Kind::Crit
             | Kind::Bubble
             | Kind::DragonBreath
@@ -589,7 +597,12 @@ impl Particle {
             self.vel.z *= 0.7;
         }
         match self.kind {
+            Kind::Spark(ref spark) => {
+                let spark = **spark;
+                self.age_spark(spark, &sprites.spark);
+            }
             Kind::Terrain
+            | Kind::Flash
             | Kind::Modded(_)
             | Kind::Flame
             | Kind::Crit
@@ -766,6 +779,8 @@ pub fn atlas_sprites<'a>() -> impl Iterator<Item = &'a str> {
         &DRAGON_BREATH_SPRITES,
         &GUST_SPRITES,
         &SMALL_GUST_SPRITES,
+        &fireworks::SPARK_SPRITES,
+        &[fireworks::FLASH_SPRITE],
     ]
     .into_iter()
     .flatten()
@@ -788,6 +803,8 @@ struct ParticleSprites {
     dragon_breath: [AtlasRegion; 3],
     gust: [AtlasRegion; 12],
     small_gust: [AtlasRegion; 7],
+    spark: [AtlasRegion; 8],
+    flash: AtlasRegion,
 }
 
 /// Vanilla `WeightedRandom.getTotalWeight`.
@@ -943,6 +960,8 @@ const LARGE_SMOKE_SCALE: f32 = 2.5;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ServerParticleKind {
     EndRod,
+    /// `ParticleTypes.FIREWORK`.
+    Firework,
     /// `ParticleTypes.POOF`.
     Poof,
     /// `ParticleTypes.SMOKE`.
@@ -1023,6 +1042,7 @@ impl ServerParticleKind {
     fn override_limiter(self) -> bool {
         match self {
             Self::EndRod
+            | Self::Firework
             | Self::Smoke
             | Self::LargeSmoke
             | Self::Flame
@@ -1083,6 +1103,7 @@ pub struct ParticleStore {
     /// [`Self::pending`].
     pending_emitters: Vec<ExplosionEmitter>,
     explosions: Vec<TrackedExplosion>,
+    bursts: Vec<fireworks::Burst>,
     modded: modded::Modded,
     grass_colormap: Arc<Colormap>,
     foliage_colormap: Arc<Colormap>,
@@ -1107,6 +1128,8 @@ impl ParticleStore {
             dragon_breath: DRAGON_BREATH_SPRITES.map(|k| uv_map.get_region(k)),
             gust: GUST_SPRITES.map(|k| uv_map.get_region(k)),
             small_gust: SMALL_GUST_SPRITES.map(|k| uv_map.get_region(k)),
+            spark: fireworks::SPARK_SPRITES.map(|k| uv_map.get_region(k)),
+            flash: uv_map.get_region(fireworks::FLASH_SPRITE),
         };
         Self {
             particles: Vec::new(),
@@ -1119,6 +1142,7 @@ impl ParticleStore {
             gust_emitters: Vec::new(),
             pending_gust_emitters: Vec::new(),
             explosions: Vec::new(),
+            bursts: Vec::new(),
             grass_colormap,
             foliage_colormap,
             dry_foliage_colormap,
@@ -1497,6 +1521,7 @@ impl ParticleStore {
             ServerParticleKind::EndRod => {
                 self.push(Particle::end_rod(pos, vel, &self.sprites.end_rod))
             }
+            ServerParticleKind::Firework => self.add_spark(pos, vel),
             ServerParticleKind::Poof => self.push(Particle::poof(pos, vel, &self.sprites.generic)),
             ServerParticleKind::Smoke => {
                 self.push(Particle::smoke(pos, vel, &self.sprites.generic, 1.0))
@@ -1609,20 +1634,27 @@ impl ParticleStore {
         self.gust_emitters.clear();
         self.pending_gust_emitters.clear();
         self.explosions.clear();
+        self.bursts.clear();
     }
 
     pub fn tick(&mut self, chunks: &ChunkStore, block_state_table: BlockStateTable) {
         let sprites = &self.sprites;
         let mut left = Vec::new();
         let mut given = Vec::new();
+        let mut trails = Vec::new();
         let eyes = self.modded.camera_pos;
         self.particles.retain_mut(|p| {
             let alive = p.tick(chunks, block_state_table, sprites);
             p.fade_near(eyes);
             left.extend(p.leaves(alive));
             p.gives(&mut given);
+            trails.extend(p.trail(&sprites.spark).filter(|_| alive));
             alive
         });
+        for spark in trails {
+            self.push(spark);
+        }
+        self.tick_bursts(eyes);
         self.finish_modded(left);
         self.finish_recorded(given);
         self.tick_emitters();
@@ -1712,7 +1744,7 @@ impl ParticleStore {
                         channel(p.color[0]),
                         channel(p.color[1]),
                         channel(p.color[2]),
-                        (p.alpha * 255.0).round() as u8,
+                        (p.shown(partial_tick) * 255.0).round() as u8,
                     ]),
                     light: p.light_lane(world, partial_tick),
                     translucent: p.kind.translucent(),
@@ -1833,6 +1865,8 @@ mod tests {
             dragon_breath: numbered_frames(),
             gust: numbered_frames(),
             small_gust: numbered_frames(),
+            spark: numbered_frames(),
+            flash: AtlasRegion::UNIT,
         }
     }
 

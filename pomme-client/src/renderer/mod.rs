@@ -1433,6 +1433,10 @@ impl Renderer {
         self.camera.set_view_bob(walk_dist, bob, enabled);
     }
 
+    pub fn set_view_warp(&mut self, strength: f32, degrees: f32) {
+        self.camera.set_warp(strength, degrees);
+    }
+
     pub fn set_hurt(&mut self, hurt_time: u8, hurt_dir: f32, damage_tilt_strength: f32) {
         self.camera
             .set_hurt(hurt_time, hurt_dir, damage_tilt_strength);

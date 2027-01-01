@@ -173,10 +173,6 @@ fn event(packet: EntityPacket) -> Option<NetworkEvent> {
 }
 
 /// `Entity.handleEntityEvent`'s ids the client acts on.
-// TODO: event 60 (`makePoofParticles`) when a mob's death clock hits 20.
-// TODO: event 20 (`Mob.spawnAnim`), the poof around a mob a spawner made.
-// TODO: event 17, a firework's burst (`FireworkRocketEntity.handleEntityEvent`:
-// `createFireworks`' particles and blast sounds).
 fn entity_event(id: i32, event: i8) -> Option<NetworkEvent> {
     Some(match event {
         1 => NetworkEvent::RabbitJump { id },
@@ -186,6 +182,7 @@ fn entity_event(id: i32, event: i8) -> Option<NetworkEvent> {
         9 => NetworkEvent::FinishUseItem { id },
         10 => NetworkEvent::SheepEatStart { id },
         11 => NetworkEvent::GolemOfferFlower { id, offering: true },
+        17 => NetworkEvent::FireworkBurst { id },
         19 => NetworkEvent::SquidTentacleReset { id },
         32 => NetworkEvent::ArmorStandHit { id },
         24..=28 => NetworkEvent::PermissionLevel {
@@ -206,6 +203,10 @@ fn entity_event(id: i32, event: i8) -> Option<NetworkEvent> {
         63 => NetworkEvent::SnifferDigging { id },
         64 => NetworkEvent::ArmadilloPeek { id },
         31 | 55 | 61 | 62 | 66 | 70 | ravager::EVENT_STUNNED => {
+            NetworkEvent::MobEvent { id, event }
+        }
+        // `app/mob_signals.rs`.
+        6 | 7 | 12..=16 | 18 | 20 | 29 | 30 | 35 | 38 | 40..=42 | 46..=52 | 60 => {
             NetworkEvent::MobEvent { id, event }
         }
         ravager::EVENT_ROAR => NetworkEvent::RavagerRoar { id },
