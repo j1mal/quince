@@ -513,6 +513,7 @@ fn kind_interact(target: Target, clicker: Clicker) -> Option<Taken> {
             }
         }
         E::SulfurCube => sulfur_cube_interact(t, c),
+        E::Camel => SWING,
         kind if is_equine(&kind) || is_llama(kind) => horse_interact(t, c),
         _ => None,
     }
