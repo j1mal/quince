@@ -33,6 +33,9 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 - **2027-01-01: a screen that takes a filter is exported once with each filter.** The server only says "something new in this
   group" and sends its data. The client tries the forms and takes the one that reads the data to its end; a filter's slots
   then get the numbers that LDLib gives them by when they came.
+- **2027-01-01: the item list keeps clear of an LDLib screen.** As LDLib tells JEI, every widget that isn't all in the
+  window takes its place, even an empty group. Where no cell is left the list is gone, its search too; that, and where the
+  page buttons go, is a guess at JEI's own. Other screens give no such places, so their list is as before.
 - **2027-01-01: a click on a prospector's map makes no waypoint.** GregTech only makes one with Xaero's Minimap,
   JourneyMap or FTB Chunks in the pack (`WaypointManager.init`), and the GregTech pack tested has none: there the real
   click does nothing either. A pack with both would need it joined to `ui/mod_map/points.rs`.

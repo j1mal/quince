@@ -143,6 +143,11 @@ pub struct State {
     /// The filter whose controls are shown was in its slot.
     pub(super) filter_seen: bool,
     pub(super) before: Vec<usize>,
+    /// What pages show that another took the place of. The server says it only
+    /// once.
+    pub(super) aside: HashMap<usize, Vec<Shows>>,
+    /// Where the mouse was that is dragged over the field that is typed in.
+    pub(super) dragged: Option<f32>,
     /// The side button that is folded out.
     pub(super) open: Option<usize>,
     /// How far each scrolled group is, by its place.
@@ -200,6 +205,8 @@ impl State {
             next: None,
             filter_seen: false,
             before: Vec::new(),
+            aside: HashMap::new(),
+            dragged: None,
             open: None,
             scrolled: HashMap::new(),
             typing: None,
@@ -223,20 +230,27 @@ impl State {
     }
 
     /// The page that was asked for since the last time, with nothing on it
-    /// yet: the server sends what its widgets show.
+    /// yet: the server sends what its widgets show. Only one that was put aside
+    /// is as it was.
     pub fn turned(&mut self, screen: &Screen) -> Option<&'static Screen> {
         let next = screen.page(self.turn.take()?)?;
         let before = std::mem::take(&mut self.before);
         let outbox = std::mem::take(&mut self.outbox);
         let pressed = self.pressed;
+        let mut aside = std::mem::take(&mut self.aside);
+        let shows = aside.remove(&next.page);
+        let shows = shows.filter(|shows| shows.len() == next.widgets.len());
+        let empty = Self::empty(next);
         *self = Self {
+            shows: shows.unwrap_or(empty.shows),
+            aside,
             block: self.block,
             side: self.side,
             scene: self.scene.again(),
             before,
             outbox,
             pressed,
-            ..Self::empty(next)
+            ..empty
         };
         Some(next)
     }
@@ -643,6 +657,24 @@ mod tests {
             state.beside_pipes(&screen, |own| own);
             assert_eq!(state.shows[1].hidden, !on);
         }
+    }
+
+    #[test]
+    fn a_button_turns_the_page_and_widgets_stand_outside() {
+        let screen = screen(
+            r#"{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {"class": "WidgetGroup", "rect": [-80, 0, 300, 150], "children": [
+                    {"class": "ButtonWidget", "rect": [0, 0, 20, 20], "turn": 1},
+                    {"class": "ButtonWidget", "rect": [90, 10, 20, 20]}]}]}"#,
+        );
+        assert_eq!(screen.widgets[2].turn, Some(1));
+        assert_eq!(screen.widgets[3].turn, None);
+        // All but the last is beside the window.
+        let outside = screen.outside(376.0, 166.0);
+        assert_eq!(
+            outside,
+            [[20.0, 0.0, 300.0, 150.0], [20.0, 0.0, 20.0, 20.0]]
+        );
     }
 
     #[test]

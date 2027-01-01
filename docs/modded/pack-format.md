@@ -178,6 +178,8 @@ nothing). One that doesn't parse is logged and treated as missing.
     "hover": the field's words for them}]`. A field's `hover` is also where the client has its range from.
   - `beside_pipe`, on an `EnumSelectorWidget`: it only shows if there is one of the table's `item_pipes` where the cover puts
     items, or at the cover's own block while the switch at this path is on. `tips_on` are a switch's words while it is on.
+  - `turn`, on a `ButtonWidget`, is the page it puts in the place of its own: 0 for `root`, then those in the screen's
+    `pages`, which a frame with tabs has for those.
   - `looks` on a `CycleButtonWidget` is the picture of each value, and `lines` on a `TextBoxWidget` what it says.
   - `by`: the picture and name go by a field of the cover. `{"field": its number, "names": [each value's], "looks": [the
     picture of each, and last the one for none]}`.

@@ -204,6 +204,7 @@ pub fn build(
         state.turn_number(spot, around);
     }
     state.write(screen, around);
+    state.drag_number(screen, input, cursor.0 / panel.scale, around);
 
     let mut ctx = SlotCtx::new(elements, &panel, cursor, kind, slots, cursor_item, drag);
     for (num, [x, y]) in places {
@@ -306,14 +307,49 @@ impl State {
             return;
         };
         let now = shows.lines.first().map(|line| span_text(line));
+        let by = if around.wheel > 0.0 { 1.0 } else { -1.0 };
         let next = shows.limits.as_ref().zip(now);
-        let next = next.and_then(|(limits, now)| limits.turned(&now, around.wheel > 0.0));
+        let next = next.and_then(|(limits, now)| limits.turned(&now, by));
         let Some(next) = next.filter(|_| *at == spot.at) else {
             return;
         };
         let width = |text: &str| (around.width)(text, FONT_SIZE);
         field.set_value(&next, field_width(spot.widget), &width);
         self.written(spot.widget, spot.at, next, around);
+    }
+
+    /// So does dragging the mouse, from a press on the field on.
+    fn drag_number(&mut self, screen: &Screen, input: &ContainerInput, x: f32, around: &Around) {
+        let Some((at, field)) = &mut self.typing else {
+            self.dragged = None;
+            return;
+        };
+        let at = *at;
+        if input.mouse_pressed {
+            self.dragged = Some(x);
+            return;
+        }
+        if !(input.left_held || input.right_held) {
+            self.dragged = None;
+        }
+        let (Some(before), Some(widget)) = (self.dragged, screen.widgets.get(at)) else {
+            return;
+        };
+        if x == before || !matches!(widget.kind, Kind::Field { wheel: true, .. }) {
+            return;
+        }
+        self.dragged = Some(x);
+        let Some(shows) = self.shows.get(at) else {
+            return;
+        };
+        let now = shows.lines.first().map(|line| span_text(line));
+        let next = shows.limits.as_ref().zip(now);
+        let Some(next) = next.and_then(|(limits, now)| limits.turned(&now, x - before)) else {
+            return;
+        };
+        let width = |text: &str| (around.width)(text, FONT_SIZE);
+        field.set_value(&next, field_width(widget), &width);
+        self.written(widget, at, next, around);
     }
 
     /// Keeps what a field holds now and tells it, unless it held that.
@@ -423,6 +459,10 @@ impl State {
                     shows.on = !shows.on;
                     data.push(shows.on.into());
                 }
+            }
+            Press::Button if let Some(page) = spot.widget.turn => {
+                self.aside.insert(screen.page, self.shows.clone());
+                self.turn = Some(page);
             }
             Press::Button if spot.widget.back => {
                 self.turn = Some(self.before.pop().unwrap_or(0));

@@ -131,9 +131,10 @@ impl ModScreens {
         &mut self,
         frame: &mut Frame,
         panel_w: f32,
+        taken: &[[f32; 4]],
         typed: &[TextInputEvent],
     ) -> bool {
-        let over = self.recipes.build_list(frame, panel_w, typed);
+        let over = self.recipes.build_list(frame, panel_w, taken, typed);
         self.finish(frame);
         over
     }

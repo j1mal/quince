@@ -35,6 +35,8 @@ use crate::resources::ResourceId;
 const MAX_DEPTH: usize = 32;
 const MAX_WIDGETS: usize = 8192;
 const MAX_SLOTS: usize = 2048;
+/// The most places beside its window that it may have.
+const MAX_AREAS: usize = 256;
 /// The deepest a picture may be made of others.
 const MAX_LAYERS: usize = 8;
 /// The most filters that fit in one screen.
@@ -640,6 +642,8 @@ struct Widget {
     output: Option<Output>,
     /// It leads to the page before.
     back: bool,
+    /// It puts this page in the place of its own, and the server does the same.
+    turn: Option<usize>,
     hidden: bool,
     inactive: bool,
     /// The server knows nothing of it.
@@ -671,6 +675,8 @@ pub struct Screen {
     filled: Option<filled::Filled>,
     /// The menu as the shared code for clicks on slots knows it.
     menu: RecordedScreen,
+    /// Where widgets are outside the window.
+    outside: Vec<[f32; 4]>,
 }
 
 /// Each block's screen is made once.
@@ -685,6 +691,14 @@ impl Eq for Screen {}
 impl Screen {
     pub fn width(&self) -> f32 {
         self.size[0]
+    }
+
+    /// Where it lies beside its window, on a screen of `w` by `h`. The list of
+    /// items keeps clear of it.
+    pub fn outside(&self, w: f32, h: f32) -> Vec<[f32; 4]> {
+        let [left, top] = [(w - self.size[0]) / 2.0, (h - self.size[1]) / 2.0];
+        let all = self.outside.iter();
+        all.map(|&[x, y, w, h]| [left + x, top + y, w, h]).collect()
     }
 
     /// Another page of the same screen.
@@ -789,9 +803,33 @@ impl Screen {
             form: filled::Form::default(),
             filled: filled.map(|(group, end)| filled::Filled { group, end, filter }),
             menu: RecordedScreen::of_slots(w, h, slots),
+            outside: outside(&widgets, [w, h]),
             widgets,
         })
     }
+}
+
+/// LDLib's `getGuiExtraAreas`: every widget that isn't all in the window.
+fn outside(widgets: &[Widget], [w, h]: [f32; 2]) -> Vec<[f32; 4]> {
+    let mut areas = Vec::new();
+    let mut open = vec![(0, [0.0, 0.0])];
+    while let Some((at, [left, top])) = open.pop() {
+        let Some(widget) = widgets.get(at) else {
+            continue;
+        };
+        let [x, y, wide, high] = widget.rect;
+        let (x, y) = (left + x, top + y);
+        let area = [x, y, wide, high];
+        let out = x < 0.0 || y < 0.0 || x + wide > w || y + high > h;
+        if out && wide > 0.0 && high > 0.0 && !areas.contains(&area) && areas.len() < MAX_AREAS {
+            areas.push(area);
+        }
+        // What is scrolled stays in its group.
+        if !matches!(widget.kind, Kind::Scrolled { .. }) {
+            open.extend(widget.children.iter().map(|&child| (child, [x, y])));
+        }
+    }
+    areas
 }
 
 /// The child `at` of a widget, whether it is written there or a group's.
@@ -863,6 +901,8 @@ impl Maker<'_> {
                 .get("output")
                 .and_then(|row| Output::new(self.raw, row)),
             back: truth(&whole, "back"),
+            turn: (whole.get("turn").and_then(Value::as_u64))
+                .and_then(|page| usize::try_from(page).ok()),
             hidden: truth(&whole, "hidden"),
             inactive: truth(&whole, "inactive"),
             client: truth(&whole, "client"),

@@ -59,11 +59,17 @@ impl Limits {
         }
     }
 
-    /// The number after a notch of the wheel.
-    pub fn turned(&self, text: &str, up: bool) -> Option<String> {
+    /// The number `by` further on: 1 for a notch of the wheel, or as far as the
+    /// mouse was dragged. The mod refuses what isn't whole then.
+    pub fn turned(&self, text: &str, by: f32) -> Option<String> {
         self.range?;
+        // It writes four places at most.
+        let by = (by * 10_000.0).round() / 10_000.0;
+        if by.fract() != 0.0 || by.abs() >= COMMAS as f32 {
+            return None;
+        }
         let number = text.parse::<i64>().ok()?;
-        let next = number.checked_add(if up { 1 } else { -1 })?;
+        let next = number.checked_add(by as i64)?;
         (next.abs() < COMMAS).then(|| self.held(&next.to_string(), text))
     }
 }
@@ -110,9 +116,12 @@ mod tests {
     #[test]
     fn the_wheel_goes_one_on() {
         let limits = limits("0", &["1", "2000"]);
-        assert_eq!(limits.turned("7", true).as_deref(), Some("8"));
-        assert_eq!(limits.turned("1", false).as_deref(), Some("1"));
-        assert_eq!(limits.turned("999", true), None);
-        assert_eq!(limits.turned("x", true), None);
+        assert_eq!(limits.turned("7", 1.0).as_deref(), Some("8"));
+        assert_eq!(limits.turned("1", -1.0).as_deref(), Some("1"));
+        assert_eq!(limits.turned("999", 1.0), None);
+        assert_eq!(limits.turned("x", 1.0), None);
+        assert_eq!(limits.turned("7", 12.0).as_deref(), Some("19"));
+        assert_eq!(limits.turned("7", 5.999_998).as_deref(), Some("13"));
+        assert_eq!(limits.turned("7", 0.5), None);
     }
 }

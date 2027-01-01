@@ -271,6 +271,10 @@ pub(super) fn build_item_list(
         },
         None => 176.0,
     };
+    let taken = match game.open_container.as_ref().map(|open| open.screen) {
+        Some(ContainerScreen::Ldlib(screen)) => screen.outside(sw / gs, sh / gs),
+        _ => Vec::new(),
+    };
     // The effects beside it, whose room it takes on both sides here.
     let effects = game.effects_screen_panel(sw, sh, gs).is_some()
         && !game.player.effects.is_empty()
@@ -310,7 +314,7 @@ pub(super) fn build_item_list(
     );
     let over = game
         .mod_screens
-        .build_list(&mut frame, panel_w, text_events);
+        .build_list(&mut frame, panel_w, &taken, text_events);
     if over && pointer.scroll != 0.0 {
         core.input.consume_menu_scroll();
     }
