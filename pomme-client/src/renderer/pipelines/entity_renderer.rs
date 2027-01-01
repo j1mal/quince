@@ -230,6 +230,8 @@ pub struct EntityRenderInfo {
     pub held_items: [Option<pomme_item::ItemStackData>; 2],
     /// The arm whose fishing rod has its line out, the right one 0.
     pub cast_arm: Option<usize>,
+    /// How far a shulker has its shell open.
+    pub shulker_peek: f32,
     /// The block its block layer draws.
     pub layer_block: Option<pomme_block::BlockState>,
     pub variant_index: u32,
@@ -413,6 +415,7 @@ impl Default for EntityRenderInfo {
             armor: Default::default(),
             held_items: Default::default(),
             cast_arm: None,
+            shulker_peek: 0.0,
             layer_block: None,
             variant_index: 0,
             overlay_tints: [None; MAX_OVERLAYS],
@@ -1197,6 +1200,7 @@ enum AnimationType {
     Spider,
     Silverfish,
     Endermite,
+    Shulker,
     Tadpole,
     Vex,
     EndCrystal,
@@ -2375,6 +2379,18 @@ fn mob_definitions() -> Vec<MobDef> {
                 ENDERMAN_EYES_TEX,
                 64,
             )],
+            baby_overlays: vec![],
+        },
+        MobDef {
+            kind: EntityKind::Shulker,
+            anim: AnimationType::Shulker,
+            adult: vec![opaque(
+                entity_model::bake_shulker_model(),
+                super::block_entity::SHULKER_TEXTURES,
+                64,
+            )],
+            baby: None,
+            adult_overlays: vec![],
             baby_overlays: vec![],
         },
         MobDef {
@@ -3764,6 +3780,12 @@ impl EntityRenderer {
             AnimationType::Endermite => {
                 entity_model::compute_endermite_anim(model, info.age_in_ticks)
             }
+            AnimationType::Shulker => entity_model::compute_shulker_anim(
+                model,
+                info.shulker_peek,
+                info.age_in_ticks,
+                [info.head_x_rot_deg, local_head_y],
+            ),
             AnimationType::Tadpole => {
                 entity_model::compute_tadpole_anim(model, info.age_in_ticks, info.is_in_water)
             }

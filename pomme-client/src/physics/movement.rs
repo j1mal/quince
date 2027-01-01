@@ -1904,9 +1904,30 @@ fn limit_piston_movement(player: &mut LocalPlayer, delta: DVec3, tick: u64) -> D
 // player's own move doesn't do yet either.
 fn move_by_piston(player: &mut LocalPlayer, mv: PistonMove<'_>, delta: DVec3) {
     let delta = limit_piston_movement(player, delta, mv.tick);
-    if delta == DVec3::ZERO {
-        return;
+    if delta != DVec3::ZERO {
+        move_unasked(player, mv, delta);
     }
+}
+
+/// `Entity.move` with `MoverType.SHULKER`: an opening shulker's lid takes the
+/// player along.
+pub fn move_by_shulker(
+    player: &mut LocalPlayer,
+    world: CollisionWorld<'_>,
+    tags: &BlockTags,
+    delta: DVec3,
+) {
+    let mv = PistonMove {
+        world,
+        tags,
+        descending: player.was_shift_pressed,
+        tick: 0,
+    };
+    move_unasked(player, mv, delta);
+}
+
+/// `Entity.move` by something else than the player.
+fn move_unasked(player: &mut LocalPlayer, mv: PistonMove<'_>, delta: DVec3) {
     let ctx = collision_context(player, mv.descending);
     let (resolved, on_ground) = resolve_collision(
         mv.world,

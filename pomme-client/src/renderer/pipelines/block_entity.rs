@@ -382,7 +382,7 @@ const BOOK_TEXTURES: &[&[ResourceId]] = &[&[resource_id!(
     "minecraft:textures/entity/enchantment/enchanting_table_book.png"
 )]];
 
-const SHULKER_TEXTURES: &[&[ResourceId]] = &[
+pub(super) const SHULKER_TEXTURES: &[&[ResourceId]] = &[
     &[resource_id!(
         "minecraft:textures/entity/shulker/shulker_white.png"
     )],
