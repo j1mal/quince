@@ -48,6 +48,8 @@ final class WidgetTable {
     private final Consumer<String> warn;
     /** The cover whose screen is being read. */
     private Object owner;
+    /** The machine whose screen is being read. */
+    private Object machine;
     private JsonObject resources;
     private final ServerLevel level;
     /** Pictures are shared by many widgets. */
@@ -112,6 +114,7 @@ final class WidgetTable {
                     continue;
                 }
                 pictured = new ItemStack(entry.block());
+                this.machine = machine;
                 Object screen = screened.getMethod("createUI", Player.class).invoke(machine, player);
                 if (screen == null) {
                     continue;
@@ -132,6 +135,7 @@ final class WidgetTable {
             }
         }
         pictured = null;
+        this.machine = null;
         JsonObject table = new JsonObject();
         table.add("blocks", names);
         if (coverable != null) {
@@ -358,7 +362,7 @@ final class WidgetTable {
                     }
                     JsonArray names = new JsonArray();
                     for (Object value : field.getType().getEnumConstants()) {
-                        names.add(value instanceof net.minecraft.util.StringRepresentable own ? own.getSerializedName() : ((Enum<?>) value).name());
+                        names.add(name(value));
                     }
                     JsonObject by = new JsonObject();
                     by.addProperty("field", number);
@@ -896,6 +900,49 @@ final class WidgetTable {
         }
     }
 
+    /** A side button that goes through the values of a field of the machine: what it shows for each of them. */
+    private void choices(Object button, JsonObject side) throws ReflectiveOperationException {
+        if (machine == null || !kind(button.getClass()).equals("FancySelectorConfigurator")) {
+            return;
+        }
+        Object selector = held(button, "widget");
+        List<?> values = (List<?>) held(selector, "values");
+        List<String> synced = SyncTable.fields(call(machine, "getSyncStorage"));
+        String goes = null;
+        for (Class<?> at = machine.getClass(); at != null && goes == null; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                if (field.getType().isInstance(values.get(0)) && field.getType().isEnum() && synced.contains(field.getName())) {
+                    goes = field.getName();
+                }
+            }
+        }
+        if (goes == null) {
+            return;
+        }
+        Field selected = selector.getClass().getDeclaredField("selected");
+        selected.setAccessible(true);
+        Object before = selected.get(selector);
+        JsonArray names = new JsonArray();
+        JsonArray choices = new JsonArray();
+        try {
+            for (int i = 0; i < values.size(); i++) {
+                selected.set(selector, i);
+                choices.add(shown(button, "getIcon", "getTooltips"));
+                names.add(name(values.get(i)));
+            }
+        } finally {
+            selected.set(selector, before);
+        }
+        side.addProperty("field", goes);
+        side.add("names", names);
+        side.add("choices", choices);
+    }
+
+    /** What an enum's value is called in the data of a block. */
+    private static String name(Object value) {
+        return value instanceof net.minecraft.util.StringRepresentable own ? own.getSerializedName() : ((Enum<?>) value).name();
+    }
+
     /** What GregTech's own frame draws from things that are no widgets: tabs, side buttons and notes. */
     private void fancy(JsonObject row, Object from) throws ReflectiveOperationException {
         Object button = held(from, "configurator");
@@ -915,6 +962,7 @@ final class WidgetTable {
                 side.add("tips", tips((List<?>) call(button, "getTooltips")));
                 side.add("tips_on", on);
             }
+            choices(button, side);
             row.add("button", side);
         }
         JsonArray tabs = new JsonArray();

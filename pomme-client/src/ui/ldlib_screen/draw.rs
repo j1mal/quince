@@ -886,6 +886,7 @@ impl<'a> View<'a> {
             }
         }
         let button = [x + w - TAB, y, TAB, TAB];
+        let chosen = self.looks.get(&at).and_then(|&at| side.choices.get(at));
         let set = screen
             .circuit(at)
             .and_then(|slot| self.contents.get(usize::from(slot)));
@@ -895,11 +896,11 @@ impl<'a> View<'a> {
                 common::push_item_icon(self.elements, x, y, w, self.panel.scale, circuit);
             }
             (_, Some([off, on])) => self.icon(Some(if shows.on { on } else { off }), button),
-            _ => self.icon(side.icon.as_ref(), button),
+            _ => self.icon(chosen.unwrap_or(side).icon.as_ref(), button),
         }
         let tips = match shows.on && !side.tips_on.is_empty() {
             true => &side.tips_on,
-            false => &side.tips,
+            false => &chosen.unwrap_or(side).tips,
         };
         if let Some(&own) = widget.children.first() {
             self.take(own, button, Press::Side(at), tips, None);

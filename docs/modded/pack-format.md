@@ -160,7 +160,8 @@ nothing). One that doesn't parse is logged and treated as missing.
     `hidden`, `inactive`, `client` (no counterpart on the server) and `tips` (texts) where they apply. All else is the
     Java class's own fields by their names; one that is absent is false, 0 or empty.
   - `classes`: `{class: [its full name, its parent's, ...]}`, which decides how it reads its messages.
-  - GregTech's frame also has `button` on a side button (`icon`, `tips`; a switch has the pictures `base` and `pressed`),
+  - GregTech's frame also has `button` on a side button (`icon`, `tips`; a switch has the pictures `base` and `pressed`;
+    one that goes through the values of the machine's `field` has their `names` and, for each, a row in `choices`),
     `tabs` on the row of tabs, the main one first, and `notes` on the panel of icons beside the window, each
     `{"class", "icon", "tips"}`.
     A note with `waits` only shows while the machine has a reason to do nothing; it names the synced field that says it.

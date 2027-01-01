@@ -479,6 +479,12 @@ pub fn cover_choice(
     Some(choice(payload.compound("d")?, field, names))
 }
 
+/// The same of the field `name` of the block itself.
+pub fn own_choice(block: &str, nbt: &NbtCompound, name: &str, names: &[String]) -> Option<usize> {
+    let field = TABLE.field(block, name)?;
+    Some(choice(nbt.compound(TAG)?, field, names))
+}
+
 /// A field's value is a name in a block entity's data, and a number in a
 /// message.
 fn choice(fields: &NbtCompound, field: usize, names: &[String]) -> usize {
