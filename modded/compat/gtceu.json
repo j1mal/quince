@@ -1,0 +1,220 @@
+{
+  "tag_models": {
+    "gtceu:programmed_circuit": {
+      "tag": [
+        "Configuration"
+      ],
+      "models": "gtceu:item/programmed_circuit/%s",
+      "none": "0"
+    }
+  },
+  "side_pictures": {
+    "outputs": [
+      {
+        "side": "outputFacingItems",
+        "auto": "autoOutputItems",
+        "picture": "gtceu:block/overlay/machine/overlay_pipe",
+        "auto_picture": "gtceu:block/overlay/machine/overlay_item_output"
+      },
+      {
+        "side": "outputFacingFluids",
+        "auto": "autoOutputFluids",
+        "picture": "gtceu:block/overlay/machine/overlay_pipe",
+        "auto_picture": "gtceu:block/overlay/machine/overlay_fluid_output"
+      }
+    ],
+    "covers": {
+      "field": "coverContainer",
+      "plate": "gtceu:block/material_sets/dull/wire_side",
+      "covers": {
+        "gtceu:item_filter": {
+          "pictures": [
+            "gtceu:block/cover/item_filter"
+          ]
+        },
+        "gtceu:fluid_filter": {
+          "pictures": [
+            "gtceu:block/cover/fluid_filter"
+          ]
+        },
+        "gtceu:infinite_water": {
+          "pictures": [
+            "gtceu:block/cover/infinite_water"
+          ],
+          "glowing": [
+            "gtceu:block/cover/infinite_water_emissive"
+          ]
+        },
+        "gtceu:ender_fluid_link": {
+          "pictures": [
+            "gtceu:block/cover/ender_fluid_link"
+          ],
+          "glowing": [
+            "gtceu:block/cover/ender_fluid_link_emissive"
+          ]
+        },
+        "gtceu:ender_item_link": {
+          "pictures": [
+            "gtceu:block/cover/ender_item_link"
+          ],
+          "glowing": [
+            "gtceu:block/cover/ender_item_link_emissive"
+          ]
+        },
+        "gtceu:ender_redstone_link": {
+          "pictures": [
+            "gtceu:block/cover/ender_redstone_link"
+          ],
+          "glowing": [
+            "gtceu:block/cover/ender_redstone_link_emissive"
+          ]
+        },
+        "gtceu:shutter": {
+          "pictures": [
+            "gtceu:block/cover/shutter"
+          ]
+        },
+        "gtceu:storage": {
+          "pictures": [
+            "gtceu:block/cover/storage"
+          ]
+        },
+        "gtceu:computer_monitor": {
+          "pictures": [
+            "gtceu:block/cover/computer_monitor"
+          ]
+        },
+        "gtceu:machine_controller": {
+          "pictures": [
+            "gtceu:block/cover/machine_controller"
+          ]
+        },
+        "gtceu:wireless_transmitter": {
+          "pictures": [
+            "gtceu:block/cover/wireless_transmitter"
+          ]
+        },
+        "gtceu:item_voiding": {
+          "pictures": [
+            "gtceu:block/cover/item_voiding"
+          ]
+        },
+        "gtceu:item_voiding_advanced": {
+          "pictures": [
+            "gtceu:block/cover/item_voiding_advanced"
+          ],
+          "glowing": [
+            "gtceu:block/cover/item_voiding_advanced_emissive"
+          ]
+        },
+        "gtceu:fluid_voiding": {
+          "pictures": [
+            "gtceu:block/cover/fluid_voiding"
+          ]
+        },
+        "gtceu:fluid_voiding_advanced": {
+          "pictures": [
+            "gtceu:block/cover/fluid_voiding_advanced"
+          ],
+          "glowing": [
+            "gtceu:block/cover/fluid_voiding_advanced_emissive"
+          ]
+        },
+        "gtceu:activity_detector": {
+          "pictures": [
+            "gtceu:block/cover/activity_detector"
+          ],
+          "glowing": [
+            "gtceu:block/cover/activity_detector_emissive"
+          ]
+        },
+        "gtceu:activity_detector_advanced": {
+          "pictures": [
+            "gtceu:block/cover/activity_detector_advanced"
+          ],
+          "glowing": [
+            "gtceu:block/cover/activity_detector_advanced_emissive"
+          ]
+        },
+        "gtceu:fluid_detector": {
+          "pictures": [
+            "gtceu:block/cover/fluid_detector"
+          ]
+        },
+        "gtceu:fluid_detector_advanced": {
+          "pictures": [
+            "gtceu:block/cover/fluid_detector_advanced"
+          ]
+        },
+        "gtceu:item_detector": {
+          "pictures": [
+            "gtceu:block/cover/item_detector"
+          ]
+        },
+        "gtceu:item_detector_advanced": {
+          "pictures": [
+            "gtceu:block/cover/item_detector_advanced"
+          ]
+        },
+        "gtceu:energy_detector": {
+          "pictures": [
+            "gtceu:block/cover/energy_detector"
+          ]
+        },
+        "gtceu:energy_detector_advanced": {
+          "pictures": [
+            "gtceu:block/cover/energy_detector_advanced"
+          ]
+        },
+        "gtceu:maintenance_detector": {
+          "pictures": [
+            "gtceu:block/cover/maintenance_detector"
+          ]
+        },
+        "gtceu:solar_panel": {
+          "pictures": [
+            "gtceu:block/cover/solar_panel"
+          ]
+        },
+        "gtceu:conveyor": {
+          "pictures": [
+            "gtceu:block/cover/conveyor"
+          ],
+          "out": [
+            "gtceu:block/cover/conveyor_emissive"
+          ],
+          "into": [
+            "gtceu:block/cover/conveyor_inverted_emissive"
+          ]
+        },
+        "gtceu:robot_arm": {
+          "pictures": [
+            "gtceu:block/cover/arm"
+          ],
+          "out": [
+            "gtceu:block/cover/arm_emissive"
+          ],
+          "into": [
+            "gtceu:block/cover/arm_inverted_emissive"
+          ]
+        },
+        "gtceu:pump": {
+          "out": [
+            "gtceu:block/cover/pump"
+          ],
+          "into": [
+            "gtceu:block/cover/pump_inverted"
+          ]
+        },
+        "gtceu:fluid_regulator": {
+          "out": [
+            "gtceu:block/cover/pump"
+          ],
+          "into": [
+            "gtceu:block/cover/pump_inverted"
+          ]
+        }
+      }
+    }
+  }
+}

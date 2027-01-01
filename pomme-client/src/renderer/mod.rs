@@ -242,8 +242,8 @@ pub struct EntityPreview {
     /// The box, `[x, y, w, h]` in framebuffer pixels, the entity clipped to
     /// it.
     pub rect: [f32; 4],
-    /// The entity, posed in the box by its `gui_pose`.
-    pub info: EntityRenderInfo,
+    /// The entity, posed in the box by its `gui_pose`, if there is one.
+    pub info: Option<EntityRenderInfo>,
     /// What else it has on it or in its hands, in the box's space.
     pub blocks: Vec<pipelines::item_entity::ItemRenderInfo>,
     pub quads: Vec<pipelines::custom_geometry::CustomQuad>,
@@ -2022,15 +2022,17 @@ impl Renderer {
     /// `preview` with the items its entity holds (`ItemInHandLayer`), posed
     /// in the box.
     fn with_preview_hands(&mut self, preview: EntityPreview) -> EntityPreviewDraw {
-        let poses = self
-            .entity_renderer
-            .hand_poses(&preview.info, glam::DVec3::ZERO);
+        let Some(info) = &preview.info else {
+            let hands = Vec::new();
+            return EntityPreviewDraw { preview, hands };
+        };
+        let poses = self.entity_renderer.hand_poses(info, glam::DVec3::ZERO);
         let hands = poses
             .into_iter()
-            .flat_map(|poses| poses.into_iter().zip(preview.info.held_items.iter()))
+            .flat_map(|poses| poses.into_iter().zip(info.held_items.iter()))
             .enumerate()
             .filter_map(|(arm, (hand, held))| {
-                let context = third_person_context(&preview.info, arm);
+                let context = third_person_context(info, arm);
                 Some((
                     self.held_item(held.as_ref()?, &context, None)?,
                     arm == 0,
@@ -3509,12 +3511,10 @@ impl Renderer {
                     pass.clear_depth(rect);
                     pass.set_scissor_rect(rect);
                     let view_proj = gui_view_proj(sw, sh);
-                    self.entity_renderer.draw_in_gui(
-                        &mut pass,
-                        frame,
-                        &draw.preview.info,
-                        view_proj,
-                    );
+                    if let Some(info) = &draw.preview.info {
+                        self.entity_renderer
+                            .draw_in_gui(&mut pass, frame, info, view_proj);
+                    }
                     let hands: Vec<_> = draw
                         .hands
                         .iter()

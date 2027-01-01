@@ -3265,6 +3265,7 @@ impl AppCore {
                             merchant: (screen == ContainerScreen::Merchant)
                                 .then(crate::ui::merchant::MerchantState::default),
                             recorded,
+                            ldlib: None,
                             state_id: 0,
                         });
                         game.mod_screens.waystones =
@@ -3623,6 +3624,24 @@ impl AppCore {
                         .load_over(game.chunk_store.block_entities.get(&pos));
                         game.chunk_store.block_entities.insert(pos, entity);
                         redraw_mimic(game, &mut priority_remesh, pos);
+                    }
+                }
+                NetworkEvent::LdlibScreen(message) => {
+                    use crate::app::phases::ldlib;
+                    match ldlib::take(game, *message) {
+                        ldlib::Taken::Opened(open) => {
+                            let id = open.id;
+                            game.recipe_book_ui
+                                .reset_for_closed_screen(&mut game.recipe_book);
+                            self.replace_screen(connection, game);
+                            ldlib::show(game, *open);
+                            game.container_was_open = Some(id);
+                            self.apply_cursor_grab(window, Some(game));
+                        }
+                        ldlib::Taken::Unknown(container_id) => connection
+                            .packet_tx
+                            .send(GamePacket::ContainerClose { container_id }),
+                        ldlib::Taken::Changed => {}
                     }
                 }
                 NetworkEvent::SyncedFields(changes) => {

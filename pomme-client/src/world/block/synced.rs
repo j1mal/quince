@@ -15,7 +15,7 @@ use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 use super::condition::Condition;
 use super::model::{BakedModel, BakedQuad, Direction};
 use super::render_assets::Tint;
-use super::{BlockStateTable, PropMap};
+use super::{BlockStateTable, PropMap, side_pictures};
 use crate::net::NetworkEvent;
 use crate::net::registry_holder::RegistryHolder;
 use crate::position::BlockPos;
@@ -121,6 +121,11 @@ impl Table {
     }
 }
 
+/// Whether the pack has any such blocks.
+pub(super) fn any() -> bool {
+    !TABLE.raw.blocks.is_empty()
+}
+
 pub fn is_synced(block: &str) -> bool {
     TABLE.raw.blocks.contains_key(block)
 }
@@ -152,6 +157,8 @@ pub struct Placed {
     blocked: u8,
     /// The colour it was painted.
     paint: Option<u32>,
+    /// Its covers, and where it puts things out.
+    pictures: Vec<side_pictures::Picture>,
 }
 
 impl PartialEq for PropMap {
@@ -198,6 +205,8 @@ impl States {
                 quad.tint = Tint::Constant(color);
             }
         }
+        let pictures = placed.map_or(&[][..], |placed| &placed.pictures);
+        quads.extend(pictures.iter().flat_map(side_pictures::Picture::quads));
         quads
     }
 }
@@ -252,7 +261,61 @@ fn placed_by(table: &Table, block: &str, nbt: &NbtCompound) -> Option<Placed> {
             .and_then(NbtTag::int)
             .filter(|&color| color != -1)
             .map(|color| color as u32 & 0xFF_FFFF),
+        pictures: pictures(table, block, &value),
     })
+}
+
+fn pictures<'a>(
+    table: &Table,
+    block: &str,
+    value: &dyn Fn(&str) -> Option<&'a NbtTag>,
+) -> Vec<side_pictures::Picture> {
+    let outputs = side_pictures::outputs().iter().filter_map(|output| {
+        let side = value(&output.side).and_then(side_of)?;
+        let auto = value(&output.auto).and_then(number_of) == Some(1);
+        Some(output.pictures(side, auto))
+    });
+    let mut pictures: Vec<_> = outputs.flatten().collect();
+    if let Some(covers) = side_pictures::cover_field().and_then(value) {
+        let pipe = table.field(block, "connections").is_some();
+        let covers = covers.compound();
+        pictures.extend(covers.map_or(Vec::new(), |field| side_pictures::covers(field, pipe)));
+    }
+    pictures
+}
+
+/// A side by its number, or by its name as a block entity's data has it.
+fn side_of(value: &NbtTag) -> Option<Direction> {
+    if let Some(name) = value.string() {
+        let name = name.to_str().to_lowercase();
+        let mut sides = Direction::VALUES.into_iter();
+        return sides.find(|side| side.name() == name);
+    }
+    let number = usize::try_from(number_of(value)?).ok()?;
+    Direction::VALUES.get(number).copied()
+}
+
+fn number_of(value: &NbtTag) -> Option<i32> {
+    value.int().or_else(|| value.byte().map(i32::from))
+}
+
+/// The name of the cover on that side of `block`.
+pub fn cover(block: &str, nbt: &NbtCompound, side: Direction) -> Option<String> {
+    let field = TABLE.field(block, side_pictures::cover_field()?)?;
+    let covers = value_of(nbt.compound(TAG)?, field)?.compound()?;
+    let entries = covers.list("l")?.compounds()?.iter();
+    let mut covers = entries.filter_map(|entry| entry.compound("d")?.compound("uid"));
+    let own = covers.find(|own| own.int("side") == Some(side as i32))?;
+    Some(own.string("id")?.to_str().into_owned())
+}
+
+/// A number, or a side, in the field `name` of `block`'s block entity.
+pub fn number(block: &str, nbt: &NbtCompound, name: &str) -> Option<i32> {
+    let value = value_of(nbt.compound(TAG)?, TABLE.field(block, name)?)?;
+    match value.string() {
+        Some(_) => side_of(value).map(|side| side as i32),
+        None => number_of(value),
+    }
 }
 
 /// The bits set in a Java `BitSet`'s bytes.
@@ -428,6 +491,72 @@ fn apply(block: &str, nbt: &mut NbtCompound, changes: &Changes) -> bool {
     placed(block, nbt) != before
 }
 
+/// `new` over `old`. What has fields of its own only sends those that changed,
+/// and so does a cover in one of them.
+fn merged(old: &NbtTag, new: &NbtTag, depth: u32) -> NbtTag {
+    let (Some(was), Some(now)) = (old.compound(), new.compound()) else {
+        return new.clone();
+    };
+    if depth >= MAX_DEPTH {
+        return new.clone();
+    }
+    let entries = |of: &NbtCompound| -> Option<Vec<(usize, NbtCompound)>> {
+        let values = of.list("l")?.compounds()?.iter().cloned();
+        Some(bits(of.byte_array("c")?).zip(values).collect())
+    };
+    if let (Some(mut fields), Some(changed)) = (entries(was), entries(now)) {
+        for (bit, mut value) in changed {
+            let Some((_, own)) = fields.iter_mut().find(|(old, _)| *old == bit) else {
+                fields.push((bit, value));
+                continue;
+            };
+            if let (Some(old), Some(new)) = (own.get("d"), value.get("d")) {
+                let whole = merged(old, new, depth + 1);
+                value.remove("d");
+                value.insert("d", whole);
+            }
+            *own = value;
+        }
+        return NbtTag::Compound(managed(fields));
+    }
+    // Another cover shares nothing with the one before.
+    let same = was.get("uid").is_some() && was.get("uid") == now.get("uid");
+    if let (true, Some(old), Some(new)) = (same, was.get("payload"), now.get("payload")) {
+        let whole = merged_payload(old, new, depth + 1);
+        let mut result = now.clone();
+        result.remove("payload");
+        result.insert("payload", whole);
+        return NbtTag::Compound(result);
+    }
+    new.clone()
+}
+
+fn merged_payload(old: &NbtTag, new: &NbtTag, depth: u32) -> NbtTag {
+    let inner = |tag: &NbtTag| tag.compound()?.get("d").cloned();
+    let (Some(was), Some(now), Some(whole)) = (inner(old), inner(new), new.compound()) else {
+        return new.clone();
+    };
+    let mut result = whole.clone();
+    result.remove("d");
+    result.insert("d", merged(&was, &now, depth));
+    NbtTag::Compound(result)
+}
+
+/// Fields by their numbers as LDLib saves them: a bit for each, and a list.
+fn managed(mut fields: Vec<(usize, NbtCompound)>) -> NbtCompound {
+    fields.sort_by_key(|(field, _)| *field);
+    let bytes = fields.last().map_or(0, |(last, _)| last / 8 + 1);
+    let mut set = vec![0u8; bytes];
+    for (field, _) in &fields {
+        set[field / 8] |= 1 << (field % 8);
+    }
+    let values = fields.into_iter().map(|(_, value)| value).collect();
+    let mut whole = NbtCompound::new();
+    whole.insert("c", NbtTag::ByteArray(set));
+    whole.insert("l", NbtTag::List(NbtList::Compound(values)));
+    whole
+}
+
 fn merge(nbt: &mut NbtCompound, changes: &Changes) {
     let sync = nbt.compound(TAG);
     let mut fields: Vec<(usize, NbtTag)> = sync
@@ -440,24 +569,16 @@ fn merge(nbt: &mut NbtCompound, changes: &Changes) {
         .unwrap_or_default();
     for (field, new) in &changes.fields {
         match fields.iter_mut().find(|(old, _)| old == field) {
-            Some((_, old)) => *old = new.clone(),
+            Some((_, old)) => *old = merged(old, new, 0),
             None => fields.push((*field, new.clone())),
         }
     }
-    fields.sort_by_key(|(field, _)| *field);
-    let bytes = fields.last().map_or(0, |(last, _)| last / 8 + 1);
-    let mut set = vec![0u8; bytes];
-    for (field, _) in &fields {
-        set[field / 8] |= 1 << (field % 8);
-    }
-    let values = fields.into_iter().map(|(_, value)| {
+    let fields = fields.into_iter().map(|(field, value)| {
         let mut entry = NbtCompound::new();
         entry.insert("d", value);
-        entry
+        (field, entry)
     });
-    let mut sync = NbtCompound::new();
-    sync.insert("c", NbtTag::ByteArray(set));
-    sync.insert("l", NbtTag::List(NbtList::Compound(values.collect())));
+    let sync = managed(fields.collect());
     nbt.remove(TAG);
     nbt.insert(TAG, NbtTag::Compound(sync));
 }
@@ -572,6 +693,34 @@ mod tests {
                 .fields
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_change_of_one_cover_keeps_the_others() {
+        let read = |text: &str| NbtTag::Compound(crate::ui::snbt::read(text).unwrap());
+        let old = read(
+            "{c:[B;3b],l:[{t:11,d:{uid:{id:'a'},payload:{d:{c:[B;3b],l:[{d:1},{d:2}]}}}},{d:'up'}]}",
+        );
+        let new = read("{c:[B;1b],l:[{t:11,d:{uid:{id:'a'},payload:{d:{c:[B;2b],l:[{d:5}]}}}}]}");
+        let whole = merged(&old, &new, 0);
+        let fields = whole.compound().unwrap().list("l").unwrap();
+        let [cover, other] = fields.compounds().unwrap() else {
+            panic!("not two");
+        };
+        assert_eq!(other.string("d").unwrap().to_str(), "up");
+        let own = cover.compound("d").unwrap().compound("payload").unwrap();
+        let own = own.compound("d").unwrap().list("l").unwrap();
+        let own: Vec<_> = own
+            .compounds()
+            .unwrap()
+            .iter()
+            .map(|own| own.int("d"))
+            .collect();
+        assert_eq!(own, [Some(1), Some(5)]);
+        // One that was taken off leaves its place empty.
+        let gone = merged(&whole, &read("{c:[B;1b],l:[{t:0b}]}"), 0);
+        let fields = gone.compound().unwrap().list("l").unwrap();
+        assert!(fields.compounds().unwrap()[0].get("d").is_none());
     }
 
     #[test]

@@ -106,6 +106,9 @@ fn read(stack: &ItemStackData, path: &[String], filled: Option<&str>) -> Option<
         }
         tag = tag.compound(name)?;
     }
+    if let Some(number) = tag.int(last) {
+        return Some(number.to_string());
+    }
     let name = tag.string(last)?.to_str();
     Some(Identifier::new(name).path().to_owned())
 }
@@ -232,6 +235,13 @@ mod tests {
         let stack = ItemStackData::new(ItemKind::DragonEgg, 1).with(&CustomData { nbt });
         assert_eq!(name(&stack, &ALL[EGG].tag).as_deref(), Some("ice"));
         assert_eq!(name(&stack, &["nope".to_owned()]), None);
+        let tag = NbtCompound::from_values(vec![("Configuration".into(), NbtTag::Int(7))]);
+        let nbt = Nbt::new(&NbtTag::Compound(tag));
+        let stack = ItemStackData::new(ItemKind::Paper, 1).with(&CustomData { nbt });
+        assert_eq!(
+            name(&stack, &["Configuration".to_owned()]).as_deref(),
+            Some("7")
+        );
         assert!(is_drawn(EGG) && !is_drawn("minecraft:dragon_egg"));
     }
 

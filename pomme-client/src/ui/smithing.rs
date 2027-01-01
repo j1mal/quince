@@ -304,7 +304,7 @@ fn armor_stand_preview(panel: &Panel, result: &ItemStack) -> EntityPreview {
             (x1 - x0) * s,
             (y1 - y0) * s,
         ],
-        info: EntityRenderInfo {
+        info: Some(EntityRenderInfo {
             entity_kind: pomme_registry::builtin::EntityKind::ArmorStand,
             body_y_rot_deg,
             head_x_rot_deg: 25.0,
@@ -321,7 +321,7 @@ fn armor_stand_preview(panel: &Panel, result: &ItemStack) -> EntityPreview {
             skip_cull: true,
             gui_pose: Some(gui_pose),
             ..EntityRenderInfo::default()
-        },
+        }),
         blocks: Vec::new(),
         quads: Vec::new(),
     }
@@ -377,12 +377,14 @@ mod tests {
     #[test]
     fn the_preview_wears_armor_and_holds_anything_else_in_its_left_hand() {
         let worn = armor_stand_preview(&panel(), &stack(ItemKind::NetheriteChestplate));
-        assert!(worn.info.armor[1].is_some());
-        assert_eq!(worn.info.held_items, [None, None]);
+        let info = worn.info.unwrap();
+        assert!(info.armor[1].is_some());
+        assert_eq!(info.held_items, [None, None]);
         let held = armor_stand_preview(&panel(), &stack(ItemKind::NetheriteSword));
-        assert!(held.info.armor.iter().all(Option::is_none));
+        let info = held.info.unwrap();
+        assert!(info.armor.iter().all(Option::is_none));
         assert_eq!(
-            held.info.held_items[1].as_ref().unwrap().kind,
+            info.held_items[1].as_ref().unwrap().kind,
             ItemKind::NetheriteSword
         );
         // The box, at the panel's scale.

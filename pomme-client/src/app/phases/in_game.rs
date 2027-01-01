@@ -133,6 +133,8 @@ pub enum ContainerScreen {
     Merchant,
     /// A mod's, as the pack recorded it.
     Recorded(&'static crate::ui::recorded_screen::RecordedScreen),
+    /// A machine's of a mod built on LDLib.
+    Ldlib(&'static crate::ui::ldlib_screen::Screen),
 }
 
 impl ContainerScreen {
@@ -154,6 +156,7 @@ impl ContainerScreen {
             Self::Stonecutter => ContainerKind::Stonecutter(None),
             Self::Merchant => ContainerKind::Merchant,
             Self::Recorded(screen) => ContainerKind::Recorded(screen),
+            Self::Ldlib(screen) => ContainerKind::Recorded(screen.menu()),
         }
     }
 }
@@ -186,6 +189,8 @@ pub struct OpenContainer {
     pub merchant: Option<crate::ui::merchant::MerchantState>,
     /// What was done on a recorded screen.
     pub recorded: crate::ui::recorded_screen::State,
+    /// What an LDLib screen shows; Some only for those.
+    pub ldlib: Option<crate::ui::ldlib_screen::State>,
     /// This menu's latest server state id, echoed in container clicks.
     pub state_id: u32,
 }
@@ -200,7 +205,7 @@ impl OpenContainer {
 
     /// The slot of the player's own menu that container slot `index` shows.
     fn player_slot(&self, index: usize) -> Option<usize> {
-        if let ContainerScreen::Recorded(screen) = self.screen {
+        if let ContainerKind::Recorded(screen) = self.screen.click_kind() {
             return screen.player_menu_slot(index);
         }
         let inv = self.inv_slots();
@@ -1669,7 +1674,9 @@ impl GameState {
         if self.mod_screens.recipes.typing() {
             return true;
         }
-        if (self.open_container.as_ref()).is_some_and(|open| open.recorded.typing()) {
+        if (self.open_container.as_ref()).is_some_and(|open| {
+            open.recorded.typing() || open.ldlib.as_ref().is_some_and(|open| open.typing())
+        }) {
             return true;
         }
         if self.recipe_book_screen_active() && self.recipe_book_ui.captures_typing() {
@@ -2983,6 +2990,7 @@ fn build_item_list(
     let panel_w = match &game.open_container {
         Some(container) => match container.screen {
             ContainerScreen::Recorded(screen) => screen.width(),
+            ContainerScreen::Ldlib(screen) => screen.width(),
             ContainerScreen::Merchant => 276.0,
             _ => 176.0,
         },
@@ -5596,6 +5604,40 @@ pub fn update_game(
                     let sender = &connection.packet_tx;
                     closing = super::recorded::send(&mut container.recorded, sender, &core.audio);
                     back = container.recorded.back;
+                    result
+                }
+                ContainerScreen::Ldlib(screen) => {
+                    let result = super::ldlib::build(
+                        &mut elements,
+                        (sw, sh, gs),
+                        core.input.cursor_pos(),
+                        &input,
+                        screen,
+                        &crate::ui::recorded_screen::Around {
+                            menu: container.id,
+                            player: (core.user.uuid, &core.user.username),
+                            registries: &game.registries,
+                            tags: game.recipe_book.item_tags(),
+                            advanced: core.menu.advanced_item_tooltips,
+                            control: core.input.ctrl_held(),
+                            wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
+                            typed: &text_events,
+                            width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            moved: 0.0,
+                            spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
+                            solid: &|_| false,
+                        },
+                        container,
+                        (
+                            &game.cursor_item,
+                            &mut game.inv_drag,
+                            &mut game.inv_last_click,
+                        ),
+                        (&connection.packet_tx, &core.audio),
+                    );
+                    let view = game.block_registry.render_view();
+                    entity_preview =
+                        super::ldlib::scene(container, &game.chunk_store, view, &gfx.renderer);
                     result
                 }
                 ContainerScreen::Merchant => {

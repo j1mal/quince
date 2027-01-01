@@ -10,6 +10,7 @@ use pomme_protocol::wire::write_utf;
 use pomme_registry::builtin::{DataComponentKind, ItemKind, SoundEvent};
 use pomme_registry::{Holder, HolderSet, Identifier, Registry};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::components::*;
 
@@ -29,6 +30,8 @@ struct Properties {
     consume: Option<Consume>,
     tool: Option<ToolProperties>,
     equipment: Option<Equipment>,
+    /// The text its name is, if not the one every item of its name has.
+    name: Option<Value>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -273,6 +276,12 @@ impl Properties {
         if let Some(equippable) = self.equipment.as_ref().and_then(Equipment::component) {
             set(defaults, &equippable);
         }
+        if let Some(name) = &self.name {
+            let own = defaults.iter_mut();
+            for (_, value) in own.filter(|(kind, _)| *kind == DataComponentKind::ItemName) {
+                *value = text(name);
+            }
+        }
     }
 }
 
@@ -385,15 +394,67 @@ fn description_id(name: &str, block: bool) -> String {
 
 /// The network NBT of the component `{translate: key}`.
 fn translated(key: &str) -> Box<[u8]> {
-    const COMPOUND: u8 = 10;
+    text(&serde_json::json!({ "translate": key }))
+}
+
+const COMPOUND: u8 = 10;
+
+/// The network NBT of a component that is written as JSON.
+fn text(component: &Value) -> Box<[u8]> {
+    let mut out = vec![COMPOUND];
+    push_text(&mut out, component, 0);
+    out.into()
+}
+
+/// What is in the compound of such a component, up to its end.
+fn push_text(out: &mut Vec<u8>, component: &Value, depth: usize) {
+    const BYTE: u8 = 1;
     const STRING: u8 = 8;
-    let mut out = vec![COMPOUND, STRING];
-    for text in ["translate", key] {
-        out.extend_from_slice(&(text.len() as u16).to_be_bytes());
-        out.extend_from_slice(text.as_bytes());
+    const LIST: u8 = 9;
+    const DEEPEST: usize = 16;
+    fn push_string(out: &mut Vec<u8>, text: &str) {
+        let end = text.floor_char_boundary(usize::from(u16::MAX));
+        out.extend_from_slice(&(end as u16).to_be_bytes());
+        out.extend_from_slice(&text.as_bytes()[..end]);
+    }
+    let field = |out: &mut Vec<u8>, kind, name: &str| {
+        out.push(kind);
+        push_string(out, name);
+    };
+    match component {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                match value {
+                    Value::String(value) => {
+                        field(out, STRING, name);
+                        push_string(out, value);
+                    }
+                    Value::Bool(value) => {
+                        field(out, BYTE, name);
+                        out.push(u8::from(*value));
+                    }
+                    Value::Array(parts) if !parts.is_empty() && depth < DEEPEST => {
+                        field(out, LIST, name);
+                        out.push(COMPOUND);
+                        out.extend_from_slice(&(parts.len() as u32).to_be_bytes());
+                        for part in parts {
+                            push_text(out, part, depth + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Value::String(value) => {
+            field(out, STRING, "text");
+            push_string(out, value);
+        }
+        other => {
+            field(out, STRING, "text");
+            push_string(out, &other.to_string());
+        }
     }
     out.push(0);
-    out.into()
 }
 
 #[cfg(test)]
@@ -406,6 +467,21 @@ mod tests {
         properties.apply(&mut defaults);
         assert!(defaults.is_sorted_by_key(|(kind, _)| *kind));
         defaults
+    }
+
+    #[test]
+    fn a_name_can_be_made_of_others() {
+        let own = applied(
+            r#"{"name": {"translate": "tagprefix.dust", "with": [{"translate": "material.tin"}, 2]}}"#,
+        );
+        let name = read::<ItemName>(&own).unwrap().name;
+        let json = format!("{:?}", name.component());
+        assert!(
+            json.contains("tagprefix.dust") && json.contains("material.tin"),
+            "{json}"
+        );
+        let plain = read::<ItemName>(&applied("{}")).unwrap().name;
+        assert_ne!(plain, name);
     }
 
     fn read<T: Component>(defaults: &Defaults) -> Option<T> {

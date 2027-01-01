@@ -266,6 +266,7 @@ pub enum NetworkEvent {
     Globe(crate::world::globes::Map),
     /// What a machine of a mod built on LDLib changed.
     SyncedFields(Box<crate::world::block::synced::Changes>),
+    LdlibScreen(Box<crate::ui::ldlib_screen::Message>),
     PlayerAction(crate::entity::player_action::Message),
     Jade(Box<jade::Data>),
     Seasons(crate::world::seasons::Message),

@@ -243,6 +243,7 @@ pub(crate) fn decode_raw_game_packet(
             .or_else(|| crate::entity::player_action::event(payload))
             .or_else(|| crate::ui::recorded_screen::stock::event(payload))
             .or_else(|| crate::world::block::synced::event(payload))
+            .or_else(|| crate::ui::ldlib_screen::event(payload))
     {
         return claimed(
             "mod's message",

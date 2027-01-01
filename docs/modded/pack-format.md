@@ -19,6 +19,7 @@ particles.json     optional: every particle type
 water.json         optional: blocks always full of water
 uses.json          optional: blocks that take a click
 culls_same.json    optional: blocks that hide their sides against their own kind
+widgets.json       optional: the screens of LDLib's machines
 tints.json         client: each block's tint colours
 biome_colours.json client: biome colours of mods' own
 synced.json        optional: what LDLib's block entities send of themselves
@@ -87,6 +88,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   ```json
   {
     "max_stack_size": 1,
+    "name": {"translate": "tagprefix.dust", "with": [{"translate": "material.mod.tin"}]},
     "max_damage": 250,
     "rarity": "rare",
     "food": {"nutrition": 4, "saturation_modifier": 0.3, "always_edible": false},
@@ -146,6 +148,22 @@ nothing). One that doesn't parse is logged and treated as missing.
   written. With GregTech also `looks` (`[{property: value}]`, a machine's render states by network id), `first_looks`
   (`{name: index into looks}`, a new machine's) and `colors`
   (`{name: {tint index: colour}}`, a new machine's that aren't white).
+- `widgets.json`, only with GregTech: the screens LDLib builds in Java on both sides, of which the server only sends what
+  changes, by a widget's place in the tree. Made on the server alone, from a new machine of each kind.
+  - `blocks`: `{name: index into screens}`. `screens`: `[{"width", "height", "root": widget}]`.
+  - A widget is `{"class", "rect": [x, y, width, height], "children": [widget]}`, `x` and `y` within its parent, and
+    `hidden`, `inactive`, `client` (no counterpart on the server) and `tips` (texts) where they apply. All else is the
+    Java class's own fields by their names; one that is absent is false, 0 or empty.
+  - `classes`: `{class: [its full name, its parent's, ...]}`, which decides how it reads its messages.
+  - GregTech's frame also has `button` on a side button (`icon`, `tips`; a switch has the pictures `base` and `pressed`),
+    `tabs` on the row of tabs, the main one first, and `notes` on the panel of icons beside the window, each
+    `{"class", "icon", "tips"}`.
+  - `usual`: `{class: {field: value}}`. A widget without one of these fields has the value given there.
+  - `groups`: widgets with children that appear more than once. A number in place of a widget is an index into it.
+  - A field that holds a picture has an index into `pictures`: `[{"class", ...}]`, again with the Java fields.
+  - `slotReference` is `{"index": number in the menu, "place": number in its container, "x", "y"}`.
+  - A server's LDLib forgets what a button says and whether a text field has a border. Two mixins in the exporter keep
+    `text` (a component) of a `TextTexture` and `isBordered` of a `TextFieldWidget`.
 
 ## Everything in one start
 

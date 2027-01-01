@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionHand;
@@ -155,6 +156,18 @@ final class PropertyTables {
 
     private void item(String name, Item item, ItemStack stack, JsonObject row) {
         part(name, "stack size", row, r -> r.addProperty("max_stack_size", stack.getMaxStackSize()));
+        part(name, "name", row, r -> {
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+            if (id.getNamespace().equals("minecraft")) {
+                return;
+            }
+            Component text = item.getName(stack);
+            // What every item is called that says nothing of it itself.
+            String usual = net.minecraft.Util.makeDescriptionId(item instanceof net.minecraft.world.item.BlockItem ? "block" : "item", id);
+            if (!text.equals(Component.translatable(usual)) && !text.getString().isEmpty()) {
+                r.add("name", Component.Serializer.toJsonTree(text));
+            }
+        });
         part(name, "durability", row, r -> {
             if (stack.getMaxDamage() > 0) {
                 r.addProperty("max_damage", stack.getMaxDamage());

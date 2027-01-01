@@ -1188,7 +1188,11 @@ fn create_pipeline_impl(
             // equality case matters where generated front/back planes meet
             // their per-pixel extrusion walls at the exact same depth.
             depth: Some(rhi::DepthState::WRITE),
-            blend: blend.then_some(rhi::BlendState::OVER_REPLACE_ALPHA),
+            // Vanilla `ITEM_TRANSLUCENT` blends with
+            // `BlendFunction.TRANSLUCENT`. With the alpha written as is, an
+            // icon's see-through layer over a solid one would let the slot
+            // behind it shine through.
+            blend: blend.then_some(rhi::BlendState::TRANSLUCENT),
             ..rhi::RenderPipelineDesc::new(
                 "item entity",
                 vertex_shader,
