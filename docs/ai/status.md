@@ -74,6 +74,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Screens | 68 of 80 menu types recorded in the newest recording (2026-12-27, `../lanes/a/export-bmc4-official`: `screens.json`, `resources.zip`), 47 in the owner's pack until it gets those files; the others open as a plain window. Anvil, enchanting, smithing and trading work. Moving items into Supplementaries' safe was seen to last |
 | Inventory tabs | The pack's buttons on the inventory open their screens and lead back: Curios' accessories, the Aether's accessories (cloud), Blue Skies' arcs, the quest book. Equipping and taking off seen in game with an elytra, a ring and an arc. Looks compared with the real client for the inventory and Curios' screen only. Missing: the sort button beside the inventory |
 | Elytra in the back slot | Seen in game: using one over a chestplate puts it there, it shows on your own back and in the figure, comes off again, and jumping in the air starts a glide without fireworks. Not looked at: on another player, other mods' elytras, a nearly broken one |
+| Shulkers | Seen in game: all 17 colours, opening, carrying up who stands on the lid (4 of 4), pushing sideways, shooting, the levitation. Only tested in code: the slide after a teleport. The lid's height comes from the game's own table of sines, as the server's does; an exact sine let players fall in |
 | Recipe book and item search | The book has every recipe as Recipe Essentials does, and lays them out (a lever crafted in game). Needs a `recipes.json` with `book` for the right tabs; else they are guessed. The item list beside the inventory shows only for a search, as Distraction Free Recipes does |
 | Screen extras | Flames, arrows and gauges move in the 12 recorded screens whose menus count for them; the Aether's altar and End stone smelter seen working (not compared with the real client). Buttons and lists work with the newest recording. Pressed in game and checked on the server: Storage Network's request table and import cable, the elevator's "Directional", the sawmill, Chipped's mason table, carpenter's table and glassblower with their search, preview and "Craft All" (the first two compared with the real client; doors and panes are flat in the preview). Only opened and looked at: Storage Network's remotes, the bounty board. Inmis' backpacks: the wrench opens the panel of upgrades; three backpacks match the real client, and what is set is saved on the server (Hopper Bridge's settings and filters of more than one page not tried in game). Curios: eye buttons, slot pictures and window size match the real client side by side, presses checked on the server; the second page of slots (over 48) and the button back to the inventory are missing. Used in game on 2026-12-28 and fine: all of Chipped's workbenches, Quark's crafter, the filter cable, the crab trap with its bait. Quark's crate counts (its maximum, 640, is the recording's, so another size in Quark's settings would show wrong), and the export and filtered import cables show their saved filters again. Recorded texts have their shadows (19 of 68 screens; few were looked at). Machines' arrows and fuel fill properly with the newest recording, which had stray bands across 12 screens: altar, freezer, horizonite forge and warp plate seen in game, the other eight only by the rule. Recorded but not tried: the ships, argonauts, red merchant, painting selector |
 | Bounties (Bountiful) | Tooltips say what is asked, how much you have, the reward and the time left; bounties and decrees have their icons. A bounty of items handed in for its reward was seen in game. Only unit tested: expired ones. From the mod's code, never seen: criteria, command and mystery entries; a legendary bounty gets the common icon. The decree's name was corrected and not looked at again. The board's list on the left shows its bounties and a click chooses one, compared with the real client; reputation above 0 is only tested in code, and creatures to kill show as spawn eggs where the mod draws the creature |
@@ -209,6 +210,10 @@ Not done or not checked:
 
 ## GregTech Modern
 
+**Screens (2027-01-01):** the machines' and covers' screens open and work (slots, tanks, progress, buttons, lists, side tabs), as does the red icon that says why a machine waits.
+Seen in game: 35 of 38 common machines; the transformer, energy hatch and drum have none. Eight compared with the real client. Only tested in code: typing into fields, the other
+about 690 machines. Missing: the central monitor's screens, rolling of texts too long for their button, the miner's own note. Needs `widgets.json` and `synced.json` in the export.
+
 Goal 2, worked on by a second Claude session in the worktree `../lanes/d/pomme` (gtceu 7.5.3 alone on Forge 1.20.1, port 25614, reference instance
 `Quince-GTM-reference`). The lead session merges its branches; `../lanes/mail/MERGING.md` says when the second session may.
 
@@ -232,11 +237,7 @@ Sophisticated Storage (barrels only).
 ## Next
 
 **Unfinished branches** (2026-12-28, none is in `main`; each needs a rebase and the full checks):
-- `feat/shulkers` (597cb65d): a model that opens, blocks and pushes, seen beside the real client in three colours. **Bug:** standing on one while it opens,
-  the player falls into it in two runs of three. Suspect, not proven: the player is up to 0.00004 of a block below the lid, and the collision check allows
-  0.0000001. Not looked at: the slide after a teleport, one that shoots, the other 14 colours, recoloured or renamed ones.
 - `feat/camels` (be089f61): model and animations, never seen in game.
-- `feat/gtm-screens` (b0ac2245): GregTech's machine screens and tank fluids, not looked at in game.
 
 After these: frogs, snowflakes in powder snow, other mods' mounts, effects on a mount.
 
