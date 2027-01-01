@@ -82,7 +82,7 @@ fn level(game: &GameState, stack: &ItemStackData, wanted: &str) -> i32 {
                 use pomme_registry::DataRegistry;
                 name(enchantment.protocol_id()).as_deref() == Some(wanted)
             })
-            .map_or(0, |(_, level)| *level as i32)
+            .map_or(0, |(_, level)| *level)
     })
 }
 
