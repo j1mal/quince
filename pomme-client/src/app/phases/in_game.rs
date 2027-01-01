@@ -6846,7 +6846,8 @@ pub fn update_game(
             anchor,
         );
         if block_outline.is_some() {
-            super::tool_grid::draw(&mut custom_quads, game, &core.input, (anchor, eye), millis);
+            let view = super::tool_grid::View::new(&gfx.renderer, partial_tick, anchor, eye);
+            super::tool_grid::draw(&mut custom_quads, game, &core.input, &view, millis);
         }
     }
     let in_wall = block_over_view(game, gfx);

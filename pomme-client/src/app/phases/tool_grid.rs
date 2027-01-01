@@ -15,6 +15,7 @@ use crate::app::phases::in_game::GameState;
 use crate::entity::recorded::texture_index;
 use crate::player::interaction::{BlockHitResult, HitResult};
 use crate::player::inventory::item_resource_name;
+use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
@@ -25,9 +26,8 @@ use crate::world::block::synced::{self, Placed};
 
 /// How far the pictures lie above the face.
 const LIFT: f32 = 0.01;
-/// The lines' half width, by the distance they are seen from: about the
-/// three pixels the mod asks for.
-const LINE: f32 = 0.0016;
+/// The lines' width in pixels of the screen.
+const LINE: f32 = 3.;
 /// The pictures of the sides the cursor isn't on.
 const FAINT: [u8; 4] = [255, 255, 255, 0x44];
 const CLEAR: [u8; 4] = [255; 4];
@@ -272,12 +272,45 @@ fn axes(face: Direction) -> (Vec3, Vec3) {
     (up.cross(out), up)
 }
 
+/// Whether a picture on `face` is upside down: the mod turns those of a grid
+/// half round on every face but the lower one, a single one on top alone.
+fn turned(face: Direction, grid: bool) -> bool {
+    face == Direction::Up || grid && face != Direction::Down
+}
+
+/// Where the block is seen from.
+pub struct View {
+    anchor: DVec3,
+    eye: DVec3,
+    /// How much of the world a pixel covers, at a distance of one block.
+    pixel: f32,
+}
+
+impl View {
+    pub fn new(renderer: &Renderer, partial_tick: f32, anchor: DVec3, eye: DVec3) -> Self {
+        let high = 2. * (renderer.view_height(partial_tick) / 2.).tan();
+        Self {
+            anchor,
+            eye,
+            pixel: high / renderer.screen_height().max(1) as f32,
+        }
+    }
+
+    /// Half the width of a line at `middle`, from the anchor, that is wide
+    /// along `wide`: as many pixels however slanted it is seen.
+    fn half_line(&self, middle: Vec3, wide: Vec3) -> f32 {
+        let to = middle - (self.eye - self.anchor).as_vec3();
+        let slant = to.normalize_or_zero().cross(wide).length().max(0.2);
+        LINE / 2. * self.pixel * to.length().max(0.5) / slant
+    }
+}
+
 /// Adds what the player's tool shows on the block they point at.
 pub fn draw(
     quads: &mut Vec<CustomQuad>,
     game: &GameState,
     input: &InputState,
-    (anchor, eye): (DVec3, DVec3),
+    view: &View,
     millis: i64,
 ) {
     let Some(HitResult::Block(hit)) = game.interaction.target.filter(|_| DATA.is_some()) else {
@@ -304,7 +337,7 @@ pub fn draw(
         },
         faces: &|side| table.with_property(state, "facing", side.name()).is_some(),
     };
-    push(quads, &pointed, texture_index, anchor, eye, millis);
+    push(quads, &pointed, texture_index, view, millis);
 }
 
 /// Adds the grid, or the picture, of what `at` points at.
@@ -312,8 +345,7 @@ fn push(
     quads: &mut Vec<CustomQuad>,
     at: &Pointed,
     texture: impl Fn(&str) -> Option<u16>,
-    anchor: DVec3,
-    eye: DVec3,
+    view: &View,
     millis: i64,
 ) {
     let Some(data) = DATA.as_ref() else {
@@ -326,8 +358,12 @@ fn push(
     let (across, up) = axes(face);
     let out = Vec3::from(face.offset().map(|v| v as f32));
     let corner = at.hit.block_pos.corner();
-    let middle = (corner - anchor).as_vec3() + 0.5 + out * (0.5 + LIFT);
+    let middle = (corner - view.anchor).as_vec3() + 0.5 + out * (0.5 + LIFT);
     let spot = |x: f32, y: f32, lift: f32| middle + across * x + up * y + out * lift;
+    let way = match turned(face, matches!(shown, Shown::Grid(_))) {
+        true => -1.,
+        false => 1.,
+    };
     let mut picture = |name: &str, x: f32, y: f32, half: f32, color| {
         let Some(texture) = texture(&data.image(name)) else {
             return;
@@ -336,7 +372,7 @@ fn push(
         quads.push(quad(
             CustomTexture::Recorded(texture),
             ends.map(|(a, b)| spot(x + a * half, y + b * half, 0.001)),
-            ends.map(|(a, b)| [(a + 1.) / 2., (1. - b) / 2.]),
+            ends.map(|(a, b)| [(1. + a * way) / 2., (1. - b * way) / 2.]),
             color,
         ));
     };
@@ -354,15 +390,14 @@ fn push(
             picture(name, x * 0.375, y * 0.375, 0.125 - 0.2 / 16., color);
         }
     }
-    let seen = (eye - anchor).as_vec3().distance(middle);
-    let half = LINE * seen.max(0.5);
+    let [thin, flat] = [across, up].map(|wide| view.half_line(middle, wide));
     let color = line_color(millis);
     let ends = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)];
     for (x, y, wide, high) in [
-        (-0.25, 0., half, 0.5),
-        (0.25, 0., half, 0.5),
-        (0., -0.25, 0.5, half),
-        (0., 0.25, 0.5, half),
+        (-0.25, 0., thin, 0.5),
+        (0.25, 0., thin, 0.5),
+        (0., -0.25, 0.5, flat),
+        (0., 0.25, 0.5, flat),
     ] {
         quads.push(quad(
             CustomTexture::White,
@@ -431,6 +466,29 @@ mod tests {
         assert_eq!(on(0.25, 0.75), Direction::North);
         assert_eq!(on(0.249, 0.5), Direction::West);
         assert_eq!(on(0.5, 0.76), Direction::Up);
+    }
+
+    #[test]
+    fn lines_are_as_many_pixels_wide_from_anywhere() {
+        let view = View {
+            anchor: DVec3::ZERO,
+            eye: DVec3::ZERO,
+            pixel: 0.002,
+        };
+        let straight = view.half_line(Vec3::Z * 3., Vec3::X);
+        assert!((straight - 0.009).abs() < 1e-6);
+        // Seen at a slant it is wider in the world.
+        assert!(view.half_line(vec3(0., -2., 2.), Vec3::Y) > straight);
+        assert!(view.half_line(Vec3::Y, Vec3::Y).is_finite());
+        assert!(view.half_line(Vec3::ZERO, Vec3::Y).is_finite());
+    }
+
+    #[test]
+    fn pictures_turn_as_the_mods_do() {
+        use Direction::{Down, North, Up};
+        let all = |grid| [Up, North, Down].map(|face| turned(face, grid));
+        assert_eq!(all(true), [true, true, false]);
+        assert_eq!(all(false), [true, false, false]);
     }
 
     #[test]
