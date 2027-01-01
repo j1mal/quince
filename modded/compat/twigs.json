@@ -1,0 +1,5 @@
+{
+  "sticky_blocks": {
+    "twigs:bamboo_leaves": {"speed": [0.75, 1, 0.75], "when": {"layers": ["3", "4"]}}
+  }
+}

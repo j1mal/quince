@@ -128,6 +128,8 @@ pub struct Camera {
     entity_look_dir: Option<LookDirection>,
     pub mode: CameraMode,
     pub third_person_dist: f32,
+    /// How far above its line a mod puts the third-person camera.
+    pub third_person_rise: f32,
     /// When set, render straight down from this many blocks above the pivot,
     /// ignoring `mode`/`look_dir`. Used by the chunk-load benchmark.
     top_down: Option<f32>,
@@ -161,6 +163,7 @@ impl Camera {
             entity_look_dir: None,
             mode: CameraMode::FirstPerson,
             third_person_dist: THIRD_PERSON_DISTANCE,
+            third_person_rise: 0.0,
             top_down: None,
             aspect_ratio,
             base_fov_degrees: DEFAULT_FOV_DEGREES,
@@ -444,9 +447,17 @@ impl Camera {
         let fwd = self.render_look_dir().as_vec();
         match self.mode {
             CameraMode::FirstPerson => Vec3::ZERO,
-            CameraMode::ThirdPersonBack => -fwd * self.third_person_dist,
-            CameraMode::ThirdPersonFront => fwd * self.third_person_dist,
+            CameraMode::ThirdPersonBack => -fwd * self.third_person_dist + self.rise(),
+            CameraMode::ThirdPersonFront => fwd * self.third_person_dist + self.rise(),
         }
+    }
+
+    /// [`Self::third_person_rise`] along the camera's own up.
+    pub fn rise(&self) -> Vec3 {
+        if self.third_person_rise == 0.0 {
+            return Vec3::ZERO;
+        }
+        self.billboard_axes().1 * self.third_person_rise
     }
 
     /// Screen-space right/up axes for camera-facing particle billboards.

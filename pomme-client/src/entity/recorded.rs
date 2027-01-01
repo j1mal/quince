@@ -66,6 +66,7 @@ impl RowAction {
         Some(match self.kind.as_str() {
             "swing" => Cue::Swing,
             "death" => Cue::Death,
+            "fly" => Cue::Flying,
             "animation" => Cue::Animation(self.number),
             "event" => Cue::Event(self.number),
             "data" => Cue::Data(
@@ -156,6 +157,8 @@ pub struct Recording {
 pub enum Cue {
     Swing,
     Death,
+    /// It flies, which this client finds out by itself.
+    Flying,
     /// The place in the entity's list of animations.
     Animation(u32),
     /// An entity event.

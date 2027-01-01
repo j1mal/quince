@@ -18,6 +18,7 @@ import net.minecraft.world.entity.AnimationState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import rs.pomme.exporter.EntityCapture.Key;
 import rs.pomme.exporter.EntityCapture.Part;
 
@@ -26,7 +27,7 @@ import rs.pomme.exporter.EntityCapture.Part;
  * say it is tried on a new entity, and what then moves is recorded:
  * the arm swing and death every living entity has, the numbered animations of the libraries
  * that have an {@code IAnimatedEntity}, entity data that starts an {@link AnimationState}, and
- * entity events.
+ * entity events. Flying, which a mob may decide without being told, counts as one too.
  */
 final class ActionCapture {
     private static final int SWING_TICKS = 6;
@@ -85,6 +86,7 @@ final class ActionCapture {
         attempt("animations", this::animations);
         attempt("data", this::data);
         attempt("events", this::events);
+        attempt("flying", this::flying);
         return rows;
     }
 
@@ -171,6 +173,44 @@ final class ActionCapture {
             }
         }
         return null;
+    }
+
+    /** Hovering, of a mob told to fly by a method of its class that isn't entity data, which would give it a look. */
+    private void flying() throws Exception {
+        Method set;
+        try {
+            set = idle.getClass().getMethod("setFlying", boolean.class);
+        } catch (NoSuchMethodException e) {
+            return;
+        }
+        if (!(make(List.of()) instanceof LivingEntity flier)) {
+            return;
+        }
+        flier.getEntityData().packDirty();
+        set.invoke(flier, true);
+        if (flier.getEntityData().isDirty()) {
+            return;
+        }
+        Vec3 place = flier.position();
+        Pose pose = (entity, tick) -> {
+            for (int i = 0; i < STEP; i++) {
+                entity.noPhysics = true;
+                entity.setNoGravity(true);
+                entity.setOnGround(false);
+                set.invoke(entity, true);
+                entity.tick();
+                entity.setDeltaMovement(Vec3.ZERO);
+                entity.setPos(place);
+                entity.setOldPosAndRot();
+            }
+        };
+        // Until it has spread its wings and nothing trails behind any more.
+        for (int tick = 0; tick < LONGEST; tick += STEP) {
+            pose.at(flier, tick);
+        }
+        List<Map<Key, Part>> frames = frames(flier, pose, LONGEST, STEP);
+        int last = period(frames);
+        keep("fly", 0, null, last * STEP, STEP, true, frames.subList(0, last + 1));
     }
 
     /** Entity data that starts an {@link AnimationState}, which then runs by the entity's age. */

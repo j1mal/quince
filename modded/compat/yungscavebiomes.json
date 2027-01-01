@@ -1,0 +1,6 @@
+{
+  "sticky_blocks": {
+    "yungscavebiomes:prickly_vines": {"speed": [0.8, 0.75, 0.8]},
+    "yungscavebiomes:prickly_vines_plant": {"speed": [0.8, 0.75, 0.8]}
+  }
+}

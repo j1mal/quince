@@ -99,10 +99,20 @@ A mob a player steers is moved by the player's client, so the server leaves it s
 | `jump`, `ground_jump` | the speed upwards of a jump, and of one from the ground if that differs |
 | `flaps` | jumps in the air: the entry with how many are `left` and the ticks from one to the next (`every`) |
 | `fall` | the fastest it falls unless the rider sneaks |
+| `flight` | for one that flies where it is told: below |
 
 Entries are numbered as with no other mod installed; `entity_data.json` says how many the pack's mods put before them. `tells` has
 what the mod's client says to its server: the `channel`, the message and field for the `jumping` key, and the message asking for the
 mount's `step_height`, without which the server throws it back at every block.
+
+`flight` is Dragon Mounts' dragon (`entity/flying_mount.rs`). Jump takes it off the ground and, aloft, up; the descend key (Z) takes it down; it flies as soon as
+nothing is within `clearance` times its size below. Its keys: `speed` in the air while the server hasn't sent the attribute; the `age` entry and the ticks of `growth`,
+from `hatched` of its size to all of it (under half grown it can't fly); where the rider sits `above` its height and `ahead` of its middle; the degrees it may
+`turn` a tick and the share of the rider's `pitch`; its `step`; how much further the camera is (`camera_back`, `camera_up`, the mod's default settings), and the
+`hint` shown three seconds after mounting. A young one is also drawn and picked at its size. Breeds with a size or growth of their own are not covered; the mod has none.
+
+Its wings beat with the export's `fly` action, half as fast at speed as when it hovers; folding and spreading them has no movement between. Not covered: its
+head following its look, gliding.
 
 Not covered: swets, the hop count above the hotbar, wings that beat in flight, and armour or effects that add jumps until the server
 has told of them once. Other mods' mounts need their own movement rules.

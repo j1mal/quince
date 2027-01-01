@@ -4081,7 +4081,7 @@ pub fn update_game(
         game.block_registry.render_view(),
         camera_pivot,
         &game.chunk_store,
-        game.third_person_distance(),
+        super::super::mount::third_person(game),
     );
     // Esc cancels a running benchmark.
     if std::mem::take(&mut game.chunk_load_abort) && game.chunk_load_bench.take().is_some() {

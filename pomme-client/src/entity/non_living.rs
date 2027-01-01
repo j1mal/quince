@@ -676,7 +676,7 @@ impl NonLivingEntity {
     /// from its `dimensions`.
     pub fn passenger_attachment(&self, seat: usize, rider: EntityKind) -> DVec3 {
         if self.recording.is_some_and(|recording| recording.living) {
-            return DVec3::Y * f64::from(super::modded_mount::seat(self));
+            return super::modded_mount::seat(self);
         }
         // `AbstractMinecart.getPassengerAttachmentPoint`.
         if is_minecart(self.kind)
@@ -694,6 +694,17 @@ impl NonLivingEntity {
 
     pub fn on_ground(&self) -> bool {
         self.on_ground
+    }
+
+    /// How large a mod's mob is beside its recording.
+    pub fn grown(&self) -> f32 {
+        self.mount.as_ref().map_or(1.0, |mount| mount.scale())
+    }
+
+    fn size_recorded(&mut self, recording: &super::recorded::Recording) {
+        let (width, height) = recording.size(self.look);
+        let grown = self.grown();
+        self.interaction_size = (width * grown, height * grown);
     }
 
     /// Goes where the player steered it, `body` being its stand-in.
@@ -1261,13 +1272,16 @@ impl NonLivingStore {
             (super::modded::VARIANT_INDEX, MetaValue::Int(look)) => {
                 if let (Some(recording), Ok(look)) = (e.recording, usize::try_from(look)) {
                     e.look = look;
-                    e.interaction_size = recording.size(look);
+                    e.size_recorded(recording);
                 }
             }
             (super::modded::HEALTH_INDEX, MetaValue::Float(health)) => e.health = Some(health),
             (super::modded_mount::STATE_INDEX, MetaValue::Int(state)) => {
                 if let Some(mount) = e.mount.as_mut() {
                     mount.apply(state, e.on_ground);
+                }
+                if let Some(recording) = e.recording {
+                    e.size_recorded(recording);
                 }
             }
             (index, MetaValue::Int(value)) if e.paint.set(index, value) => {}
@@ -1429,7 +1443,8 @@ impl NonLivingStore {
                 return true;
             }
             // `Entity.commonTick`. A steered mount has had its tick.
-            if !e.mount.as_mut().is_some_and(|mount| mount.take_steered()) {
+            let steered = e.mount.as_mut().is_some_and(|mount| mount.take_steered());
+            if !steered {
                 e.prev_position = e.position;
                 e.prev_y_rot = e.y_rot;
                 e.prev_x_rot = e.x_rot;
@@ -1448,7 +1463,13 @@ impl NonLivingStore {
             e.tick_count += 1;
             if e.recording.is_some() {
                 let moved = *e.position - *e.prev_position;
-                e.walk.tick(moved.x.hypot(moved.z) as f32);
+                let moved = moved.x.hypot(moved.z) as f32;
+                e.walk.tick(moved);
+                if let Some(mount) = &mut e.mount {
+                    let table = world.block_state_table;
+                    let world = CollisionWorld::new(world.chunks, table);
+                    mount.watch(*e.position, moved, e.on_ground, steered, world);
+                }
                 e.body.tick();
                 e.hurt_time = e.hurt_time.saturating_sub(1);
             }

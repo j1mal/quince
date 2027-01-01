@@ -94,3 +94,11 @@ for a player.
 - `chunks_biomes` from old servers is dropped, so `/fillbiome` shows only once
   the chunk is sent again.
 - Distant terrain draws the rainbow birch hue wave in one colour.
+
+## Blocks that hold you back
+
+Cobwebs, berry bushes and powder snow slow whoever is in them, in the client's own movement (`physics/sticky.rs`; Pomme had none of it). Mods' blocks that do the same
+are in `sticky_blocks` of `modded/compat/<mod>.json`, by name: the `speed` a move is multiplied by (x, y, z); `when`, the values properties must have; `feet`, only
+one whose feet are in it; `touch`, only one that touches its outline. Found by looking for `makeStuckInBlock` in the pack's jars. Left out: the Aether's own bushes (only with a
+server setting), Aether Redux' plants, My Nether's Delight's powdery cane, magma cream while burning, Galosphere's membrane, amber vines. Enchantments and entity tags
+that free one from a block are not looked at, and only the player is slowed, not their mount.

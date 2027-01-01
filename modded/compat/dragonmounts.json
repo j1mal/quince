@@ -12,5 +12,22 @@
       "key": "block.dragonmounts.dragon_egg.%s"
     },
     "dragonmounts:spawn_egg": { "tag": ["ItemData", "ItemName"], "key": "%s" }
+  },
+  "mounts": {
+    "animals": {
+      "dragonmounts:dragon": {
+        "saddle": 20,
+        "air": 0.1,
+        "jump": 1.26,
+        "flight": {
+          "speed": 0.32, "age": 21, "growth": 72000, "hatched": 0.33,
+          "above": -0.175, "ahead": 1.0,
+          "turn": 4.0, "pitch": 0.68,
+          "step": 2.0, "clearance": 3.0,
+          "camera_back": 6.0, "camera_up": 4.0,
+          "hint": "mount.dragon.vertical_controls"
+        }
+      }
+    }
   }
 }

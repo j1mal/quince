@@ -79,7 +79,8 @@ final class EntityCapture {
         this.warn = warn;
     }
 
-    void run(Minecraft game, boolean onlyVanilla) throws IOException {
+    /** All mobs, or those whose whole name matches {@code only}: vanilla's with an empty one. */
+    void run(Minecraft game, Pattern only) throws IOException {
         Files.createDirectories(out);
         Map<String, JsonObject> rows = new TreeMap<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
@@ -87,7 +88,7 @@ final class EntityCapture {
             if (!name.contains(":") && !REDRAWN.contains(name)) {
                 continue;
             }
-            if (onlyVanilla && name.contains(":")) {
+            if (only != null && name.contains(":") && !only.matcher(name).matches()) {
                 continue;
             }
             JsonObject row = new JsonObject();

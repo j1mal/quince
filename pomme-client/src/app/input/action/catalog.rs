@@ -292,6 +292,15 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyZ)],
     },
+    /// Held to take a flying mount down (Dragon Mounts).
+    FlyDown => {
+        id: "key.quince.fly_down",
+        translation_id: None,
+        fallback: "Dragon Flight Descent",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyZ)],
+    },
     /// The screen of a mod's extra places for worn things.
     WornItems => {
         id: "key.quince.worn_items",

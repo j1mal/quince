@@ -1,5 +1,8 @@
 {
   "dig_speeds": [
     { "worn": { "tools": ["deep_aether:skyjade_"], "slower": true } }
-  ]
+  ],
+  "sticky_blocks": {
+    "deep_aether:virulent_quicksand": {"speed": [0.9, 1.5, 0.9], "feet": true}
+  }
 }

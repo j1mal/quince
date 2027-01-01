@@ -894,7 +894,12 @@ fn apply_collision(
     let aabb = player.bounding_box();
     let shift_down = input.performing_action(input::Action::Sneak);
     let ctx = collision_context(player, shift_down);
-    let delta = back_off_from_edge(world, player, *player.velocity, shift_down, &ctx);
+    let mut delta = *player.velocity;
+    if let Some(held) = player.held_back.take() {
+        delta *= held;
+        *player.velocity = DVec3::ZERO;
+    }
+    let delta = back_off_from_edge(world, player, delta, shift_down, &ctx);
     let (resolved, on_ground) = resolve_collision(
         world,
         aabb,
@@ -907,13 +912,19 @@ fn apply_collision(
     let collided = collided_axes(delta, resolved);
     let horizontal_collision = collided[0] || collided[2];
 
-    // TODO: `Entity.move`'s stuck speed (cobweb, berry bush, powder snow) and
-    // its skip of sub-1e-7 moves.
+    // TODO: `Entity.move`'s skip of sub-1e-7 moves.
     player.position += resolved;
     player.horizontal_collision = horizontal_collision;
     player.minor_horizontal_collision = horizontal_collision
         && is_minor_horizontal_collision(forward, strafe, sin_y_rot, cos_y_rot, resolved);
     let mv = settle_after_move(player, world, tags, resolved, on_ground, collided, &ctx);
+    if !player.flying {
+        let body = player.bounding_box();
+        player.held_back = super::sticky::speed(world, &body, player.position.into());
+        if player.held_back.is_some() {
+            player.fall_distance = 0.0;
+        }
+    }
     update_auto_jump(
         player,
         input,

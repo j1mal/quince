@@ -270,6 +270,8 @@ pub struct LocalPlayer {
     pub on_ground: bool,
     /// Vanilla `Entity.fallDistance`.
     pub fall_distance: f64,
+    /// `Entity.stuckSpeedMultiplier`: what the next move is multiplied by.
+    pub held_back: Option<glam::DVec3>,
     pub health: f32,
     pub death_time: u32,
     pub absorption: f32,
@@ -467,6 +469,7 @@ impl LocalPlayer {
             prev_body_y_rot: 0.0,
             on_ground: false,
             fall_distance: 0.0,
+            held_back: None,
             health: 20.0,
             death_time: 0,
             absorption: 0.0,

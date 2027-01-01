@@ -161,5 +161,9 @@
         }
       ]
     }
+  },
+  "sticky_blocks": {
+    "biomesoplenty:hanging_cobweb": {"speed": [0.75, 0.5, 0.75]},
+    "biomesoplenty:hanging_cobweb_strand": {"speed": [0.75, 0.5, 0.75]}
   }
 }

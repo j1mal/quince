@@ -10,5 +10,8 @@
       ]
     }
   },
-  "nether_fog": [0.0, 1.0]
+  "nether_fog": [0.0, 1.0],
+  "sticky_blocks": {
+    "netherexp:soul_glass": {"speed": [0.6, 0.5, 0.6]}
+  }
 }
