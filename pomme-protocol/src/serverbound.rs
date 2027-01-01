@@ -105,6 +105,18 @@ pub enum GamePacket {
     SelectTrade {
         index: i32,
     },
+    /// `ServerboundEditBookPacket`: what was written in a slot's book, and the
+    /// title it is signed with.
+    EditBook {
+        slot: i32,
+        pages: Vec<String>,
+        title: Option<String>,
+    },
+    /// `ServerboundSetBeaconPacket`, with the effects' numbers.
+    SetBeacon {
+        primary: Option<u32>,
+        secondary: Option<u32>,
+    },
     SetCarriedItem {
         slot: i16,
     },
@@ -326,6 +338,8 @@ impl GamePacket {
             Self::RenameItem { .. } => "rename_item",
             Self::ResourcePack { .. } => "resource_pack",
             Self::SelectTrade { .. } => "select_trade",
+            Self::EditBook { .. } => "edit_book",
+            Self::SetBeacon { .. } => "set_beacon",
             Self::SetCarriedItem { .. } => "set_carried_item",
             Self::SetCreativeModeSlot { .. } => "set_creative_mode_slot",
             Self::SignUpdate { .. } => "sign_update",
@@ -495,6 +509,25 @@ impl GamePacket {
                 write_varint(buf, *action as u32);
             }
             Self::SelectTrade { index } => var_i32(buf, *index),
+            Self::EditBook { slot, pages, title } => {
+                var_i32(buf, *slot);
+                write_varint(buf, pages.len() as u32);
+                for page in pages {
+                    write_utf(buf, page);
+                }
+                buf.push(u8::from(title.is_some()));
+                if let Some(title) = title {
+                    write_utf(buf, title);
+                }
+            }
+            Self::SetBeacon { primary, secondary } => {
+                for effect in [primary, secondary] {
+                    buf.push(u8::from(effect.is_some()));
+                    if let Some(effect) = effect {
+                        write_varint(buf, *effect);
+                    }
+                }
+            }
             Self::SetCarriedItem { slot } => buf.extend(slot.to_be_bytes()),
             // `ItemStack.OPTIONAL_UNTRUSTED_STREAM_CODEC`, whose patch
             // length-prefixes each component value.
@@ -803,6 +836,32 @@ mod tests {
         // Slot, count, item, one added and one removed, then the added
         // component's id, value length and value, and the removed id.
         assert_eq!(&frame[r.pos()..], [0, 36, 2, 1, 1, 1, 3, 1, 5, 7]);
+    }
+
+    #[test]
+    fn a_signed_book_is_its_slot_pages_and_title() {
+        let frame = GamePacket::EditBook {
+            slot: 2,
+            pages: vec!["a".into(), String::new()],
+            title: Some("T".into()),
+        }
+        .encode();
+        let mut r = Reader::new(&frame);
+        assert_eq!(
+            r.varint().ok(),
+            PacketTable::native().id(Phase::Game, Bound::Serverbound, "edit_book")
+        );
+        assert_eq!(&frame[r.pos()..], [2, 2, 1, b'a', 0, 1, 1, b'T']);
+    }
+
+    #[test]
+    fn a_beacon_is_told_the_effects_there_are() {
+        let frame = GamePacket::SetBeacon {
+            primary: Some(3),
+            secondary: None,
+        }
+        .encode();
+        assert!(frame.ends_with(&[1, 3, 0]));
     }
 
     /// `ServerboundSelectTradePacket` is one varint, the offer's index.

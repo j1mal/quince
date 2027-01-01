@@ -71,6 +71,19 @@ fn dye(tag: &NbtCompound, key: &str) -> u8 {
     id.filter(|id| (0..16).contains(id)).unwrap_or(0) as u8
 }
 
+/// The patterns on a banner in the hand, and their dyes.
+pub fn item_layers(stack: &ItemStackData) -> Vec<(String, u8)> {
+    let read = || {
+        let data = stack.component::<CustomData>()?.nbt.compound()?;
+        Some(layers(data.compound("BlockEntityTag")?))
+    };
+    read()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|layer| (layer.asset_id, layer.color))
+        .collect()
+}
+
 /// The mesh of a stack with patterns, if it has any and a pack is on.
 pub fn item_key(stack: &ItemStackData) -> Option<String> {
     pomme_modpack::active()?;

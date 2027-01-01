@@ -1,5 +1,6 @@
 use crossbeam_channel::{Sender, TrySendError};
 use pomme_protocol::codec::{DecodeResult, Reader};
+use pomme_protocol::serverbound::InteractionHand;
 use pomme_registry::Identifier;
 use pomme_registry::builtin::EntityKind;
 
@@ -225,6 +226,14 @@ pub(crate) fn decode_raw_game_packet(
     if is_default_spawn(packet_id) {
         let heard = crate::world::needles::hear_spawn(payload);
         return claimed("set_default_spawn_position", Some(heard.ok_or("cut short")));
+    }
+    if named(packet_id, "open_book") {
+        let hand = Reader::new(payload).varint().map(|hand| match hand {
+            0 => InteractionHand::MainHand,
+            _ => InteractionHand::OffHand,
+        });
+        let opened = hand.map(|hand| send_ordered(event_tx, NetworkEvent::OpenBook { hand }));
+        return claimed("open_book", Some(opened));
     }
     if is_custom_payload(packet_id)
         && let Some(event) = super::curios::event(payload)
@@ -471,7 +480,6 @@ const IGNORED_PACKETS: &[&str] = &[
     "game_test_highlight_pos",
     "low_disk_space_warning",
     "mount_screen_open",
-    "open_book",
     "player_combat_end",
     "player_combat_enter",
     "pong_response",
@@ -505,6 +513,12 @@ fn is_default_spawn(packet_id: u32) -> bool {
 
     PacketTable::native().name_of(Phase::Game, Direction::Clientbound, packet_id)
         == Some("set_default_spawn_position")
+}
+
+fn named(packet_id: u32, name: &str) -> bool {
+    use pomme_protocol::{Direction, PacketTable, Phase};
+
+    PacketTable::native().name_of(Phase::Game, Direction::Clientbound, packet_id) == Some(name)
 }
 
 fn ignored(packet_id: u32) -> bool {

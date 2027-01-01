@@ -23,7 +23,18 @@ pub(super) fn build_mod_screens(
         return;
     }
     // A step smaller than other screens, for the room these need.
-    let size = (sw, sh, if gs > 2.0 { gs - 1.0 } else { gs });
+    let mut size = (sw, sh, if gs > 2.0 { gs - 1.0 } else { gs });
+    if let Some(book) = &mut game.mod_screens.book {
+        size.2 = gs;
+        let container = game.open_container.as_ref();
+        if let Some(container) = container.filter(|menu| book.menu() == Some(menu.id)) {
+            let stack = container.slots.first().and_then(|stack| stack.as_present());
+            book.hear(stack, container.data[0]);
+        }
+        if std::mem::take(&mut book.new) {
+            core.apply_cursor_grab(&gfx.window, Some(game));
+        }
+    }
     if core
         .input
         .key_just_pressed(winit::keyboard::KeyCode::Backspace)
@@ -63,6 +74,7 @@ pub(super) fn build_mod_screens(
         match action {
             Action::Send(packet) => connection.packet_tx.send(packet),
             Action::Fill(grid) => fill_crafting_grid(&grid, game, connection, &core.audio),
+            Action::Sound(sound) => core.audio.play_ui_sound(sound, 1.0, 1.0),
             Action::Waystones(change) => game.waystones.apply(change),
             Action::CloseMenu => {
                 game.close_menu();

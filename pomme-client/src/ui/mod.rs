@@ -1,4 +1,5 @@
 pub mod anvil;
+pub mod book;
 pub mod boss_bar;
 pub mod boss_frames;
 pub mod brewing_stand;

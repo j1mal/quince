@@ -116,6 +116,8 @@ pub struct State {
     pub stock: stock::State,
     /// The orders in its slots, if it lists them.
     pub offers: offers::State,
+    /// What the game's own screens keep.
+    pub station: super::Station,
     pub block: Option<BlockPos>,
     pub entity: Option<i32>,
     /// The recipe book it has.

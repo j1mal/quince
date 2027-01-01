@@ -18,8 +18,8 @@ use crate::ui::container::{ContainerInput, Panel, panel_at};
 use crate::ui::recipe_book::RecipeBookScreenSpec;
 use crate::ui::recorded_screen::links::{self, Leads, State as Links};
 use crate::ui::recorded_screen::{
-    ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, UpgradePanel, sorting,
-    stock,
+    ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, Station, UpgradePanel,
+    sorting, stock,
 };
 
 /// How far from the player a menu's block may be.
@@ -35,6 +35,7 @@ pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
     state.eyes = SlotEyes::of_menu(menu);
     state.upgrades = UpgradePanel::of_menu(menu, data);
     state.links = Links::of_screen(menu);
+    state.station = Station::of_menu(menu);
     // A plain screen has its slots where the player would stand.
     let recorded = crate::ui::recorded_screen::of_menu(menu).is_some();
     state.player = crate::compat::player_in_menu(menu).filter(|_| recorded);
@@ -246,6 +247,9 @@ pub fn back_to_inventory(game: &mut GameState) {
 pub fn send(state: &mut State, sender: &PacketSender, audio: &AudioEngine) -> bool {
     for packet in state.outbox.drain(..) {
         sender.send(packet);
+    }
+    if let Some(sound) = state.station.sound.take() {
+        audio.play_ui_sound(sound, 1.0, 1.0);
     }
     if std::mem::take(&mut state.pressed) {
         audio.play_ui_sound("ui.button.click", 1.0, 1.0);

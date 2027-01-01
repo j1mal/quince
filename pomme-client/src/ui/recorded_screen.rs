@@ -13,12 +13,13 @@ mod press;
 mod scroll;
 pub mod sorting;
 mod state;
+mod stations;
 pub mod stock;
 mod tools;
 mod upgrades;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 use std::time::Instant;
 
@@ -29,6 +30,7 @@ pub use self::eyes::State as SlotEyes;
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
+pub use self::stations::State as Station;
 pub use self::tools::State as ChoiceTools;
 pub use self::upgrades::State as UpgradePanel;
 use super::common::{self, FONT_SIZE, SLOT_SIZE, SLOT_STRIDE};
@@ -677,7 +679,7 @@ struct Screens {
 }
 
 impl Screens {
-    fn new(rows: std::collections::BTreeMap<String, serde_json::Value>) -> Self {
+    fn new(rows: BTreeMap<String, serde_json::Value>) -> Self {
         let mut all = Self::default();
         for (name, row) in rows {
             // A screen that failed to record has an empty or partial row.
@@ -704,8 +706,13 @@ impl Screens {
 fn screens() -> &'static Screens {
     static ALL: LazyLock<Screens> = LazyLock::new(|| {
         pomme_modpack::active()
-            .and_then(|pack| pack.optional_table("screens"))
-            .map(Screens::new)
+            .map(|pack| {
+                let mut rows: BTreeMap<_, _> = pack.optional_table("screens").unwrap_or_default();
+                for (name, row) in stations::rows() {
+                    rows.entry(name.to_owned()).or_insert(row);
+                }
+                Screens::new(rows)
+            })
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
@@ -713,6 +720,9 @@ fn screens() -> &'static Screens {
                 let own = own.chain(super::boss_frames::textures());
                 let own = own.chain(links::textures()).chain(sorting::texture());
                 let own = own.chain(super::ldlib_screen::textures());
+                let own = own
+                    .chain(stations::textures())
+                    .chain(super::book::textures());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);
@@ -887,6 +897,7 @@ pub fn build(
     if state.list.is_none() {
         view.buttons(state, slots);
     }
+    view.station(state, slots);
     for (&[x, y], stack) in &state.ghosts {
         view.item(x as f32, y as f32, stack);
     }
