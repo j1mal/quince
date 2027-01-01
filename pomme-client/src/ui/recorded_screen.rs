@@ -19,7 +19,7 @@ mod tools;
 mod upgrades;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 use std::time::Instant;
 
@@ -674,13 +674,9 @@ struct Screens {
 }
 
 impl Screens {
-    fn new(rows: std::collections::BTreeMap<String, serde_json::Value>) -> Self {
+    fn new(rows: BTreeMap<String, serde_json::Value>) -> Self {
         let mut all = Self::default();
-        let own = stations::rows().map(|(name, row)| (name.to_owned(), row));
-        let own: Vec<_> = (own.into_iter())
-            .filter(|(name, _)| !rows.contains_key(name))
-            .collect();
-        for (name, row) in rows.into_iter().chain(own) {
+        for (name, row) in rows {
             // A screen that failed to record has an empty or partial row.
             let row = serde_json::from_value(row).ok();
             let screen = row.and_then(|mut row| {
@@ -705,8 +701,13 @@ impl Screens {
 fn screens() -> &'static Screens {
     static ALL: LazyLock<Screens> = LazyLock::new(|| {
         pomme_modpack::active()
-            .and_then(|pack| pack.optional_table("screens"))
-            .map(Screens::new)
+            .map(|pack| {
+                let mut rows: BTreeMap<_, _> = pack.optional_table("screens").unwrap_or_default();
+                for (name, row) in stations::rows() {
+                    rows.entry(name.to_owned()).or_insert(row);
+                }
+                Screens::new(rows)
+            })
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
