@@ -1,5 +1,7 @@
 //! Draws an LDLib screen, and turns clicks on it into messages.
 
+mod finds;
+
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -8,6 +10,7 @@ use pomme_item::components::CustomData;
 use pomme_protocol::wire::{write_utf, write_varint};
 use serde_json::json;
 
+use super::finds::{Channel, Land};
 use super::wire::{PRESS, Shows, State};
 use super::{Fills, Kind, Output, Picture, Screen, Spans, WHITE, Widget, fluids, spans};
 use crate::chat_component::{ClickEvent, HoverEvent};
@@ -67,6 +70,11 @@ enum Press {
     Text,
     /// The machine, which takes the mouse itself.
     Scene,
+    /// A row in the list of what a prospector found, the first for all.
+    Found(usize),
+    /// A row in the list of channels, and the button that empties it.
+    Channel(usize),
+    Clear(usize),
 }
 
 /// What the mouse does this frame, for a scene.
@@ -128,6 +136,11 @@ pub fn build(
         fields: &state.fields,
         waits: state.waits.as_deref(),
         side: state.scene.selected,
+        looks: &state.looks,
+        land: &state.land,
+        yaw: state.yaw,
+        channels: &state.channels,
+        channel: state.channel.as_deref(),
         scene: None,
         clip: None,
         size: [screen_w, screen_h],
@@ -271,6 +284,9 @@ impl State {
         let mut about = 1;
         match spot.press {
             Press::Nothing | Press::Scene => return false,
+            Press::Found(_) | Press::Channel(_) | Press::Clear(_) => {
+                return self.press_row(screen, spot, around);
+            }
             Press::Field => {
                 let Kind::Field { length, .. } = spot.widget.kind else {
                     return false;
@@ -373,6 +389,9 @@ impl State {
             _ => {}
         }
         self.act(around.menu, spot.widget, about, &data);
+        if matches!(spot.press, Press::Switch) {
+            self.open_channels(screen, spot.at, around.menu);
+        }
         self.pressed = true;
         true
     }
@@ -537,6 +556,11 @@ struct View<'a> {
     fields: &'a HashMap<String, i32>,
     waits: Option<&'a [Spans]>,
     side: Option<Direction>,
+    looks: &'a HashMap<usize, usize>,
+    land: &'a Land,
+    yaw: f32,
+    channels: &'a [Channel],
+    channel: Option<&'a str>,
     /// Where the machine is shown, in pixels.
     scene: Option<[f32; 4]>,
     /// What shows of the widgets being drawn, if not all.
@@ -570,7 +594,12 @@ impl<'a> View<'a> {
         let full = shows.progress;
         self.says = widget.says.as_ref();
         let looks = matches!(&widget.kind, Kind::Cycle { looks, .. } if !looks.is_empty());
-        if let Some(picture) = widget.background.as_ref().filter(|_| !looks) {
+        let by = widget.by.as_ref().and_then(|by| {
+            let value = self.looks.get(&at)?;
+            by.looks.get(*value)?.as_ref()
+        });
+        let background = by.or(widget.background.as_ref());
+        if let Some(picture) = background.filter(|_| !looks) {
             self.picture(picture, rect, WHOLE, full);
         }
         let mut press = Press::Nothing;
@@ -650,9 +679,7 @@ impl<'a> View<'a> {
             }
             Kind::Colour => {
                 let color = self.typed_color(at);
-                self.fill(self.panel.rect(rect), [0.0, 0.0, 0.0, 1.0]);
-                let inner = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
-                self.fill(self.panel.rect(inner), color);
+                self.swatch(rect, color);
             }
             Kind::Slot(num) => self.slots.push((*num, [x + 1.0, y + 1.0])),
             Kind::Forgets(num) => {
@@ -723,6 +750,7 @@ impl<'a> View<'a> {
             }
         }
         match &widget.kind {
+            Kind::Chart(_) => self.chart(at, rect),
             Kind::Tabs { tabs, tab, chosen } => {
                 for (row, extra) in tabs.iter().enumerate() {
                     let rect = [x, y + TAB_START + row as f32 * TAB, TAB, TAB];
@@ -884,7 +912,7 @@ impl<'a> View<'a> {
         };
         let [x, y, w, h] = rect;
         let bottoms = widget.children.iter().map(|&child| self.bottom(child));
-        let content = bottoms.fold(h, f32::max);
+        let content = bottoms.fold(h, f32::max).max(self.rows_bottom(at));
         let far = self.scrolled.entry(at).or_default();
         if self.around.wheel != 0.0 && self.panel.holds(self.cursor, rect) {
             *far -= self.around.wheel.signum() * WHEEL;
@@ -905,6 +933,7 @@ impl<'a> View<'a> {
         for &child in &widget.children {
             self.widget(child, [x, y - far]);
         }
+        self.rows(at, [x, y - far], w - 4.0);
         self.elements.push(MenuElement::ScissorPop);
         // Slots are drawn after all else, so only whole ones.
         let mut place = 0;
@@ -1071,13 +1100,7 @@ impl<'a> View<'a> {
                     self.picture(filled, rect, fills.part(full), full);
                 }
             }
-            Picture::Item { stack, scale } => {
-                if let ItemStack::Present(data) = stack {
-                    let (x, y) = (x + w * (1.0 - scale) / 2.0, y + h * (1.0 - scale) / 2.0);
-                    let size = w * scale;
-                    common::push_item_icon(self.elements, x, y, size, self.panel.scale, data);
-                }
-            }
+            Picture::Item { stack, scale } => self.item(stack, *scale, shown),
             Picture::Title {
                 color,
                 shadow,
@@ -1159,12 +1182,23 @@ impl<'a> View<'a> {
         let mut after = self.screen.widgets.iter().zip(self.shows).skip(at + 1);
         let field = after.find(|(widget, _)| matches!(widget.kind, Kind::Field { .. }));
         let text = field.and_then(|(_, shows)| shows.lines.first());
-        let text = text.map(|line| span_text(line)).unwrap_or_default();
-        // Its last part is how clear it is, which the mod doesn't show.
-        match (u32::from_str_radix(&text, 16), text.len()) {
-            (Ok(color), 8) => argb32(color >> 8 | 0xFF00_0000),
-            _ => WHITE,
+        finds::solid(&text.map(|line| span_text(line)).unwrap_or_default())
+    }
+
+    fn item(&mut self, stack: &ItemStack, scale: f32, rect: [f32; 4]) {
+        if let ItemStack::Present(data) = stack {
+            let [x, y, w, h] = self.panel.rect(rect);
+            let (x, y) = (x + w * (1.0 - scale) / 2.0, y + h * (1.0 - scale) / 2.0);
+            common::push_item_icon(self.elements, x, y, w * scale, self.panel.scale, data);
         }
+    }
+
+    /// A text, as much of it as there is room for.
+    fn cut(&mut self, rect: [f32; 4], line: &Spans) {
+        let [x, y, w, h] = self.panel.rect(rect);
+        self.elements.push(MenuElement::ScissorPush { x, y, w, h });
+        self.text(rect[0], rect[1], line, false);
+        self.elements.push(MenuElement::ScissorPop);
     }
 
     /// A field and what is written in it.

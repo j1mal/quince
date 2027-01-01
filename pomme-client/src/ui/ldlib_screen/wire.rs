@@ -9,6 +9,7 @@ use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::write_varint;
 use serde_json::Value;
 
+use super::finds::{self, Channel, Land};
 use super::scene::Scene;
 use super::{Kind, Screen, Spans, Widget, spans};
 use crate::net::NetworkEvent;
@@ -31,6 +32,8 @@ const NEW_CHILD: i32 = 2;
 const MACHINE: &str = "gtceu:machine";
 /// That of a cover, whose data goes on with its side.
 const COVER: &str = "gtceu:cover";
+/// What an ender link calls the list of its channels.
+const CHANNELS: i32 = 101;
 const HELD: &str = "ldlib:held_item";
 const MAX_NAME: usize = 256;
 const MAX_TEXT: usize = 262_144;
@@ -146,7 +149,18 @@ pub struct State {
     pub(super) typing: Option<(usize, TextFieldState)>,
     /// The machine whose screen it is, and how a page shows it.
     pub block: Option<BlockPos>,
+    /// The side of it with the cover whose screen it is.
+    pub side: Option<Direction>,
     pub scene: Scene,
+    /// Which value the field has that a widget's picture goes by.
+    pub looks: HashMap<usize, usize>,
+    /// What a prospector has found, and how the player stands.
+    pub(super) land: Land,
+    pub yaw: f32,
+    /// An ender link's channels, whether they are shown, and the chosen one.
+    pub(super) channels: Vec<Channel>,
+    pub(super) listed: bool,
+    pub(super) channel: Option<String>,
     /// The numbers in the machine's fields that the screen shows.
     pub fields: HashMap<String, i32>,
     /// Why the machine waits, if it does.
@@ -187,7 +201,14 @@ impl State {
             scrolled: HashMap::new(),
             typing: None,
             block: None,
+            side: None,
             scene: Scene::default(),
+            looks: HashMap::new(),
+            land: Land::default(),
+            yaw: 0.0,
+            channels: Vec::new(),
+            listed: false,
+            channel: None,
             fields: HashMap::new(),
             waits: None,
         }
@@ -207,6 +228,7 @@ impl State {
         let pressed = self.pressed;
         *self = Self {
             block: self.block,
+            side: self.side,
             scene: self.scene.again(),
             before,
             outbox,
@@ -286,6 +308,7 @@ impl State {
             }
             Kind::Shown { .. } => shows.hidden = !data.bool().ok()?,
             Kind::Side(side) if side.states.is_some() => shows.on = data.bool().ok()?,
+            Kind::Chart(_) => self.land = Land::opened(data)?,
             Kind::Unknown => return None,
             _ => {}
         }
@@ -353,6 +376,11 @@ impl State {
                 shows.chosen = value;
                 self.choose(widget, value);
             }
+            (Kind::Chart(chart), -1) => {
+                let rest = data.bytes(data.remaining()).ok()?;
+                self.land.add(chart.radius, rest)?;
+            }
+            (Kind::Channels(_), CHANNELS) => self.channels = finds::channels(&mut data)?,
             (Kind::Shown { .. }, 1) => shows.hidden = !data.bool().ok()?,
             (Kind::Side(side), 0) if side.states.is_some() && data.varint().ok()? == 0 => {
                 shows.on = data.bool().ok()?;
@@ -407,6 +435,8 @@ impl Widget {
                 | Kind::Choice(_)
                 | Kind::Side(_)
                 | Kind::Scene
+                | Kind::Chart(_)
+                | Kind::Channels(_)
         )
     }
 }

@@ -10,6 +10,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,9 @@ final class WidgetTable {
     private static final Set<String> OWN = Set.of("class", "rect", "children");
 
     private final Consumer<String> warn;
+    /** The cover whose screen is being read. */
+    private Object owner;
+    private JsonObject resources;
     private final ServerLevel level;
     /** Pictures are shared by many widgets. */
     private final Map<JsonElement, Integer> pictures = new LinkedHashMap<>();
@@ -296,6 +300,119 @@ final class WidgetTable {
         }
     }
 
+    /**
+     * The pictures that a cover changes with one of its synced fields, by each value of it. Only a client does so by
+     * itself, in `updateUI`.
+     */
+    private void fields(Object main, JsonObject root) throws ReflectiveOperationException {
+        java.lang.reflect.Method update = null;
+        for (Class<?> at = owner.getClass(); at != null && update == null; at = at.getSuperclass()) {
+            for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+                update = method.getName().equals("updateUI") && method.getParameterCount() == 0 ? method : update;
+            }
+        }
+        if (update == null) {
+            return;
+        }
+        update.setAccessible(true);
+        List<String> synced = SyncTable.fields(call(owner, "getSyncStorage"));
+        for (Class<?> at = owner.getClass(); at != null; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                int number = synced.indexOf(field.getName());
+                if (number < 0 || !field.getType().isEnum() || Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                field.setAccessible(true);
+                Object before = field.get(owner);
+                Object[] values = java.util.Arrays.copyOf(field.getType().getEnumConstants(), field.getType().getEnumConstants().length + 1);
+                List<Map<JsonArray, JsonElement>> seen = new ArrayList<>();
+                try {
+                    // The last is none.
+                    for (Object value : values) {
+                        field.set(owner, value);
+                        update.invoke(owner);
+                        Map<JsonArray, JsonElement> all = new LinkedHashMap<>();
+                        backgrounds(main, new JsonArray(), all);
+                        seen.add(all);
+                    }
+                } finally {
+                    field.set(owner, before);
+                    update.invoke(owner);
+                }
+                for (JsonArray path : seen.get(0).keySet()) {
+                    JsonArray looks = new JsonArray();
+                    seen.forEach(all -> looks.add(all.get(path)));
+                    if (new HashSet<>(looks.asList()).size() < 2) {
+                        continue;
+                    }
+                    JsonObject row = root;
+                    for (JsonElement step : path) {
+                        row = row.getAsJsonArray("children").get(step.getAsInt()).getAsJsonObject();
+                    }
+                    JsonArray names = new JsonArray();
+                    for (Object value : field.getType().getEnumConstants()) {
+                        names.add(value instanceof net.minecraft.util.StringRepresentable own ? own.getSerializedName() : ((Enum<?>) value).name());
+                    }
+                    JsonObject by = new JsonObject();
+                    by.addProperty("field", number);
+                    by.add("names", names);
+                    by.add("looks", looks);
+                    row.add("by", by);
+                }
+            }
+        }
+    }
+
+    private void backgrounds(Object from, JsonArray path, Map<JsonArray, JsonElement> all) throws ReflectiveOperationException {
+        JsonElement look = value(held(from, "backgroundTexture"), 0);
+        all.put(path, look == null ? com.google.gson.JsonNull.INSTANCE : look);
+        if (group.isInstance(from) && path.size() < DEPTH) {
+            int number = 0;
+            for (Object child : (List<?>) group.getField("widgets").get(from)) {
+                JsonArray below = path.deepCopy();
+                below.add(number++);
+                backgrounds(child, below, all);
+            }
+        }
+    }
+
+    /** What a prospector may find in the ground, by the name its messages have: what it is called, its colour and picture. */
+    private JsonObject resources() throws ReflectiveOperationException {
+        if (resources != null) {
+            return resources;
+        }
+        Class<?> mode = Class.forName("com.gregtechceu.gtceu.api.gui.misc.ProspectorMode");
+        Object ores = mode.getField("ORE").get(null);
+        Set<String> names = new java.util.LinkedHashSet<>();
+        Object manager = Class.forName("com.gregtechceu.gtceu.api.GTCEuAPI").getField("materialManager").get(null);
+        Class<?> keys = Class.forName("com.gregtechceu.gtceu.api.data.chemical.material.properties.PropertyKey");
+        Object ore = keys.getField("ORE").get(null);
+        for (Object material : (Iterable<?>) call(manager, "getRegisteredMaterials")) {
+            if ((boolean) material.getClass().getMethod("hasProperty", keys).invoke(material, ore)) {
+                names.add("material_" + material);
+            }
+        }
+        for (net.minecraft.world.level.block.Block block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+            String name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).toString();
+            if (!name.startsWith("gtceu:") && block.defaultBlockState().is(net.minecraftforge.common.Tags.Blocks.ORES)) {
+                names.add(name);
+            }
+        }
+        JsonObject all = new JsonObject();
+        for (String name : names) {
+            JsonObject row = new JsonObject();
+            row.addProperty("name", (String) mode.getMethod("getDescriptionId", Object.class).invoke(ores, name));
+            row.addProperty("color", (int) mode.getMethod("getItemColor", Object.class).invoke(ores, name));
+            JsonElement icon = value(mode.getMethod("getItemIcon", Object.class).invoke(ores, name), 0);
+            if (icon != null) {
+                row.add("icon", icon);
+            }
+            all.add(name, row);
+        }
+        resources = all;
+        return all;
+    }
+
     private void seen(Object from, JsonArray path, Map<JsonArray, Boolean> all) throws ReflectiveOperationException {
         all.put(path, (boolean) widget.getMethod("isVisible").invoke(from));
         if (group.isInstance(from) && path.size() < DEPTH) {
@@ -322,6 +439,9 @@ final class WidgetTable {
         Object main = screen.getClass().getField("mainGroup").get(screen);
         JsonObject root = widget(main, 0);
         try {
+            if (owner != null) {
+                fields(main, root);
+            }
             choices(main, root, main);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -372,11 +492,14 @@ final class WidgetTable {
                         item.set(cover, own);
                     }
                     Object screen = screened.getMethod("createUI", Player.class).invoke(cover, player);
+                    owner = cover;
                     names.addProperty(name, filtered(cover, screen, player, menu, name,
                             () -> screened.getMethod("createUI", Player.class).invoke(cover, player)));
                 } catch (Throwable e) {
                     Throwable cause = e.getCause() == null ? e : e.getCause();
                     warn.accept(name + ": screen: " + cause + at(cause));
+                } finally {
+                    owner = null;
                 }
             }
         } catch (ReflectiveOperationException | LinkageError e) {
@@ -615,6 +738,19 @@ final class WidgetTable {
             JsonArray all = new JsonArray();
             lines.forEach(line -> all.add(String.valueOf(line)));
             row.add("lines", all);
+        }
+        if (kind(from.getClass()).equals("ProspectingMapWidget")) {
+            row.add("resources", resources());
+            JsonArray modes = new JsonArray();
+            Class<?> mode = Class.forName("com.gregtechceu.gtceu.api.gui.misc.ProspectorMode");
+            for (String name : List.of("ORE", "FLUID", "BEDROCK_ORE")) {
+                modes.add((String) held(mode.getField(name).get(null), "unlocalizedName"));
+            }
+            row.add("modes", modes);
+        }
+        if (kind(from.getClass()).endsWith("$VirtualEntryWidget")) {
+            Class<?> looks = Class.forName("com.gregtechceu.gtceu.api.gui.GuiTextures");
+            row.add("clear", value(looks.getField("BUTTON_CLEAR_GRID").get(null), 0));
         }
         if (filters != null) {
             flag(row, "filled", from == held(filters, "filterGroup"));

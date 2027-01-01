@@ -96,7 +96,9 @@ pub fn take(game: &mut GameState, selected: u8, message: Message) -> Taken {
             if let Some(state) = &mut open.ldlib {
                 let look = game.player.look_dir;
                 state.scene = Scene::seen(look.y_rot_deg(), look.x_rot_deg());
+                state.yaw = look.y_rot_deg();
                 state.block = block;
+                state.side = side;
             }
             Taken::Opened(Box::new(open))
         }
@@ -158,6 +160,14 @@ pub fn scene(
     for field in screen.fields() {
         if let Some(number) = nbt.and_then(|nbt| synced::number(block, nbt, field)) {
             state.fields.insert(field.to_owned(), number);
+        }
+    }
+
+    if let (Some(side), Some(nbt)) = (state.side, nbt) {
+        for (widget, field, names) in screen.by_fields() {
+            if let Some(value) = synced::cover_choice(block, nbt, side, field, names) {
+                state.looks.insert(widget, value);
+            }
         }
     }
 

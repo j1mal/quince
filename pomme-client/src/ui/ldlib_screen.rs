@@ -6,6 +6,7 @@
 
 mod draw;
 mod filled;
+mod finds;
 mod fluids;
 pub mod scene;
 mod wire;
@@ -33,11 +34,11 @@ const MAX_WIDGETS: usize = 8192;
 const MAX_SLOTS: usize = 2048;
 /// The deepest a picture may be made of others.
 const MAX_LAYERS: usize = 8;
-/// The most images the screens may use.
 /// The most filters that fit in one screen.
 const MAX_FILTERS: usize = 16;
 /// The most values of a button, or lines of a text.
 const MAX_CHOICES: usize = 64;
+/// The most images the screens may use.
 const MAX_IMAGES: usize = 4096;
 /// The longest text typed into a field.
 const MAX_TYPED: usize = 256;
@@ -486,6 +487,11 @@ enum Kind {
     Drawn(Option<Picture>),
     /// The colour that is typed in the field beside it.
     Colour,
+    /// A prospector's map, with the list of what is on it.
+    Chart(finds::Chart),
+    /// An ender link's controls, or in their place the list of channels. This
+    /// is the picture of the button that forgets what one is called.
+    Channels(Option<Picture>),
     /// A picture or button that may be hidden.
     Shown {
         button: bool,
@@ -549,6 +555,32 @@ impl Output {
     }
 }
 
+/// The pictures that go with the values of a cover's synced field, which the
+/// server doesn't send with the screen.
+struct By {
+    /// The field's number among the cover's.
+    field: usize,
+    names: Vec<String>,
+    /// One for each name, and one more for no value.
+    looks: Vec<Option<Picture>>,
+}
+
+impl By {
+    fn new(raw: &Raw, row: &Value) -> Option<Self> {
+        let list = |name: &str| Some(row.get(name)?.as_array()?.iter().take(MAX_CHOICES));
+        Some(Self {
+            field: usize::try_from(row.get("field")?.as_u64()?).ok()?,
+            names: list("names")?
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            looks: list("looks")?
+                .map(|look| Picture::at(raw, look, 0))
+                .collect(),
+        })
+    }
+}
+
 struct Widget {
     kind: Kind,
     /// Where it is in its parent.
@@ -572,6 +604,8 @@ struct Widget {
     client: bool,
     /// For each value of a selector, the widgets it shows and hides.
     shows: Vec<[Vec<usize>; 2]>,
+    /// Its picture is by a field of the cover.
+    by: Option<By>,
 }
 
 pub struct Screen {
@@ -612,6 +646,16 @@ impl Screen {
     pub fn fields(&self) -> impl Iterator<Item = &str> {
         let outputs = self.widgets.iter().filter_map(|it| it.output.as_ref());
         outputs.flat_map(|output| [output.side.as_str(), &output.auto])
+    }
+
+    /// The widgets with a picture for each value of a field of the cover: their
+    /// place, the field's number and the values' names.
+    pub fn by_fields(&self) -> impl Iterator<Item = (usize, usize, &[String])> {
+        let all = self.widgets.iter().enumerate();
+        all.filter_map(|(at, widget)| {
+            let by = widget.by.as_ref()?;
+            Some((at, by.field, by.names.as_slice()))
+        })
     }
 
     /// The synced field that says why the machine waits.
@@ -752,6 +796,7 @@ impl Maker<'_> {
             inactive: truth(&whole, "inactive"),
             client: truth(&whole, "client"),
             shows: Vec::new(),
+            by: whole.get("by").and_then(|by| By::new(self.raw, by)),
         };
         let place = self.widgets.len();
         self.widgets.push(widget);
@@ -847,6 +892,8 @@ impl Maker<'_> {
                     slider: picture("yBarF"),
                 },
                 "SceneWidget" => Kind::Scene,
+                "ProspectingMapWidget" => Kind::Chart(finds::Chart::new(raw, row)),
+                "AbstractEnderLinkCover$VirtualEntryWidget" => Kind::Channels(picture("clear")),
                 "WidgetGroup" => Kind::Group,
                 "ProgressWidget" => Kind::Progress(picture("progressTexture")),
                 "LabelWidget" => Kind::Label {

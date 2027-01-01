@@ -132,7 +132,7 @@ final class SyncTable {
         return found;
     }
 
-    private static List<String> fields(Object storage) throws ReflectiveOperationException {
+    static List<String> fields(Object storage) throws ReflectiveOperationException {
         Object refs = Class.forName(LIBRARY + "IManagedStorage").getMethod("getSyncFields").invoke(storage);
         Method key = Class.forName(LIBRARY + "managed.IRef").getMethod("getKey");
         Method name = Class.forName(LIBRARY + "field.ManagedKey").getMethod("getName");
