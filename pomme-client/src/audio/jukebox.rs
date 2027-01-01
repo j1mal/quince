@@ -29,7 +29,8 @@ fn record(protocol: i32, item: u32) -> Option<(String, String)> {
     }
     let name = RegistryTable::for_protocol(protocol)?.name_of(ClientRegistry::Item, item)?;
     if let Some(record) = pomme_item::modded::record(name) {
-        let key = format!("item.{}.desc", name.replace([':', '/'], "."));
+        let space = if name.contains(':') { "" } else { "minecraft." };
+        let key = format!("item.{space}{}.desc", name.replace([':', '/'], "."));
         return Some((record.sound.clone(), key));
     }
     let song = name.strip_prefix("music_disc_")?;

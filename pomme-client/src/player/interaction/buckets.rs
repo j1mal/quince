@@ -41,8 +41,9 @@ const PLANTS: [&str; 18] = [
     "wheat",
 ];
 
-/// Whether the block `id` takes `item` on a click, and the click ends with it.
-/// `get` tells its properties.
+/// Whether the block `id` takes `item` on a click, or gives something for it,
+/// and the click ends with it. `get` tells its properties; `item` is empty for
+/// an empty hand.
 fn takes<'a>(id: &str, get: impl Fn(&str) -> Option<&'a str>, item: &str) -> Option<UseResult> {
     let level = || get("level").and_then(|level| level.parse::<u32>().ok());
     let full = || match id {
@@ -65,7 +66,23 @@ fn takes<'a>(id: &str, get: impl Fn(&str) -> Option<&'a str>, item: &str) -> Opt
             level == 8 || plant
         }
         "campfire" | "soul_campfire" if RAW.contains(&item) => return Some(TAKEN),
-        _ => false,
+        "sweet_berry_bush" => match get("age") {
+            Some("2") => item != "bone_meal",
+            age => age == Some("3"),
+        },
+        "cave_vines" | "cave_vines_plant" => get("berries") == Some("true"),
+        "jukebox" => get("has_record") == Some("true"),
+        // Its editor opens, unless it is coloured or waxed.
+        _ if id.ends_with("_sign") => {
+            let paints = matches!(item, "honeycomb" | "ink_sac" | "glow_ink_sac");
+            return Some(if paints || item.ends_with("_dye") {
+                DONE
+            } else {
+                TAKEN
+            });
+        }
+        _ if id.starts_with("potted_") => true,
+        _ => id.ends_with("candle") && get("lit") == Some("true") && item.is_empty(),
     };
     done.then_some(DONE)
 }
@@ -172,6 +189,16 @@ mod tests {
         assert!(!given("water_cauldron", "2", "bucket"));
         assert!(given("water_cauldron", "1", "glass_bottle"));
         assert!(!given("stone", "3", "water_bucket"));
+    }
+
+    #[test]
+    fn what_is_ripe_is_picked() {
+        let bush = |age, item| takes("sweet_berry_bush", |_| Some(age), item).is_some();
+        assert!(bush("3", "bone_meal") && bush("2", "bread") && bush("2", ""));
+        assert!(!bush("2", "bone_meal") && !bush("1", "bread"));
+        assert!(takes("oak_sign", |_| None, "bread") == Some(TAKEN));
+        assert!(takes("oak_sign", |_| None, "red_dye") == Some(DONE));
+        assert!(takes("candle", |_| Some("true"), "bread").is_none());
     }
 
     #[test]

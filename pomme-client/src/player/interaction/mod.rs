@@ -1217,9 +1217,8 @@ impl InteractionState {
             if main_hand && crate::world::block::modded::takes_clicks(id) {
                 return UseResult::Success { swing: true };
             }
-            if let Some(stack) = held
-                && let Some(given) = buckets::give(data, &item_resource_name(stack.kind))
-            {
+            let item = held.map_or(String::new(), |stack| item_resource_name(stack.kind));
+            if let Some(given) = buckets::give(data, &item) {
                 return given;
             }
         }
