@@ -3860,6 +3860,7 @@ pub fn update_game(
         game.sky_state.game_time = game.sky_state.game_time.wrapping_add(1);
         game.clocks.tick(game.sky_state.game_time);
         game.sync_day_time();
+        crate::world::needles::tick(game);
         game.sample_biomes(gfx.renderer.camera_render_position());
         // `EnvironmentAttributeProbe` reads the level after its tick.
         game.sky_flash_time = (game.sky_flash_time - 1).max(0);

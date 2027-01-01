@@ -268,6 +268,7 @@ fn dimension_info(
     };
     let flag = |key: &str| dim.get(key).and_then(|tag| tag.byte()).map(|b| b != 0);
     let has_skylight = flag("has_skylight").unwrap_or(true);
+    crate::world::needles::enter(flag("natural"));
     // Vanilla `Level.canHaveWeather`, which names the end.
     let has_weather =
         has_skylight && !flag("has_ceiling").unwrap_or(false) && dimension != "minecraft:the_end";

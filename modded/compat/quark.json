@@ -1,4 +1,17 @@
 {
+  "needles": {
+    "minecraft:compass": {
+      "known": "quark:compass_calculated",
+      "places": { "minecraft:the_end": [0, 0] },
+      "found": {
+        "dimension": "minecraft:the_nether",
+        "when": ["quark:compass_position_set", 1],
+        "x": "quark:nether_x",
+        "z": "quark:nether_z"
+      }
+    },
+    "minecraft:clock": { "known": "quark:clock_calculated" }
+  },
   "emissive": ["glow_shroom_block"],
   "looks_by_id": {
     "with": "quark:toretoise",

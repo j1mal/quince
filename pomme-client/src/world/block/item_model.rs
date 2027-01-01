@@ -19,6 +19,7 @@ use super::model::{
     MISSING_ITEM, MISSING_MODEL, ModelPart, node_property, node_type, parse_item_transformation,
     strip_mc_prefix,
 };
+use crate::world::needles;
 
 /// The most leaf combinations one definition bakes; a tree reaching more
 /// draws its default for the rest.
@@ -143,7 +144,7 @@ impl ItemContext {
 // TODO: `carried`, `extended_view`, `keybind_down`, `view_entity`,
 // and `component` read false; `context_dimension`,
 // `context_entity_type`, `local_time` and `component` select their fallback;
-// `cooldown`, `compass`, `time`, `crossbow/pull` and `bundle/fullness` read 0.
+// `cooldown`, `crossbow/pull` and `bundle/fullness` read 0.
 #[derive(Clone, Debug)]
 enum Condition {
     UsingItem,
@@ -185,6 +186,8 @@ enum Range {
     Damage { normalize: bool },
     Count { normalize: bool },
     CustomModelData(usize),
+    Time,
+    Compass(needles::Target),
     Unsupported,
 }
 
@@ -938,8 +941,14 @@ impl Range {
                 normalize: flag(node, "normalize", true)?,
             },
             "custom_model_data" => Self::CustomModelData(index(node)?),
-            "time" => unread(node, "source", Self::Unsupported)?,
-            "compass" => unread(node, "target", Self::Unsupported)?,
+            "time" => match string(node, "source")? {
+                "moon_phase" => Self::Unsupported,
+                _ => Self::Time,
+            },
+            "compass" => Self::Compass(match string(node, "target")? {
+                "spawn" => needles::Target::Own,
+                _ => needles::Target::Lost,
+            }),
             _ => Self::Unsupported,
         })
     }
@@ -981,7 +990,12 @@ impl Range {
                 .component::<CustomModelData>()
                 .and_then(|data| data.floats.get(*i).copied())
                 .unwrap_or(0.0),
-            Self::Unsupported => 0.0,
+            // Nobody holds one that lies on the ground or hangs in a frame.
+            // TODO: those, and the ones of other players, who all show what
+            // the player's own would.
+            Self::Time if context.holder.is_some() => needles::clock(stack),
+            Self::Compass(target) if context.holder.is_some() => needles::compass(stack, *target),
+            Self::Time | Self::Compass(_) | Self::Unsupported => 0.0,
         }
     }
 }

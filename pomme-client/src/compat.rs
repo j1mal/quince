@@ -21,6 +21,10 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("aether", include_str!("../../modded/compat/aether.json")),
     (
+        "naturescompass",
+        include_str!("../../modded/compat/naturescompass.json"),
+    ),
+    (
         "aether_redux",
         include_str!("../../modded/compat/aether_redux.json"),
     ),

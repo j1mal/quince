@@ -25,6 +25,7 @@ pub mod map_tints;
 pub mod maps;
 pub mod mimics;
 pub mod modded_signs;
+pub mod needles;
 pub mod notice_boards;
 pub mod old_light;
 pub mod open_book;
