@@ -380,7 +380,7 @@ impl State {
                 let rest = data.bytes(data.remaining()).ok()?;
                 self.land.add(chart.radius, rest)?;
             }
-            (Kind::Channels(_), CHANNELS) => self.channels = finds::channels(&mut data)?,
+            (Kind::Channels { .. }, CHANNELS) => self.channels = finds::channels(&mut data)?,
             (Kind::Shown { .. }, 1) => shows.hidden = !data.bool().ok()?,
             (Kind::Side(side), 0) if side.states.is_some() && data.varint().ok()? == 0 => {
                 shows.on = data.bool().ok()?;
@@ -436,7 +436,7 @@ impl Widget {
                 | Kind::Side(_)
                 | Kind::Scene
                 | Kind::Chart(_)
-                | Kind::Channels(_)
+                | Kind::Channels { .. }
         )
     }
 }

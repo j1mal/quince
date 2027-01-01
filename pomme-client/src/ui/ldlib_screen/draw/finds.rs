@@ -37,7 +37,7 @@ fn list(screen: &Screen, widget: &super::Widget) -> Option<usize> {
             let side = screen.widgets.get(*widget.children.get(1)?)?;
             side.children.first().copied()
         }
-        Kind::Channels(_) => widget.children.get(2).copied(),
+        Kind::Channels { .. } => widget.children.get(2).copied(),
         _ => None,
     }
 }
@@ -48,7 +48,7 @@ fn opens(screen: &Screen, at: usize) -> Option<usize> {
     groups.position(|widget| {
         let title = widget.children.first();
         let title = title.and_then(|&title| screen.widgets.get(title));
-        matches!(widget.kind, Kind::Channels(_))
+        matches!(widget.kind, Kind::Channels { .. })
             && title.is_some_and(|title| title.children.first() == Some(&at))
     })
 }
@@ -88,11 +88,13 @@ impl State {
                     return false;
                 };
                 let mut data = Vec::new();
-                write_utf(&mut data, &channel);
-                if matches!(spot.press, Press::Clear(_)) {
+                if let (Press::Clear(_), Kind::Channels { prefix, .. }) = (spot.press, &group.kind)
+                {
+                    write_utf(&mut data, &format!("{prefix}{channel}"));
                     self.act(around.menu, group, CLEAR, &data);
                     self.act(around.menu, group, LIST, &[1]);
                 } else if self.channel.as_ref() != Some(&channel) {
+                    write_utf(&mut data, &channel);
                     self.channel = Some(channel);
                     self.act(around.menu, group, CHOOSE, &data);
                 } else {
@@ -113,7 +115,7 @@ impl View<'_> {
         let kind = owner(screen, at).and_then(|at| screen.widgets.get(at));
         match kind.map(|group| &group.kind) {
             Some(Kind::Chart(_)) => (self.land.found.len() + 1) as f32 * ROW,
-            Some(Kind::Channels(_)) => self.channels.len() as f32 * CHANNEL + 1.0,
+            Some(Kind::Channels { .. }) => self.channels.len() as f32 * CHANNEL + 1.0,
             _ => 0.0,
         }
     }
@@ -143,12 +145,12 @@ impl View<'_> {
                         self.text(x + ROW, rect[1] + 3.0, &words, true);
                     }
                     if land.only.as_ref() == id {
-                        self.edge(rect);
+                        self.edge(rect, -1.0);
                     }
                     self.take(at, rect, Press::Found(row), &[], None);
                 }
             }
-            Some(Kind::Channels(clear)) => {
+            Some(Kind::Channels { clear, .. }) => {
                 let channels = self.channels;
                 let current = self.channel.map(str::to_owned).or_else(|| self.typed(at));
                 for (row, channel) in channels.iter().enumerate() {
@@ -168,7 +170,7 @@ impl View<'_> {
                     }
                     let rect = [x, y, w, h];
                     if current.as_ref() == Some(&channel.color) {
-                        self.edge(rect);
+                        self.edge(rect, 1.0);
                     }
                     self.take(at, rect, Press::Channel(row), &[], None);
                     if let Some(clear) = clear {
@@ -190,11 +192,11 @@ impl View<'_> {
         Some(super::span_text(field?.1.lines.first()?))
     }
 
-    /// A chosen row's border, around it.
-    fn edge(&mut self, rect: [f32; 4]) {
+    /// A chosen row's border, around it or within.
+    fn edge(&mut self, rect: [f32; 4], width: f32) {
         let border = Picture::Border {
             color: WHITE,
-            width: -1.0,
+            width,
         };
         self.picture(&border, rect, WHOLE, 0.0);
     }

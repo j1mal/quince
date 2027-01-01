@@ -489,9 +489,13 @@ enum Kind {
     Colour,
     /// A prospector's map, with the list of what is on it.
     Chart(finds::Chart),
-    /// An ender link's controls, or in their place the list of channels. This
-    /// is the picture of the button that forgets what one is called.
-    Channels(Option<Picture>),
+    /// An ender link's controls, or in their place the list of channels.
+    Channels {
+        /// The button that forgets what one is called.
+        clear: Option<Picture>,
+        /// What a channel's whole name has before its colour.
+        prefix: String,
+    },
     /// A picture or button that may be hidden.
     Shown {
         button: bool,
@@ -893,7 +897,12 @@ impl Maker<'_> {
                 },
                 "SceneWidget" => Kind::Scene,
                 "ProspectingMapWidget" => Kind::Chart(finds::Chart::new(raw, row)),
-                "AbstractEnderLinkCover$VirtualEntryWidget" => Kind::Channels(picture("clear")),
+                "AbstractEnderLinkCover$VirtualEntryWidget" => Kind::Channels {
+                    clear: picture("clear"),
+                    prefix: (row.get("identifier").and_then(Value::as_str))
+                        .unwrap_or_default()
+                        .to_owned(),
+                },
                 "WidgetGroup" => Kind::Group,
                 "ProgressWidget" => Kind::Progress(picture("progressTexture")),
                 "LabelWidget" => Kind::Label {

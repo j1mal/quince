@@ -751,6 +751,11 @@ final class WidgetTable {
         if (kind(from.getClass()).endsWith("$VirtualEntryWidget")) {
             Class<?> looks = Class.forName("com.gregtechceu.gtceu.api.gui.GuiTextures");
             row.add("clear", value(looks.getField("BUTTON_CLEAR_GRID").get(null), 0));
+            // What a channel's whole name starts with.
+            Object cover = held(from, "cover");
+            java.lang.reflect.Method start = cover.getClass().getDeclaredMethod("identifier");
+            start.setAccessible(true);
+            row.addProperty("identifier", (String) start.invoke(cover));
         }
         if (filters != null) {
             flag(row, "filled", from == held(filters, "filterGroup"));
