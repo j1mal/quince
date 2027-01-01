@@ -258,11 +258,11 @@ impl RecipeViewer {
             self.list_page = 0;
         }
         let area = [x, 0.0, w + 2.0, frame.h];
-        if let Some(hidden) = HIDDEN.as_ref() {
-            if self.hides(frame, hidden, [x, w]) {
-                self.search_field(frame, search);
-                return frame.hovers(search);
-            }
+        if let Some(hidden) = HIDDEN.as_ref()
+            && self.hides(frame, hidden, [x, w])
+        {
+            self.search_field(frame, search);
+            return frame.hovers(search);
         }
 
         let found = self.found.as_ref().map_or(&[][..], |(_, found)| found);
