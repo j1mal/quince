@@ -225,11 +225,15 @@ Not done or not checked:
 ## GregTech Modern
 
 **Screens (2027-01-01):** the machines' and covers' screens open and work (slots, tanks, progress, buttons, lists, side tabs), as does the red icon that says why a machine waits.
-Seen in game: 35 of 38 common machines; the transformer, energy hatch and drum have none. Eight compared with the real client. Only tested in code: typing into fields, the other
-about 690 machines. Missing: the central monitor's screens, rolling of texts too long for their button, the miner's own note. Needs `widgets.json` and `synced.json` in the export.
+Seen in game: 35 of 38 common machines; the transformer, energy hatch and drum have none. Eight compared with the real client. Only tested in code: the other
+about 690 machines. Needs `widgets.json`, `synced.json` and `fluids.json` of the same export.
+Also there since the evening: screens of held items (filters, circuit, magnet, prospector), filters inside covers, selectors, text boxes, the prospector's map with list and
+search, ender links' channels. Tried in game against a local server; most kinds were compared with the real client, not the fluid regulator, the detectors, creative and super
+tanks and the ender fluid link. Open: the computer monitor and the bedrock ore map were never seen, clicking a prospector's map sets no waypoint, texts too long for their
+place are cut instead of rolling, the coloured outline of machines, distribution modes not tried.
 
 **Play (2027-01-01):** placing, cables, power, recipes, covers and hand tools work, seen in game. Not tried: multiblocks, item pipes, joining fluid pipes, electric tools. The tool
-grids haven't been compared with the real client.
+grids match the real client side by side.
 
 Goal 2, worked on by a second Claude session in the worktree `../lanes/d/pomme` (gtceu 7.5.3 alone on Forge 1.20.1, port 25614, reference instance
 `Quince-GTM-reference`). The lead session merges its branches; `../lanes/mail/MERGING.md` says when the second session may.
