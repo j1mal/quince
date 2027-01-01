@@ -135,12 +135,19 @@ final class WidgetTable {
         JsonObject table = new JsonObject();
         table.add("blocks", names);
         if (coverable != null) {
-            // Some covers look for their machine in the world. No block is placed for it.
-            Map<BlockPos, BlockEntity> placed = level.getChunkAt(on.getBlockPos()).getBlockEntities();
-            BlockEntity before = placed.put(on.getBlockPos(), on);
+            // Some covers look for their machine in the world. It is only written there, high up, for as long as this
+            // takes: nothing around it is told and nothing is saved.
+            BlockPos at = on.getBlockPos();
+            net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkAt(at);
+            net.minecraft.world.level.chunk.LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(at.getY()));
+            Map<BlockPos, BlockEntity> placed = chunk.getBlockEntities();
+            BlockEntity before = placed.put(at, on);
+            net.minecraft.world.level.block.state.BlockState was =
+                    section.setBlockState(at.getX() & 15, at.getY() & 15, at.getZ() & 15, on.getBlockState(), false);
             try {
                 table.add("covers", covers(coverable, player, menu));
             } finally {
+                section.setBlockState(at.getX() & 15, at.getY() & 15, at.getZ() & 15, was, false);
                 if (before == null) {
                     placed.remove(on.getBlockPos());
                 } else {
