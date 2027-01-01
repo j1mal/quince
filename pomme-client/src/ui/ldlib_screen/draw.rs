@@ -19,7 +19,7 @@ use crate::ui::container::{
     push_cursor_stack,
 };
 use crate::ui::recorded_screen::Around;
-use crate::ui::text::{TextSpan, argb32, format_component_spans, span_text};
+use crate::ui::text::{TextSpan, argb32, font_spans, format_component_spans, span_text};
 use crate::ui::text_edit::{SystemClipboard, TextFieldState};
 use crate::world::block::model::Direction;
 
@@ -1131,7 +1131,8 @@ impl View<'_> {
         let width = |line: &[TextSpan]| (around.spans_width)(line, FONT_SIZE);
         lines
             .iter()
-            .flat_map(|line| crate::ui::chat::wrap_spans(line, limit, &width))
+            // A formatting code has no width, and ends with its own piece.
+            .flat_map(|line| crate::ui::chat::wrap_spans(&font_spans(line), limit, &width))
             .collect()
     }
 

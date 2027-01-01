@@ -46,6 +46,9 @@ pub fn take(game: &mut GameState, selected: u8, message: Message) -> Taken {
             };
             if let (ContainerScreen::Ldlib(screen), Some(state)) = (open.screen, &mut open.ldlib) {
                 state.update(screen, &data);
+                if let Some(next) = state.next.take() {
+                    reform(&mut open.screen, &mut open.slots, next);
+                }
                 if let (Some(count), ItemStack::Present(held)) =
                     (state.cursor_count.take(), &mut game.cursor_item)
                 {
@@ -100,7 +103,15 @@ pub fn take(game: &mut GameState, selected: u8, message: Message) -> Taken {
     }
 }
 
+/// Goes on with the same screen in another form, whose slots may be more.
+fn reform(screen: &mut ContainerScreen, slots: &mut Vec<ItemStack>, next: &'static Screen) {
+    let count = next.menu().slot_count().max(slots.len());
+    slots.resize(count, ItemStack::Empty);
+    *screen = ContainerScreen::Ldlib(next);
+}
+
 fn open(menu: i32, screen: &'static Screen, data: &[u8]) -> OpenContainer {
+    let (screen, state) = State::opened(screen, data);
     OpenContainer {
         id: menu,
         title: String::new(),
@@ -115,7 +126,7 @@ fn open(menu: i32, screen: &'static Screen, data: &[u8]) -> OpenContainer {
         stonecutter: None,
         merchant: None,
         recorded: Default::default(),
-        ldlib: Some(State::new(screen, data)),
+        ldlib: Some(state),
         state_id: 0,
     }
 }
@@ -356,7 +367,11 @@ pub fn build(
     let result = ldlib_screen::build(
         elements, size, cursor, input, screen, state, around, slots, held, drag, last_click,
     );
-    if let Some(next) = state.turned(screen) {
+    state.watch_filter(screen, slots);
+    if let Some(next) = state.next.take() {
+        reform(&mut open.screen, slots, next);
+        *drag = None;
+    } else if let Some(next) = state.turned(screen) {
         // The player's own slots stay; the server fills the others anew.
         let (old, new) = (screen.menu(), next.menu());
         slots.resize(new.slot_count(), ItemStack::Empty);

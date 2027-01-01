@@ -367,6 +367,11 @@ impl RecordedScreen {
         crate::player::inventory::menu_slot_for_inventory_index(inventory.try_into().ok()?)
     }
 
+    /// The player inventory's index that menu slot `index` shows.
+    pub fn inventory_of(&self, index: usize) -> Option<usize> {
+        self.slots.get(index)?.inventory
+    }
+
     /// The menu slot showing the player inventory's `index`.
     pub fn slot_of_inventory(&self, index: usize) -> Option<usize> {
         self.slots

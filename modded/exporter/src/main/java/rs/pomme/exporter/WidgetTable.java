@@ -7,6 +7,7 @@ import com.mojang.authlib.GameProfile;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -61,6 +62,10 @@ final class WidgetTable {
     private Class<?> widget;
     private Class<?> group;
     private Class<?> picture;
+    /** The handler of the filter in what is being read. */
+    private Object filters;
+    /** The machine that is being read. */
+    private ItemStack pictured;
 
     WidgetTable(ServerLevel level, Consumer<String> warn) {
         this.level = level;
@@ -86,6 +91,7 @@ final class WidgetTable {
         JsonObject names = new JsonObject();
         // Any machine will do for covers, but one that stores energy is best: a detector's screen asks for it.
         Object coverable = null;
+        BlockEntity on = null;
         boolean powered = false;
         for (Export.BlockEntry entry : blocks) {
             if (!(entry.block() instanceof EntityBlock maker)) {
@@ -101,25 +107,42 @@ final class WidgetTable {
                 if (!screened.isInstance(machine)) {
                     continue;
                 }
+                pictured = new ItemStack(entry.block());
                 Object screen = screened.getMethod("createUI", Player.class).invoke(machine, player);
                 if (screen == null) {
                     continue;
                 }
-                names.addProperty(entry.name(), screen(screen, player, menu, entry.name()));
+                names.addProperty(entry.name(), filtered(machine, screen, player, menu, entry.name(),
+                        () -> screened.getMethod("createUI", Player.class).invoke(machine, player)));
                 if (coverable == null || !powered) {
                     Object covers = machine.getClass().getMethod("getCoverContainer").invoke(machine);
                     powered = powered(made);
-                    coverable = coverable == null || powered ? covers : coverable;
+                    if (coverable == null || powered) {
+                        coverable = covers;
+                        on = made;
+                    }
                 }
             } catch (Throwable e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
                 warn.accept(entry.name() + ": screen: " + cause + at(cause));
             }
         }
+        pictured = null;
         JsonObject table = new JsonObject();
         table.add("blocks", names);
         if (coverable != null) {
-            table.add("covers", covers(coverable, player, menu));
+            // Some covers look for their machine in the world. No block is placed for it.
+            Map<BlockPos, BlockEntity> placed = level.getChunkAt(on.getBlockPos()).getBlockEntities();
+            BlockEntity before = placed.put(on.getBlockPos(), on);
+            try {
+                table.add("covers", covers(coverable, player, menu));
+            } finally {
+                if (before == null) {
+                    placed.remove(on.getBlockPos());
+                } else {
+                    placed.put(on.getBlockPos(), before);
+                }
+            }
         }
         table.add("items", items(player, menu));
         JsonObject usual = usual(trees.keySet());
@@ -144,8 +167,148 @@ final class WidgetTable {
         return table;
     }
 
-    /** The screen, laid out as when it opens, as its number in the table. */
-    private int screen(Object screen, Player player, Class<?> menu, String name) throws ReflectiveOperationException {
+    private interface Maker {
+        Object make() throws ReflectiveOperationException;
+    }
+
+    /**
+     * The screen of a machine or cover, and with it the same with each filter that fits in it: a filter brings its own
+     * controls.
+     */
+    private int filtered(Object owner, Object screen, Player player, Class<?> menu, String name, Maker maker)
+            throws ReflectiveOperationException {
+        Object handler = null;
+        for (Class<?> at = owner.getClass(); at != null && handler == null; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                if (field.getType().getSimpleName().equals("FilterHandler")) {
+                    handler = read(field, owner);
+                }
+            }
+        }
+        if (handler == null) {
+            return screen(screen, player, menu, name, null);
+        }
+        filters = handler;
+        try {
+            JsonArray with = new JsonArray();
+            Object slot = slotOf(handler);
+            java.lang.reflect.Method put = slot.getClass().getMethod("setStackInSlot", int.class, ItemStack.class);
+            java.lang.reflect.Method fits = null;
+            java.lang.reflect.Method changed = null;
+            for (Class<?> at = handler.getClass(); at != null; at = at.getSuperclass()) {
+                for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+                    fits = method.getName().equals("canInsertFilterItem") ? method : fits;
+                    changed = method.getName().equals("updateFilter") ? method : changed;
+                }
+            }
+            if (fits == null || changed == null) {
+                warn.accept(name + ": filters: unknown");
+                return screen(screen, player, menu, name, null);
+            }
+            fits.setAccessible(true);
+            changed.setAccessible(true);
+            for (net.minecraft.world.item.Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+                ItemStack stack = item.getDefaultInstance();
+                if (!(boolean) fits.invoke(handler, stack)) {
+                    continue;
+                }
+                try {
+                    put.invoke(slot, 0, stack);
+                    changed.invoke(handler);
+                    with.add(screen(maker.make(), player, menu, name, null));
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    warn.accept(name + ": with " + item + ": " + cause + at(cause));
+                }
+            }
+            put.invoke(slot, 0, ItemStack.EMPTY);
+            changed.invoke(handler);
+            int plain = screen(maker.make(), player, menu, name, null);
+            // One that isn't on this screen changes nothing.
+            return with.contains(new com.google.gson.JsonPrimitive(plain)) ? plain : screen(maker.make(), player, menu, name, with);
+        } finally {
+            filters = null;
+        }
+    }
+
+    /** Where a filter goes, as its handler alone knows it. */
+    private static Object slotOf(Object handler) throws ReflectiveOperationException {
+        for (Class<?> at = handler.getClass(); at != null; at = at.getSuperclass()) {
+            for (java.lang.reflect.Method method : at.getDeclaredMethods()) {
+                if (method.getName().equals("getFilterSlot") && method.getParameterCount() == 0) {
+                    method.setAccessible(true);
+                    return method.invoke(handler);
+                }
+            }
+        }
+        throw new NoSuchMethodException("getFilterSlot");
+    }
+
+    /** What is different while a selector shows each of its values: widgets, by the children that lead to them. */
+    private void choices(Object from, JsonObject row, Object main) throws ReflectiveOperationException {
+        if (held(from, "values") instanceof List<?> values && held(from, "onChanged") != null && values.size() <= 64
+                && held(from, "selected") instanceof Integer now && now >= 0 && now < values.size()) {
+            java.lang.reflect.Method choose = null;
+            for (java.lang.reflect.Method method : from.getClass().getMethods()) {
+                choose = method.getName().equals("setSelected") && method.getParameterCount() == 1 ? method : choose;
+            }
+            if (choose != null) {
+                List<Map<JsonArray, Boolean>> seen = new ArrayList<>();
+                try {
+                    for (Object value : values) {
+                        choose.invoke(from, value);
+                        Map<JsonArray, Boolean> all = new LinkedHashMap<>();
+                        seen(main, new JsonArray(), all);
+                        seen.add(all);
+                    }
+                } finally {
+                    choose.invoke(from, values.get(now));
+                }
+                JsonArray shows = new JsonArray();
+                boolean any = false;
+                for (Map<JsonArray, Boolean> all : seen) {
+                    JsonObject one = new JsonObject();
+                    for (String name : List.of("show", "hide")) {
+                        JsonArray paths = new JsonArray();
+                        all.forEach((path, visible) -> {
+                            boolean changes = seen.stream().anyMatch(other -> !visible.equals(other.get(path)));
+                            if (changes && visible == name.equals("show")) {
+                                paths.add(path);
+                            }
+                        });
+                        any |= !paths.isEmpty();
+                        one.add(name, paths);
+                    }
+                    shows.add(one);
+                }
+                if (any) {
+                    row.add("shows", shows);
+                }
+            }
+        }
+        if (group.isInstance(from) && row.has("children")) {
+            List<?> inside = (List<?>) group.getField("widgets").get(from);
+            JsonArray rows = row.getAsJsonArray("children");
+            for (int i = 0; i < inside.size() && i < rows.size(); i++) {
+                choices(inside.get(i), rows.get(i).getAsJsonObject(), main);
+            }
+        }
+    }
+
+    private void seen(Object from, JsonArray path, Map<JsonArray, Boolean> all) throws ReflectiveOperationException {
+        all.put(path, (boolean) widget.getMethod("isVisible").invoke(from));
+        if (group.isInstance(from) && path.size() < DEPTH) {
+            int number = 0;
+            for (Object child : (List<?>) group.getField("widgets").get(from)) {
+                JsonArray below = path.deepCopy();
+                below.add(number++);
+                seen(child, below, all);
+            }
+        }
+    }
+
+    /** The screen, laid out as when it opens, as its number in the table. `with` are the same with a filter in it. */
+    private int screen(Object screen, Player player, Class<?> menu, String name, JsonArray with) throws ReflectiveOperationException {
         texts.clear();
         backs.clear();
         outputs.clear();
@@ -156,7 +319,17 @@ final class WidgetTable {
         row.addProperty("width", (int) screen.getClass().getMethod("getWidth").invoke(screen));
         row.addProperty("height", (int) screen.getClass().getMethod("getHeight").invoke(screen));
         Object main = screen.getClass().getField("mainGroup").get(screen);
-        row.add("root", widget(main, 0));
+        JsonObject root = widget(main, 0);
+        try {
+            choices(main, root, main);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            warn.accept(name + ": choices: " + cause + at(cause));
+        }
+        row.add("root", root);
+        if (with != null && !with.isEmpty()) {
+            row.add("with", with);
+        }
         JsonArray pages = pages(main, name);
         if (!pages.isEmpty()) {
             row.add("pages", pages);
@@ -198,7 +371,8 @@ final class WidgetTable {
                         item.set(cover, own);
                     }
                     Object screen = screened.getMethod("createUI", Player.class).invoke(cover, player);
-                    names.addProperty(name, screen(screen, player, menu, name));
+                    names.addProperty(name, filtered(cover, screen, player, menu, name,
+                            () -> screened.getMethod("createUI", Player.class).invoke(cover, player)));
                 } catch (Throwable e) {
                     Throwable cause = e.getCause() == null ? e : e.getCause();
                     warn.accept(name + ": screen: " + cause + at(cause));
@@ -231,7 +405,7 @@ final class WidgetTable {
                     Object screen = screened.getMethod("createUI", Player.class, holder).invoke(item, player, held);
                     Object main = screen == null ? null : screen.getClass().getField("mainGroup").get(screen);
                     if (main != null && !((List<?>) group.getField("widgets").get(main)).isEmpty()) {
-                        names.addProperty(name, screen(screen, player, menu, name));
+                        names.addProperty(name, screen(screen, player, menu, name, null));
                     }
                 } catch (Throwable e) {
                     Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -426,13 +600,47 @@ final class WidgetTable {
             }
         }
         fancy(row, from);
+        if (filters != null) {
+            flag(row, "filled", from == held(filters, "filterGroup"));
+            Object goes = slotOf(filters);
+            flag(row, "filter", goes == held(from, "itemHandler") || goes == held(held(from, "slotReference"), "itemHandler"));
+        }
         if (group.isInstance(from) && depth < DEPTH) {
             JsonArray children = new JsonArray();
             for (Object child : (List<?>) group.getField("widgets").get(from)) {
                 children.add(widget(child, depth + 1));
             }
+            if (children.isEmpty()) {
+                portrait(from, children);
+            }
             row.add("children", children);
         }
+        return row;
+    }
+
+    /** The picture that a client adds to the page of a machine without controls: itself, and its shadow. */
+    private void portrait(Object from, JsonArray children) throws ReflectiveOperationException {
+        Object size = widget.getMethod("getSize").invoke(from);
+        if (pictured == null || number(size, "width") != 100 || number(size, "height") != 100) {
+            return;
+        }
+        Object shadow = Class.forName("com.gregtechceu.gtceu.api.gui.GuiTextures").getField("SCENE").get(null);
+        Object item = Class.forName(GUI + "texture.ItemStackTexture").getConstructor(ItemStack[].class)
+                .newInstance((Object) new ItemStack[] {pictured});
+        children.add(drawn(shadow, 26, 60, 48, 16));
+        children.add(drawn(item, 27, 27, 46, 46));
+    }
+
+    private JsonObject drawn(Object shown, int... place) {
+        JsonObject row = new JsonObject();
+        row.addProperty("class", "ImageWidget");
+        JsonArray rect = new JsonArray();
+        for (int side : place) {
+            rect.add(side);
+        }
+        row.add("rect", rect);
+        row.addProperty("client", true);
+        row.add("backgroundTexture", value(shown, 0));
         return row;
     }
 

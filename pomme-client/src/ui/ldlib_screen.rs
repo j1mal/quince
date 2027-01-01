@@ -5,6 +5,7 @@
 //! puts the two on the screen.
 
 mod draw;
+mod filled;
 mod fluids;
 pub mod scene;
 mod wire;
@@ -33,6 +34,8 @@ const MAX_SLOTS: usize = 2048;
 /// The deepest a picture may be made of others.
 const MAX_LAYERS: usize = 8;
 /// The most images the screens may use.
+/// The most filters that fit in one screen.
+const MAX_FILTERS: usize = 16;
 const MAX_IMAGES: usize = 4096;
 /// The longest text typed into a field.
 const MAX_TYPED: usize = 256;
@@ -71,6 +74,9 @@ struct RawScreen {
     /// The same behind each side tab.
     #[serde(default)]
     pages: Vec<Value>,
+    /// The places of the same with each filter that fits in it.
+    #[serde(default)]
+    with: Vec<usize>,
 }
 
 static RAW: LazyLock<Raw> = LazyLock::new(|| {
@@ -119,6 +125,11 @@ fn opening(places: &HashMap<String, usize>, name: &str) -> Option<&'static Scree
     screen
 }
 
+/// Keeps what is made once.
+fn kept(screen: Screen) -> &'static Screen {
+    Box::leak(Box::new(screen))
+}
+
 /// A page of a screen: the first, or the one behind a tab. Each is made once
 /// and kept.
 fn page(place: usize, page: usize) -> Option<&'static Screen> {
@@ -132,7 +143,10 @@ fn page(place: usize, page: usize) -> Option<&'static Screen> {
     *MADE.lock().entry((place, page)).or_insert_with(|| {
         let mut screen = Screen::new(&RAW, root)?;
         (screen.place, screen.page) = (place, page);
-        Some(&*Box::leak(Box::new(screen)))
+        if page == 0 {
+            screen.with = raw.with.len().min(MAX_FILTERS);
+        }
+        Some(kept(screen))
     })
 }
 
@@ -231,6 +245,12 @@ fn color(row: &Map<String, Value>, name: &str) -> [f32; 4] {
     row.get(name)
         .and_then(Value::as_i64)
         .map_or(WHITE, |color| argb32(color as u32))
+}
+
+/// The colour of a text. The font draws one that is all but clear as solid.
+fn text_color(row: &Map<String, Value>, name: &str) -> [f32; 4] {
+    let [r, g, b, a] = color(row, name);
+    [r, g, b, if a < 4.0 / 255.0 { 1.0 } else { a }]
 }
 
 fn truth(row: &Map<String, Value>, name: &str) -> bool {
@@ -500,6 +520,8 @@ struct Widget {
     inactive: bool,
     /// The server knows nothing of it.
     client: bool,
+    /// For each value of a selector, the widgets it shows and hides.
+    shows: Vec<[Vec<usize>; 2]>,
 }
 
 pub struct Screen {
@@ -509,6 +531,10 @@ pub struct Screen {
     size: [f32; 2],
     /// The first is the root.
     widgets: Vec<Widget>,
+    /// How many filters fit in it, and how it is with one.
+    with: usize,
+    form: filled::Form,
+    filled: Option<filled::Filled>,
     /// The menu as the shared code for clicks on slots knows it.
     menu: RecordedScreen,
 }
@@ -562,13 +588,28 @@ impl Screen {
     }
 
     fn new(raw: &Raw, root: &Value) -> Option<Self> {
+        // Screens that differ elsewhere may share their first page.
+        let root = match root.as_u64() {
+            Some(group) => raw.groups.get(usize::try_from(group).ok()?)?,
+            None => root,
+        };
         let mut maker = Maker {
             raw,
             widgets: Vec::new(),
             slots: Vec::new(),
+            filled: None,
+            filter: None,
+            shows: Vec::new(),
         };
         maker.add(root, &[])?;
-        let Maker { widgets, slots, .. } = maker;
+        maker.choices();
+        let Maker {
+            widgets,
+            slots,
+            filled,
+            filter,
+            ..
+        } = maker;
         // GregTech's frame sizes the window after itself.
         let inner = widgets.first()?.children.first();
         let framed = inner.and_then(|&at| widgets.get(at)).filter(|_| {
@@ -581,6 +622,9 @@ impl Screen {
             place: 0,
             page: 0,
             size: [w, h],
+            with: 0,
+            form: filled::Form::default(),
+            filled: filled.map(|(group, end)| filled::Filled { group, end, filter }),
             menu: RecordedScreen::of_slots(w, h, slots),
             widgets,
         })
@@ -601,6 +645,12 @@ struct Maker<'a> {
     widgets: Vec<Widget>,
     /// By menu slot, whether there is one, and its player inventory index.
     slots: Vec<Option<Option<usize>>>,
+    /// The group with a filter's controls and the end of what is in it, and
+    /// the menu slot of the filter.
+    filled: Option<(usize, usize)>,
+    filter: Option<usize>,
+    /// The selectors that show and hide others, with the rows that say so.
+    shows: Vec<(usize, Value)>,
 }
 
 impl Maker<'_> {
@@ -630,6 +680,9 @@ impl Maker<'_> {
             let place = place.and_then(|place| usize::try_from(place).ok());
             let player = truth(&whole, "isPlayerContainer");
             self.slots[number] = Some(place.filter(|&place| player && place < 36));
+            if truth(&whole, "filter") {
+                self.filter = Some(number);
+            }
         }
         let widget = Widget {
             kind,
@@ -648,6 +701,7 @@ impl Maker<'_> {
             hidden: truth(&whole, "hidden"),
             inactive: truth(&whole, "inactive"),
             client: truth(&whole, "client"),
+            shows: Vec::new(),
         };
         let place = self.widgets.len();
         self.widgets.push(widget);
@@ -659,7 +713,39 @@ impl Maker<'_> {
             let child = self.add(raw_child(self.raw, row, at)?, &below)?;
             self.widgets[place].children.push(child);
         }
+        if truth(&whole, "filled") {
+            self.filled = Some((place, self.widgets.len()));
+        }
+        if let (Some(shows), Some(&button)) =
+            (whole.get("shows"), self.widgets[place].children.first())
+        {
+            self.shows.push((button, shows.clone()));
+        }
         Some(place)
+    }
+
+    /// Finds the widgets that each selector shows and hides. Its button is what
+    /// says which value is chosen.
+    fn choices(&mut self) {
+        let places: HashMap<&[u32], usize> = (self.widgets.iter().enumerate())
+            .map(|(at, widget)| (widget.path.as_slice(), at))
+            .collect();
+        let found = self.shows.iter().filter_map(|(button, rows)| {
+            let named = |row: &Value, name: &str| {
+                let paths = row.get(name).and_then(Value::as_array);
+                let paths = paths.into_iter().flatten().filter_map(|path| {
+                    let path: Vec<u32> = serde_json::from_value(path.clone()).ok()?;
+                    places.get(path.as_slice()).copied()
+                });
+                paths.collect::<Vec<_>>()
+            };
+            let rows = rows.as_array()?.iter();
+            let rows = rows.map(|row| [named(row, "show"), named(row, "hide")]);
+            Some((*button, rows.collect::<Vec<_>>()))
+        });
+        for (button, shows) in found.collect::<Vec<_>>() {
+            self.widgets[button].shows = shows;
+        }
     }
 
     /// The words of the only picture in a group, as the mod names them.
@@ -702,7 +788,7 @@ impl Maker<'_> {
                 "WidgetGroup" => Kind::Group,
                 "ProgressWidget" => Kind::Progress(picture("progressTexture")),
                 "LabelWidget" => Kind::Label {
-                    color: color(row, "color"),
+                    color: text_color(row, "color"),
                     shadow: truth(row, "dropShadow"),
                 },
                 "ComponentPanelWidget" => Kind::Lines {
@@ -711,7 +797,7 @@ impl Maker<'_> {
                     centred: truth(row, "isCenter"),
                 },
                 "TextFieldWidget" => Kind::Field {
-                    color: color(row, "textColor"),
+                    color: text_color(row, "textColor"),
                     bordered: truth(row, "isBordered"),
                     length: (row.get("maxStringLength").and_then(Value::as_u64))
                         .map_or(MAX_TYPED, |length| MAX_TYPED.min(length as usize)),

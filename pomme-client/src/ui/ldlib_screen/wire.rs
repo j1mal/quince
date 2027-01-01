@@ -133,6 +133,10 @@ pub struct State {
     pub pressed: bool,
     /// The page to turn to, and those that led here.
     pub(super) turn: Option<usize>,
+    /// The screen in another form, which this is the state of already.
+    pub next: Option<&'static Screen>,
+    /// The filter whose controls are shown was in its slot.
+    pub(super) filter_seen: bool,
     pub(super) before: Vec<usize>,
     /// The side button that is folded out.
     pub(super) open: Option<usize>,
@@ -165,7 +169,7 @@ impl State {
         state
     }
 
-    fn empty(screen: &Screen) -> Self {
+    pub(super) fn empty(screen: &Screen) -> Self {
         let shows = screen.widgets.iter().map(|widget| Shows {
             hidden: widget.hidden,
             ..Shows::default()
@@ -176,6 +180,8 @@ impl State {
             outbox: Vec::new(),
             pressed: false,
             turn: None,
+            next: None,
+            filter_seen: false,
             before: Vec::new(),
             open: None,
             scrolled: HashMap::new(),
@@ -222,7 +228,19 @@ impl State {
         self.turn = Some(to);
     }
 
-    fn first(&mut self, screen: &Screen, at: usize, data: &mut Reader) -> Option<()> {
+    /// Shows and hides what goes with the value that a selector's button has.
+    fn choose(&mut self, widget: &Widget, value: u32) {
+        let shows = widget.shows.get(value as usize);
+        for (hidden, places) in [false, true].into_iter().zip(shows.into_iter().flatten()) {
+            for &at in places {
+                if let Some(shows) = self.shows.get_mut(at) {
+                    shows.hidden = hidden;
+                }
+            }
+        }
+    }
+
+    pub(super) fn first(&mut self, screen: &Screen, at: usize, data: &mut Reader) -> Option<()> {
         let widget = screen.widgets.get(at)?;
         // It says nothing for its children.
         if matches!(widget.kind, Kind::Modes) {
@@ -246,15 +264,21 @@ impl State {
             Kind::Lines { .. } => shows.lines = components(data)?,
             Kind::Field { color, .. } => shows.lines = plain(data, *color)?,
             Kind::NamedGroup | Kind::Selector => shows.lines = plain(data, argb32(u32::MAX))?,
-            Kind::CountedGroup => shows.chosen = data.i32().ok()?.try_into().unwrap_or(0),
+            Kind::CountedGroup => {
+                shows.chosen = data.i32().ok()?.try_into().ok()?;
+            }
             Kind::Tank { .. } => {
                 if data.bool().ok()? {
                     shows.capacity = data.varlong().ok()?;
                     shows.fluid = fluid(data)?;
                 }
             }
-            Kind::Switch { .. } => shows.on = data.bool().ok()?,
-            Kind::Cycle => shows.chosen = data.varint().ok()?,
+            Kind::Switch { .. } => shows.on = flag(data)?,
+            Kind::Cycle => {
+                let value = data.varint().ok()?;
+                shows.chosen = value;
+                self.choose(widget, value);
+            }
             Kind::Shown { .. } => shows.hidden = !data.bool().ok()?,
             Kind::Side(side) if side.states.is_some() => shows.on = data.bool().ok()?,
             Kind::Unknown => return None,
@@ -279,12 +303,21 @@ impl State {
             if !matches!(about, CHILD | NEW_CHILD) || !widget.is_group() {
                 break (widget, about);
             }
-            let child = data.varint().ok()? as usize;
-            at = *widget.children.get(child)?;
-            // A page that was turned to, a part at a time.
+            let number = data.varint().ok()? as usize;
+            let child = widget.children.get(number).copied();
+            // A page that was turned to, a part at a time, or a filter.
             if about == NEW_CHILD {
-                return self.first(screen, at, &mut data);
+                let rest = data.bytes(data.remaining()).ok()?;
+                let mut own = self.moved(screen, screen);
+                let mut data = Reader::new(rest);
+                let read = child.and_then(|child| own.first(screen, child, &mut data));
+                if read.is_some() && data.remaining() == 0 {
+                    return self.first(screen, child?, &mut Reader::new(rest));
+                }
+                let filled = self.refill(screen, at, number, rest);
+                return filled.or_else(|| self.first(screen, child?, &mut Reader::new(rest)));
             }
+            at = child?;
         };
         let shows = self.shows.get_mut(at)?;
         match (&widget.kind, about) {
@@ -309,7 +342,11 @@ impl State {
             }
             (Kind::Tank { .. }, 4) => self.cursor_count = Some(data.var_i32().ok()?),
             (Kind::Switch { .. }, 2) => shows.on = data.bool().ok()?,
-            (Kind::Cycle, 1) => shows.chosen = data.varint().ok()?,
+            (Kind::Cycle, 1) => {
+                let value = data.varint().ok()?;
+                shows.chosen = value;
+                self.choose(widget, value);
+            }
             (Kind::Shown { .. }, 1) => shows.hidden = !data.bool().ok()?,
             (Kind::Side(side), 0) if side.states.is_some() && data.varint().ok()? == 0 => {
                 shows.on = data.bool().ok()?;
@@ -365,6 +402,15 @@ impl Widget {
                 | Kind::Side(_)
                 | Kind::Scene
         )
+    }
+}
+
+/// A switch's state. Anything else means that the message isn't about it.
+fn flag(data: &mut Reader) -> Option<bool> {
+    match data.u8().ok()? {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
     }
 }
 
