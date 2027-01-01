@@ -39,6 +39,7 @@ use crate::world::block::{BlockStateData, BlockStateTable, particles};
 use crate::world::chunk::ChunkStore;
 
 pub mod dig_speed;
+pub mod held;
 mod modded;
 mod place_entity;
 use place_entity::{
@@ -133,6 +134,7 @@ pub struct HandItem<'a> {
     pub worn: Worn<'a>,
     /// Vanilla `Player.getProjectile`: whether the hand's weapon finds ammo.
     pub projectile: bool,
+    pub enchanted: held::Enchanted,
 }
 
 /// What a hand's swappable equippable would swap with, vanilla
@@ -282,6 +284,10 @@ pub struct InteractionState {
     miss_time: u32,
     use_delay: u32,
     using_item: Option<ActiveUse>,
+    /// The hand that just let go of a drawn trident, for `app::riptide`.
+    pub thrown_trident: Option<InteractionHand>,
+    /// `Gui.scopeScale`.
+    pub scope_scale: f32,
     swinging: bool,
     swinging_arm: InteractionHand,
     swing_time: i32,
@@ -328,6 +334,8 @@ impl InteractionState {
             miss_time: 0,
             use_delay: 0,
             using_item: None,
+            thrown_trident: None,
+            scope_scale: 0.5,
             swinging: false,
             swinging_arm: InteractionHand::MainHand,
             swing_time: 0,
@@ -657,6 +665,9 @@ impl InteractionState {
         let mut instant_attack = false;
         if self.using_item.is_some() {
             if !input.performing_action(input::Action::Use) {
+                if let Some(active) = &self.using_item {
+                    held::released(active.kind, audio, eye_pos);
+                }
                 self.release_using_item(sender);
             }
         } else {
@@ -1409,6 +1420,9 @@ impl InteractionState {
         if let Some(result) = modded::hold(self, hand, stack, creative || held.projectile) {
             return result;
         }
+        if let Some(result) = held::hold(self, hand, stack, &held, creative, audio, eye_pos) {
+            return result;
+        }
 
         let Some(consumable) = stack.component::<Consumable>() else {
             if let Some(block) = block_use(hand, stack) {
@@ -1605,7 +1619,13 @@ impl InteractionState {
             Direction::Down,
             0,
         );
-        self.using_item = None;
+        let active = self.using_item.take();
+        self.thrown_trident = active
+            .filter(|active| {
+                active.kind == ItemKind::Trident
+                    && active.ticks_using() >= crate::app::riptide::DRAW_TICKS
+            })
+            .map(|active| active.hand);
     }
 
     /// Client `LivingEntity.completeUsingItem` (entity event 9) →
@@ -1685,15 +1705,19 @@ impl InteractionState {
         if active.hand != hand || active.remaining <= 0 {
             return None;
         }
+        let time_held = active.duration as f32 - (active.remaining as f32 - partial_tick + 1.0);
         match active.anim {
             ItemUseAnimation::Eat | ItemUseAnimation::Drink => Some(UseAnim::Eat(EatAnim {
                 curr_usage_time: active.remaining as f32 - partial_tick + 1.0,
                 duration: active.duration as f32,
             })),
             ItemUseAnimation::Block => Some(UseAnim::Block),
-            ItemUseAnimation::Bow => Some(UseAnim::Bow {
-                time_held: active.duration as f32 - (active.remaining as f32 - partial_tick + 1.0),
+            ItemUseAnimation::Bow => Some(UseAnim::Bow { time_held }),
+            ItemUseAnimation::Crossbow => Some(UseAnim::Crossbow {
+                time_held,
+                power: held::crossbow_pull(time_held, active.duration),
             }),
+            ItemUseAnimation::Trident => Some(UseAnim::Trident { time_held }),
             _ => None,
         }
     }
@@ -1704,6 +1728,12 @@ impl InteractionState {
         let active = self.using_item.as_ref()?;
         let hand = usize::from(active.hand != InteractionHand::MainHand);
         Some((hand, active.ticks_using() as f32 + partial_tick))
+    }
+
+    /// `Player.isScoping`.
+    pub fn scoping(&self) -> bool {
+        let active = self.using_item.as_ref();
+        active.is_some_and(|active| active.kind == ItemKind::Spyglass)
     }
 
     /// How long a bow has been drawn, which narrows the FOV.
@@ -2119,8 +2149,7 @@ fn same_item_same_components(a: Option<&ItemStackData>, b: Option<&ItemStackData
 /// Vanilla `Item.use` past the consumable and bundle cases: the component
 /// uses, then the `Item` subclasses whose use always succeeds.
 // TODO: the conditional subclass uses (buckets, bottles, eyes of ender, gliding
-// fireworks, items on a stick) and the failures of bows, crossbows, tridents
-// and knowledge books.
+// fireworks, items on a stick) and the failures of knowledge books.
 fn item_use_result(stack: &ItemStackData, worn: Worn) -> UseResult {
     if let Some(equippable) = swappable(stack) {
         return equip_swap_result(&equippable, stack, worn);
@@ -2135,7 +2164,6 @@ fn item_use_result(stack: &ItemStackData, worn: Worn) -> UseResult {
         | "writable_book" | "written_book" | "map" | "knowledge_book" => {
             UseResult::Success { swing: true }
         }
-        "crossbow" | "trident" | "spyglass" | "goat_horn" => UseResult::Success { swing: false },
         _ => UseResult::Pass,
     }
 }

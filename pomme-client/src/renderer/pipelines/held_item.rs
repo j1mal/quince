@@ -55,6 +55,10 @@ pub enum UseAnim {
     Block,
     /// A bow drawn for `time_held` ticks, partial ones included.
     Bow { time_held: f32 },
+    /// A crossbow being loaded, `power` of the way.
+    Crossbow { time_held: f32, power: f32 },
+    /// A trident drawn back to throw.
+    Trident { time_held: f32 },
     /// A block carried in both arms, in this place whatever its own display.
     Carry(Mat4),
     /// Moved like this by a mod's animation, without the swing.
@@ -237,6 +241,12 @@ impl HeldItemPipeline {
                 Some(UseAnim::Bow { time_held }) => {
                     item_arm_matrix(invert) * bow_matrix(time_held, invert)
                 }
+                Some(UseAnim::Crossbow { time_held, power }) => {
+                    item_arm_matrix(invert) * crossbow_matrix(time_held, power, invert)
+                }
+                Some(UseAnim::Trident { time_held }) => {
+                    item_arm_matrix(invert) * trident_matrix(time_held, invert)
+                }
                 Some(UseAnim::Carry(place)) => place,
                 Some(UseAnim::Act(moved)) => moved * first_person_item_matrix(0.0, invert),
                 None => first_person_item_matrix(hand.swing_progress, invert),
@@ -405,16 +415,38 @@ fn default_first_person(has_3d_model: bool, right_arm: bool) -> DisplayTransform
 fn bow_matrix(time_held: f32, invert: f32) -> Mat4 {
     let pull = time_held / 20.0;
     let power = ((pull * pull + pull * 2.0) / 3.0).min(1.0);
+    Mat4::from_translation(Vec3::new(invert * -0.2785682, 0.18344387, 0.15731531))
+        * Mat4::from_rotation_x((-13.935f32).to_radians())
+        * Mat4::from_rotation_y((invert * 35.3f32).to_radians())
+        * pulled_matrix(time_held, power, 0.04, invert)
+}
+
+/// Vanilla's crossbow branch while it is being loaded.
+fn crossbow_matrix(time_held: f32, power: f32, invert: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::new(invert * -0.4785682, -0.094387, 0.05731531))
+        * Mat4::from_rotation_x((-11.935f32).to_radians())
+        * Mat4::from_rotation_y((invert * 65.3f32).to_radians())
+        * pulled_matrix(time_held, power, 0.04, invert)
+}
+
+/// Vanilla `case SPEAR`.
+fn trident_matrix(time_held: f32, invert: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::new(invert * -0.5, 0.7, 0.1))
+        * Mat4::from_rotation_x((-55.0f32).to_radians())
+        * Mat4::from_rotation_y((invert * 35.3f32).to_radians())
+        * pulled_matrix(time_held, (time_held / 10.0).min(1.0), 0.2, invert)
+}
+
+/// What the drawn weapons' poses end with: shaking past a tenth of full power,
+/// pulled in by `reach` and stretched.
+fn pulled_matrix(time_held: f32, power: f32, reach: f32, invert: f32) -> Mat4 {
     let shake = if power > 0.1 {
         ((time_held - 0.1) * 1.3).sin() * (power - 0.1)
     } else {
         0.0
     };
-    Mat4::from_translation(Vec3::new(invert * -0.2785682, 0.18344387, 0.15731531))
-        * Mat4::from_rotation_x((-13.935f32).to_radians())
-        * Mat4::from_rotation_y((invert * 35.3f32).to_radians())
-        * Mat4::from_rotation_z((invert * -9.785f32).to_radians())
-        * Mat4::from_translation(Vec3::new(0.0, shake * 0.004, power * 0.04))
+    Mat4::from_rotation_z((invert * -9.785f32).to_radians())
+        * Mat4::from_translation(Vec3::new(0.0, shake * 0.004, power * reach))
         * Mat4::from_scale(Vec3::new(1.0, 1.0, 1.0 + power * 0.2))
         * Mat4::from_rotation_y((invert * -45.0f32).to_radians())
 }

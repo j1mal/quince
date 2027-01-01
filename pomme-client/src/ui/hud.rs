@@ -605,7 +605,7 @@ pub fn build_underwater_overlay(
 
 /// Vanilla `Hud.extractCameraOverlays`: vignette, equippable camera overlay
 /// (pumpkin), and nether-portal overlay, drawn under the rest of the HUD.
-/// TODO: powder snow, spyglass, nausea overlays; the portal/nausea projection
+/// TODO: the nausea overlay; the portal/nausea projection
 /// spin warp lives in GameRenderer and is also unimplemented.
 pub fn build_camera_overlays(
     elements: &mut Vec<MenuElement>,

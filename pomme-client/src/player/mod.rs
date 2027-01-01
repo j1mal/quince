@@ -365,6 +365,8 @@ pub struct LocalPlayer {
     pub glowing: bool,
     /// The shared fire flag.
     pub on_fire: bool,
+    /// `Entity.getTicksFrozen`.
+    pub frozen_ticks: i32,
     /// The shared invisible flag.
     pub invisible: bool,
     /// The physical SWIMMING pose, chosen by `Player.updatePlayerPose`.
@@ -536,6 +538,7 @@ impl LocalPlayer {
             swimming: false,
             glowing: false,
             on_fire: false,
+            frozen_ticks: 0,
             invisible: false,
             swimming_pose: false,
             fall_flying: false,

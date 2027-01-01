@@ -4224,6 +4224,7 @@ impl AppCore {
                         match (index, &value) {
                             (0, Byte(flags)) => game.player.sync_shared_flags(*flags),
                             (1, Int(air)) => game.player.air_supply = *air,
+                            (7, Int(ticks)) => game.player.frozen_ticks = *ticks,
                             (8, Byte(flags)) => {
                                 game.interaction.sync_using_item_flag(flags & 1 != 0)
                             }
@@ -4911,6 +4912,12 @@ impl AppCore {
         interaction: &crate::player::interaction::InteractionState,
         effect_scale: f32,
     ) {
+        let scoping = interaction.scoping() && renderer.is_first_person();
+        renderer.set_scoping(scoping);
+        if scoping {
+            renderer.update_fov_mod(0.1);
+            return;
+        }
         renderer.update_fov_mod(compute_fov_modifier(
             player,
             interaction.bow_draw_ticks(),
@@ -4940,8 +4947,8 @@ impl AppCore {
         if !game.client_loaded || game.dead {
             Self::update_fov_modifier(renderer, &game.player, &game.interaction, fov_effect_scale);
         }
-        // TODO: lava camera fluid (no eyes_in_lava).
-        renderer.set_fluid_fov_factor(if game.player.eyes_in_water {
+        let in_lava = super::phases::views::in_lava(game, game.player.eye_pos().into());
+        renderer.set_fluid_fov_factor(if game.player.eyes_in_water || in_lava {
             1.0_f32.lerp(0.857_142_87, fov_effect_scale)
         } else {
             1.0
@@ -5199,17 +5206,27 @@ impl AppCore {
                 .filter_map(|stack| stack.as_present()),
             game.block_registry.protocol(),
         );
-        // Only a bow searches for ammo.
+        use pomme_registry::builtin::ItemKind;
+        // `getHeldProjectile`: a crossbow also takes a rocket in the other
+        // hand.
+        let holds = |kind| hand_stacks.iter().flatten().any(|s| s.kind == kind);
+        let loads_rocket = holds(ItemKind::Crossbow) && holds(ItemKind::FireworkRocket);
+        // Only these search for ammo.
         let arrows = hand_stacks.iter().flatten().any(|s| {
-            s.kind == pomme_registry::builtin::ItemKind::Bow
+            matches!(s.kind, ItemKind::Bow | ItemKind::Crossbow)
                 || pomme_item::modded::held_use(s.kind).is_some_and(|held| held.needs_ammo)
         }) && game
             .player
             .inventory
             .has_arrows(game.recipe_book.item_tags());
-        let hands = hand_stacks.map(|stack| crate::player::interaction::HandItem {
+        let hands = hand_stacks.map(|stack| {
+            let enchanted = stack.map(|stack| super::riptide::held(game, stack));
+            (stack, enchanted.unwrap_or_default())
+        });
+        let hands = hands.map(|(stack, enchanted)| crate::player::interaction::HandItem {
             stack,
-            projectile: arrows,
+            projectile: arrows || loads_rocket,
+            enchanted,
             place_block: stack.and_then(|s| {
                 game.block_registry
                     .placeable_block_for_item(&crate::player::inventory::item_resource_name(s.kind))
@@ -5294,6 +5311,7 @@ impl AppCore {
         // The vehicle ticks before its passenger.
         Self::tick_steered_boat(game, connection);
         game.held_kinds = hand_stacks.map(|stack| stack.map(|stack| stack.kind));
+        super::riptide::tick(game, hand_stacks);
         super::mount::tick(game);
         super::mount::tick_modded(game, input, connection);
         super::mount::tick_view(game, input, renderer);
@@ -5804,7 +5822,6 @@ fn compute_fov_modifier(
         let scale = (ticks as f32 / 20.0).min(1.0);
         modifier *= 1.0 - scale * scale * 0.15;
     }
-    // TODO: spyglass scoping.
     1.0_f32.lerp(modifier, effect_scale)
 }
 

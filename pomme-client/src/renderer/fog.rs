@@ -1,7 +1,7 @@
 //! Vanilla `FogRenderer.computeFogColor` for the atmosphere: the colour the
 //! world fogs to, the sky disc fades into at its rim, and the screen clears
 //! to. Colours are vanilla's sRGB values.
-//! TODO: boss darkening, night vision, and the lava and powder snow colours.
+//! TODO: boss darkening and night vision.
 
 use glam::{FloatExt, Vec3};
 

@@ -962,6 +962,32 @@ impl MenuGeometry {
                         7.0,
                     );
                 }
+                MenuElement::ViewFrame {
+                    frame,
+                    rect: [x, y, w, h],
+                    alpha,
+                } => {
+                    let [u0, v0, u1, v1] = match frame {
+                        ViewFrame::Spyglass => self.overlay_uvs.spyglass,
+                        ViewFrame::Frost => self.overlay_uvs.frost,
+                    };
+                    let color = [1.0, 1.0, 1.0, *alpha];
+                    push_quad(
+                        &mut vertices,
+                        *x,
+                        *y,
+                        *w,
+                        *h,
+                        u0,
+                        v0,
+                        u1,
+                        v1,
+                        color,
+                        7.0,
+                        [0.0; 2],
+                        0.0,
+                    );
+                }
                 MenuElement::UnderwaterOverlay {
                     w,
                     h,
@@ -2626,6 +2652,12 @@ pub enum MenuElement {
     PumpkinOverlay {
         w: f32,
         h: f32,
+    },
+    /// A spyglass' tube or frost over the view.
+    ViewFrame {
+        frame: ViewFrame,
+        rect: [f32; 4],
+        alpha: f32,
     },
     /// Full-screen underwater tint, its 4x-tiled UVs scrolled to `(u0, v0)`.
     UnderwaterOverlay {
@@ -5043,10 +5075,12 @@ fn load_overlay_rgba(
 
 /// The full-screen overlays `build_camera_overlay_texture` composes, in
 /// [`OverlayUvs`]' order.
-const CAMERA_OVERLAYS: [ResourceId; 3] = [
+const CAMERA_OVERLAYS: [ResourceId; 5] = [
     resource_id!("minecraft:textures/misc/vignette.png"),
     resource_id!("minecraft:textures/misc/pumpkinblur.png"),
     resource_id!("minecraft:textures/misc/credits_vignette.png"),
+    resource_id!("minecraft:textures/misc/spyglass_scope.png"),
+    resource_id!("minecraft:textures/misc/powder_snow_outline.png"),
 ];
 
 /// Each full-screen overlay's UV rect in the image
@@ -5055,6 +5089,15 @@ struct OverlayUvs {
     vignette: [f32; 4],
     pumpkin: [f32; 4],
     credits_vignette: [f32; 4],
+    spyglass: [f32; 4],
+    frost: [f32; 4],
+}
+
+/// A picture that frames the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewFrame {
+    Spyglass,
+    Frost,
 }
 
 /// Compose the full-screen overlay textures side by side into one
@@ -5067,17 +5110,18 @@ fn build_camera_overlay_texture(resources: &dyn ResourceManager) -> (AtlasImage,
     let mut pixels = vec![0u8; (w * h * 4) as usize];
     let (iw, ih) = (w as f32, h as f32);
     let mut x = 0;
-    let [vignette, pumpkin, credits_vignette] = images.map(|(image, width, height)| {
-        blit_image(&mut pixels, w, &image, width, x, 0, width, height);
-        let uv = [
-            (x as f32 + 0.5) / iw,
-            0.5 / ih,
-            ((x + width) as f32 - 0.5) / iw,
-            (height as f32 - 0.5) / ih,
-        ];
-        x += width;
-        uv
-    });
+    let [vignette, pumpkin, credits_vignette, spyglass, frost] =
+        images.map(|(image, width, height)| {
+            blit_image(&mut pixels, w, &image, width, x, 0, width, height);
+            let uv = [
+                (x as f32 + 0.5) / iw,
+                0.5 / ih,
+                ((x + width) as f32 - 0.5) / iw,
+                (height as f32 - 0.5) / ih,
+            ];
+            x += width;
+            uv
+        });
     (
         AtlasImage {
             pixels,
@@ -5088,6 +5132,8 @@ fn build_camera_overlay_texture(resources: &dyn ResourceManager) -> (AtlasImage,
             vignette,
             pumpkin,
             credits_vignette,
+            spyglass,
+            frost,
         },
     )
 }
