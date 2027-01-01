@@ -171,6 +171,12 @@ pub fn scene(
         }
     }
 
+    for (widget, field, names) in screen.chosen() {
+        if let Some(value) = nbt.and_then(|nbt| synced::own_choice(block, nbt, field, names)) {
+            state.looks.insert(widget, value);
+        }
+    }
+
     let waits = screen.waits().zip(nbt);
     let waits = waits.and_then(|(field, nbt)| synced::waits(block, nbt, field));
     state.waits = waits.map(|lines| {

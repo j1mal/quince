@@ -351,12 +351,21 @@ struct Extra {
     waits: Option<String>,
     /// It shows and sets the machine's programmed circuit.
     circuit: bool,
+    /// The machine's synced field that it goes through the values of, their
+    /// names, and what it shows for each.
+    field: Option<String>,
+    names: Vec<String>,
+    choices: Vec<Extra>,
 }
 
 impl Extra {
     fn new(raw: &Raw, row: &Value) -> Option<Self> {
         let row = row.as_object()?;
         let picture = |name: &str| Picture::at(raw, row.get(name)?, 0);
+        let list = |name: &str| {
+            let list = row.get(name).and_then(Value::as_array);
+            list.into_iter().flatten().take(MAX_CHOICES)
+        };
         Some(Self {
             icon: picture("icon"),
             states: picture("base").and_then(|base| Some([base, picture("pressed")?])),
@@ -365,6 +374,15 @@ impl Extra {
             hidden: truth(row, "hidden"),
             waits: row.get("waits").and_then(Value::as_str).map(str::to_owned),
             circuit: row.get("class").and_then(Value::as_str) == Some("CircuitFancyConfigurator"),
+            field: row.get("field").and_then(Value::as_str).map(str::to_owned),
+            names: list("names")
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect(),
+            // Only a button has them, not what is in one.
+            choices: list("choices")
+                .filter(|choice| choice.get("choices").is_none())
+                .filter_map(|choice| Self::new(raw, choice))
+                .collect(),
         })
     }
 }
@@ -666,6 +684,16 @@ impl Screen {
         all.filter_map(|(at, widget)| {
             let by = widget.by.as_ref()?;
             Some((at, by.field, by.names.as_slice()))
+        })
+    }
+
+    /// The side buttons that go through the values of a field of the machine:
+    /// the widget, the field's name, and its values'.
+    pub fn chosen(&self) -> impl Iterator<Item = (usize, &str, &[String])> {
+        let all = self.widgets.iter().enumerate();
+        all.filter_map(|(at, widget)| match &widget.kind {
+            Kind::Side(side) => Some((at, side.field.as_deref()?, side.names.as_slice())),
+            _ => None,
         })
     }
 
