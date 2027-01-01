@@ -9,6 +9,7 @@ pub mod input;
 mod install;
 pub mod level_load;
 mod mob_particles;
+mod mob_signals;
 pub mod modded_level;
 mod mount;
 pub(crate) mod phantom;

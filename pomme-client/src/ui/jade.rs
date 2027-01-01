@@ -538,9 +538,14 @@ fn points(value: f32, max: f32, kind: Points) -> Line {
         };
         parts.push(Part::Text(vec![span(text, GRAY)]));
     }
+    // Ten to a row.
+    let rows = match max.max(value) > MAX_POINTS {
+        true => 1.0,
+        false => (max.max(value) / 20.0).ceil().max(1.0),
+    };
     Line {
         parts,
-        height: LINE,
+        height: LINE * rows,
     }
 }
 

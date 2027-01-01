@@ -1865,6 +1865,8 @@ mod tests {
             dragon_breath: numbered_frames(),
             gust: numbered_frames(),
             small_gust: numbered_frames(),
+            spark: numbered_frames(),
+            flash: AtlasRegion::UNIT,
         }
     }
 

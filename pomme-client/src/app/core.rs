@@ -4365,7 +4365,12 @@ impl AppCore {
                     self.mob_event(game, id, 4);
                     self.start_fangs_attack(game, id);
                 }
-                NetworkEvent::MobEvent { id, event } => self.mob_event(game, id, event),
+                NetworkEvent::MobEvent { id, event } => {
+                    let camera = renderer.camera_render_position();
+                    let ears = (&self.audio, self.input.selected_slot());
+                    super::mob_signals::heard(ears, game, id, event, camera);
+                    self.mob_event(game, id, event);
+                }
                 NetworkEvent::RavagerRoar { id } => {
                     ravager_roar(game, id, renderer.camera_render_position());
                 }
