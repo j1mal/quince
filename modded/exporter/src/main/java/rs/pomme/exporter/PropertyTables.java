@@ -142,6 +142,16 @@ final class PropertyTables {
         }
     }
 
+    private static final Class<?> GREGTECH_TOOL = gregtechTool();
+
+    private static Class<?> gregtechTool() {
+        try {
+            return Class.forName("com.gregtechceu.gtceu.api.item.IGTTool");
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+
     /** Whether the item's class does something of its own when used. {@code Item}'s only eats. */
     private static boolean startsUse(Item item) throws NoSuchMethodException {
         return item.getClass()
@@ -177,6 +187,13 @@ final class PropertyTables {
         part(name, "durability", row, r -> {
             if (stack.getMaxDamage() > 0) {
                 r.addProperty("max_damage", stack.getMaxDamage());
+            }
+        });
+        part(name, "bars", row, r -> {
+            // GregTech draws its own on its tools.
+            if (GREGTECH_TOOL != null && GREGTECH_TOOL.isInstance(item)) {
+                boolean electric = (boolean) GREGTECH_TOOL.getMethod("isElectric").invoke(item);
+                r.addProperty("tool_bars", electric ? "electric" : "plain");
             }
         });
         part(name, "sneaking", row, r -> {
