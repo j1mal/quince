@@ -10,7 +10,7 @@ use super::block_shape::CollisionContext;
 use super::collision::{
     CollisionWorld, find_supporting_block, no_collision, resolve_collision, state_boxes,
 };
-use super::movement_sound;
+use super::{fluids, movement_sound};
 use crate::app::input::{self, InputState};
 use crate::attribute::AttributeKind;
 use crate::entity::components::Velocity;
@@ -43,7 +43,7 @@ const SPRINT_AIR_ACCELERATION: f32 = 0.025_999_999;
 const SPRINT_HUNGER_THRESHOLD: u32 = 6;
 const JUMP_DELAY_TICKS: u32 = 10;
 // Vanilla `Entity.getFluidJumpThreshold`; always 0.4 for the player.
-const FLUID_JUMP_THRESHOLD: f64 = 0.4;
+const FLUID_JUMP_THRESHOLD: f64 = fluids::JUMP_THRESHOLD;
 // Vanilla `LivingEntity.jumpInLiquid` / `goDownInWater` add/subtract 0.04f.
 const LIQUID_JUMP_ACCELERATION: f32 = 0.04;
 const FLY_TOGGLE_WINDOW: u32 = 7;
@@ -182,10 +182,12 @@ pub fn tick(
 
     // Vanilla `LivingEntity.aiStep`: swim upward when submerged past the jump
     // threshold, otherwise a full jump off the ground or the shallow-fluid
-    // floor. TODO: lava `jumpInLiquid`.
+    // floor.
     if jump_held && player.is_affected_by_fluids() {
         let in_water = player.in_water && player.fluid_height > 0.0;
-        if in_water && (!player.on_ground || player.fluid_height > FLUID_JUMP_THRESHOLD) {
+        if in_water && (!player.on_ground || player.fluid_height > FLUID_JUMP_THRESHOLD)
+            || fluids::rises_in_lava(player)
+        {
             player.velocity.y += f64::from(LIQUID_JUMP_ACCELERATION);
         } else if (player.on_ground || (in_water && player.fluid_height <= FLUID_JUMP_THRESHOLD))
             && player.no_jump_delay == 0
@@ -221,6 +223,7 @@ pub fn tick(
         tags,
         input.performing_action(input::Action::Sneak),
     );
+    fluids::act(player, world, true);
 
     stop_flying_on_ground(player);
 
@@ -282,7 +285,6 @@ fn apply_living_immobility(
 
 /// Vanilla `LivingEntity.travel`: fluid travel only when fluids affect the
 /// player (not while flying).
-// TODO: lava travel.
 #[allow(clippy::too_many_arguments)]
 fn travel(
     player: &mut LocalPlayer,
@@ -297,6 +299,18 @@ fn travel(
 ) {
     if player.in_water && player.is_affected_by_fluids() {
         tick_water(
+            player,
+            input,
+            world,
+            tags,
+            is_passenger,
+            forward,
+            strafe,
+            sin_y_rot,
+            cos_y_rot,
+        );
+    } else if player.in_lava() && player.is_affected_by_fluids() {
+        tick_lava(
             player,
             input,
             world,
@@ -336,8 +350,11 @@ fn travel(
 
 /// `Player.tryToStartFallFlying`.
 fn try_to_start_fall_flying(player: &mut LocalPlayer, is_passenger: bool, selected: u8) -> bool {
-    // TODO: `isInLiquid` is lava too.
-    if !player.fall_flying && player.can_glide(is_passenger, selected) && !player.in_water {
+    if !player.fall_flying
+        && player.can_glide(is_passenger, selected)
+        && !player.in_water
+        && !player.in_lava()
+    {
         player.set_fall_flying(true);
         return true;
     }
@@ -701,10 +718,9 @@ fn tick_land(
     );
 
     let gravity = effective_gravity(player);
-    // TODO: `wasInPowderSnow && canEntityWalkOnPowderSnow` also takes the
-    // impulse.
     if (player.horizontal_collision || input.performing_action(input::Action::Jump))
-        && on_climbable(player, world.chunks, world.block_state_table, tags)
+        && (on_climbable(player, world.chunks, world.block_state_table, tags)
+            || climbs_powder_snow(player, world))
     {
         player.velocity.y = CLIMB_UP_VELOCITY;
     }
@@ -802,7 +818,9 @@ fn tick_water(
         slow_down += (WATER_EFFICIENT_DRAG - slow_down) * water_walker;
         speed += (movement_speed(player) - speed) * water_walker;
     }
-    // TODO: dolphin's grace sets the drag to 0.96.
+    if player.effects.has("dolphins_grace") {
+        slow_down = 0.96;
+    }
     move_relative(player, forward, strafe, speed, sin_y_rot, cos_y_rot);
 
     apply_collision(
@@ -832,7 +850,63 @@ fn tick_water(
     player.velocity.y =
         water_falling_adjusted_y(player.velocity.y, gravity, is_falling, player.sprinting);
 
-    // `LivingEntity.jumpOutOfFluid`.
+    jump_out_of_fluid(player, input, world, old_y);
+
+    overwrite_flying_vy(player, saved_vy);
+}
+
+/// `LivingEntity.travelInLava`.
+#[allow(clippy::too_many_arguments)]
+fn tick_lava(
+    player: &mut LocalPlayer,
+    input: &InputState,
+    world: CollisionWorld<'_>,
+    tags: &BlockTags,
+    is_passenger: bool,
+    forward: f32,
+    strafe: f32,
+    sin_y_rot: f32,
+    cos_y_rot: f32,
+) {
+    let is_falling = player.velocity.y <= 0.0;
+    let gravity = effective_gravity(player);
+    let old_y = player.position.y;
+    move_relative(
+        player,
+        forward,
+        strafe,
+        WATER_ACCELERATION,
+        sin_y_rot,
+        cos_y_rot,
+    );
+    apply_collision(
+        player,
+        input,
+        world,
+        tags,
+        is_passenger,
+        forward,
+        strafe,
+        sin_y_rot,
+        cos_y_rot,
+    );
+    *player.velocity = fluids::lava_drag(
+        *player.velocity,
+        player.lava_height,
+        gravity,
+        is_falling,
+        player.sprinting,
+    );
+    jump_out_of_fluid(player, input, world, old_y);
+}
+
+/// `LivingEntity.jumpOutOfFluid`.
+fn jump_out_of_fluid(
+    player: &mut LocalPlayer,
+    input: &InputState,
+    world: CollisionWorld<'_>,
+    old_y: f64,
+) {
     if player.horizontal_collision {
         let y_offset =
             player.velocity.y + f64::from(step_height(player)) - player.position.y + old_y;
@@ -845,8 +919,6 @@ fn tick_water(
             player.velocity.y = f64::from(0.3_f32);
         }
     }
-
-    overwrite_flying_vy(player, saved_vy);
 }
 
 // Vanilla `Player.travel`: while flying the air travel step runs normally but
@@ -925,6 +997,7 @@ fn apply_collision(
             player.fall_distance = 0.0;
         }
     }
+    fluids::act(player, world, false);
     update_auto_jump(
         player,
         input,
@@ -1540,6 +1613,12 @@ fn collision_context(player: &LocalPlayer, descending: bool) -> CollisionContext
         player.inventory.wears_leather_boots(),
     )
     .with_fall_distance(player.fall_distance)
+}
+
+/// Leather boots climb the powder snow they stand in.
+fn climbs_powder_snow(player: &LocalPlayer, world: CollisionWorld<'_>) -> bool {
+    let feet = BlockPos::containing(player.position.into());
+    player.inventory.wears_leather_boots() && world.block_data(feet).id() == "powder_snow"
 }
 
 fn block_state_at_player_position(
