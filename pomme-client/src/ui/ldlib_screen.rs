@@ -5,6 +5,8 @@
 //! puts the two on the screen.
 
 mod draw;
+mod filled;
+mod finds;
 mod fluids;
 pub mod scene;
 mod wire;
@@ -32,6 +34,10 @@ const MAX_WIDGETS: usize = 8192;
 const MAX_SLOTS: usize = 2048;
 /// The deepest a picture may be made of others.
 const MAX_LAYERS: usize = 8;
+/// The most filters that fit in one screen.
+const MAX_FILTERS: usize = 16;
+/// The most values of a button, or lines of a text.
+const MAX_CHOICES: usize = 64;
 /// The most images the screens may use.
 const MAX_IMAGES: usize = 4096;
 /// The longest text typed into a field.
@@ -47,6 +53,9 @@ struct Raw {
     /// The same by the name of a cover on a block.
     #[serde(default)]
     covers: HashMap<String, usize>,
+    /// The same by the item in the hand.
+    #[serde(default)]
+    items: HashMap<String, usize>,
     #[serde(default)]
     screens: Vec<RawScreen>,
     /// Widgets found in many places, which name them by number.
@@ -68,6 +77,9 @@ struct RawScreen {
     /// The same behind each side tab.
     #[serde(default)]
     pages: Vec<Value>,
+    /// The places of the same with each filter that fits in it.
+    #[serde(default)]
+    with: Vec<usize>,
 }
 
 static RAW: LazyLock<Raw> = LazyLock::new(|| {
@@ -103,12 +115,22 @@ pub fn of_cover(name: &str) -> Option<&'static Screen> {
     opening(&RAW.covers, name)
 }
 
+/// The screen of the held item `name`.
+pub fn of_item(name: &str) -> Option<&'static Screen> {
+    opening(&RAW.items, name)
+}
+
 fn opening(places: &HashMap<String, usize>, name: &str) -> Option<&'static Screen> {
     let screen = page(*places.get(name)?, 0);
     if screen.is_none() {
         tracing::warn!("The screen of {name} is unusable");
     }
     screen
+}
+
+/// Keeps what is made once.
+fn kept(screen: Screen) -> &'static Screen {
+    Box::leak(Box::new(screen))
 }
 
 /// A page of a screen: the first, or the one behind a tab. Each is made once
@@ -124,7 +146,10 @@ fn page(place: usize, page: usize) -> Option<&'static Screen> {
     *MADE.lock().entry((place, page)).or_insert_with(|| {
         let mut screen = Screen::new(&RAW, root)?;
         (screen.place, screen.page) = (place, page);
-        Some(&*Box::leak(Box::new(screen)))
+        if page == 0 {
+            screen.with = raw.with.len().min(MAX_FILTERS);
+        }
+        Some(kept(screen))
     })
 }
 
@@ -223,6 +248,12 @@ fn color(row: &Map<String, Value>, name: &str) -> [f32; 4] {
     row.get(name)
         .and_then(Value::as_i64)
         .map_or(WHITE, |color| argb32(color as u32))
+}
+
+/// The colour of a text. The font draws one that is all but clear as solid.
+fn text_color(row: &Map<String, Value>, name: &str) -> [f32; 4] {
+    let [r, g, b, a] = color(row, name);
+    [r, g, b, if a < 4.0 / 255.0 { 1.0 } else { a }]
 }
 
 fn truth(row: &Map<String, Value>, name: &str) -> bool {
@@ -355,6 +386,22 @@ fn says(name: &str, many: bool) -> Vec<Spans> {
     known.map(line).collect()
 }
 
+/// A text with breaks in it, as the lines they make.
+fn lines_of(text: &Spans) -> Vec<Spans> {
+    let mut lines = vec![Spans::new()];
+    for span in text {
+        for (at, part) in span.text.split('\n').enumerate() {
+            if at > 0 {
+                lines.push(Spans::new());
+            }
+            if let Some(line) = lines.last_mut() {
+                line.push(span.with_text(part.to_owned()));
+            }
+        }
+    }
+    lines
+}
+
 /// A text that the server sent as JSON.
 pub fn line(json: &str) -> Option<Vec<TextSpan>> {
     line_in(json, WHITE)
@@ -416,6 +463,10 @@ enum Kind {
         amount: bool,
         shown: bool,
         clicked: bool,
+        /// It only names a fluid: a click sets the one that is held, and the
+        /// wheel how much of it, where that can be.
+        phantom: bool,
+        turned: bool,
     },
     Switch {
         base: Option<Picture>,
@@ -423,7 +474,35 @@ enum Kind {
         /// What it says while it is off, and on.
         says: Option<[Vec<Spans>; 2]>,
     },
-    Cycle,
+    /// A button that goes through values, with a picture and tips for each.
+    Cycle {
+        range: u32,
+        looks: Vec<Option<Picture>>,
+        tips: Vec<Vec<Spans>>,
+    },
+    /// Lines that are always the same, and their size.
+    Said {
+        lines: Vec<Spans>,
+        size: f32,
+        step: f32,
+        centred: bool,
+        shadow: bool,
+    },
+    /// A text that the server sends, drawn by a picture.
+    Drawn(Option<Picture>),
+    /// The colour that is typed in the field beside it.
+    Colour,
+    /// A prospector's map, with the list of what is on it.
+    Chart(finds::Chart),
+    /// An ender link's controls, or in their place the list of channels.
+    Channels {
+        /// The button that forgets what one is called.
+        clear: Option<Picture>,
+        /// What is behind the item or fluid in one.
+        slot: Option<Picture>,
+        /// What a channel's whole name has before its colour.
+        prefix: String,
+    },
     /// A picture or button that may be hidden.
     Shown {
         button: bool,
@@ -432,6 +511,8 @@ enum Kind {
     /// The machine itself, whose sides can be chosen.
     Scene,
     Slot(u16),
+    /// A slot that only names an item, which a right click forgets.
+    Forgets(u16),
     Side(Extra),
     Tabs {
         tabs: Vec<Extra>,
@@ -439,6 +520,15 @@ enum Kind {
         chosen: Option<Picture>,
     },
     Notes(Vec<Extra>),
+}
+
+impl Kind {
+    fn slot(&self) -> Option<u16> {
+        match self {
+            Self::Slot(number) | Self::Forgets(number) => Some(*number),
+            _ => None,
+        }
+    }
 }
 
 /// A button or label for the side a machine puts out at.
@@ -476,6 +566,32 @@ impl Output {
     }
 }
 
+/// The pictures that go with the values of a cover's synced field, which the
+/// server doesn't send with the screen.
+struct By {
+    /// The field's number among the cover's.
+    field: usize,
+    names: Vec<String>,
+    /// One for each name, and one more for no value.
+    looks: Vec<Option<Picture>>,
+}
+
+impl By {
+    fn new(raw: &Raw, row: &Value) -> Option<Self> {
+        let list = |name: &str| Some(row.get(name)?.as_array()?.iter().take(MAX_CHOICES));
+        Some(Self {
+            field: usize::try_from(row.get("field")?.as_u64()?).ok()?,
+            names: list("names")?
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            looks: list("looks")?
+                .map(|look| Picture::at(raw, look, 0))
+                .collect(),
+        })
+    }
+}
+
 struct Widget {
     kind: Kind,
     /// Where it is in its parent.
@@ -497,6 +613,10 @@ struct Widget {
     inactive: bool,
     /// The server knows nothing of it.
     client: bool,
+    /// For each value of a selector, the widgets it shows and hides.
+    shows: Vec<[Vec<usize>; 2]>,
+    /// Its picture is by a field of the cover.
+    by: Option<By>,
 }
 
 pub struct Screen {
@@ -506,6 +626,10 @@ pub struct Screen {
     size: [f32; 2],
     /// The first is the root.
     widgets: Vec<Widget>,
+    /// How many filters fit in it, and how it is with one.
+    with: usize,
+    form: filled::Form,
+    filled: Option<filled::Filled>,
     /// The menu as the shared code for clicks on slots knows it.
     menu: RecordedScreen,
 }
@@ -535,6 +659,16 @@ impl Screen {
         outputs.flat_map(|output| [output.side.as_str(), &output.auto])
     }
 
+    /// The widgets with a picture for each value of a field of the cover: their
+    /// place, the field's number and the values' names.
+    pub fn by_fields(&self) -> impl Iterator<Item = (usize, usize, &[String])> {
+        let all = self.widgets.iter().enumerate();
+        all.filter_map(|(at, widget)| {
+            let by = widget.by.as_ref()?;
+            Some((at, by.field, by.names.as_slice()))
+        })
+    }
+
     /// The synced field that says why the machine waits.
     pub fn waits(&self) -> Option<&str> {
         let notes = self.widgets.iter().filter_map(|widget| match &widget.kind {
@@ -559,13 +693,28 @@ impl Screen {
     }
 
     fn new(raw: &Raw, root: &Value) -> Option<Self> {
+        // Screens that differ elsewhere may share their first page.
+        let root = match root.as_u64() {
+            Some(group) => raw.groups.get(usize::try_from(group).ok()?)?,
+            None => root,
+        };
         let mut maker = Maker {
             raw,
             widgets: Vec::new(),
             slots: Vec::new(),
+            filled: None,
+            filter: None,
+            shows: Vec::new(),
         };
         maker.add(root, &[])?;
-        let Maker { widgets, slots, .. } = maker;
+        maker.choices();
+        let Maker {
+            widgets,
+            slots,
+            filled,
+            filter,
+            ..
+        } = maker;
         // GregTech's frame sizes the window after itself.
         let inner = widgets.first()?.children.first();
         let framed = inner.and_then(|&at| widgets.get(at)).filter(|_| {
@@ -578,6 +727,9 @@ impl Screen {
             place: 0,
             page: 0,
             size: [w, h],
+            with: 0,
+            form: filled::Form::default(),
+            filled: filled.map(|(group, end)| filled::Filled { group, end, filter }),
             menu: RecordedScreen::of_slots(w, h, slots),
             widgets,
         })
@@ -598,6 +750,12 @@ struct Maker<'a> {
     widgets: Vec<Widget>,
     /// By menu slot, whether there is one, and its player inventory index.
     slots: Vec<Option<Option<usize>>>,
+    /// The group with a filter's controls and the end of what is in it, and
+    /// the menu slot of the filter.
+    filled: Option<(usize, usize)>,
+    filter: Option<usize>,
+    /// The selectors that show and hide others, with the rows that say so.
+    shows: Vec<(usize, Value)>,
 }
 
 impl Maker<'_> {
@@ -615,7 +773,7 @@ impl Maker<'_> {
         );
         let picture = |name: &str| Picture::at(self.raw, whole.get(name)?, 0);
         let kind = self.kind(class, &whole);
-        if let Kind::Slot(number) = kind {
+        if let Some(number) = kind.slot() {
             let number = usize::from(number);
             if self.slots.len() <= number {
                 self.slots.resize(number + 1, None);
@@ -627,6 +785,9 @@ impl Maker<'_> {
             let place = place.and_then(|place| usize::try_from(place).ok());
             let player = truth(&whole, "isPlayerContainer");
             self.slots[number] = Some(place.filter(|&place| player && place < 36));
+            if truth(&whole, "filter") {
+                self.filter = Some(number);
+            }
         }
         let widget = Widget {
             kind,
@@ -645,6 +806,8 @@ impl Maker<'_> {
             hidden: truth(&whole, "hidden"),
             inactive: truth(&whole, "inactive"),
             client: truth(&whole, "client"),
+            shows: Vec::new(),
+            by: whole.get("by").and_then(|by| By::new(self.raw, by)),
         };
         let place = self.widgets.len();
         self.widgets.push(widget);
@@ -656,7 +819,51 @@ impl Maker<'_> {
             let child = self.add(raw_child(self.raw, row, at)?, &below)?;
             self.widgets[place].children.push(child);
         }
+        if truth(&whole, "filled") {
+            self.filled = Some((place, self.widgets.len()));
+        }
+        if let (Some(shows), Some(&button)) =
+            (whole.get("shows"), self.widgets[place].children.first())
+        {
+            self.shows.push((button, shows.clone()));
+        }
         Some(place)
+    }
+
+    /// Finds the widgets that each selector shows and hides. Its button is what
+    /// says which value is chosen.
+    fn choices(&mut self) {
+        let places: HashMap<&[u32], usize> = (self.widgets.iter().enumerate())
+            .map(|(at, widget)| (widget.path.as_slice(), at))
+            .collect();
+        let found = self.shows.iter().filter_map(|(button, rows)| {
+            let named = |row: &Value, name: &str| {
+                let paths = row.get(name).and_then(Value::as_array);
+                let paths = paths.into_iter().flatten().filter_map(|path| {
+                    let path: Vec<u32> = serde_json::from_value(path.clone()).ok()?;
+                    places.get(path.as_slice()).copied()
+                });
+                paths.collect::<Vec<_>>()
+            };
+            let rows = rows.as_array()?.iter();
+            let rows = rows.take(MAX_CHOICES).map(|row| {
+                let tip = row.get("tips").and_then(Value::as_str);
+                let mut tip = tip.map_or(Vec::new(), |name| match says(name, true) {
+                    many if many.is_empty() => says(name, false),
+                    many => many,
+                });
+                // A text may have lines of its own.
+                tip = tip.iter().flat_map(lines_of).collect();
+                ([named(row, "show"), named(row, "hide")], tip)
+            });
+            Some((*button, rows.unzip::<_, _, Vec<_>, Vec<_>>()))
+        });
+        for (button, (shows, said)) in found.collect::<Vec<_>>() {
+            self.widgets[button].shows = shows;
+            if let Kind::Cycle { tips, .. } = &mut self.widgets[button].kind {
+                *tips = said;
+            }
+        }
     }
 
     /// The words of the only picture in a group, as the mod names them.
@@ -696,10 +903,18 @@ impl Maker<'_> {
                     slider: picture("yBarF"),
                 },
                 "SceneWidget" => Kind::Scene,
+                "ProspectingMapWidget" => Kind::Chart(finds::Chart::new(raw, row)),
+                "AbstractEnderLinkCover$VirtualEntryWidget" => Kind::Channels {
+                    clear: picture("clear"),
+                    slot: picture("slot"),
+                    prefix: (row.get("identifier").and_then(Value::as_str))
+                        .unwrap_or_default()
+                        .to_owned(),
+                },
                 "WidgetGroup" => Kind::Group,
                 "ProgressWidget" => Kind::Progress(picture("progressTexture")),
                 "LabelWidget" => Kind::Label {
-                    color: color(row, "color"),
+                    color: text_color(row, "color"),
                     shadow: truth(row, "dropShadow"),
                 },
                 "ComponentPanelWidget" => Kind::Lines {
@@ -708,7 +923,7 @@ impl Maker<'_> {
                     centred: truth(row, "isCenter"),
                 },
                 "TextFieldWidget" => Kind::Field {
-                    color: color(row, "textColor"),
+                    color: text_color(row, "textColor"),
                     bordered: truth(row, "isBordered"),
                     length: (row.get("maxStringLength").and_then(Value::as_u64))
                         .map_or(MAX_TYPED, |length| MAX_TYPED.min(length as usize)),
@@ -718,6 +933,8 @@ impl Maker<'_> {
                     amount: truth(row, "showAmount") && truth(row, "showAmountOverlay"),
                     shown: truth(row, "showAmount"),
                     clicked: truth(row, "allowClickFilled") || truth(row, "allowClickDrained"),
+                    phantom: class.ends_with("PhantomFluidWidget"),
+                    turned: class == "ScrollablePhantomFluidWidget",
                 },
                 "SwitchWidget" => Kind::Switch {
                     base: picture("baseTexture"),
@@ -727,7 +944,33 @@ impl Maker<'_> {
                         ["disabled", "enabled"].map(|end| says(&format!("{name}.{end}"), many))
                     }),
                 },
-                "CycleButtonWidget" => Kind::Cycle,
+                "CycleButtonWidget" => {
+                    let looks = row.get("looks").and_then(Value::as_array);
+                    let looks = looks.into_iter().flatten().take(MAX_CHOICES);
+                    Kind::Cycle {
+                        range: number(row, "range").map_or(1, |range| range.max(1.0) as u32),
+                        looks: looks.map(|look| Picture::at(raw, look, 0)).collect(),
+                        tips: Vec::new(),
+                    }
+                }
+                "TextBoxWidget" => {
+                    let color = text_color(row, "fontColor");
+                    let lines = row.get("lines").and_then(Value::as_array);
+                    let lines = lines.into_iter().flatten().filter_map(Value::as_str);
+                    let size = number(row, "fontSize").unwrap_or(9.0);
+                    Kind::Said {
+                        lines: (lines.take(MAX_CHOICES))
+                            .map(|line| spans(&serde_json::json!({ "translate": line }), color))
+                            .collect(),
+                        // The font is drawn nine high at eight.
+                        size: size * 8.0 / 9.0,
+                        step: size + number(row, "space").unwrap_or(1.0),
+                        centred: truth(row, "isCenter"),
+                        shadow: truth(row, "isShadow"),
+                    }
+                }
+                "ColorBlockWidget" => Kind::Colour,
+                "TextTextureWidget" => Kind::Drawn(picture("textTexture")),
                 "PredicatedImageWidget" => Kind::Shown { button: false },
                 "PredicatedButtonWidget" => Kind::Shown { button: true },
                 "ButtonWidget" => Kind::Button,
@@ -735,7 +978,9 @@ impl Maker<'_> {
                     let index = row.get("slotReference").and_then(|slot| slot.get("index"));
                     let index = index.and_then(Value::as_u64);
                     let index = index.filter(|&index| index < MAX_SLOTS as u64);
-                    index.map_or(Kind::Plain, |index| Kind::Slot(index as u16))
+                    let forgets = truth(row, "clearSlotOnRightClick");
+                    let kind = if forgets { Kind::Forgets } else { Kind::Slot };
+                    index.map_or(Kind::Plain, |index| kind(index as u16))
                 }
                 "TabsWidget" => Kind::Tabs {
                     tabs: extras("tabs"),
@@ -744,7 +989,7 @@ impl Maker<'_> {
                 },
                 "TooltipsPanel" => Kind::Notes(extras("notes")),
                 "ImageWidget" => Kind::Plain,
-                "TextTextureWidget" | "SearchComponentWidget" | "HsbColorWidget" => Kind::Unknown,
+                "SearchComponentWidget" | "HsbColorWidget" => Kind::Unknown,
                 _ => continue,
             };
         }
@@ -765,7 +1010,9 @@ mod tests {
                     "ButtonWidget": ["a.ButtonWidget"], "LabelWidget": ["a.LabelWidget"],
                     "ProgressWidget": ["a.ProgressWidget"], "SwitchWidget": ["a.SwitchWidget"],
                     "SlotWidget": ["a.SlotWidget"], "TankWidget": ["a.TankWidget"],
-                    "SearchComponentWidget": ["a.SearchComponentWidget"]}}"#,
+                    "SearchComponentWidget": ["a.SearchComponentWidget"],
+                    "EnumSelectorWidget": ["a.EnumSelectorWidget", "a.WidgetGroup"],
+                    "CycleButtonWidget": ["a.CycleButtonWidget"]}}"#,
         )
         .unwrap();
         Screen::new(&raw, &serde_json::from_str(root).unwrap()).unwrap()
