@@ -9,6 +9,7 @@ use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::write_varint;
 use serde_json::Value;
 
+use super::finds::{self, Channel, Land};
 use super::scene::Scene;
 use super::{Kind, Screen, Spans, Widget, spans};
 use crate::net::NetworkEvent;
@@ -31,6 +32,9 @@ const NEW_CHILD: i32 = 2;
 const MACHINE: &str = "gtceu:machine";
 /// That of a cover, whose data goes on with its side.
 const COVER: &str = "gtceu:cover";
+/// What an ender link calls the list of its channels.
+const CHANNELS: i32 = 101;
+const HELD: &str = "ldlib:held_item";
 const MAX_NAME: usize = 256;
 const MAX_TEXT: usize = 262_144;
 const MAX_LINES: usize = 1024;
@@ -43,6 +47,8 @@ pub enum Message {
         block: Option<BlockPos>,
         /// The side of the block, if the screen is of its cover there.
         side: Option<Direction>,
+        /// The hand that holds the item, if the screen is an item's.
+        hand: Option<u8>,
         data: Vec<u8>,
     },
     Update {
@@ -81,11 +87,16 @@ fn open(data: &mut Reader) -> Result<Message, pomme_protocol::codec::DecodeError
     if cover {
         side = Direction::VALUES.get(inner.varint()? as usize).copied();
     }
+    let hand = match kind == HELD {
+        true => Some(inner.varint()?.min(1) as u8),
+        false => None,
+    };
     let data = bytes[inner.pos()..].to_vec();
     Ok(Message::Open {
         menu,
         block,
         side,
+        hand,
         data,
     })
 }
@@ -125,6 +136,10 @@ pub struct State {
     pub pressed: bool,
     /// The page to turn to, and those that led here.
     pub(super) turn: Option<usize>,
+    /// The screen in another form, which this is the state of already.
+    pub next: Option<&'static Screen>,
+    /// The filter whose controls are shown was in its slot.
+    pub(super) filter_seen: bool,
     pub(super) before: Vec<usize>,
     /// The side button that is folded out.
     pub(super) open: Option<usize>,
@@ -134,7 +149,18 @@ pub struct State {
     pub(super) typing: Option<(usize, TextFieldState)>,
     /// The machine whose screen it is, and how a page shows it.
     pub block: Option<BlockPos>,
+    /// The side of it with the cover whose screen it is.
+    pub side: Option<Direction>,
     pub scene: Scene,
+    /// Which value the field has that a widget's picture goes by.
+    pub looks: HashMap<usize, usize>,
+    /// What a prospector has found, and how the player stands.
+    pub(super) land: Land,
+    pub yaw: f32,
+    /// An ender link's channels, whether they are shown, and the chosen one.
+    pub(super) channels: Vec<Channel>,
+    pub(super) listed: bool,
+    pub(super) channel: Option<String>,
     /// The numbers in the machine's fields that the screen shows.
     pub fields: HashMap<String, i32>,
     /// Why the machine waits, if it does.
@@ -157,7 +183,7 @@ impl State {
         state
     }
 
-    fn empty(screen: &Screen) -> Self {
+    pub(super) fn empty(screen: &Screen) -> Self {
         let shows = screen.widgets.iter().map(|widget| Shows {
             hidden: widget.hidden,
             ..Shows::default()
@@ -168,12 +194,21 @@ impl State {
             outbox: Vec::new(),
             pressed: false,
             turn: None,
+            next: None,
+            filter_seen: false,
             before: Vec::new(),
             open: None,
             scrolled: HashMap::new(),
             typing: None,
             block: None,
+            side: None,
             scene: Scene::default(),
+            looks: HashMap::new(),
+            land: Land::default(),
+            yaw: 0.0,
+            channels: Vec::new(),
+            listed: false,
+            channel: None,
             fields: HashMap::new(),
             waits: None,
         }
@@ -193,6 +228,7 @@ impl State {
         let pressed = self.pressed;
         *self = Self {
             block: self.block,
+            side: self.side,
             scene: self.scene.again(),
             before,
             outbox,
@@ -214,7 +250,19 @@ impl State {
         self.turn = Some(to);
     }
 
-    fn first(&mut self, screen: &Screen, at: usize, data: &mut Reader) -> Option<()> {
+    /// Shows and hides what goes with the value that a selector's button has.
+    pub(super) fn choose(&mut self, widget: &Widget, value: u32) {
+        let shows = widget.shows.get(value as usize);
+        for (hidden, places) in [false, true].into_iter().zip(shows.into_iter().flatten()) {
+            for &at in places {
+                if let Some(shows) = self.shows.get_mut(at) {
+                    shows.hidden = hidden;
+                }
+            }
+        }
+    }
+
+    pub(super) fn first(&mut self, screen: &Screen, at: usize, data: &mut Reader) -> Option<()> {
         let widget = screen.widgets.get(at)?;
         // It says nothing for its children.
         if matches!(widget.kind, Kind::Modes) {
@@ -238,17 +286,29 @@ impl State {
             Kind::Lines { .. } => shows.lines = components(data)?,
             Kind::Field { color, .. } => shows.lines = plain(data, *color)?,
             Kind::NamedGroup | Kind::Selector => shows.lines = plain(data, argb32(u32::MAX))?,
-            Kind::CountedGroup => shows.chosen = data.i32().ok()?.try_into().unwrap_or(0),
+            Kind::CountedGroup => {
+                shows.chosen = data.i32().ok()?.try_into().ok()?;
+            }
             Kind::Tank { .. } => {
                 if data.bool().ok()? {
                     shows.capacity = data.varlong().ok()?;
                     shows.fluid = fluid(data)?;
                 }
             }
-            Kind::Switch { .. } => shows.on = data.bool().ok()?,
-            Kind::Cycle => shows.chosen = data.varint().ok()?,
+            Kind::Switch { .. } => shows.on = flag(data)?,
+            Kind::Drawn(_) => {
+                if data.bool().ok()? {
+                    shows.lines = vec![component(data, super::WHITE)?];
+                }
+            }
+            Kind::Cycle { .. } => {
+                let value = data.varint().ok()?;
+                shows.chosen = value;
+                self.choose(widget, value);
+            }
             Kind::Shown { .. } => shows.hidden = !data.bool().ok()?,
             Kind::Side(side) if side.states.is_some() => shows.on = data.bool().ok()?,
+            Kind::Chart(_) => self.land = Land::opened(data)?,
             Kind::Unknown => return None,
             _ => {}
         }
@@ -271,12 +331,21 @@ impl State {
             if !matches!(about, CHILD | NEW_CHILD) || !widget.is_group() {
                 break (widget, about);
             }
-            let child = data.varint().ok()? as usize;
-            at = *widget.children.get(child)?;
-            // A page that was turned to, a part at a time.
+            let number = data.varint().ok()? as usize;
+            let child = widget.children.get(number).copied();
+            // A page that was turned to, a part at a time, or a filter.
             if about == NEW_CHILD {
-                return self.first(screen, at, &mut data);
+                let rest = data.bytes(data.remaining()).ok()?;
+                let mut own = self.moved(screen, screen);
+                let mut data = Reader::new(rest);
+                let read = child.and_then(|child| own.first(screen, child, &mut data));
+                if read.is_some() && data.remaining() == 0 {
+                    return self.first(screen, child?, &mut Reader::new(rest));
+                }
+                let filled = self.refill(screen, at, number, rest);
+                return filled.or_else(|| self.first(screen, child?, &mut Reader::new(rest)));
             }
+            at = child?;
         };
         let shows = self.shows.get_mut(at)?;
         match (&widget.kind, about) {
@@ -301,7 +370,17 @@ impl State {
             }
             (Kind::Tank { .. }, 4) => self.cursor_count = Some(data.var_i32().ok()?),
             (Kind::Switch { .. }, 2) => shows.on = data.bool().ok()?,
-            (Kind::Cycle, 1) => shows.chosen = data.varint().ok()?,
+            (Kind::Drawn(_), -1) => shows.lines = vec![component(&mut data, super::WHITE)?],
+            (Kind::Cycle { .. }, 1) => {
+                let value = data.varint().ok()?;
+                shows.chosen = value;
+                self.choose(widget, value);
+            }
+            (Kind::Chart(chart), -1) => {
+                let rest = data.bytes(data.remaining()).ok()?;
+                self.land.add(chart.radius, rest)?;
+            }
+            (Kind::Channels { .. }, CHANNELS) => self.channels = finds::channels(&mut data)?,
             (Kind::Shown { .. }, 1) => shows.hidden = !data.bool().ok()?,
             (Kind::Side(side), 0) if side.states.is_some() && data.varint().ok()? == 0 => {
                 shows.on = data.bool().ok()?;
@@ -356,7 +435,18 @@ impl Widget {
                 | Kind::Choice(_)
                 | Kind::Side(_)
                 | Kind::Scene
+                | Kind::Chart(_)
+                | Kind::Channels { .. }
         )
+    }
+}
+
+/// A switch's state. Anything else means that the message isn't about it.
+fn flag(data: &mut Reader) -> Option<bool> {
+    match data.u8().ok()? {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
     }
 }
 
@@ -413,9 +503,10 @@ fn plain(data: &mut Reader, color: [f32; 4]) -> Option<Vec<Spans>> {
 
 /// A fluid as a tag; `Some(None)` for none.
 fn fluid(data: &mut Reader) -> Option<Option<Fluid>> {
-    let Some(tag) = named_nbt(data)? else {
-        return Some(None);
-    };
+    Some(named_nbt(data)?.as_ref().and_then(fluid_of))
+}
+
+pub(super) fn fluid_of(tag: &simdnbt::owned::NbtCompound) -> Option<Fluid> {
     let name = tag.string("FluidName").map(|name| name.to_string());
     // LDLib's own holds more than Forge's.
     let amount = tag.long("Amount").or(tag.int("Amount").map(i64::from));
@@ -423,7 +514,7 @@ fn fluid(data: &mut Reader) -> Option<Option<Fluid>> {
     let fluid = name
         .zip(amount)
         .map(|(name, amount)| Fluid { name, amount });
-    Some(fluid.filter(|fluid| fluid.amount > 0 && fluid.name != "minecraft:empty"))
+    fluid.filter(|fluid| fluid.amount > 0 && fluid.name != "minecraft:empty")
 }
 
 #[cfg(test)]
@@ -490,6 +581,44 @@ mod tests {
         };
         assert_eq!(id, CHANNEL);
         assert_eq!(data[..], [4, 9, 1, 2, 1, 1, 1, 0, 0, 0, 1, 3]);
+    }
+
+    #[test]
+    fn a_selector_shows_what_goes_with_its_value() {
+        let screen = screen(
+            r#"{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {"class": "EnumSelectorWidget", "rect": [0, 0, 20, 20], "children": [
+                    {"class": "CycleButtonWidget", "rect": [0, 0, 20, 20], "range": 2}],
+                 "shows": [{"show": [[1]], "hide": [[2], [99]]}, {"show": [[2]], "hide": [[1]]}]},
+                {"class": "LabelWidget", "rect": [0, 0, 1, 1]},
+                {"class": "LabelWidget", "rect": [0, 0, 1, 1]}]}"#,
+        );
+        let mut state = State::empty(&screen);
+        let button = &screen.widgets[2];
+        for (value, hidden) in [(0, [false, true]), (1, [true, false]), (7, [true, false])] {
+            state.choose(button, value);
+            assert_eq!([3, 4].map(|at: usize| state.shows[at].hidden), hidden);
+        }
+    }
+
+    #[test]
+    fn a_held_item_opens_by_its_hand() {
+        let mut payload = vec![16];
+        payload.extend(CHANNEL.as_bytes());
+        payload.extend([OPEN, 2, 1, 42, 15]);
+        payload.extend(HELD.as_bytes());
+        payload.push(5);
+        let Some(Ok(NetworkEvent::LdlibScreen(message))) = event(&payload) else {
+            panic!("not read");
+        };
+        let Message::Open {
+            menu, hand, data, ..
+        } = *message
+        else {
+            panic!("not opened");
+        };
+        assert_eq!((menu, hand), (5, Some(1)));
+        assert_eq!(data, [42]);
     }
 
     #[test]

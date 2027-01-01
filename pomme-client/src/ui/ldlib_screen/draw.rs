@@ -1,5 +1,7 @@
 //! Draws an LDLib screen, and turns clicks on it into messages.
 
+mod finds;
+
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -8,6 +10,7 @@ use pomme_item::components::CustomData;
 use pomme_protocol::wire::{write_utf, write_varint};
 use serde_json::json;
 
+use super::finds::{Channel, Land};
 use super::wire::{PRESS, Shows, State};
 use super::{Fills, Kind, Output, Picture, Screen, Spans, WHITE, Widget, fluids, spans};
 use crate::chat_component::{ClickEvent, HoverEvent};
@@ -19,10 +22,12 @@ use crate::ui::container::{
     push_cursor_stack,
 };
 use crate::ui::recorded_screen::Around;
-use crate::ui::text::{TextSpan, argb32, format_component_spans, span_text};
+use crate::ui::text::{TextSpan, argb32, font_spans, format_component_spans, span_text};
 use crate::ui::text_edit::{SystemClipboard, TextFieldState};
 use crate::world::block::model::Direction;
 
+/// A fluid slot's message about the wheel.
+const AMOUNT: u32 = 65_537;
 const WHOLE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const LINE: f32 = 9.0;
 /// GregTech's tabs are this large, and start this far down.
@@ -47,7 +52,11 @@ enum Press {
     Nothing,
     Button,
     Switch,
+    /// A button that goes on to the next value.
+    Cycle,
     Tank,
+    /// A slot that only names an item, for what forgets it.
+    Forget,
     Field,
     /// The number of a page.
     Tab(usize),
@@ -61,6 +70,13 @@ enum Press {
     Text,
     /// The machine, which takes the mouse itself.
     Scene,
+    /// A row in the list of what a prospector found, the first for all.
+    Found(usize),
+    /// A row in the list of channels, and the button that empties it.
+    Channel(usize),
+    Clear(usize),
+    /// What a search found, by its place among all.
+    Named(usize),
 }
 
 /// What the mouse does this frame, for a scene.
@@ -122,6 +138,11 @@ pub fn build(
         fields: &state.fields,
         waits: state.waits.as_deref(),
         side: state.scene.selected,
+        looks: &state.looks,
+        land: &state.land,
+        yaw: state.yaw,
+        channels: &state.channels,
+        channel: state.channel.as_deref(),
         scene: None,
         clip: None,
         size: [screen_w, screen_h],
@@ -175,6 +196,7 @@ pub fn build(
     let over = spot.is_some_and(|spot| matches!(spot.press, Press::Scene));
     state.turn_scene(screen, around.menu, over, &mouse);
     if let Some(spot) = spot.filter(|_| around.wheel != 0.0) {
+        state.turn_amount(spot, input.shift, around);
         state.turn_circuit(screen, spot, slots, around);
     }
     state.write(screen, around);
@@ -264,6 +286,9 @@ impl State {
         let mut about = 1;
         match spot.press {
             Press::Nothing | Press::Scene => return false,
+            Press::Found(_) | Press::Channel(_) | Press::Clear(_) | Press::Named(_) => {
+                return self.press_row(screen, spot, around);
+            }
             Press::Field => {
                 let Kind::Field { length, .. } = spot.widget.kind else {
                     return false;
@@ -310,6 +335,21 @@ impl State {
                 data.extend([u8::from(shift), u8::from(around.control)]);
             }
             Press::Tank => data.push(shift.into()),
+            // The client goes on to the next value and tells which that is.
+            Press::Cycle => {
+                let (Kind::Cycle { range, .. }, Some(shows)) =
+                    (&spot.widget.kind, self.shows.get_mut(spot.at))
+                else {
+                    return false;
+                };
+                let next = shows.chosen.saturating_add(1);
+                shows.chosen = if next < *range { next } else { 0 };
+                let chosen = shows.chosen;
+                write_varint(&mut data, chosen);
+                self.choose(spot.widget, chosen);
+            }
+            Press::Forget if button == 1 => about = 2,
+            Press::Forget => return false,
         }
         match spot.press {
             // The client flips a switch at once and tells how it is then.
@@ -351,6 +391,9 @@ impl State {
             _ => {}
         }
         self.act(around.menu, spot.widget, about, &data);
+        if matches!(spot.press, Press::Switch) {
+            self.open_channels(screen, spot.at, around.menu);
+        }
         self.pressed = true;
         true
     }
@@ -391,6 +434,17 @@ impl State {
         self.act(around.menu, spot.widget, about, &data);
     }
 
+    /// The wheel over a fluid that is only named changes how much of it.
+    fn turn_amount(&mut self, spot: &Spot, shift: bool, around: &Around) {
+        if !matches!(spot.widget.kind, Kind::Tank { turned: true, .. }) {
+            return;
+        }
+        // TODO: with Alt held the mod goes by a thousandth of this.
+        let by = around.wheel.signum() as i32 * 1000;
+        let by = by * if shift { 10 } else { 1 } * if around.control { 100 } else { 1 };
+        self.act(around.menu, spot.widget, AMOUNT, &by.to_be_bytes());
+    }
+
     /// Has the chosen field take what was typed.
     fn write(&mut self, screen: &Screen, around: &Around) {
         let Some((at, mut field)) = self.typing.take() else {
@@ -412,7 +466,10 @@ impl State {
             shows.lines = vec![vec![TextSpan::new(field.value().to_owned(), color)]];
             let mut data = Vec::new();
             write_utf(&mut data, field.value());
-            self.act(around.menu, widget, 1, &data);
+            // The server has none that the client made for itself.
+            if !widget.client {
+                self.act(around.menu, widget, 1, &data);
+            }
         }
         self.typing = Some((at, field));
     }
@@ -492,7 +549,7 @@ struct View<'a> {
     /// What a text without words says.
     title: &'static [Spans],
     /// What the texts of the widget being drawn say.
-    says: Option<&'static Spans>,
+    says: Option<&'a Spans>,
     /// The colour of the pictures being drawn, in place of their own.
     tint: Option<[f32; 4]>,
     /// The side that is folded out.
@@ -504,6 +561,11 @@ struct View<'a> {
     fields: &'a HashMap<String, i32>,
     waits: Option<&'a [Spans]>,
     side: Option<Direction>,
+    looks: &'a HashMap<usize, usize>,
+    land: &'a Land,
+    yaw: f32,
+    channels: &'a [Channel],
+    channel: Option<&'a str>,
     /// Where the machine is shown, in pixels.
     scene: Option<[f32; 4]>,
     /// What shows of the widgets being drawn, if not all.
@@ -515,7 +577,7 @@ struct View<'a> {
     slots: Vec<(u16, [f32; 2])>,
 }
 
-impl View<'_> {
+impl<'a> View<'a> {
     /// Draws a widget and those in it, whose parent is at `[left, top]`.
     fn widget(&mut self, at: usize, [left, top]: [f32; 2]) {
         let screen = self.screen;
@@ -536,7 +598,13 @@ impl View<'_> {
         let [x, y, ..] = rect;
         let full = shows.progress;
         self.says = widget.says.as_ref();
-        if let Some(picture) = &widget.background {
+        let looks = matches!(&widget.kind, Kind::Cycle { looks, .. } if !looks.is_empty());
+        let by = widget.by.as_ref().and_then(|by| {
+            let value = self.looks.get(&at)?;
+            by.looks.get(*value)?.as_ref()
+        });
+        let background = by.or(widget.background.as_ref());
+        if let Some(picture) = background.filter(|_| !looks) {
             self.picture(picture, rect, WHOLE, full);
         }
         let mut press = Press::Nothing;
@@ -561,10 +629,11 @@ impl View<'_> {
                 fills,
                 amount,
                 clicked,
+                phantom,
                 ..
             } => {
                 self.tank(shows, *fills, *amount, rect);
-                if *clicked {
+                if *clicked || *phantom {
                     press = Press::Tank;
                 }
             }
@@ -583,8 +652,45 @@ impl View<'_> {
                 press = Press::Switch;
             }
             Kind::Choice(_) => press = Press::Choice,
-            Kind::Button | Kind::Cycle | Kind::Shown { button: true } => press = Press::Button,
+            Kind::Button | Kind::Shown { button: true } => press = Press::Button,
+            Kind::Cycle {
+                looks, tips: own, ..
+            } => {
+                let chosen = shows.chosen as usize;
+                if let Some(Some(picture)) = looks.get(chosen) {
+                    self.picture(picture, rect, WHOLE, full);
+                }
+                if let Some(own) = own.get(chosen).filter(|own| !own.is_empty()) {
+                    tips = own;
+                }
+                press = Press::Cycle;
+            }
+            Kind::Said {
+                lines,
+                size,
+                step,
+                centred,
+                shadow,
+            } => {
+                for (row, line) in lines.iter().enumerate() {
+                    let wide = (self.around.spans_width)(line, *size);
+                    let left = if *centred { (w - wide) / 2.0 } else { 0.0 };
+                    self.sized(x + left, y + row as f32 * step, line, *shadow, *size);
+                }
+            }
+            Kind::Drawn(Some(picture)) => {
+                self.says = shows.lines.first().or(self.says);
+                self.picture(picture, rect, WHOLE, full);
+            }
+            Kind::Colour => {
+                let color = self.typed_color(at);
+                self.swatch(rect, color);
+            }
             Kind::Slot(num) => self.slots.push((*num, [x + 1.0, y + 1.0])),
+            Kind::Forgets(num) => {
+                self.slots.push((*num, [x + 1.0, y + 1.0]));
+                press = Press::Forget;
+            }
             Kind::Scene => {
                 self.elements.push(MenuElement::PictureInPicture);
                 self.scene = Some(self.panel.rect(rect));
@@ -649,6 +755,10 @@ impl View<'_> {
             }
         }
         match &widget.kind {
+            Kind::Chart(_) => {
+                self.chart(at, rect);
+                self.search(at, [x, y]);
+            }
             Kind::Tabs { tabs, tab, chosen } => {
                 for (row, extra) in tabs.iter().enumerate() {
                     let rect = [x, y + TAB_START + row as f32 * TAB, TAB, TAB];
@@ -810,7 +920,7 @@ impl View<'_> {
         };
         let [x, y, w, h] = rect;
         let bottoms = widget.children.iter().map(|&child| self.bottom(child));
-        let content = bottoms.fold(h, f32::max);
+        let content = bottoms.fold(h, f32::max).max(self.rows_bottom(at));
         let far = self.scrolled.entry(at).or_default();
         if self.around.wheel != 0.0 && self.panel.holds(self.cursor, rect) {
             *far -= self.around.wheel.signum() * WHEEL;
@@ -831,6 +941,7 @@ impl View<'_> {
         for &child in &widget.children {
             self.widget(child, [x, y - far]);
         }
+        self.rows(at, [x, y - far], w - 4.0);
         self.elements.push(MenuElement::ScissorPop);
         // Slots are drawn after all else, so only whole ones.
         let mut place = 0;
@@ -997,13 +1108,7 @@ impl View<'_> {
                     self.picture(filled, rect, fills.part(full), full);
                 }
             }
-            Picture::Item { stack, scale } => {
-                if let ItemStack::Present(data) = stack {
-                    let (x, y) = (x + w * (1.0 - scale) / 2.0, y + h * (1.0 - scale) / 2.0);
-                    let size = w * scale;
-                    common::push_item_icon(self.elements, x, y, size, self.panel.scale, data);
-                }
-            }
+            Picture::Item { stack, scale } => self.item(stack, *scale, shown),
             Picture::Title {
                 color,
                 shadow,
@@ -1065,15 +1170,43 @@ impl View<'_> {
     }
 
     fn text(&mut self, x: f32, y: f32, spans: &Spans, shadow: bool) {
+        self.sized(x, y, spans, shadow, FONT_SIZE);
+    }
+
+    fn sized(&mut self, x: f32, y: f32, spans: &Spans, shadow: bool, size: f32) {
         let [x, y, ..] = self.panel.rect([x, y.floor(), 0.0, 0.0]);
         self.elements.push(MenuElement::McText {
             x,
             y,
             spans: spans.clone(),
-            scale: FONT_SIZE * self.panel.scale,
+            scale: size * self.panel.scale,
             centered: false,
             shadow,
         });
+    }
+
+    /// The colour that is written in hexadecimal in the field next to `at`.
+    fn typed_color(&self, at: usize) -> [f32; 4] {
+        let mut after = self.screen.widgets.iter().zip(self.shows).skip(at + 1);
+        let field = after.find(|(widget, _)| matches!(widget.kind, Kind::Field { .. }));
+        let text = field.and_then(|(_, shows)| shows.lines.first());
+        finds::solid(&text.map(|line| span_text(line)).unwrap_or_default())
+    }
+
+    fn item(&mut self, stack: &ItemStack, scale: f32, rect: [f32; 4]) {
+        if let ItemStack::Present(data) = stack {
+            let [x, y, w, h] = self.panel.rect(rect);
+            let (x, y) = (x + w * (1.0 - scale) / 2.0, y + h * (1.0 - scale) / 2.0);
+            common::push_item_icon(self.elements, x, y, w * scale, self.panel.scale, data);
+        }
+    }
+
+    /// A text, as much of it as there is room for.
+    fn cut(&mut self, rect: [f32; 4], line: &Spans) {
+        let [x, y, w, h] = self.panel.rect(rect);
+        self.elements.push(MenuElement::ScissorPush { x, y, w, h });
+        self.text(rect[0], rect[1], line, false);
+        self.elements.push(MenuElement::ScissorPop);
     }
 
     /// A field and what is written in it.
@@ -1131,7 +1264,8 @@ impl View<'_> {
         let width = |line: &[TextSpan]| (around.spans_width)(line, FONT_SIZE);
         lines
             .iter()
-            .flat_map(|line| crate::ui::chat::wrap_spans(line, limit, &width))
+            // A formatting code has no width, and ends with its own piece.
+            .flat_map(|line| crate::ui::chat::wrap_spans(&font_spans(line), limit, &width))
             .collect()
     }
 

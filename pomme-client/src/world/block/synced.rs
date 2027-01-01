@@ -448,14 +448,46 @@ pub fn is_cover(item: &str) -> bool {
     TABLE.raw.cover_items.contains(item)
 }
 
-/// The name of the cover on that side of `block`.
-pub fn cover(block: &str, nbt: &NbtCompound, side: Direction) -> Option<String> {
+/// The data of the cover on that side of `block`.
+fn cover_on<'a>(block: &str, nbt: &'a NbtCompound, side: Direction) -> Option<&'a NbtCompound> {
     let field = TABLE.field(block, side_pictures::cover_field()?)?;
     let covers = value_of(nbt.compound(TAG)?, field)?.compound()?;
     let entries = covers.list("l")?.compounds()?.iter();
-    let mut covers = entries.filter_map(|entry| entry.compound("d")?.compound("uid"));
-    let own = covers.find(|own| own.int("side") == Some(side as i32))?;
+    let mut covers = entries.filter_map(|entry| entry.compound("d"));
+    covers.find(|own| {
+        let uid = own.compound("uid");
+        uid.and_then(|uid| uid.int("side")) == Some(side as i32)
+    })
+}
+
+/// The name of the cover on that side of `block`.
+pub fn cover(block: &str, nbt: &NbtCompound, side: Direction) -> Option<String> {
+    let own = cover_on(block, nbt, side)?.compound("uid")?;
     Some(own.string("id")?.to_str().into_owned())
+}
+
+/// Which of `names` the field numbered `field` of that cover has; their count
+/// if it has none.
+pub fn cover_choice(
+    block: &str,
+    nbt: &NbtCompound,
+    side: Direction,
+    field: usize,
+    names: &[String],
+) -> Option<usize> {
+    let payload = cover_on(block, nbt, side)?.compound("payload")?;
+    Some(choice(payload.compound("d")?, field, names))
+}
+
+/// A field's value is a name in a block entity's data, and a number in a
+/// message.
+fn choice(fields: &NbtCompound, field: usize, names: &[String]) -> usize {
+    let value = value_of(fields, field);
+    let found = value.and_then(|value| match value.string() {
+        Some(name) => names.iter().position(|own| *own == name.to_str()),
+        None => usize::try_from(number_of(value)?).ok(),
+    });
+    found.unwrap_or(names.len()).min(names.len())
 }
 
 /// A number, or a side, in the field `name` of `block`'s block entity.
@@ -887,6 +919,19 @@ mod tests {
                 .fields
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_choice_is_a_name_or_a_number() {
+        let read = |text: &str| crate::ui::snbt::read(text).unwrap();
+        let names = ["MACHINE", "COVER_UP"].map(str::to_owned);
+        let of = |text: &str| choice(&read(text), 1, &names);
+        assert_eq!(of("{c:[B;2b],l:[{d:'COVER_UP'}]}"), 1);
+        assert_eq!(of("{c:[B;3b],l:[{d:9},{d:0}]}"), 0);
+        // None, one that isn't known, and a number that is too high.
+        assert_eq!(of("{c:[B;2b],l:[{t:0b}]}"), 2);
+        assert_eq!(of("{c:[B;2b],l:[{d:'else'}]}"), 2);
+        assert_eq!(of("{c:[B;2b],l:[{d:77}]}"), 2);
     }
 
     #[test]
