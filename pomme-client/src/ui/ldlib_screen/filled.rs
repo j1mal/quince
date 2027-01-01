@@ -69,7 +69,7 @@ impl Screen {
     fn numbers(&self) -> [Vec<u16>; 2] {
         let mut numbers = [Vec::new(), Vec::new()];
         for (at, widget) in self.widgets.iter().enumerate() {
-            if let Kind::Slot(number) = widget.kind {
+            if let Some(number) = widget.kind.slot() {
                 let inside = self.filled.is_some_and(|filled| filled.has(at));
                 numbers[usize::from(inside)].push(number);
             }
@@ -90,7 +90,7 @@ impl Screen {
         let filter = filled.and_then(|filled| filled.filter);
         let mut goes = None;
         for (at, widget) in self.widgets.iter_mut().enumerate() {
-            let Kind::Slot(number) = &mut widget.kind else {
+            let (Kind::Slot(number) | Kind::Forgets(number)) = &mut widget.kind else {
                 continue;
             };
             let given = match filled.is_some_and(|filled| filled.has(at)) {

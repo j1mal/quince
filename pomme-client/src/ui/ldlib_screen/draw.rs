@@ -23,6 +23,8 @@ use crate::ui::text::{TextSpan, argb32, font_spans, format_component_spans, span
 use crate::ui::text_edit::{SystemClipboard, TextFieldState};
 use crate::world::block::model::Direction;
 
+/// A fluid slot's message about the wheel.
+const AMOUNT: u32 = 65_537;
 const WHOLE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const LINE: f32 = 9.0;
 /// GregTech's tabs are this large, and start this far down.
@@ -47,7 +49,11 @@ enum Press {
     Nothing,
     Button,
     Switch,
+    /// A button that goes on to the next value.
+    Cycle,
     Tank,
+    /// A slot that only names an item, for what forgets it.
+    Forget,
     Field,
     /// The number of a page.
     Tab(usize),
@@ -175,6 +181,7 @@ pub fn build(
     let over = spot.is_some_and(|spot| matches!(spot.press, Press::Scene));
     state.turn_scene(screen, around.menu, over, &mouse);
     if let Some(spot) = spot.filter(|_| around.wheel != 0.0) {
+        state.turn_amount(spot, input.shift, around);
         state.turn_circuit(screen, spot, slots, around);
     }
     state.write(screen, around);
@@ -310,6 +317,21 @@ impl State {
                 data.extend([u8::from(shift), u8::from(around.control)]);
             }
             Press::Tank => data.push(shift.into()),
+            // The client goes on to the next value and tells which that is.
+            Press::Cycle => {
+                let (Kind::Cycle { range, .. }, Some(shows)) =
+                    (&spot.widget.kind, self.shows.get_mut(spot.at))
+                else {
+                    return false;
+                };
+                let next = shows.chosen.saturating_add(1);
+                shows.chosen = if next < *range { next } else { 0 };
+                let chosen = shows.chosen;
+                write_varint(&mut data, chosen);
+                self.choose(spot.widget, chosen);
+            }
+            Press::Forget if button == 1 => about = 2,
+            Press::Forget => return false,
         }
         match spot.press {
             // The client flips a switch at once and tells how it is then.
@@ -389,6 +411,17 @@ impl State {
             None => 3,
         };
         self.act(around.menu, spot.widget, about, &data);
+    }
+
+    /// The wheel over a fluid that is only named changes how much of it.
+    fn turn_amount(&mut self, spot: &Spot, shift: bool, around: &Around) {
+        if !matches!(spot.widget.kind, Kind::Tank { turned: true, .. }) {
+            return;
+        }
+        // TODO: with Alt held the mod goes by a thousandth of this.
+        let by = around.wheel.signum() as i32 * 1000;
+        let by = by * if shift { 10 } else { 1 } * if around.control { 100 } else { 1 };
+        self.act(around.menu, spot.widget, AMOUNT, &by.to_be_bytes());
     }
 
     /// Has the chosen field take what was typed.
@@ -492,7 +525,7 @@ struct View<'a> {
     /// What a text without words says.
     title: &'static [Spans],
     /// What the texts of the widget being drawn say.
-    says: Option<&'static Spans>,
+    says: Option<&'a Spans>,
     /// The colour of the pictures being drawn, in place of their own.
     tint: Option<[f32; 4]>,
     /// The side that is folded out.
@@ -515,7 +548,7 @@ struct View<'a> {
     slots: Vec<(u16, [f32; 2])>,
 }
 
-impl View<'_> {
+impl<'a> View<'a> {
     /// Draws a widget and those in it, whose parent is at `[left, top]`.
     fn widget(&mut self, at: usize, [left, top]: [f32; 2]) {
         let screen = self.screen;
@@ -536,7 +569,8 @@ impl View<'_> {
         let [x, y, ..] = rect;
         let full = shows.progress;
         self.says = widget.says.as_ref();
-        if let Some(picture) = &widget.background {
+        let looks = matches!(&widget.kind, Kind::Cycle { looks, .. } if !looks.is_empty());
+        if let Some(picture) = widget.background.as_ref().filter(|_| !looks) {
             self.picture(picture, rect, WHOLE, full);
         }
         let mut press = Press::Nothing;
@@ -561,10 +595,11 @@ impl View<'_> {
                 fills,
                 amount,
                 clicked,
+                phantom,
                 ..
             } => {
                 self.tank(shows, *fills, *amount, rect);
-                if *clicked {
+                if *clicked || *phantom {
                     press = Press::Tank;
                 }
             }
@@ -583,8 +618,46 @@ impl View<'_> {
                 press = Press::Switch;
             }
             Kind::Choice(_) => press = Press::Choice,
-            Kind::Button | Kind::Cycle | Kind::Shown { button: true } => press = Press::Button,
+            Kind::Button | Kind::Shown { button: true } => press = Press::Button,
+            Kind::Cycle {
+                looks, tips: own, ..
+            } => {
+                let chosen = shows.chosen as usize;
+                if let Some(Some(picture)) = looks.get(chosen) {
+                    self.picture(picture, rect, WHOLE, full);
+                }
+                if let Some(own) = own.get(chosen).filter(|own| !own.is_empty()) {
+                    tips = own;
+                }
+                press = Press::Cycle;
+            }
+            Kind::Said {
+                lines,
+                size,
+                step,
+                centred,
+                shadow,
+            } => {
+                for (row, line) in lines.iter().enumerate() {
+                    let wide = (self.around.spans_width)(line, *size);
+                    let left = if *centred { (w - wide) / 2.0 } else { 0.0 };
+                    self.sized(x + left, y + row as f32 * step, line, *shadow, *size);
+                }
+            }
+            Kind::Drawn(Some(picture)) => {
+                self.says = shows.lines.first().or(self.says);
+                self.picture(picture, rect, WHOLE, full);
+            }
+            Kind::Colour => {
+                let color = self.typed_color(at);
+                self.fill(rect, [0.0, 0.0, 0.0, 1.0]);
+                self.fill([x + 1.0, y + 1.0, w - 2.0, h - 2.0], color);
+            }
             Kind::Slot(num) => self.slots.push((*num, [x + 1.0, y + 1.0])),
+            Kind::Forgets(num) => {
+                self.slots.push((*num, [x + 1.0, y + 1.0]));
+                press = Press::Forget;
+            }
             Kind::Scene => {
                 self.elements.push(MenuElement::PictureInPicture);
                 self.scene = Some(self.panel.rect(rect));
@@ -1065,15 +1138,32 @@ impl View<'_> {
     }
 
     fn text(&mut self, x: f32, y: f32, spans: &Spans, shadow: bool) {
+        self.sized(x, y, spans, shadow, FONT_SIZE);
+    }
+
+    fn sized(&mut self, x: f32, y: f32, spans: &Spans, shadow: bool, size: f32) {
         let [x, y, ..] = self.panel.rect([x, y.floor(), 0.0, 0.0]);
         self.elements.push(MenuElement::McText {
             x,
             y,
             spans: spans.clone(),
-            scale: FONT_SIZE * self.panel.scale,
+            scale: size * self.panel.scale,
             centered: false,
             shadow,
         });
+    }
+
+    /// The colour that is written in hexadecimal in the field next to `at`.
+    fn typed_color(&self, at: usize) -> [f32; 4] {
+        let mut after = self.screen.widgets.iter().zip(self.shows).skip(at + 1);
+        let field = after.find(|(widget, _)| matches!(widget.kind, Kind::Field { .. }));
+        let text = field.and_then(|(_, shows)| shows.lines.first());
+        let text = text.map(|line| span_text(line)).unwrap_or_default();
+        // Its last part is how clear it is, which the mod doesn't show.
+        match (u32::from_str_radix(&text, 16), text.len()) {
+            (Ok(color), 8) => argb32(color >> 8 | 0xFF00_0000),
+            _ => WHITE,
+        }
     }
 
     /// A field and what is written in it.

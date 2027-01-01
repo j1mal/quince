@@ -229,7 +229,7 @@ impl State {
     }
 
     /// Shows and hides what goes with the value that a selector's button has.
-    fn choose(&mut self, widget: &Widget, value: u32) {
+    pub(super) fn choose(&mut self, widget: &Widget, value: u32) {
         let shows = widget.shows.get(value as usize);
         for (hidden, places) in [false, true].into_iter().zip(shows.into_iter().flatten()) {
             for &at in places {
@@ -274,7 +274,12 @@ impl State {
                 }
             }
             Kind::Switch { .. } => shows.on = flag(data)?,
-            Kind::Cycle => {
+            Kind::Drawn(_) => {
+                if data.bool().ok()? {
+                    shows.lines = vec![component(data, super::WHITE)?];
+                }
+            }
+            Kind::Cycle { .. } => {
                 let value = data.varint().ok()?;
                 shows.chosen = value;
                 self.choose(widget, value);
@@ -342,7 +347,8 @@ impl State {
             }
             (Kind::Tank { .. }, 4) => self.cursor_count = Some(data.var_i32().ok()?),
             (Kind::Switch { .. }, 2) => shows.on = data.bool().ok()?,
-            (Kind::Cycle, 1) => {
+            (Kind::Drawn(_), -1) => shows.lines = vec![component(&mut data, super::WHITE)?],
+            (Kind::Cycle { .. }, 1) => {
                 let value = data.varint().ok()?;
                 shows.chosen = value;
                 self.choose(widget, value);

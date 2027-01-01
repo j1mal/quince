@@ -265,9 +265,13 @@ final class WidgetTable {
                     choose.invoke(from, values.get(now));
                 }
                 JsonArray shows = new JsonArray();
-                boolean any = false;
-                for (Map<JsonArray, Boolean> all : seen) {
+                for (int i = 0; i < seen.size(); i++) {
+                    Map<JsonArray, Boolean> all = seen.get(i);
                     JsonObject one = new JsonObject();
+                    // Only a client gives its button these tips.
+                    if (call(values.get(i), "getTooltip") instanceof String tip) {
+                        one.addProperty("tips", tip);
+                    }
                     for (String name : List.of("show", "hide")) {
                         JsonArray paths = new JsonArray();
                         all.forEach((path, visible) -> {
@@ -276,14 +280,11 @@ final class WidgetTable {
                                 paths.add(path);
                             }
                         });
-                        any |= !paths.isEmpty();
                         one.add(name, paths);
                     }
                     shows.add(one);
                 }
-                if (any) {
-                    row.add("shows", shows);
-                }
+                row.add("shows", shows);
             }
         }
         if (group.isInstance(from) && row.has("children")) {
@@ -600,6 +601,21 @@ final class WidgetTable {
             }
         }
         fancy(row, from);
+        // What a button that goes through values looks like with each.
+        if (kind(from.getClass()).equals("CycleButtonWidget") && held(from, "range") instanceof Integer range
+                && held(from, "texture") instanceof it.unimi.dsi.fastutil.ints.Int2ObjectFunction<?> looks) {
+            JsonArray all = new JsonArray();
+            for (int i = 0; i < Math.min(range, 64); i++) {
+                JsonElement look = value(looks.get(i), 0);
+                all.add(look == null ? com.google.gson.JsonNull.INSTANCE : look);
+            }
+            row.add("looks", all);
+        }
+        if (kind(from.getClass()).equals("TextBoxWidget") && held(from, "content") instanceof List<?> lines) {
+            JsonArray all = new JsonArray();
+            lines.forEach(line -> all.add(String.valueOf(line)));
+            row.add("lines", all);
+        }
         if (filters != null) {
             flag(row, "filled", from == held(filters, "filterGroup"));
             Object goes = slotOf(filters);
