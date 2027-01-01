@@ -1,6 +1,7 @@
 //! Draws an LDLib screen, and turns clicks on it into messages.
 
 mod finds;
+pub(super) mod title;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -1110,39 +1111,10 @@ impl<'a> View<'a> {
                 }
             }
             Picture::Item { stack, scale } => self.item(stack, *scale, shown),
-            Picture::Title {
-                color,
-                shadow,
-                left: starts_left,
-                text,
-            } => {
-                let Some(line) = self.says.or(text.as_ref()).or(self.title.first()) else {
-                    return;
-                };
-                let mut line = line.clone();
-                for span in &mut line {
-                    if span.color == WHITE {
-                        span.color = *color;
-                    }
-                }
-                let size = FONT_SIZE * self.panel.scale;
-                let width = (self.around.width)(&span_text(&line), size) / self.panel.scale;
-                // One too long for its place rolls by in the mod; here it is
-                // cut.
-                let spare = if *starts_left { 0.0 } else { shown[2] - width };
-                let left = shown[0] + (spare / 2.0).max(0.0);
-                let clipped = width > shown[2];
-                if clipped {
-                    self.elements.push(MenuElement::ScissorPush { x, y, w, h });
-                }
-                self.text(
-                    left.floor(),
-                    shown[1] + (shown[3] - LINE) / 2.0,
-                    &line,
-                    *shadow,
-                );
-                if clipped {
-                    self.elements.push(MenuElement::ScissorPop);
+            Picture::Title { style, text } => {
+                let line = self.says.or(text.as_ref()).or(self.title.first());
+                if let Some(line) = line {
+                    self.title(line, style, shown);
                 }
             }
             Picture::Filled(color) => self.fill([x, y, w, h], *color),

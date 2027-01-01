@@ -22,6 +22,7 @@ use serde_json::{Map, Value};
 use simdnbt::owned::NbtTag;
 
 pub use self::draw::build;
+use self::draw::title::{Stands, Style};
 pub use self::wire::{Message, State, event};
 use super::recorded_screen::RecordedScreen;
 use super::text::{TextSpan, argb32, component_from_json, format_component_spans};
@@ -216,9 +217,7 @@ enum Picture {
     },
     /// What the widget says, or whatever the page is called.
     Title {
-        color: [f32; 4],
-        shadow: bool,
-        left: bool,
+        style: Style,
         /// Its own words, where the export has them.
         text: Option<Spans>,
     },
@@ -310,10 +309,13 @@ impl Picture {
             },
             "TextTexture" => Self::Title {
                 text: row.get("text").map(|text| spans(text, WHITE)),
-                color: color(row, "color"),
-                shadow: truth(row, "dropShadow"),
-                left: (row.get("type").and_then(Value::as_str))
-                    .is_some_and(|kind| kind.starts_with("LEFT")),
+                style: Style {
+                    color: color(row, "color"),
+                    shadow: truth(row, "dropShadow"),
+                    stands: Stands::named(row.get("type").and_then(Value::as_str)?),
+                    limit: number(row, "width").unwrap_or(0.0),
+                    speed: number(row, "rollSpeed").unwrap_or(1.0),
+                },
             },
             "ColorRectTexture" => Self::Filled(color(row, "color")),
             "ColorBorderTexture" => Self::Border {
