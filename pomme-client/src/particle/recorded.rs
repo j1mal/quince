@@ -531,6 +531,16 @@ mod tests {
     }
 
     #[test]
+    fn a_thrown_swirl_goes_further_but_falls_alike() {
+        let way = dvec3(1.0, 0.3, 2.0);
+        assert_eq!(thrown(way, 4, 0.2, 1.0), way);
+        let far = thrown(way, 1, 0.3, 2.0);
+        assert_eq!((far.x, far.z), (2.0, 4.0));
+        // Twice what it had over the 0.1 that all have.
+        assert!((far.y - 0.5).abs() < 1.0e-9);
+    }
+
+    #[test]
     fn a_particle_follows_its_recording_and_leaves_what_it_left() {
         let recording = recording(
             r#"{"sprites": ["minecraft:flame"], "runs": [{
@@ -549,6 +559,7 @@ mod tests {
             landed: 0,
             further: DVec3::ZERO,
             turn: 0.0,
+            power: 1.0,
             faded: None,
         };
         let mut particle = Particle::base(
