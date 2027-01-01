@@ -233,8 +233,8 @@ Also there since the evening: screens of held items (filters, circuit, magnet, p
 search, ender links' channels. Tried in game against a local server; most kinds were compared with the real client, not the fluid regulator, the detectors, creative and super
 tanks and the ender fluid link. Open: the computer monitor and the bedrock ore map were never seen, clicking a prospector's map sets no waypoint, texts too long for their
 place are cut instead of rolling, the coloured outline of machines, distribution modes not tried.
-Later still: the voiding button shows its mode; the blast furnace's buttons, the electric drill and chainsaw, item and fluid pipes were tried by hand. Missing: GregTech's
-durability and charge bars on tools.
+Later still: the voiding button shows its mode; the blast furnace's buttons, the electric drill and chainsaw, item and fluid pipes were tried by hand. GregTech tools show the
+mod's durability and charge bars; batteries don't yet.
 
 **Play (2027-01-01):** placing, cables, power, recipes, covers and hand tools work, seen in game. Of the multiblocks only the blast furnace was tried. The tool
 grids match the real client side by side.
