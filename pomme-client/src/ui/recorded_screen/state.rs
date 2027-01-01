@@ -118,12 +118,18 @@ pub struct State {
     pub offers: offers::State,
     pub block: Option<BlockPos>,
     pub entity: Option<i32>,
+    /// The recipe book it has.
+    pub book: Option<crate::compat::MenuBook>,
     /// Where the player is shown.
     pub player: Option<[f32; 4]>,
     /// The same in this frame's pixels, and how large a pixel is.
     pub preview: Option<([f32; 4], f32)>,
     pub outbox: Vec<GamePacket>,
     pub closing: bool,
+    /// The inventory opens in its place.
+    pub back: bool,
+    /// The buttons that lead between it and the inventory.
+    pub links: super::links::State,
     /// A button was pressed, for its sound.
     pub pressed: bool,
 }

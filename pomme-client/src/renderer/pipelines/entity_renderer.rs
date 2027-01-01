@@ -10,8 +10,8 @@ use pomme_registry::builtin::{EntityKind, ItemKind};
 use serde::Deserialize;
 
 use crate::entity::components::Position;
-use crate::entity::dimensions;
 use crate::entity::minecart::MINECART_KINDS;
+use crate::entity::{back_wings, dimensions};
 use crate::player::default_skin;
 use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::block_lighter::{LightLevels, NO_CARDINAL_LIGHTING, UNLIT_LANE};
@@ -985,7 +985,21 @@ fn load_armor_assets(
     texture_sampler: rhi::backend::Sampler,
     resources: &dyn ResourceManager,
 ) -> HashMap<String, ArmorAsset> {
-    let defs = load_armor_asset_defs(resources);
+    let mut defs = load_armor_asset_defs(resources);
+    defs.extend(back_wings::assets().filter_map(|(id, texture)| {
+        let (namespace, path) = texture.split_once(':')?;
+        let texture_key = ResourceId::from_parts(namespace, path).ok()?;
+        resources.get_resource(&texture_key).ok().flatten()?;
+        let wings = vec![ArmorLayerDef {
+            texture_key,
+            dye: ArmorDye::None,
+        }];
+        let asset = ArmorAssetDef {
+            wings,
+            ..Default::default()
+        };
+        Some((id, asset))
+    }));
     defs.into_iter()
         .map(|(id, def)| {
             let build = |layer| {
@@ -3535,7 +3549,7 @@ impl EntityRenderer {
             }
             // Vanilla `WingsLayer`: the chest item's `wings` layers.
             if wears_wings(v.info.entity_kind)
-                && let Some(chest) = &v.info.armor[CHEST_SLOT]
+                && let Some(chest) = self.winged(v.info)
             {
                 let mesh = &self.armor_meshes.elytra[v.info.is_baby as usize];
                 let layers = self.equipment_layers(chest, |asset| &asset.wings);
@@ -3548,6 +3562,16 @@ impl EntityRenderer {
             }
         }
         [records, shining]
+    }
+
+    /// What gives `info` its wings: an elytra on the chest, or in one of a
+    /// mod's slots.
+    fn winged<'a>(&self, info: &'a EntityRenderInfo) -> Option<&'a ArmorRenderInfo> {
+        let worn = info.armor[CHEST_SLOT].iter().chain(&info.curios);
+        worn.into_iter().find(|worn| {
+            let asset = self.armor_assets.get(&*worn.asset_id);
+            asset.is_some_and(|asset| !asset.wings.is_empty())
+        })
     }
 
     /// The glint over an enchanted piece that draws anything.

@@ -2,6 +2,7 @@
 //! pack's own recordings of JEI, and the searchable list of items beside an
 //! inventory.
 
+use std::sync::LazyLock;
 use std::time::Instant;
 
 use pomme_item::ItemStackData;
@@ -27,7 +28,26 @@ struct Page {
     first: usize,
 }
 
+/// `hidden_item_list` of a mod's file: the list beside an inventory only shows
+/// for a search, unless a button there says otherwise. Translation keys.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Hidden {
+    hint: String,
+    show: String,
+    hide: String,
+}
+
+static HIDDEN: LazyLock<Option<Hidden>> =
+    LazyLock::new(|| super::pack_tooltips::section("hidden_item_list"));
+
+/// How that mod writes and backs its buttons.
+const FAINT: [f32; 4] = [0.784, 0.784, 0.784, 0.502];
+const FAINT_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.196];
+
 pub struct RecipeViewer {
+    /// The list shows without a search too, where a mod hides it.
+    list_shown: bool,
     pages: Vec<Page>,
     /// For the turn of a slot's alternatives.
     opened: Instant,
@@ -41,6 +61,7 @@ pub struct RecipeViewer {
 impl Default for RecipeViewer {
     fn default() -> Self {
         Self {
+            list_shown: false,
             pages: Vec::new(),
             opened: Instant::now(),
             search: TextFieldState::new(64),
@@ -236,12 +257,18 @@ impl RecipeViewer {
             self.found = Some((query.to_owned(), table.search(query)));
             self.list_page = 0;
         }
-        let found = self.found.as_ref().map_or(&[][..], |(_, found)| found);
+        let area = [x, 0.0, w + 2.0, frame.h];
+        if let Some(hidden) = HIDDEN.as_ref()
+            && self.hides(frame, hidden, [x, w])
+        {
+            self.search_field(frame, search);
+            return frame.hovers(search);
+        }
 
+        let found = self.found.as_ref().map_or(&[][..], |(_, found)| found);
         let rows = ((frame.h - 40.0) / 18.0).floor().max(1.0);
         let fits = (rows * columns) as usize;
         let pages = found.len().div_ceil(fits).max(1);
-        let area = [x, 0.0, w + 2.0, frame.h];
         let over = frame.hovers(area);
         if over && frame.pointer.scroll != 0.0 {
             let step = if frame.pointer.scroll > 0.0 {
@@ -268,21 +295,57 @@ impl RecipeViewer {
             let at = (x + column * 18.0 + 1.0, 20.0 + row * 18.0);
             frame.item(at.0, at.1, &table.items[item].stack);
         }
+        self.search_field(frame, search);
+        over
+    }
+
+    /// The buttons of the mod that hides the list, `w` wide from `x`; whether
+    /// it does now.
+    fn hides(&mut self, frame: &mut Frame, hidden: &Hidden, [x, w]: [f32; 2]) -> bool {
+        let empty = self.search.value().is_empty();
+        if !empty && !self.list_shown {
+            return false;
+        }
+        let says = |key: &'_ str| crate::lang::translate(key).unwrap_or(key).to_owned();
+        let width_of = frame.spans_width;
+        let width = |text: &str| {
+            let span = super::text::TextSpan::new(text.to_owned(), TITLE);
+            width_of(&[span], super::common::FONT_SIZE)
+        };
+        let button_w = (w / 2.0).trunc().min(100.0);
+        let left = x + (w / 2.0).trunc() - (w / 4.0).trunc().min(50.0);
+        let show_y = (frame.h / 2.0).trunc() + 20.0;
+        let (key, rect) = if self.list_shown {
+            // Beside the list, clear of its page buttons.
+            (&hidden.hide, [x - button_w - 5.0, 8.0, button_w, 15.0])
+        } else {
+            let hint = says(&hidden.hint);
+            let hint_w = width(&hint);
+            let at = x + (w - hint_w) / 2.0;
+            let at = at.min(frame.w - hint_w - 2.0).max(2.0);
+            frame.text(at, show_y - 20.0, hint_w + 2.0, &hint, FAINT);
+            (&hidden.show, [left, show_y, button_w, 15.0])
+        };
+        let label = says(key);
+        frame.rect(rect, FAINT_BACK);
+        let at = rect[0] + (rect[2] - width(&label)) / 2.0;
+        frame.text(at, rect[1] + 4.0, 200.0, &label, FAINT);
+        let was_shown = self.list_shown;
+        if frame.clicks(rect) {
+            self.list_shown = !was_shown;
+        }
+        !was_shown
+    }
+
+    fn search_field(&mut self, frame: &mut Frame, search: [f32; 4]) {
+        let [x, _, w, _] = search;
         let border = if self.typing { YELLOW } else { BORDER };
         frame.panel(search, [0.0, 0.0, 0.0, 1.0], border);
         let text = self.search.value();
-        if text.is_empty() && !self.typing {
-            frame.text(x + 4.0, search[1] + 4.0, w - 8.0, "Search items", GRAY);
-        } else {
-            let caret = if self.typing { "_" } else { "" };
-            frame.text(
-                x + 4.0,
-                search[1] + 4.0,
-                w - 8.0,
-                &format!("{text}{caret}"),
-                TITLE,
-            );
-        }
+        // JEI's own says nothing while it is empty.
+        let caret = if self.typing { "_" } else { "" };
+        let text = format!("{text}{caret}");
+        frame.text(x + 4.0, search[1] + 4.0, w - 8.0, &text, TITLE);
         if frame.pointer.clicked || frame.pressed {
             self.typing = false;
         }
@@ -293,7 +356,6 @@ impl RecipeViewer {
             self.search.clear();
             self.typing = true;
         }
-        over
     }
 }
 

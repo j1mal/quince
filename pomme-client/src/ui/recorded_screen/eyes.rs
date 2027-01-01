@@ -29,13 +29,19 @@ struct Kind {
     says: String,
     /// Where the menu's name is.
     title: [f32; 2],
+    /// The kinds of slots it has, in its order; those of Curios' own menus
+    /// if none.
+    #[serde(default)]
+    kinds: Vec<String>,
     /// The pictures empty slots may have; which kind of slot has which, the
     /// server says.
     icons: Vec<String>,
 }
 
-static KINDS: LazyLock<HashMap<String, Kind>> =
-    LazyLock::new(|| pack_tooltips::section("slot_eyes").unwrap_or_default());
+static KINDS: LazyLock<HashMap<String, Kind>> = LazyLock::new(|| {
+    let mods = pack_tooltips::sections::<HashMap<String, Kind>>("slot_eyes");
+    mods.flatten().collect()
+});
 
 /// The texture of a picture on 1.20.1's block atlas.
 fn texture_of(icon: &str) -> Option<String> {
@@ -70,10 +76,22 @@ impl State {
     }
 
     /// Takes the slots as they are now, if the screen has eyes.
-    pub fn follow(&mut self, slots: impl FnOnce() -> Vec<Shown>) {
-        if self.kind.is_some() {
-            self.slots = slots();
+    pub fn follow(&mut self, slots: impl FnOnce(&[String]) -> Vec<Shown>) {
+        if let Some(kind) = self.kind {
+            self.slots = slots(&kind.kinds);
         }
+    }
+
+    fn slot(&self, num: usize) -> Option<&Shown> {
+        self.slots.get(num.checked_sub(self.kind?.first)?)
+    }
+
+    /// What the slot `num` is called, which is said of an empty one.
+    pub(super) fn name(&self, num: usize) -> Option<Vec<TooltipLine>> {
+        let key = format!("curios.identifier.{}", self.slot(num)?.kind);
+        let name = crate::lang::translate(&key)?;
+        let span = TextSpan::new(name.to_owned(), common::WHITE);
+        Some(vec![TooltipLine::from_spans(vec![span])])
     }
 
     fn known(&self) -> Option<(&'static Kind, u16)> {
@@ -91,7 +109,7 @@ impl State {
 
     /// The picture in the slot `num`, `slot`, while it is empty.
     pub(super) fn empty(&self, num: usize, slot: &Slot) -> Option<SpriteId> {
-        let kind = self.kind?;
+        self.kind?;
         match slot.inventory {
             Some(39) => Some(SpriteId::EmptyHelmet),
             Some(38) => Some(SpriteId::EmptyChestplate),
@@ -100,8 +118,7 @@ impl State {
             Some(40) => Some(SpriteId::EmptyShield),
             Some(_) => None,
             None => {
-                let shown = self.slots.get(num.checked_sub(kind.first)?)?;
-                let texture = texture_of(shown.icon.as_ref()?)?;
+                let texture = texture_of(self.slot(num)?.icon.as_ref()?)?;
                 place_of(&texture).map(SpriteId::Recorded)
             }
         }

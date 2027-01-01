@@ -2993,6 +2993,12 @@ fn build_item_list(
         && !game.player.effects.is_empty()
         && crate::ui::pack_hud::lists_effects();
     let panel_w = panel_w + if effects { 60.0 } else { 0.0 };
+    // The recipe book moves the inventory to the right.
+    let moved = game.inventory_open.then(|| {
+        let kind = crate::recipe::RecipeBookType::Crafting;
+        crate::ui::recipe_book::main_x_offset(&game.recipe_book, kind, sw, gs)
+    });
+    let panel_w = panel_w + 2.0 * moved.unwrap_or_default();
     let keys = !game.wants_text_input();
     // The slot under the pointer in the last frame.
     if keys && let Some((_, slot, _)) = game.bundle_hovered {
@@ -5191,6 +5197,7 @@ pub fn update_game(
         let cursor = core.input.cursor_pos();
         let raw_left = core.input.left_just_pressed();
         let raw_right = core.input.right_just_pressed();
+        super::recorded::close_book(game, &connection.packet_tx);
         let recipe_context = if game.inventory_open {
             Some((
                 crate::ui::recipe_book::RecipeBookScreenSpec::player(0),
@@ -5211,6 +5218,9 @@ pub fn update_game(
                         ),
                         container.slots.clone(),
                     )),
+                    ContainerScreen::Recorded(screen) => {
+                        super::recorded::recipe_book(container, screen, game.player.game_mode)
+                    }
                     _ => None,
                 })
         };
@@ -5320,6 +5330,8 @@ pub fn update_game(
         let recipe_book_visible = recipe_frame.is_some_and(|frame| frame.visible);
         let hide_main_for_book = recipe_frame.is_some_and(|frame| frame.visible && frame.narrow);
         let mut deferred_recipe_cursor = pomme_item::ItemStack::Empty;
+        let mut button_tooltip = None;
+        let mut back = false;
         let (clicked_outside, ops, hovered, pointer) = if hide_main_for_book {
             // `AbstractRecipeBookScreen`: a narrow screen with the book open
             // shows only the screen's background behind it, and the book
@@ -5557,6 +5569,7 @@ pub fn update_game(
                             wheel: if bundle_scrolls { 0.0 } else { menu_scroll.1 },
                             typed: &text_events,
                             width: &|t, s| gfx.renderer.menu_text_width(t, s),
+                            moved: main_x_offset,
                             spans_width: &|t, s| gfx.renderer.menu_spans_width(t, s),
                             solid: &|item| {
                                 gfx.renderer.render_assets().get_item_model(item).is_some()
@@ -5582,6 +5595,7 @@ pub fn update_game(
                     });
                     let sender = &connection.packet_tx;
                     closing = super::recorded::send(&mut container.recorded, sender, &core.audio);
+                    back = container.recorded.back;
                     result
                 }
                 ContainerScreen::Merchant => {
@@ -5683,6 +5697,17 @@ pub fn update_game(
                 result.pointer,
             )
         } else {
+            let mut input = input;
+            button_tooltip = super::recorded::inventory_buttons(
+                game,
+                &mut effects,
+                &crate::ui::inventory::panel(sw, sh, gs, main_x_offset),
+                cursor,
+                &mut input,
+                (core.user.uuid, &core.user.username),
+                &connection.packet_tx,
+                &core.audio,
+            );
             let result = crate::ui::inventory::build_inventory(
                 &mut elements,
                 sw,
@@ -5819,8 +5844,11 @@ pub fn update_game(
                 crate::ui::common::push_tooltip_lines(&mut elements, cursor, sw, sh, gs, lines);
             }
         }
-        if let Some(lines) = effect_tooltip {
+        if let Some(lines) = effect_tooltip.or(button_tooltip) {
             crate::ui::common::push_tooltip_lines(&mut elements, cursor, sw, sh, gs, lines);
+        }
+        if back {
+            super::recorded::back_to_inventory(game);
         }
         core.input.clear_just_pressed_actions();
     }

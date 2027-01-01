@@ -56,6 +56,11 @@ pub struct RecipeBookScreenSpec {
     pub toggle_x: f32,
     pub toggle_y: f32,
     pub panel_h: f32,
+    pub panel_w: f32,
+    /// Where a grid of two by two starts.
+    pub grid_x: f32,
+    /// The book takes the screen's place, as if there were no room for both.
+    pub alone: bool,
     /// Slots that are crafting/furnace inputs and should be cleared from the
     /// current ghost preview when the user manually clicks them.
     pub crafting_slots: &'static [usize],
@@ -73,6 +78,9 @@ impl RecipeBookScreenSpec {
             toggle_x: 104.0,
             toggle_y: 61.0,
             panel_h: 166.0,
+            panel_w: 176.0,
+            grid_x: 98.0,
+            alone: false,
             crafting_slots: &[0, 1, 2, 3, 4],
         }
     }
@@ -88,6 +96,9 @@ impl RecipeBookScreenSpec {
             toggle_x: 5.0,
             toggle_y: 34.0,
             panel_h: 166.0,
+            panel_w: 176.0,
+            grid_x: 98.0,
+            alone: false,
             crafting_slots: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         }
     }
@@ -103,6 +114,9 @@ impl RecipeBookScreenSpec {
             toggle_x: 20.0,
             toggle_y: 34.0,
             panel_h: 166.0,
+            panel_w: 176.0,
+            grid_x: 98.0,
+            alone: false,
             crafting_slots: &[0, 1, 2],
         }
     }
@@ -186,6 +200,13 @@ impl RecipeBookUiState {
         true
     }
 
+    /// Closes the crafting recipes' book if it was left open.
+    pub fn close(&mut self, book: &mut RecipeBookState, sender: &PacketSender) {
+        if visible(book, RecipeBookType::Crafting) {
+            self.set_book_open(book, sender, RecipeBookType::Crafting, false);
+        }
+    }
+
     pub fn close_for_escape(&mut self, book: &mut RecipeBookState, sender: &PacketSender) -> bool {
         let Some((kind, _)) = self.screen else {
             return false;
@@ -258,6 +279,7 @@ impl RecipeBookUiState {
             return false;
         }
         self.last_placed = Some(id);
+        *book.placed.entry(id).or_default() += 1;
         self.clear_ghost(book);
         let _ = sender.place_recipe(spec.container_id, id, use_max);
         true
@@ -488,6 +510,14 @@ impl RecipeBookView {
             })
             .map(|(index, _)| index)
             .collect();
+        let of = |index: usize| {
+            let recipes = &self.collections[index];
+            (
+                recipes.has_craftable(),
+                recipes.entries.iter().map(|entry| entry.id),
+            )
+        };
+        crate::net::old_recipes::best_first(&mut self.shown, book, of);
         self.shown_generation += 1;
     }
 }
@@ -724,7 +754,7 @@ pub fn handle_input(
     text_width_fn: &dyn Fn(&str, f32) -> f32,
 ) -> RecipeBookFrame {
     state.ensure_screen(spec);
-    let narrow = width_too_narrow(screen_w, gs);
+    let narrow = spec.alone || width_too_narrow(screen_w, gs);
     state.narrow = narrow;
     state.prepare(book, spec, slots);
     state.refresh_ghost(book, spec, slots);
@@ -769,13 +799,11 @@ pub fn handle_input(
         consumed |= narrow;
     }
 
-    let main = main_panel(
-        spec,
-        screen_w,
-        screen_h,
-        gs,
-        main_x_offset(book, spec.kind, screen_w, gs),
-    );
+    let main_x_offset = |book: &RecipeBookState| match spec.alone {
+        true => 0.0,
+        false => main_x_offset(book, spec.kind, screen_w, gs),
+    };
+    let main = main_panel(spec, screen_w, screen_h, gs, main_x_offset(book));
     if !consumed && click == Some(Click::Left) && hit_test(cursor, toggle_rect(spec, &main)) {
         let open = !visible(book, spec.kind);
         state.set_book_open(book, sender, spec.kind, open);
@@ -806,7 +834,7 @@ pub fn handle_input(
     state.init_page_buttons(book, sender);
 
     let visible = visible(book, spec.kind);
-    let main_x_offset = main_x_offset(book, spec.kind, screen_w, gs);
+    let main_x_offset = main_x_offset(book);
     RecipeBookFrame {
         visible,
         narrow,
@@ -1763,7 +1791,7 @@ fn slot_stacks(slot: &SlotDisplay, book: &RecipeBookState) -> Vec<ResolvedSlotSt
 
 fn crafting_geometry(spec: RecipeBookScreenSpec) -> (f32, f32, f32, f32) {
     if spec.grid_width == 2 {
-        (98.0, 18.0, 154.0, 28.0)
+        (spec.grid_x, 18.0, 154.0, 28.0)
     } else {
         (30.0, 17.0, 124.0, 35.0)
     }
@@ -1969,7 +1997,8 @@ fn main_panel(
     gs: f32,
     x_offset: f32,
 ) -> MainPanel {
-    let panel = super::container::panel_at(screen_w, screen_h, gs, 176.0, spec.panel_h, x_offset);
+    let panel =
+        super::container::panel_at(screen_w, screen_h, gs, spec.panel_w, spec.panel_h, x_offset);
     MainPanel {
         x: panel.ox,
         y: panel.oy,

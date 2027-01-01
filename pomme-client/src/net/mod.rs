@@ -33,9 +33,10 @@ mod lifecycle_wire;
 mod locator;
 mod map_wire;
 pub mod old_items;
+pub mod old_recipes;
 mod player_info_wire;
 mod player_wire;
-mod recipe_wire;
+pub mod recipe_wire;
 pub mod registry_holder;
 pub mod resolve;
 mod resource_pack_wire;
@@ -389,6 +390,8 @@ pub enum NetworkEvent {
         ids: Vec<crate::recipe::RecipeDisplayId>,
     },
     RecipeBookSettings(crate::recipe::RecipeBookSettings),
+    /// The recipes a 1.20.1 server has unlocked, by name.
+    OldRecipes(Box<old_recipes::Unlocked>),
     RecipeData(crate::recipe::RecipeData),
     GhostRecipe(Box<crate::recipe::GhostRecipe>),
     RecipeToastAdd {

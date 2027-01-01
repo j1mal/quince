@@ -7,6 +7,7 @@
 mod amend;
 mod choices;
 mod eyes;
+pub mod links;
 mod offers;
 mod press;
 mod scroll;
@@ -51,7 +52,7 @@ const MAX_PARTS: usize = 2048;
 /// And looks, or sizes.
 const MAX_LOOKS: usize = 64;
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 struct Row {
     width: f32,
     height: f32,
@@ -92,7 +93,7 @@ enum Ghost {
 }
 
 /// Something to press.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 struct Button<I> {
     rect: [f32; 4],
     #[serde(default)]
@@ -347,6 +348,10 @@ impl PartialEq for RecordedScreen {
 impl Eq for RecordedScreen {}
 
 impl RecordedScreen {
+    pub fn slot_x(&self, num: usize) -> Option<f32> {
+        self.slots.get(num).map(|slot| slot.x)
+    }
+
     pub fn width(&self) -> f32 {
         self.width
     }
@@ -653,6 +658,10 @@ impl Screens {
             let row = serde_json::from_value(row).ok();
             let screen = row.and_then(|mut row| {
                 amend::amend(&name, &mut row);
+                if let Some(row) = amend::in_survival(&name, &mut row) {
+                    let creative = RecordedScreen::new(row, &mut all.textures)?;
+                    all.by_menu.insert(format!("{name}{CREATIVE}"), creative);
+                }
                 RecordedScreen::new(row, &mut all.textures)
             });
             match screen {
@@ -676,6 +685,7 @@ fn screens() -> &'static Screens {
                 all.textures.extend(super::pack_hud::textures());
                 let own = offers::textures().into_iter().chain(eyes::textures());
                 let own = own.chain(super::boss_frames::textures());
+                let own = own.chain(links::textures());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);
@@ -692,6 +702,15 @@ fn screens() -> &'static Screens {
 pub fn of_menu(name: &str) -> Option<&'static RecordedScreen> {
     screens().by_menu.get(name)
 }
+
+/// The same as a player in creative mode sees it, or not.
+pub fn of_menu_for(name: &str, creative: bool) -> Option<&'static RecordedScreen> {
+    let own = creative.then(|| of_menu(&format!("{name}{CREATIVE}")));
+    own.flatten().or_else(|| of_menu(name))
+}
+
+/// Ends the name of a screen only creative mode has.
+const CREATIVE: &str = " in creative";
 
 /// A plain screen for a menu of `slots` that has no recording. Each size is
 /// made once and kept.
@@ -756,6 +775,8 @@ pub struct Around<'a> {
     pub typed: &'a [TextInputEvent],
     pub width: &'a dyn Fn(&str, f32) -> f32,
     pub spans_width: &'a dyn Fn(&[crate::ui::text::TextSpan], f32) -> f32,
+    /// How far to the right a recipe book moves the screen.
+    pub moved: f32,
     /// Whether the item of that name has a model for an icon, not a picture.
     pub solid: &'a dyn Fn(&str) -> bool,
 }
@@ -780,7 +801,8 @@ pub fn build(
 ) -> ContainerResult {
     let kind = ContainerKind::Recorded(screen);
     let shown = state.shown(screen);
-    let panel = push_backdrop(elements, screen_w, screen_h, gs, shown.width, shown.height);
+    let mut panel = push_backdrop(elements, screen_w, screen_h, gs, shown.width, shown.height);
+    panel.ox += around.moved * panel.scale;
     let mut view = View {
         elements,
         panel: &panel,
@@ -834,6 +856,7 @@ pub fn build(
     });
     // Those over a list are described, with what they do, in the mod's file.
     let eyes = view.eyes(state);
+    view.links(state);
     if state.list.is_none() {
         view.buttons(state, slots);
     }
@@ -893,6 +916,9 @@ pub fn build(
     }
     elements.extend(above);
     push_cursor_stack(elements, cursor, panel.scale, &shown_cursor);
+    let named = hovered.filter(|&at| slots.get(usize::from(at)).is_none_or(ItemStack::is_empty));
+    let covered = tooltip.is_some();
+    let tooltip = tooltip.or_else(|| state.eyes.name(named?.into()));
     if let Some(lines) = tooltip.filter(|_| cursor_item.is_empty()) {
         common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
     }
@@ -915,6 +941,13 @@ pub fn build(
         drag,
         last_click,
     );
+    // A window beside the main one is part of the screen.
+    let mut images = shown.images.iter();
+    result.clicked_outside &= !images.any(|image| panel.holds(cursor, image.rect));
+    if covered {
+        // What is said of it hides what would be of the item.
+        result.hovered = None;
+    }
     pointer |= result.pointer;
     result.pointer = pointer;
     result

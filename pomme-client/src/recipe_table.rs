@@ -60,6 +60,10 @@ pub struct RecipeTable {
     drawings: Vec<Drawing>,
     /// Each recipe's category and place in it.
     places: Vec<(u32, u32)>,
+    /// The places of those with a name.
+    names: HashMap<String, u32>,
+    /// What the pack says of its recipe books; empty if nothing.
+    book: HashMap<String, (u32, Option<u32>)>,
     /// The recipes an item comes out of and goes into, places in `places`.
     made_by: HashMap<ItemKind, Vec<u32>>,
     used_by: HashMap<ItemKind, Vec<u32>>,
@@ -84,6 +88,10 @@ pub struct Category {
 }
 
 pub struct Recipe {
+    /// What the server calls it.
+    name: Option<String>,
+    /// Its tab in the recipe book, and the group it shares a button with.
+    pub book: Option<(u32, Option<u32>)>,
     drawing: u32,
     pub slots: Vec<Slot>,
 }
@@ -132,6 +140,9 @@ struct Raw {
     categories: Vec<RawCategory>,
     ingredients: Vec<Vec<RawIngredient>>,
     drawings: Vec<Drawing>,
+    /// The recipes a recipe book has, by name: their tab and group.
+    #[serde(default)]
+    book: HashMap<String, (u32, String)>,
 }
 
 /// Its place, role and ingredients.
@@ -153,6 +164,17 @@ enum RawIngredient {
     Item(String, i32),
     Tagged(String, i32, String),
     Other { name: String },
+}
+
+/// The same with a number for each group, the empty one being none.
+fn grouped(book: HashMap<String, (u32, String)>) -> HashMap<String, (u32, Option<u32>)> {
+    let mut numbers: HashMap<String, u32> = HashMap::new();
+    let rows = book.into_iter().map(|(name, (tab, group))| {
+        let next = numbers.len() as u32;
+        let group = (!group.is_empty()).then(|| *numbers.entry(group).or_insert(next));
+        (name, (tab, group))
+    });
+    rows.collect()
 }
 
 /// What 1.20.1 calls the item `name`.
@@ -199,6 +221,8 @@ impl RecipeTable {
             capped,
             drawings: raw.drawings,
             places: Vec::new(),
+            names: HashMap::new(),
+            book: grouped(raw.book),
             made_by: HashMap::new(),
             used_by: HashMap::new(),
             items: Vec::new(),
@@ -230,8 +254,11 @@ impl RecipeTable {
         }
         let category = self.categories.len() as u32;
         let mut recipes = Vec::with_capacity(raw.recipes.len());
-        for (_, drawing, slots) in raw.recipes {
+        for (name, drawing, slots) in raw.recipes {
             let place = self.places.len() as u32;
+            if let Some(name) = &name {
+                self.names.entry(name.clone()).or_insert(place);
+            }
             self.places.push((category, recipes.len() as u32));
             let mut known = Vec::with_capacity(slots.len());
             for (x, y, role, list) in slots {
@@ -261,6 +288,8 @@ impl RecipeTable {
                 }
             }
             recipes.push(Recipe {
+                book: name.as_ref().and_then(|name| self.book.get(name).copied()),
+                name,
                 drawing,
                 slots: known,
             });
@@ -314,6 +343,35 @@ impl RecipeTable {
             .get(index as usize)
     }
 
+    /// The place of the recipe the server calls `name`.
+    pub fn named(&self, name: &str) -> Option<u32> {
+        self.names.get(name).copied()
+    }
+
+    pub fn name_of(&self, place: u32) -> Option<&str> {
+        self.recipe(place)?.name.as_deref()
+    }
+
+    /// Those a recipe book can have. Without the pack's word on it, all but
+    /// JEI's own.
+    pub fn for_books(&self) -> impl Iterator<Item = u32> + '_ {
+        let all =
+            (0..self.places.len() as u32).filter_map(|place| Some((place, self.recipe(place)?)));
+        let listed = all.filter(|(_, recipe)| match (&recipe.name, self.book.is_empty()) {
+            (Some(name), true) => !name.contains(":jei."),
+            (Some(_), false) => recipe.book.is_some(),
+            (None, _) => false,
+        });
+        listed.map(|(place, _)| place)
+    }
+
+    /// The recipe at `place`, with its category's id.
+    pub fn at(&self, place: u32) -> Option<(&str, &Recipe)> {
+        let &(category, _) = self.places.get(place as usize)?;
+        let category = self.categories.get(category as usize)?;
+        Some((&category.id, self.recipe(place)?))
+    }
+
     pub fn options(&self, slot: &Slot) -> &[Ingredient] {
         let options = self.ingredients.get(slot.ingredients as usize);
         options.map_or(&[], Vec::as_slice)
@@ -361,6 +419,11 @@ pub fn crafting_grid(table: &RecipeTable, recipe: &Recipe) -> [Vec<ItemKind>; 9]
         }
     }
     grid
+}
+
+#[cfg(test)]
+pub fn for_tests(raw: &str) -> RecipeTable {
+    RecipeTable::new(serde_json::from_str(raw).unwrap(), std::iter::empty())
 }
 
 #[cfg(test)]

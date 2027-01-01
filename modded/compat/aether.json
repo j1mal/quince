@@ -1,4 +1,43 @@
 {
+  "inventory_buttons": [
+    {
+      "at": { "inventory": [27, 68, 12, 8], "aether:accessories": [9, 68, 12, 8] },
+      "to": "aether:accessories",
+      "texture": "aether:textures/gui/inventory/button/accessories_button.png",
+      "size": [12, 16],
+      "from": [[0, 0], [0, 8]],
+      "opens": [{ "channel": "aether:main", "data": ["1e", { "is": "nothing", "as": "item" }] }],
+      "back": [{ "channel": "aether:main", "data": ["1f", { "is": "cursor", "as": "item" }] }]
+    }
+  ],
+  "player_in_menu": { "aether:accessories": [8, 8, 49, 70] },
+  "recorded_screens": {
+    "aether:accessories": {
+      "slots": 54,
+      "one_look": true,
+      "without": [[172, 142, 16, 16]],
+      "survival": {
+        "instead_of": "aether:textures/gui/inventory/accessories_creative.png",
+        "texture": "aether:textures/gui/inventory/accessories.png",
+        "width": 176,
+        "uv": [0, 0, 0.6875, 0.6484375]
+      }
+    }
+  },
+  "recipe_book": { "aether:accessories": { "button": [142, 61], "closed": true } },
+  "slot_eyes": {
+    "aether:accessories": {
+      "texture": "curios:textures/gui/inventory.png",
+      "first": 46,
+      "kinds": ["aether_pendant", "aether_cape", "aether_shield", "aether_ring", "aether_gloves", "aether_accessory"],
+      "at": [11, -3, 8, 8],
+      "shown": [0.29296875, 0, 0.32421875, 0.03125],
+      "hidden": [0.32421875, 0, 0.35546875, 0.03125],
+      "says": "gui.curios.toggle",
+      "title": [115, 6],
+      "icons": []
+    }
+  },
   "glowing": { "aether:entity/mobs/slider/slider_awake_glow": "aether:entity/mobs/slider/slider_awake" },
   "christmas_chests": { "chest_mimic": "minecraft:entity/chest/normal" },
   "skies": {

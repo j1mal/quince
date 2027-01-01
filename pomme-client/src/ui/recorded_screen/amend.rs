@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::{Row, RowBar};
+use super::{Row, RowBar, Text};
 use crate::compat::FILES;
 use crate::ui::common;
 use crate::ui::text::TextSpan;
@@ -34,9 +34,29 @@ struct Amended {
     /// Its other looks only have its bars half way, and are left out.
     #[serde(default)]
     one_look: bool,
+    /// How many of its slots the menu has: the rest are its screen's own.
+    slots: Option<usize>,
+    /// Pictures and buttons to leave out, by their places.
+    #[serde(default)]
+    without: Vec<[f32; 4]>,
+    /// The menu's name, where the recording lacks it.
+    title: Option<Text>,
+    /// What is different of its window outside creative mode, in which it was
+    /// recorded.
+    survival: Option<Window>,
     /// Bars to add, written as in a recording.
     #[serde(default)]
     bars: Vec<RowBar>,
+}
+
+/// Another window in the place of the recorded one.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Window {
+    instead_of: String,
+    texture: String,
+    width: f32,
+    uv: [f32; 4],
 }
 
 /// A text that follows the menu.
@@ -84,14 +104,33 @@ impl Name {
 
 /// Adds what is known of the menu type `name` to its recording.
 pub(super) fn amend(name: &str, row: &mut Row) {
+    if let Some(amended) = of(name) {
+        amended.apply(row);
+    }
+}
+
+/// Makes `row` what it is outside creative mode, and gives what it was, if
+/// that makes a difference.
+pub(super) fn in_survival(name: &str, row: &mut Row) -> Option<Row> {
+    let window = of(name)?.survival.as_ref()?;
+    let creative = row.clone();
+    row.width = window.width;
+    let recorded = |image: &&mut super::RowImage| image.texture == window.instead_of;
+    for image in row.images.iter_mut().filter(recorded) {
+        image.texture.clone_from(&window.texture);
+        image.rect[2] = window.width;
+        image.uv = window.uv;
+    }
+    Some(creative)
+}
+
+fn of(name: &str) -> Option<&'static Amended> {
     static ALL: LazyLock<HashMap<String, Amended>> = LazyLock::new(|| {
         let files = FILES.iter();
         let files = files.filter_map(|(_, json)| serde_json::from_str::<File>(json).ok());
         files.flat_map(|file| file.recorded_screens).collect()
     });
-    if let Some(amended) = ALL.get(name) {
-        amended.apply(row);
-    }
+    ALL.get(name)
 }
 
 impl Amended {
@@ -99,6 +138,14 @@ impl Amended {
         if self.ghosts.is_some() {
             row.ghosts.clone_from(&self.ghosts);
             row.ghosts_from = self.ghosts_from;
+        }
+        row.slots.truncate(self.slots.unwrap_or(usize::MAX));
+        let kept = |rect: &[f32; 4]| !self.without.contains(rect);
+        row.images.retain(|image| kept(&image.rect));
+        row.buttons.retain(|button| kept(&button.rect));
+        if let Some(title) = &self.title {
+            row.title.clone_from(&title.text);
+            row.texts.push(title.clone());
         }
         if self.one_look {
             row.looks.clear();

@@ -12,7 +12,7 @@ use crate::recipe_table;
 const MAX_CELLS: usize = 512;
 const MAX_LIST: usize = 1024;
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 pub struct Row {
     slot: i32,
     layouts: Vec<RowLayout>,
@@ -31,7 +31,7 @@ pub struct Row {
 type List = Vec<(String, i32)>;
 
 /// What each item can become.
-#[derive(serde::Deserialize, Default)]
+#[derive(serde::Deserialize, Clone, Default)]
 struct Lists {
     #[serde(default)]
     lists: HashMap<String, Listed>,
@@ -39,7 +39,7 @@ struct Lists {
     families: Vec<List>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 #[serde(untagged)]
 enum Listed {
     /// The others of that family.
@@ -60,7 +60,7 @@ impl Lists {
     }
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 struct RowLayout {
     from: usize,
     cells: Vec<[f32; 2]>,
@@ -71,7 +71,7 @@ struct RowLayout {
 }
 
 /// A button that has the server make the choice.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 pub struct Take {
     pub rect: [f32; 4],
     pub send: Vec<Message>,

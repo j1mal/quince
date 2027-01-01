@@ -30,6 +30,7 @@ use crate::entity;
 use crate::entity::modded::{Look, ModdedEntity};
 use crate::entity::modded_mount::State;
 use crate::entity::recorded::Cue;
+use crate::net::old_recipes;
 
 /// Where `Entity`'s own data ends and a subclass's begins, on 1.20.1.
 const ENTITY_DATA_END: u8 = 8;
@@ -50,6 +51,10 @@ pub(super) struct Modded {
     merchant_offers_old_id: u32,
     update_mob_effect_id: u32,
     remove_mob_effect_id: u32,
+    /// `recipe` and `place_ghost_recipe`.
+    recipe_old_ids: [u32; 2],
+    /// The native `place_recipe` and `recipe_book_seen_recipe`.
+    recipe_book_ids: [u32; 2],
 }
 
 /// The active pack, if it is for `protocol`.
@@ -85,6 +90,9 @@ impl Modded {
             merchant_offers_old_id: id(table, "merchant_offers"),
             update_mob_effect_id: id(native, "update_mob_effect"),
             remove_mob_effect_id: id(native, "remove_mob_effect"),
+            recipe_old_ids: ["recipe", "place_ghost_recipe"].map(|name| id(table, name)),
+            recipe_book_ids: ["place_recipe", "recipe_book_seen_recipe"]
+                .map(|name| required_id(native, Phase::Game, Direction::Serverbound, name)),
         })
     }
 
@@ -134,6 +142,39 @@ impl Modded {
         wire::write_varint(&mut out, self.merchant_offers_old_id);
         out.extend_from_slice(&offers?);
         Some(out)
+    }
+
+    /// The wire frame that hands a packet naming recipes on to
+    /// [`old_recipes`]; `None` for any other packet.
+    pub(super) fn unlocked_recipes(&self, wire_id: u32, payload: &[u8]) -> Option<Vec<u8>> {
+        let [unlocked, ghost] = self.recipe_old_ids;
+        let kind = match wire_id {
+            id if id == unlocked => old_recipes::UNLOCKED,
+            id if id == ghost => old_recipes::GHOST,
+            _ => return None,
+        };
+        let mut out = Vec::new();
+        wire::write_varint(&mut out, self.custom_payload_old_id);
+        out.extend(old_recipes::carry(kind, payload));
+        Some(out)
+    }
+
+    /// The wire frames for the native recipe book's packet `id`, which names
+    /// a recipe there; `None` for any other packet.
+    pub(super) fn recipe_book(&self, id: u32, old_id: u32, body: &[u8]) -> Option<Vec<Vec<u8>>> {
+        let [place, seen] = self.recipe_book_ids;
+        let body = match id {
+            _ if id == place => old_recipes::place(body),
+            _ if id == seen => old_recipes::seen(body),
+            _ => return None,
+        };
+        let frame = body.map(|body| {
+            let mut out = Vec::with_capacity(body.len() + 1);
+            wire::write_varint(&mut out, old_id);
+            out.extend(body);
+            out
+        });
+        Some(frame.into_iter().collect())
     }
 
     fn spawn_entity(&self, cur: &mut Cursor<&[u8]>) -> Option<Vec<u8>> {

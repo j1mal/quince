@@ -249,6 +249,8 @@ pub struct RecipeBookState {
     /// preserved within each bucket. We keep key insertion order so the UI can
     /// reproduce that iteration exactly when rebuilding collections.
     known_insertion_order: Vec<RecipeDisplayId>,
+    /// How often each was laid out from the book.
+    pub placed: HashMap<RecipeDisplayId, u32>,
     /// Emulated backing-table capacity of Vanilla's Java `HashMap`.
     /// Java grows this at 0.75 load and never shrinks on remove/clear, which
     /// affects `values()` bucket iteration after a grow-then-reduce history.

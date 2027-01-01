@@ -335,7 +335,7 @@ fn parse_item_holder_set(cur: &mut Cursor<&[u8]>) -> Result<Ingredient, String> 
     Ok(Ingredient::Items(read_n(cur, count, read_item_id)?))
 }
 
-fn toast_entry(display: &RecipeDisplay) -> RecipeToastEntry {
+pub fn toast_entry(display: &RecipeDisplay) -> RecipeToastEntry {
     let (station, result) = match display {
         RecipeDisplay::Shapeless {
             crafting_station,

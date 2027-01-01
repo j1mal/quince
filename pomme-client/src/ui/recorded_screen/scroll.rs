@@ -4,7 +4,7 @@
 use super::press::Message;
 use super::{Image, RowImage};
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 pub struct Row {
     down: Vec<Message>,
     up: Vec<Message>,
