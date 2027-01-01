@@ -91,6 +91,7 @@ nothing). One that doesn't parse is logged and treated as missing.
     "name": {"translate": "tagprefix.dust", "with": [{"translate": "material.mod.tin"}]},
     "max_damage": 250,
     "sneak_clicks": true,
+    "tool_bars": "electric",
     "rarity": "rare",
     "food": {"nutrition": 4, "saturation_modifier": 0.3, "always_edible": false},
     "consume": {"ticks": 32, "animation": "eat", "sound": "entity.generic.eat"},
@@ -103,6 +104,7 @@ nothing). One that doesn't parse is logged and treated as missing.
 
   A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
   as a bow or a shield; crossbows are left out. `sneak_clicks` is an item whose click a block takes from one who sneaks.
+  `tool_bars` is a GregTech tool, which has the mod's own durability bar (`plain`) and maybe one for its charge (`electric`).
   A tool's `too_hard` are the mods' own `needs_*_tool` tags it isn't good enough for.
 - `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "effects", "armor_hud", "mods"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",

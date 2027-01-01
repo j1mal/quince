@@ -56,6 +56,7 @@ pub mod text;
 pub mod text_edit;
 pub mod title;
 pub mod toast;
+pub mod tool_bars;
 pub mod touch_controls;
 pub mod trading_post;
 pub mod waystones;

@@ -986,7 +986,9 @@ pub(crate) fn push_item_decorations(
     scale: f32,
     data: &ItemStackData,
 ) {
-    push_item_bar(elements, x, y, scale, data);
+    if !crate::ui::tool_bars::push(elements, x, y, scale, data) {
+        push_item_bar(elements, x, y, scale, data);
+    }
     elements.push(MenuElement::ItemCooldown {
         x,
         y,

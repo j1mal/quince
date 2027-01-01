@@ -141,6 +141,33 @@ pub fn clicks_sneaking(item: ItemKind) -> bool {
         .contains(item.to_str())
 }
 
+/// The bars GregTech draws on a tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolBars {
+    Plain,
+    /// It shows its charge too.
+    Electric,
+}
+
+/// The bars `item` has in place of the game's, if it is such a tool.
+pub fn tool_bars(item: ItemKind) -> Option<ToolBars> {
+    #[derive(Deserialize)]
+    struct Row {
+        tool_bars: Option<ToolBars>,
+    }
+    static TABLE: OnceLock<HashMap<String, ToolBars>> = OnceLock::new();
+    if (item.to_u32() as usize) < ItemKind::ALL.len() {
+        return None;
+    }
+    let table = TABLE.get_or_init(|| {
+        let rows = exported::<Row>().into_iter();
+        rows.filter_map(|(name, row)| Some((name, row.tool_bars?)))
+            .collect()
+    });
+    table.get(item.to_str()).copied()
+}
+
 /// The export's `items.json` with each value as `T` reads it.
 fn exported<T: for<'de> Deserialize<'de>>() -> HashMap<String, T> {
     let Some(pack) = pomme_modpack::active() else {
