@@ -90,6 +90,7 @@ nothing). One that doesn't parse is logged and treated as missing.
     "max_stack_size": 1,
     "name": {"translate": "tagprefix.dust", "with": [{"translate": "material.mod.tin"}]},
     "max_damage": 250,
+    "sneak_clicks": true,
     "rarity": "rare",
     "food": {"nutrition": 4, "saturation_modifier": 0.3, "always_edible": false},
     "consume": {"ticks": 32, "animation": "eat", "sound": "entity.generic.eat"},
@@ -101,7 +102,8 @@ nothing). One that doesn't parse is logged and treated as missing.
   ```
 
   A sword's `tool` is `{"sword": true}`. `hold` is an item held in use until let go, such
-  as a bow or a shield; crossbows are left out.
+  as a bow or a shield; crossbows are left out. `sneak_clicks` is an item whose click a block takes from one who sneaks.
+  A tool's `too_hard` are the mods' own `needs_*_tool` tags it isn't good enough for.
 - `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "effects", "armor_hud", "mods"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
   "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. `held` has the `text` and `after` it shows
@@ -148,7 +150,9 @@ nothing). One that doesn't parse is logged and treated as missing.
   `{name: {field: index into fields}}`, for fields with fields of their own. `payloads`: `{number: class}`, how a value is
   written. With GregTech also `looks` (`[{property: value}]`, a machine's render states by network id), `first_looks`
   (`{name: index into looks}`, a new machine's) and `colors`
-  (`{name: {tint index: colour}}`, a new machine's that aren't white).
+  (`{name: {tint index: colour}}`, a new machine's that aren't white), `pipes` (`{name: {"kind", "tool", "blocks",
+  "joined_icon", "free_icon", "shape": index into pipe_shapes}}`, `blocks` if a side can be shut), `pipe_shapes` (the boxes
+  of a pipe's `middle` and of its arm to each side), `tools` (`{item: [kind of tool]}`) and `cover_items`.
 - `widgets.json`, only with GregTech: the screens LDLib builds in Java on both sides, of which the server only sends what
   changes, by a widget's place in the tree. Made on the server alone, from a new machine of each kind.
   - `blocks`: `{name: index into screens}`. `screens`: `[{"width", "height", "root": widget}]`.

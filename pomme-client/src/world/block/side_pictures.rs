@@ -109,6 +109,13 @@ pub(super) fn cover_field() -> Option<&'static str> {
     Some(RULES.covers.as_ref()?.field.as_str())
 }
 
+impl Picture {
+    /// Whether it is the plate of a cover on `side`.
+    pub(super) fn covers(&self, side: Direction) -> bool {
+        self.plate && self.side == side
+    }
+}
+
 impl Output {
     /// What shows on `side` if the machine puts out there.
     pub(super) fn pictures(&self, side: Direction, auto: bool) -> impl Iterator<Item = Picture> {

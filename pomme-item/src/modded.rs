@@ -55,6 +55,9 @@ struct ToolProperties {
     /// Block tag to mining speed.
     speeds: BTreeMap<String, f32>,
     level: Option<i32>,
+    /// The mods' own `needs_*_tool` tags it isn't good enough for.
+    #[serde(default)]
+    too_hard: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -115,6 +118,27 @@ pub fn held_use(item: ItemKind) -> Option<&'static HeldUse> {
                 .collect()
         })
         .get(item.to_str())
+}
+
+/// Whether a block takes the click of one who sneaks with `item`, as
+/// Forge's `doesSneakBypassUse` says of mods' tools.
+pub fn clicks_sneaking(item: ItemKind) -> bool {
+    #[derive(Deserialize)]
+    struct Row {
+        #[serde(default)]
+        sneak_clicks: bool,
+    }
+    static NAMES: OnceLock<HashSet<String>> = OnceLock::new();
+    if (item.to_u32() as usize) < ItemKind::ALL.len() {
+        return false;
+    }
+    NAMES
+        .get_or_init(|| {
+            let rows = exported::<Row>().into_iter();
+            let rows = rows.filter(|(_, row)| row.sneak_clicks);
+            rows.map(|(name, _)| name).collect()
+        })
+        .contains(item.to_str())
 }
 
 /// The export's `items.json` with each value as `T` reads it.
@@ -357,6 +381,8 @@ impl ToolProperties {
             let missing = (1..).zip(tiers).filter(|(needed, _)| level < *needed);
             rules.extend(missing.map(|(_, tag)| rule(tag, None, Some(false))));
         }
+        let too_hard = self.too_hard.iter();
+        rules.extend(too_hard.map(|tag| rule(tag, None, Some(false))));
         let speeds = self.speeds.iter();
         rules.extend(speeds.map(|(tag, speed)| rule(tag, Some(*speed), Some(true))));
         Tool {

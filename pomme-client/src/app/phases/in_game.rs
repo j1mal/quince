@@ -3635,7 +3635,7 @@ fn block_outline(
     selected_slot: u8,
 ) -> Option<(
     glam::DVec3,
-    &'static [crate::physics::block_shape::LocalBox],
+    std::borrow::Cow<'static, [crate::physics::block_shape::LocalBox]>,
 )> {
     let Some(HitResult::Block(hit)) = camera_target(game) else {
         return None;
@@ -3664,7 +3664,9 @@ fn block_outline(
     }
     let held_item = game.player.inventory.hand_stacks(selected_slot)[0]
         .map(|data| crate::player::inventory::item_resource_name(data.kind));
-    let boxes = crate::physics::block_shape::outline_shape_holding_data(
+    let boxes = crate::physics::block_shape::outline_at(
+        &game.chunk_store,
+        pos,
         block_state_data,
         held_item.as_deref(),
     );
@@ -7186,6 +7188,9 @@ pub fn update_game(
             eye,
             anchor,
         );
+        if block_outline.is_some() {
+            super::tool_grid::draw(&mut custom_quads, game, &core.input, (anchor, eye), millis);
+        }
     }
     let in_wall = block_over_view(game, gfx);
     if let Some(sprite) = in_wall {

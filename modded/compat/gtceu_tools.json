@@ -1,0 +1,5 @@
+{
+  "about": "What GregTech's tools show on a block: BlockHighlightRenderer, IToolGridHighlight. MaterialBlock.use only acts on frames: clicks_pass.",
+  "clicks_pass": ["_ore", "_block"],
+  "folder": "gtceu:textures/gui/overlay/tool_"
+}

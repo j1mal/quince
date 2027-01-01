@@ -8,7 +8,11 @@
 //! `LightBlock` on top. TODO: `LiquidBlock.getCollisionShape`'s
 //! `canStandOnFluid` branch.
 
-use crate::world::block::{BlockStateData, SpecialCollision};
+use std::borrow::Cow;
+
+use crate::position::BlockPos;
+use crate::world::block::{BlockStateData, SpecialCollision, pipes, synced};
+use crate::world::chunk::ChunkStore;
 
 /// A block-local axis-aligned box: `[min_x, min_y, min_z, max_x, max_y,
 /// max_z]`.
@@ -152,6 +156,23 @@ pub(crate) fn outline_shape_holding_data(
     } else {
         outline_shape(block_state_data)
     }
+}
+
+/// [`outline_shape_holding_data`] of the block at `pos`, whose block entity may
+/// have a say.
+pub(crate) fn outline_at(
+    chunks: &ChunkStore,
+    pos: BlockPos,
+    block_state_data: &BlockStateData,
+    held_item: Option<&str>,
+) -> Cow<'static, [LocalBox]> {
+    if synced::any_pipes()
+        && let nbt = chunks.block_entities.get(&pos).map(|entity| &entity.nbt)
+        && let Some(own) = pipes::outline(block_state_data.id(), nbt, held_item)
+    {
+        return own.into();
+    }
+    outline_shape_holding_data(block_state_data, held_item).into()
 }
 
 /// Vanilla `VoxelShape.forAllEdges`: the edges of the boxes' union, each

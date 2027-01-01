@@ -6,7 +6,7 @@ use super::block_shape::{self, CollisionContext};
 use crate::entity::components::Velocity;
 use crate::position::BlockPos;
 use crate::world::block::model::Direction;
-use crate::world::block::{BlockStateData, BlockStateTable, SpecialCollision};
+use crate::world::block::{BlockStateData, BlockStateTable, SpecialCollision, pipes, synced};
 use crate::world::block_entity_anim::BlockEntityAnimStore;
 use crate::world::chunk::ChunkStore;
 use crate::world::piston;
@@ -134,6 +134,16 @@ impl CollisionWorld<'_> {
             == SpecialCollision::MovingPiston
         {
             self.moving_piston(pos, boxes);
+            return true;
+        }
+        if synced::any_pipes() {
+            let block = self.block_state_table.block_state_data(state).id();
+            let entity = self.chunks.block_entities.get(&pos);
+            let Some(own) = pipes::collision(block, entity.map(|entity| &entity.nbt)) else {
+                return false;
+            };
+            let at = DVec3::new(pos.x.into(), pos.y.into(), pos.z.into());
+            boxes.extend(own.into_iter().map(|own| Aabb::from_local(own, at)));
             return true;
         }
         false
