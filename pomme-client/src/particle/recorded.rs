@@ -134,6 +134,10 @@ pub struct Recording {
 }
 
 impl Recording {
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
     pub(super) fn takes_block_color(&self) -> bool {
         self.block_color
     }
@@ -173,6 +177,10 @@ impl Run {
         }
         sprite
     }
+}
+
+pub(super) fn all() -> impl Iterator<Item = &'static Recording> {
+    RECORDINGS.values()
 }
 
 /// By the particle's name with its options as commands write them.
@@ -238,6 +246,14 @@ fn drawn_back(tick: i32, life: i32) -> f32 {
     let lived = (tick as f32 / (life - 1).max(1) as f32).min(1.0);
     1.0 + lived - lived * lived * 2.0
 }
+
+/// The `SpellParticle`s that aren't asked for in a colour. Without speed they
+/// drift off any way.
+const DRIFTING: [&str; 3] = [
+    "minecraft:effect",
+    "minecraft:instant_effect",
+    "minecraft:witch",
+];
 
 /// How much of its speed a `SpellParticle` keeps every tick.
 const SWIRL_FRICTION: f64 = 0.96;
@@ -394,7 +410,17 @@ impl ParticleStore {
         } else {
             DVec3::ZERO
         };
-        self.play(recording, run, color, pos, (further, 0.0, 1.0));
+        // The few without speed would all go one way.
+        let drifts = DRIFTING.contains(&recording.name.as_str()) && vel.x == 0.0 && vel.z == 0.0;
+        let (turn, power) = if drifts {
+            (
+                fastrand::f64() * std::f64::consts::TAU,
+                0.5 + fastrand::f64(),
+            )
+        } else {
+            (0.0, 1.0)
+        };
+        self.play(recording, run, color, pos, (further, turn, power));
     }
 
     /// An effect's swirl. Its speed is its colour, which only slows one of

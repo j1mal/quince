@@ -240,6 +240,10 @@ pub(super) fn translate_particles(
                 advance(cur, 4)?;
                 out.extend_from_slice(&cur.get_ref()[color_at..cur.position() as usize]);
             }
+            // Before 1.20.5.
+            n if PAYLOAD_PARTICLES.contains(&n) && !ids.color_particles => {
+                old_particle_options(cur, out, n)?;
+            }
             n if PAYLOAD_PARTICLES.contains(&n) => {
                 if !ids.sized_particle_payloads {
                     tracing::debug!("Dropping a packet with an untranslatable {n} particle");
@@ -249,6 +253,52 @@ pub(super) fn translate_particles(
             }
             _ => {}
         }
+    }
+    Some(())
+}
+
+/// The options of a particle from before 1.20.5 as the native version has them:
+/// colours were three floats, and some had none yet. `None` for one that
+/// carries an item or a way to go.
+fn old_particle_options(cur: &mut Cursor<&[u8]>, out: &mut Vec<u8>, name: &str) -> Option<()> {
+    const WHITE: [u8; 4] = [0xFF; 4];
+    let float = |cur: &mut Cursor<&[u8]>| {
+        let at = cur.position() as usize;
+        advance(cur, 4)?;
+        let bytes = cur.get_ref().get(at..at + 4)?;
+        Some(f32::from_be_bytes(bytes.try_into().ok()?))
+    };
+    let color = |cur: &mut Cursor<&[u8]>| {
+        let mut argb = WHITE;
+        for part in &mut argb[1..] {
+            *part = (float(cur)?.clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
+        Some(argb)
+    };
+    match name {
+        "block" | "block_marker" | "falling_dust" | "shriek" => {
+            let at = varint_span(cur)?;
+            out.extend_from_slice(&cur.get_ref()[at]);
+        }
+        "dust" => {
+            out.extend_from_slice(&color(cur)?);
+            out.extend_from_slice(&float(cur)?.to_be_bytes());
+        }
+        "dust_color_transition" => {
+            let from = color(cur)?;
+            let size = float(cur)?;
+            out.extend_from_slice(&from);
+            out.extend_from_slice(&color(cur)?);
+            out.extend_from_slice(&size.to_be_bytes());
+        }
+        "sculk_charge" => out.extend_from_slice(&float(cur)?.to_be_bytes()),
+        "entity_effect" | "flash" => out.extend_from_slice(&WHITE),
+        "effect" | "instant_effect" => {
+            out.extend_from_slice(&WHITE);
+            out.extend_from_slice(&1.0f32.to_be_bytes());
+        }
+        "dragon_breath" => out.extend_from_slice(&1.0f32.to_be_bytes()),
+        _ => return None,
     }
     Some(())
 }
@@ -299,4 +349,36 @@ pub(super) fn copy_particle_payload(
     }
     out.extend_from_slice(&cur.get_ref()[at..cur.position() as usize]);
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(name: &str, old: &[u8]) -> Option<(Vec<u8>, usize)> {
+        let mut out = Vec::new();
+        let mut cur = Cursor::new(old);
+        old_particle_options(&mut cur, &mut out, name)?;
+        Some((out, cur.position() as usize))
+    }
+
+    #[test]
+    fn old_particles_get_the_options_of_today() {
+        let floats =
+            |all: &[f32]| -> Vec<u8> { all.iter().flat_map(|f| f.to_be_bytes()).collect() };
+        let mut dust = vec![0xFF, 0xFF, 0x80, 0x00];
+        dust.extend(floats(&[2.0]));
+        // One too bright is as bright as can be.
+        assert_eq!(
+            options("dust", &floats(&[9.0, 0.5, -1.0, 2.0])),
+            Some((dust, 16))
+        );
+        assert_eq!(
+            options("block", &[0x80, 0x01, 7]),
+            Some((vec![0x80, 0x01], 2))
+        );
+        assert_eq!(options("effect", &[]).map(|(out, _)| out.len()), Some(8));
+        assert_eq!(options("dust", &[0; 15]), None);
+        assert_eq!(options("item", &[0; 15]), None);
+    }
 }

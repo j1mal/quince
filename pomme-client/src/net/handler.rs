@@ -664,10 +664,12 @@ fn particle_kind(r: &mut Reader) -> DecodeResult<Option<ServerParticleKind>> {
     let at = r.pos();
     pomme_protocol::item::ItemCodec::native().skip(r, &pomme_protocol::item::PARTICLE)?;
     let mut value = Reader::new(r.since(at));
-    Ok(match ServerParticleKind::from_id(value.varint()?) {
+    let id = value.varint()?;
+    Ok(match ServerParticleKind::from_id(id) {
         Some(ServerParticleKind::DragonBreath(_)) => {
             Some(ServerParticleKind::DragonBreath(value.f32()?))
         }
+        None => crate::particle::options::read(id, &mut value),
         kind => kind,
     })
 }

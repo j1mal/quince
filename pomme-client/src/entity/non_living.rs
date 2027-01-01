@@ -662,6 +662,10 @@ impl NonLivingEntity {
     }
 
     /// Its box at `position`.
+    pub fn in_water(&self) -> bool {
+        self.in_water
+    }
+
     pub fn dimensions_box(&self, position: DVec3) -> Aabb {
         let (width, height) = self.size();
         let aabb = Aabb::from_center(position, f64::from(width) / 2.0, f64::from(height) / 2.0);
@@ -1014,6 +1018,10 @@ impl NonLivingStore {
         {
             e.fuse = PRIMED_FUSE;
         }
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = (i32, &NonLivingEntity)> {
+        self.entities.iter().map(|(&id, e)| (id, e))
     }
 
     pub fn get(&self, id: i32) -> Option<&NonLivingEntity> {

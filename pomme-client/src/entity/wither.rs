@@ -10,9 +10,7 @@ use crate::world::waypoints::mth_atan2;
 /// `WitherBoss.aiStep`'s radians-to-degrees factor.
 const DEGREES_PER_RADIAN: f64 = 57.2957763671875;
 
-// TODO: `WitherBoss.aiStep`'s SMOKE and ENTITY_EFFECT particles at the heads
-// (no client-spawned smoke or entity effect particle yet), and
-// `getScale`, which pomme reads as 1.
+// TODO: `getScale`, which pomme reads as 1.
 #[derive(Clone, Default)]
 pub struct WitherSim {
     /// `DATA_TARGET_A`..`C`: entity ids, 0 for none.
@@ -30,7 +28,7 @@ impl WitherSim {
     }
 
     /// `WitherBoss.getHeadX`/`Y`/`Z` for side head `i` (0 or 1).
-    fn side_head_position(position: DVec3, body_y_rot_deg: f32, i: usize) -> DVec3 {
+    pub fn side_head_position(position: DVec3, body_y_rot_deg: f32, i: usize) -> DVec3 {
         let angle = (body_y_rot_deg + 180.0 * i as f32).to_radians();
         position
             + DVec3::new(

@@ -5,8 +5,9 @@ use glam::DVec3;
 use pomme_registry::builtin::EntityKind;
 
 use crate::app::phases::in_game::GameState;
+use crate::entity::wither::{self, WitherSim};
 use crate::entity::{LivingEntity, living_entity_dimensions};
-use crate::particle::ServerParticleKind;
+use crate::particle::{ServerParticleKind, next_gaussian};
 use crate::physics::movement::{mth_cos, mth_sin};
 
 /// Runs after the living entities tick.
@@ -62,7 +63,65 @@ pub(super) fn tick(game: &mut GameState, camera_pos: DVec3) {
                     give(kind, DVec3::from(e.position) + off, DVec3::ZERO);
                 }
             }
+            EntityKind::Evoker | EntityKind::Illusioner => {
+                if let Some(color) = spell_color(e.spell_id) {
+                    for hand in casting_hands(e.body_y_rot_deg, e.age_in_ticks) {
+                        let at = DVec3::from(e.position) + hand;
+                        give(swirl(color), at, DVec3::ZERO);
+                    }
+                }
+            }
+            EntityKind::Wither => {
+                let feet = DVec3::from(e.position);
+                let side = |i| WitherSim::side_head_position(feet, e.body_y_rot_deg, i);
+                let powered = wither::is_powered(e.health, e.max_health);
+                for head in [feet + DVec3::Y * 3.0, side(0), side(1)] {
+                    give(
+                        Some(ServerParticleKind::Smoke),
+                        head + near(0.3),
+                        DVec3::ZERO,
+                    );
+                    if powered && fastrand::u8(..4) == 0 {
+                        give(swirl([0.7, 0.7, 0.5]), head + near(0.3), DVec3::ZERO);
+                    }
+                }
+                if e.wither.invulnerable_ticks > 0 {
+                    for _ in 0..3 {
+                        let mut at = feet + near(1.0);
+                        at.y = feet.y + f64::from(fastrand::f32() * 3.3);
+                        give(swirl([0.7, 0.7, 0.9]), at, DVec3::ZERO);
+                    }
+                }
+            }
             _ => {}
+        }
+    }
+    for (_, e) in game.non_living_store.all() {
+        let (count, kind) = match e.kind {
+            EntityKind::Arrow if e.arrow_color != -1 => {
+                let count = match e.in_ground {
+                    true => u32::from(e.tick_count.is_multiple_of(5)),
+                    false => 2,
+                };
+                let color = crate::renderer::chunk::mesher::int_to_rgb(e.arrow_color);
+                (count, swirl(color))
+            }
+            EntityKind::SpectralArrow if !e.in_ground => {
+                (1, ServerParticleKind::named("minecraft:instant_effect"))
+            }
+            _ => continue,
+        };
+        let Some(kind) = kind else { continue };
+        let bounds = e.dimensions_box(*e.position);
+        for _ in 0..count {
+            let at = if e.kind == EntityKind::Arrow {
+                let part = DVec3::new(fastrand::f64(), fastrand::f64(), fastrand::f64());
+                bounds.min + (bounds.max - bounds.min) * part
+            } else {
+                *e.position
+            };
+            game.particle_store
+                .add_server_particle(kind, false, at, DVec3::ZERO, camera_pos);
         }
     }
     let player = &game.player;
@@ -73,6 +132,34 @@ pub(super) fn tick(game: &mut GameState, camera_pos: DVec3) {
         game.particle_store
             .add_server_particle(kind, false, at, DVec3::ZERO, camera_pos);
     }
+}
+
+fn swirl(color: [f32; 3]) -> Option<ServerParticleKind> {
+    ServerParticleKind::swirl("minecraft:entity_effect", color)
+}
+
+/// `SpellcasterIllager.IllagerSpell.spellColor`; `None` when none is cast.
+fn spell_color(spell: u8) -> Option<[f32; 3]> {
+    Some(match spell {
+        1 => [0.7, 0.7, 0.8],
+        2 => [0.4, 0.3, 0.35],
+        3 => [0.7, 0.5, 0.2],
+        4 => [0.3, 0.3, 0.8],
+        5 => [0.1, 0.1, 0.2],
+        _ => return None,
+    })
+}
+
+/// How far a spellcaster's raised hands are from its feet.
+fn casting_hands(body_y_rot_deg: f32, age: u32) -> [DVec3; 2] {
+    let turned = body_y_rot_deg.to_radians() + mth_cos(age as f32 * 0.6662) * 0.25;
+    let out = DVec3::new(f64::from(mth_cos(turned)), 0.0, f64::from(mth_sin(turned))) * 0.6;
+    [out, -out].map(|out| out + DVec3::Y * 1.8)
+}
+
+/// Some way off, as far as `spread` most of the time.
+fn near(spread: f64) -> DVec3 {
+    DVec3::new(next_gaussian(), next_gaussian(), next_gaussian()) * spread
 }
 
 /// From -1 to 1.
@@ -106,4 +193,23 @@ fn phantom_wing(e: &LivingEntity, beat: f32) -> [DVec3; 2] {
         ),
         DVec3::Y * f64::from(up),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_known_spell_has_a_colour() {
+        assert_eq!(spell_color(0), None);
+        assert_eq!(spell_color(2), Some([0.4, 0.3, 0.35]));
+        assert_eq!(spell_color(200), None);
+    }
+
+    #[test]
+    fn the_hands_are_on_either_side() {
+        let [one, other] = casting_hands(90.0, 7);
+        assert!((one + other - DVec3::Y * 3.6).length() < 1.0e-6);
+        assert!((one.distance(other) - 1.2).abs() < 1.0e-3);
+    }
 }

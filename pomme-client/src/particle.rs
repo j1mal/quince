@@ -29,6 +29,7 @@ pub mod block_colors;
 mod fireworks;
 mod modded;
 mod near_eyes;
+pub mod options;
 mod recorded;
 
 pub use modded::{Emission, ParticleSound, by_name, by_options, of_block};
@@ -1000,6 +1001,8 @@ pub enum ServerParticleKind {
     Colored(&'static recorded::Recording, [f32; 3]),
     /// A swirl of an effect: any of its recorded lives, turned any way.
     Swirl(&'static recorded::Recording, [f32; 3]),
+    /// `ParticleTypes.BLOCK`.
+    Crumb(BlockState),
 }
 
 impl ServerParticleKind {
@@ -1050,7 +1053,8 @@ impl ServerParticleKind {
             | Self::Bubble
             | Self::DragonBreath(_)
             | Self::SmallGust
-            | Self::Nautilus => false,
+            | Self::Nautilus
+            | Self::Crumb(_) => false,
             // `ParticleTypes.register("gust", true)`.
             Self::Gust | Self::GustEmitterLarge | Self::GustEmitterSmall => true,
             // `ParticleTypes.register("poof", true)`.
@@ -1105,6 +1109,8 @@ pub struct ParticleStore {
     explosions: Vec<TrackedExplosion>,
     bursts: Vec<fireworks::Burst>,
     modded: modded::Modded,
+    /// Of blocks that the server asked for, until the next tick.
+    crumbs: Vec<options::Crumb>,
     grass_colormap: Arc<Colormap>,
     foliage_colormap: Arc<Colormap>,
     dry_foliage_colormap: Arc<Colormap>,
@@ -1133,6 +1139,7 @@ impl ParticleStore {
         };
         Self {
             particles: Vec::new(),
+            crumbs: Vec::new(),
             pending: Vec::new(),
             modded: modded::Modded::new(&uv_map),
             uv_map,
@@ -1579,6 +1586,7 @@ impl ParticleStore {
                 self.add_recorded(recording, Some(color), pos, vel)
             }
             ServerParticleKind::Swirl(recording, color) => self.add_swirl(recording, color, pos),
+            ServerParticleKind::Crumb(state) => self.add_crumb((pos, vel, state)),
         }
     }
 

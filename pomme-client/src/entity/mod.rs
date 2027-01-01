@@ -2509,6 +2509,12 @@ pub struct ItemEntityStore {
 }
 
 impl ItemEntityStore {
+    /// Each one's id, where it is and how it moves.
+    pub fn moving(&self) -> impl Iterator<Item = (i32, DVec3, DVec3)> + '_ {
+        let items = self.items.iter();
+        items.map(|(&id, item)| (id, *item.position, item.velocity))
+    }
+
     pub fn positions(&self) -> impl Iterator<Item = DVec3> + '_ {
         self.items.values().map(|item| *item.position)
     }

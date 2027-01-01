@@ -18,6 +18,7 @@ pub mod phases;
 pub mod riptide;
 mod shulkers;
 mod sniffer;
+mod splashes;
 pub mod state_slot;
 mod warden;
 mod world_events;
