@@ -663,6 +663,11 @@ final class WidgetTable {
     private JsonObject picture(Object of, int depth) {
         JsonObject row = new JsonObject();
         row.addProperty("class", kind(of.getClass()));
+        String text = PictureTexts.of(of);
+        if (text != null) {
+            // A name to translate, or the words themselves.
+            row.add("text", text.isEmpty() ? new com.google.gson.JsonPrimitive("") : Component.Serializer.toJsonTree(Component.translatable(text)));
+        }
         for (Class<?> at = of.getClass(); at != null && at != Object.class; at = at.getSuperclass()) {
             for (Field field : at.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers())) {

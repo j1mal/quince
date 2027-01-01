@@ -53,6 +53,10 @@ enum Press {
     Tab(usize),
     /// The button of the side that is at this place, which folds it out.
     Side(usize),
+    /// The button of the list that is at this place.
+    Selector(usize),
+    /// A text in the list that is folded out.
+    Choice,
     /// A button in a text.
     Text,
     /// The machine, which takes the mouse itself.
@@ -145,6 +149,13 @@ pub fn build(
     let button = button.iter().position(|&pressed| pressed);
     if input.mouse_pressed {
         state.typing = None;
+        let chooses = spot.is_some_and(|spot| {
+            matches!(spot.press, Press::Selector(_) | Press::Choice)
+                || matches!(spot.widget.kind, Kind::Scrolled { .. })
+        });
+        if !chooses {
+            state.close_list(screen);
+        }
     }
     let used = match (spot, button) {
         (Some(spot), Some(button)) => state.press(screen, spot, button as u32, input.shift, around),
@@ -276,7 +287,24 @@ impl State {
                 write_varint(&mut data, (page as u32).wrapping_sub(1));
                 self.go(screen.page, page);
             }
-            Press::Button | Press::Switch | Press::Side(_) | Press::Text => {
+            Press::Choice => {
+                let Kind::Choice(text) = &spot.widget.kind else {
+                    return false;
+                };
+                let Some(list) = self.open.and_then(|at| screen.widgets.get(at)) else {
+                    return false;
+                };
+                write_utf(&mut data, text);
+                self.act(around.menu, list, 2, &data);
+                // The server doesn't answer with what it was told.
+                if let Some(shows) = self.open.and_then(|at| self.shows.get_mut(at)) {
+                    shows.lines = vec![spans(&json!(text), WHITE)];
+                }
+                self.close_list(screen);
+                self.pressed = true;
+                return true;
+            }
+            Press::Button | Press::Switch | Press::Side(_) | Press::Selector(_) | Press::Text => {
                 write_varint(&mut data, button);
                 data.extend([u8::from(shift), u8::from(around.control)]);
             }
@@ -304,6 +332,16 @@ impl State {
                     self.open = (self.open != Some(at)).then_some(at);
                 }
             }
+            Press::Selector(at) => {
+                let opens = self.open != Some(at);
+                self.close_list(screen);
+                if opens && let Some(list) = list_of(screen, at) {
+                    self.open = Some(at);
+                    if let Some(shows) = self.shows.get_mut(list) {
+                        shows.hidden = false;
+                    }
+                }
+            }
             Press::Text => {
                 if let Some((_, word)) = &spot.word {
                     write_utf(&mut data, word);
@@ -314,6 +352,17 @@ impl State {
         self.act(around.menu, spot.widget, about, &data);
         self.pressed = true;
         true
+    }
+
+    /// Folds a list to choose from away.
+    fn close_list(&mut self, screen: &Screen) {
+        let Some(list) = self.open.and_then(|at| list_of(screen, at)) else {
+            return;
+        };
+        self.open = None;
+        if let Some(shows) = self.shows.get_mut(list) {
+            shows.hidden = true;
+        }
     }
 
     /// The wheel over the button of the programmed circuit sets the next.
@@ -366,6 +415,12 @@ impl State {
         }
         self.typing = Some((at, field));
     }
+}
+
+/// The place of the list that the selector at `at` folds out.
+fn list_of(screen: &Screen, at: usize) -> Option<usize> {
+    let selector = screen.widgets.get(at)?;
+    matches!(selector.kind, Kind::Selector).then(|| selector.children.get(2).copied())?
 }
 
 /// The highest programmed circuit.
@@ -525,6 +580,7 @@ impl View<'_> {
                 }
                 press = Press::Switch;
             }
+            Kind::Choice(_) => press = Press::Choice,
             Kind::Button | Kind::Cycle | Kind::Shown { button: true } => press = Press::Button,
             Kind::Slot(num) => self.slots.push((*num, [x + 1.0, y + 1.0])),
             Kind::Scene => {
@@ -562,6 +618,20 @@ impl View<'_> {
                 behind,
                 slider,
             } => self.scroll(at, rect, *bar, [behind.as_ref(), slider.as_ref()]),
+            Kind::Selector => {
+                let [button, _, list] = widget.children[..] else {
+                    return;
+                };
+                self.widget(button, [x, y]);
+                self.take(button, rect, Press::Selector(at), &[], None);
+                if let Some(line) = shows.lines.first() {
+                    let size = FONT_SIZE * self.panel.scale;
+                    let width = (self.around.width)(&span_text(line), size) / self.panel.scale;
+                    let left = x + ((w - width) / 2.0).max(0.0);
+                    self.text(left.floor(), y + 1.0 + (h - 1.0 - LINE) / 2.0, line, false);
+                }
+                self.widget(list, [x, y]);
+            }
             Kind::Modes => {
                 for (row, &child) in widget.children.iter().enumerate() {
                     let chosen = row / 2 == shows.chosen as usize;
@@ -930,8 +1000,9 @@ impl View<'_> {
                 color,
                 shadow,
                 left: starts_left,
+                text,
             } => {
-                let Some(line) = self.says.or(self.title.first()) else {
+                let Some(line) = self.says.or(text.as_ref()).or(self.title.first()) else {
                     return;
                 };
                 let mut line = line.clone();

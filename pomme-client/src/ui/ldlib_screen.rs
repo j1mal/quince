@@ -194,6 +194,8 @@ enum Picture {
         color: [f32; 4],
         shadow: bool,
         left: bool,
+        /// Its own words, where the export has them.
+        text: Option<Spans>,
     },
     Filled([f32; 4]),
     Border {
@@ -276,6 +278,7 @@ impl Picture {
                 scale: number(row, "scale").unwrap_or(1.0),
             },
             "TextTexture" => Self::Title {
+                text: row.get("text").map(|text| spans(text, WHITE)),
                 color: color(row, "color"),
                 shadow: truth(row, "dropShadow"),
                 left: (row.get("type").and_then(Value::as_str))
@@ -374,6 +377,11 @@ enum Kind {
     /// A group that ends its first message with a text, or a number.
     NamedGroup,
     CountedGroup,
+    /// A button with the chosen text, a picture of it, and the list to choose
+    /// from.
+    Selector,
+    /// A text in such a list.
+    Choice(String),
     Progress(Option<Picture>),
     Label {
         color: [f32; 4],
@@ -629,6 +637,15 @@ impl Maker<'_> {
         Some(place)
     }
 
+    /// The words of the only picture in a group, as the mod names them.
+    fn choice(&self, row: &Map<String, Value>) -> Option<String> {
+        let row = Value::Object(row.clone());
+        let child = raw_child(self.raw, &row, 0)?;
+        let picture = child.get("backgroundTexture")?.as_u64()?;
+        let picture = self.raw.pictures.get(usize::try_from(picture).ok()?)?;
+        Some(picture.get("text")?.get("translate")?.as_str()?.to_owned())
+    }
+
     fn kind(&self, class: &str, row: &Map<String, Value>) -> Kind {
         let raw = self.raw;
         let picture = |name: &str| Picture::at(raw, row.get(name)?, 0);
@@ -641,7 +658,9 @@ impl Maker<'_> {
         for name in names.into_iter().flatten() {
             let short = name.rsplit('.').next().unwrap_or(name);
             return match short {
-                "NumberInputWidget" | "SelectorWidget" => Kind::NamedGroup,
+                "NumberInputWidget" => Kind::NamedGroup,
+                "SelectorWidget" => Kind::Selector,
+                "SelectableWidgetGroup" => self.choice(row).map_or(Kind::Group, Kind::Choice),
                 "EnumSelectorWidget" => Kind::CountedGroup,
                 "ConfiguratorPanel$Tab" => row
                     .get("button")

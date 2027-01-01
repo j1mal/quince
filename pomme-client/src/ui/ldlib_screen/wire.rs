@@ -234,7 +234,7 @@ impl State {
             }
             Kind::Lines { .. } => shows.lines = components(data)?,
             Kind::Field { color, .. } => shows.lines = plain(data, *color)?,
-            Kind::NamedGroup => shows.lines = plain(data, argb32(u32::MAX))?,
+            Kind::NamedGroup | Kind::Selector => shows.lines = plain(data, argb32(u32::MAX))?,
             Kind::CountedGroup => shows.chosen = data.i32().ok()?.try_into().unwrap_or(0),
             Kind::Tank { .. } => {
                 if data.bool().ok()? {
@@ -286,7 +286,9 @@ impl State {
             }
             (Kind::Lines { .. }, 1) => shows.lines = components(&mut data)?,
             (Kind::Field { color, .. }, 1) => shows.lines = plain(&mut data, *color)?,
-            (Kind::NamedGroup, 3) => shows.lines = plain(&mut data, argb32(u32::MAX))?,
+            (Kind::NamedGroup | Kind::Selector, 3) => {
+                shows.lines = plain(&mut data, argb32(u32::MAX))?
+            }
             (Kind::Tank { .. }, 0) => shows.capacity = data.varlong().ok()?,
             (Kind::Tank { .. }, 1) => shows.fluid = None,
             (Kind::Tank { .. }, 2) => shows.fluid = fluid(&mut data)?,
@@ -347,6 +349,8 @@ impl Widget {
                 | Kind::Modes
                 | Kind::NamedGroup
                 | Kind::CountedGroup
+                | Kind::Selector
+                | Kind::Choice(_)
                 | Kind::Side(_)
                 | Kind::Scene
         )
