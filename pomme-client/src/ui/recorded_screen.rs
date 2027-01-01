@@ -11,6 +11,7 @@ pub mod links;
 mod offers;
 mod press;
 mod scroll;
+pub mod sorting;
 mod state;
 pub mod stock;
 mod tools;
@@ -685,7 +686,7 @@ fn screens() -> &'static Screens {
                 all.textures.extend(super::pack_hud::textures());
                 let own = offers::textures().into_iter().chain(eyes::textures());
                 let own = own.chain(super::boss_frames::textures());
-                let own = own.chain(links::textures());
+                let own = own.chain(links::textures()).chain(sorting::texture());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);

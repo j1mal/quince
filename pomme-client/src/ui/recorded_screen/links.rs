@@ -237,7 +237,7 @@ fn tab_height(h: f32, shows: f32, out: f32) -> f32 {
 }
 
 /// `input` without its presses.
-fn quiet(input: &ContainerInput) -> ContainerInput {
+pub(super) fn quiet(input: &ContainerInput) -> ContainerInput {
     ContainerInput {
         left_pressed: false,
         right_pressed: false,

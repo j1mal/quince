@@ -5374,6 +5374,15 @@ pub fn update_game(
             (false, Vec::new(), None, false)
         } else if let Some(container) = &mut game.open_container {
             let mut closing = false;
+            let mut input = input;
+            let mut buttons = super::recorded::chest_buttons(
+                container,
+                (sw, sh, gs),
+                cursor,
+                &mut input,
+                &connection.packet_tx,
+                &core.audio,
+            );
             let result = match container.screen {
                 ContainerScreen::CraftingTable => crate::ui::crafting_table::build_crafting_table(
                     &mut elements,
@@ -5683,6 +5692,7 @@ pub fn update_game(
                     result.container
                 }
             };
+            elements.append(&mut buttons);
             if let Some(button_id) = result.button {
                 connection.packet_tx.send(GamePacket::ContainerButtonClick {
                     container_id: container.id,

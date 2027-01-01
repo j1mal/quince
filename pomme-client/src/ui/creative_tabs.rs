@@ -21,6 +21,7 @@ mod jei;
 /// Tabs on a page, and in each of its two rows.
 const PAGE: usize = 10;
 const ROW: usize = PAGE / 2;
+const SEARCH: &str = "minecraft:search";
 /// The tab a new screen opens on (`CreativeModeTabs.getDefaultTab`).
 const DEFAULT: &str = "minecraft:building_blocks";
 
@@ -353,6 +354,20 @@ impl PackTabs {
 
     pub fn stack(&self, place: u32) -> Option<&ItemStack> {
         self.stacks.get(place as usize).map(|stack| &stack.stack)
+    }
+
+    /// Where the search tab has `data`, or else the first of its item.
+    pub fn search_place(&self, data: &ItemStackData) -> Option<usize> {
+        let places = self.by_item.get(&data.kind)?;
+        let same = |place: &&u32| {
+            let stack = self.stack(**place).and_then(ItemStack::as_present);
+            stack.is_some_and(|stack| stack.is_same_item_and_components(data))
+        };
+        let tab = self.tabs.iter().find(|tab| tab.id == SEARCH)?;
+        let items = &tab.contents(false).items;
+        let of = |place: &u32| items.iter().position(|item| item == place);
+        let exact = places.iter().find(same).and_then(of);
+        exact.or_else(|| places.iter().filter_map(of).min())
     }
 
     /// The titles of the tabs holding `data`, for its tooltip.
