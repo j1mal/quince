@@ -307,7 +307,7 @@ enum RenderMode<'a> {
         render_first_person_hand: bool,
         destroy_info: Option<(BlockPos, u32, BlockState)>,
         /// The targeted block's outline shape and where it sits.
-        block_outline: Option<(glam::DVec3, &'static [LocalBox])>,
+        block_outline: Option<(glam::DVec3, std::borrow::Cow<'static, [LocalBox]>)>,
         show_chunk_borders: bool,
         sky: SkyState,
         shadows: ShadowScene<'a>,
@@ -1932,7 +1932,7 @@ impl Renderer {
         player_team_color: Option<u32>,
         render_first_person_hand: bool,
         destroy_info: Option<(BlockPos, u32, BlockState)>,
-        block_outline: Option<(glam::DVec3, &'static [LocalBox])>,
+        block_outline: Option<(glam::DVec3, std::borrow::Cow<'static, [LocalBox]>)>,
         show_chunk_borders: bool,
         mut sky: SkyState,
         shadows: ShadowScene<'_>,

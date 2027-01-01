@@ -7,6 +7,7 @@ use pomme_item::components::{
     BlocksAttacks, ChargedProjectiles, Consumable, EquipmentSlot, Equippable, Food,
     ItemUseAnimation, KineticWeapon, MinimumAttackCharge, UseEffects,
 };
+use pomme_item::modded::clicks_sneaking;
 pub use pomme_protocol::serverbound::InteractionHand;
 use pomme_protocol::serverbound::{BlockHit, GamePacket, PlayerAction as Action};
 use pomme_protocol::wire;
@@ -984,7 +985,8 @@ impl InteractionState {
 
         // Vanilla `performUseItemOn`: sneaking with anything in either hand
         // skips the block's own use.
-        let suppress_block_use = sneaking && hands.iter().any(|h| h.stack.is_some());
+        let keeps = |h: &HandItem| (h.stack).is_some_and(|it| !clicks_sneaking(it.kind));
+        let suppress_block_use = sneaking && hands.iter().any(keeps);
         for (hand, held) in HANDS.into_iter().zip(hands) {
             let result = match self.target {
                 // Vanilla `MultiPlayerGameMode.interact`: the packet goes
@@ -2647,10 +2649,10 @@ pub fn raycast(
         if block_state_data.is_air() {
             return None;
         }
-        let outline = block_shape::outline_shape_holding_data(block_state_data, held_item);
+        let outline = block_shape::outline_at(chunks, block_pos, block_state_data, held_item);
         let shape_offset =
             block_state_data.outline_shape_position(block_pos.x, block_pos.y, block_pos.z);
-        let (hit_point, face) = clip_shape(origin, reach_end, shape_offset, outline)?;
+        let (hit_point, face) = clip_shape(origin, reach_end, shape_offset, &outline)?;
         Some(BlockHitResult {
             block_pos,
             face,

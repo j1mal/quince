@@ -102,7 +102,7 @@ pub(super) fn culls_same(block: &str) -> Option<u8> {
 pub(crate) fn takes_clicks(block: &str) -> bool {
     static USES: LazyLock<HashSet<String>> =
         LazyLock::new(|| pack_table("uses").unwrap_or_default());
-    is_modded(block) && USES.contains(block)
+    is_modded(block) && USES.contains(block) && !crate::app::phases::tool_grid::lets_pass(block)
 }
 
 /// A biome colour's name, `#rrggbb` or nothing, for each `tintindex`.

@@ -743,7 +743,9 @@ fn recordings() -> &'static Recordings {
         for runes in crate::app::phases::mod_blocks::RUNES {
             all.textures.index(runes);
         }
-        for texture in crate::app::phases::mod_blocks::figure_textures() {
+        for texture in crate::app::phases::mod_blocks::figure_textures()
+            .chain(crate::app::phases::tool_grid::textures())
+        {
             all.textures.index(&texture);
         }
         all

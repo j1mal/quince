@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
+use pomme_block::BlockState;
 use pomme_protocol::codec::Reader;
 use pomme_registry::builtin::BlockEntityKind;
 use serde::Deserialize;
@@ -14,7 +15,8 @@ use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
 use super::condition::Condition;
 use super::model::{BakedModel, BakedQuad, Direction};
-use super::render_assets::Tint;
+use super::pipes::{self, Pipe};
+use super::render_assets::{BlockRenderView, ModelSeed, Tint};
 use super::{BlockStateTable, PropMap, side_pictures};
 use crate::net::NetworkEvent;
 use crate::net::registry_holder::RegistryHolder;
@@ -32,6 +34,8 @@ const PIPE_ALONE: u8 = 0b1100;
 const MAX_TEXT: usize = 1024;
 const MAX_STRING: usize = 32767;
 const MAX_DEPTH: u32 = 8;
+/// What GregTech writes for no material, as one without a frame has.
+const NO_MATERIAL: &str = "gtceu:null";
 /// The most reasons shown for a machine that does nothing.
 const MAX_REASONS: usize = 16;
 
@@ -60,6 +64,16 @@ struct Raw {
     /// they aren't white.
     #[serde(default)]
     colors: HashMap<String, HashMap<u32, u32>>,
+    #[serde(default)]
+    pipes: HashMap<String, Pipe>,
+    #[serde(default)]
+    pipe_shapes: Vec<pipes::Shape>,
+    /// By item, the kinds of tool it is.
+    #[serde(default)]
+    tools: HashMap<String, Vec<String>>,
+    /// The items that go on a side of a block.
+    #[serde(default)]
+    cover_items: HashSet<String>,
 }
 
 struct Table {
@@ -194,6 +208,57 @@ pub struct Placed {
     paint: Option<u32>,
     /// Its covers, and where it puts things out.
     pictures: Vec<side_pictures::Picture>,
+    /// The sides with a cover.
+    covered: u8,
+    /// The material of the frame round a pipe.
+    frame: Option<String>,
+}
+
+impl Placed {
+    pub fn is_joined(&self, side: Direction) -> bool {
+        self.joined & 1 << side as u8 != 0
+    }
+
+    pub fn is_blocked(&self, side: Direction) -> bool {
+        self.blocked & 1 << side as u8 != 0
+    }
+
+    pub fn is_covered(&self, side: Direction) -> bool {
+        self.covered & 1 << side as u8 != 0
+    }
+
+    pub fn has_frame(&self) -> bool {
+        self.frame.is_some()
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_test(joined: u8, covered: u8) -> Self {
+        Self {
+            joined,
+            covered,
+            ..Self::default()
+        }
+    }
+
+    /// The frame round a pipe: its block, and that one's model without the
+    /// sides that have a cover.
+    pub fn frame(
+        &self,
+        registry: BlockRenderView<'_>,
+        seed: ModelSeed,
+    ) -> Option<(BlockState, Vec<BakedQuad>)> {
+        let name = format!("{}_frame", self.frame.as_ref()?);
+        let state = registry.block_state_table().first_state_of(&name)?;
+        let covered = |side| self.pictures.iter().any(|picture| picture.covers(side));
+        let bare = |quad: &&BakedQuad| !quad.cullface.is_some_and(covered);
+        let quads = registry.model_quads(state, seed)?;
+        Some((state, quads.into_iter().filter(bare).cloned().collect()))
+    }
+
+    /// The value its look has for `name`.
+    pub fn look(&self, name: &str) -> Option<&str> {
+        self.look.as_ref()?.get(name)
+    }
 }
 
 impl PartialEq for PropMap {
@@ -297,6 +362,14 @@ fn placed_by(table: &Table, block: &str, nbt: &NbtCompound) -> Option<Placed> {
             .filter(|&color| color != -1)
             .map(|color| color as u32 & 0xFF_FFFF),
         pictures: pictures(table, block, &value),
+        covered: side_pictures::cover_field()
+            .and_then(value)
+            .and_then(NbtTag::compound)
+            .map_or(0, covered),
+        frame: value("frameMaterial")
+            .and_then(NbtTag::string)
+            .map(|name| name.to_str().into_owned())
+            .filter(|name| !name.is_empty() && name != NO_MATERIAL),
     })
 }
 
@@ -320,7 +393,7 @@ fn pictures<'a>(
 }
 
 /// A side by its number, or by its name as a block entity's data has it.
-fn side_of(value: &NbtTag) -> Option<Direction> {
+pub fn side_of(value: &NbtTag) -> Option<Direction> {
     if let Some(name) = value.string() {
         let name = name.to_str().to_lowercase();
         let mut sides = Direction::VALUES.into_iter();
@@ -332,6 +405,47 @@ fn side_of(value: &NbtTag) -> Option<Direction> {
 
 fn number_of(value: &NbtTag) -> Option<i32> {
     value.int().or_else(|| value.byte().map(i32::from))
+}
+
+/// The sides of the covers in that field.
+fn covered(field: &NbtCompound) -> u8 {
+    let entries = field.list("l").and_then(|list| list.compounds());
+    let sides = entries.into_iter().flatten().filter_map(|entry| {
+        let side = entry.compound("d")?.compound("uid")?.int("side")?;
+        (0..6).contains(&side).then_some(1 << side)
+    });
+    sides.fold(0, |all, side: u8| all | side)
+}
+
+/// Whether the pack has pipes, whose boxes are in their block entities.
+pub fn any_pipes() -> bool {
+    !TABLE.raw.pipes.is_empty()
+}
+
+/// The pipe that a block or its item is.
+pub fn pipe(block: &str) -> Option<&'static Pipe> {
+    TABLE.raw.pipes.get(block)
+}
+
+pub(super) fn pipe_shape(pipe: &Pipe) -> Option<&'static pipes::Shape> {
+    TABLE.raw.pipe_shapes.get(pipe.shape)
+}
+
+/// Every picture a tool shows on a pipe.
+pub fn pipe_icons() -> HashSet<&'static str> {
+    let pipes = TABLE.raw.pipes.values();
+    let icons = pipes.flat_map(|pipe| [&pipe.joined_icon, &pipe.free_icon]);
+    icons.map(String::as_str).collect()
+}
+
+pub fn is_tool(item: &str, kind: &str) -> bool {
+    let kinds = TABLE.raw.tools.get(item);
+    kinds.is_some_and(|kinds| kinds.iter().any(|own| own == kind))
+}
+
+/// Whether `item` goes on a side of a block.
+pub fn is_cover(item: &str) -> bool {
+    TABLE.raw.cover_items.contains(item)
 }
 
 /// The name of the cover on that side of `block`.
@@ -357,6 +471,21 @@ pub fn number(block: &str, nbt: &NbtCompound, name: &str) -> Option<i32> {
 /// texts; `None` if there is no reason.
 pub fn waits(block: &str, nbt: &NbtCompound, field: &str) -> Option<Vec<String>> {
     TABLE.waits(block, nbt, field)
+}
+
+/// Whether LDLib sends `block`'s field `name`.
+pub fn has_field(block: &str, name: &str) -> bool {
+    TABLE.field(block, name).is_some()
+}
+
+/// What the data of `block`'s block entity says of its field `name`.
+pub fn field<'a>(block: &str, nbt: &'a NbtCompound, name: &str) -> Option<&'a NbtTag> {
+    value_of(nbt.compound(TAG)?, TABLE.field(block, name)?)
+}
+
+/// A yes or no: a byte in a block entity's data, a number in a message.
+pub fn is_on(value: &NbtTag) -> bool {
+    number_of(value).is_some_and(|on| on != 0)
 }
 
 /// The bits set in a Java `BitSet`'s bytes.
