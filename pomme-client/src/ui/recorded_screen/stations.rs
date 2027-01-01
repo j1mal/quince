@@ -455,7 +455,7 @@ impl View<'_> {
             }
             self.tell(at, name, " II");
         }
-        let pays = has(slots.first()) && primary != 0;
+        let pays = has(slots.first()) && primary > 0;
         let button = |name: &str| path(&format!("sprites/container/beacon/{name}"));
         if self.power((164.0, 107.0), &button("confirm"), pays, false) {
             let [primary, secondary] = state.station.picked;
