@@ -6,6 +6,7 @@ use glam::DVec3;
 use super::LivingEntity;
 use super::components::Position;
 use crate::physics::aabb::Aabb;
+use crate::physics::movement::mth_sin;
 use crate::world::block::model::Direction;
 
 /// `Shulker.TELEPORT_STEPS`.
@@ -42,9 +43,11 @@ impl Default for ShulkerSim {
     }
 }
 
-/// `Shulker.getPhysicalPeek`: how much of a block the lid stands out.
+/// `Shulker.getPhysicalPeek`: how much of a block the lid stands out. By the
+/// game's own table of sines: the server puts who stands on it at exactly
+/// that height, and a hair lower would be inside the lid.
 fn stands_out(peek: f32) -> f64 {
-    f64::from(0.5 - ((0.5 + peek) * std::f32::consts::PI).sin() * 0.5)
+    f64::from(0.5 - mth_sin((0.5 + peek) * std::f32::consts::PI) * 0.5)
 }
 
 impl ShulkerSim {
@@ -172,6 +175,22 @@ mod tests {
         assert!((up.max.y - 66.0).abs() < 1.0e-6 && up.min.y == 64.0);
         let north = opened(Direction::South, 20).aabb(FEET);
         assert!((north.min.z + 1.0).abs() < 1.0e-6 && north.max.z == 1.0);
+    }
+
+    /// Where a 1.20.1 server put a player on a lid, tick by tick.
+    #[test]
+    fn the_lid_is_as_high_as_the_server_has_it() {
+        let server = [
+            (2, 0.02445989847183),
+            (4, 0.09547460079193),
+            (7, 0.27297058701515),
+            (12, 0.65447199344635),
+            (20, 1.0),
+        ];
+        for (ticks, height) in server {
+            let out = stands_out(opened(Direction::Down, ticks).peek);
+            assert!((out - height).abs() < 1.0e-9, "{ticks}: {out}");
+        }
     }
 
     /// The lid takes along what stands on it by as much as it rises.
