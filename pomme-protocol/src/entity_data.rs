@@ -425,6 +425,8 @@ mod tests {
             (21, Value::Variant(Variant::Cat, last("cat_variant"))),
             (23, Value::Variant(Variant::Cow, last("cow_variant"))),
             (25, Value::Variant(Variant::Wolf, last("wolf_variant"))),
+            // The last of three, whose count the fixtures lack.
+            (27, Value::Variant(Variant::Frog, 2)),
             (
                 30,
                 Value::Variant(Variant::Chicken, last("chicken_variant")),
