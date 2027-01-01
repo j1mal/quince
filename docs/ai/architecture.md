@@ -55,6 +55,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Mods' buttons and tabs on the inventory | `ui/recorded_screen/links.rs`, from `inventory_buttons` in `modded/compat/<mod>.json` | `app/phases/recorded.rs`, one call in `in_game.rs` |
 | Elytras in a Curios slot | `entity/back_wings.rs`, from `back_wings` in `modded/compat/elytraslot.json`; what is worn comes from `net/curios.rs` | `player/mod.rs` and `app/core.rs` (starting a glide), `entity_renderer.rs` |
 | Shulkers | `entity/shulker.rs` (shell, box, slide), `app/shulkers.rs` (the lid pushes the player), `entity_model/shulker.rs` | `entity/mod.rs`, `move_by_shulker` in `physics/movement.rs`, `entity_renderer.rs` |
+| Camels | `entity/camel.rs` (pose, dash), `entity_model/camel.rs`, `camel_anim.rs`, `entity_renderer/mount_gear.rs` (saddle); riding is `entity/mount.rs` | the mob lists in `entity/mod.rs`, `entity_renderer.rs`, `in_game.rs` |
+| Sort buttons (ClientSort) | `ui/recorded_screen/sorting.rs`, `sort_buttons` in `modded/compat/clientsort.json` | `inventory_buttons` and `chest_buttons` in `phases/recorded.rs`, one call in `in_game.rs` |
 | The recipe book on 1.20.1 | `net/old_recipes.rs`, whose recipes come from `recipe_table.rs`; `recipe_book` and `whole_recipe_book` in `modded/compat/<mod>.json` | `translate/modded.rs`, `inbound.rs`, `outbound.rs`, `sender.rs`, `ui/recipe_book.rs` |
 | Quests (Waybound) | `net/waybound.rs`, `ui/quest_book.rs` | `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs`, `app/input` |
 | A mod's item that does what one of our keys does | `item_keys` in `modded/compat/<mod>.json`, read with `compat::item_key` | `player/interaction/mod.rs`, `app/core.rs` |
