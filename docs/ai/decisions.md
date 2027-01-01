@@ -30,6 +30,11 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 - **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).
   Four that count independently make more looks than a recording can hold, and the server tells nobody what they were set to:
   the client keeps it in its own copy of the block, as the mod's screen does.
+- **2027-01-01: a screen that takes a filter is exported once with each filter.** The server only says "something new in this
+  group" and sends its data. The client tries the forms and takes the one that reads the data to its end; a filter's slots
+  then get the numbers that LDLib gives them by when they came.
+- **2027-01-01: what a prospector looks for is told from its data, not its mode.** The mode is the server's alone. Ores,
+  fluids and bedrock ores are written differently, and only one of them reads to the end.
 - **2026-12-27: LDLib's numbers are named by the exporter.** Its messages carry field, value kind and render state
   numbers that follow from the order the mods' Java registered them in. Reading them from the running game (`synced.json`)
   works for every version and add-on; a table in the client would break with each. A value of a kind the client can't

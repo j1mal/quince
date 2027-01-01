@@ -321,7 +321,9 @@ mod tests {
 
     fn message(chunk: [i32; 2], cells: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
         let mut data = Vec::new();
-        chunk.map(|at| write_varint(&mut data, at as u32));
+        for at in chunk {
+            write_varint(&mut data, at as u32);
+        }
         cells(&mut data);
         data
     }

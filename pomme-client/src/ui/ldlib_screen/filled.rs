@@ -224,3 +224,41 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::screen;
+
+    /// A slot for a filter, what it brings, and a slot of the player's.
+    fn with(brings: &str, last: usize) -> super::Screen {
+        let slot = r#""class": "SlotWidget", "rect": [0, 0, 18, 18]"#;
+        screen(&format!(
+            r#"{{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {{{slot}, "slotReference": {{"index": 0, "place": 0}}, "filter": true}},
+                {{"class": "WidgetGroup", "rect": [0, 0, 60, 60], "filled": true, "children": [{brings}]}},
+                {{{slot}, "slotReference": {{"index": {last}, "place": 7}}, "isPlayerContainer": true}}]}}"#
+        ))
+    }
+    const OWN: &str = r#"{"class": "SlotWidget", "rect": [0, 0, 18, 18],
+        "slotReference": {"index": 1, "place": 0}}"#;
+
+    #[test]
+    fn a_filter_that_comes_later_has_the_last_slots() {
+        let (bare, full) = (with("", 1), with(OWN, 2));
+        let mut now = with(OWN, 2);
+        now.number_as(&full, &bare);
+        assert_eq!(now.numbers(), [vec![0, 1], vec![2]]);
+        assert_eq!(now.menu.slot_count(), 3);
+        assert_eq!(now.menu.slot_of_inventory(7), Some(1));
+        assert_eq!(now.filled.unwrap().filter, Some(0));
+    }
+
+    #[test]
+    fn a_filter_that_went_leaves_the_others_their_numbers() {
+        let (bare, full) = (with("", 1), with(OWN, 2));
+        let mut now = with("", 1);
+        now.number_as(&bare, &full);
+        assert_eq!(now.numbers(), [vec![0, 2], vec![]]);
+        assert_eq!(now.menu.slot_of_inventory(7), Some(2));
+    }
+}

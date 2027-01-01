@@ -167,6 +167,18 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `usual`: `{class: {field: value}}`. A widget without one of these fields has the value given there.
   - `groups`: widgets with children that appear more than once. A number in place of a widget is an index into it.
   - A field that holds a picture has an index into `pictures`: `[{"class", ...}]`, again with the Java fields.
+  - `covers` and `items` are like `blocks`: the screens of covers, as they are on a side of some machine, and of held items.
+  - `with`, on a screen: the same one with each filter that can go into it. `filter` marks the slot the filter goes in,
+    `filled` the group its controls come into.
+  - `shows`, on an `EnumSelectorWidget`, has a row for each value of its button: `tips`, and the widgets to `show` and
+    `hide`, by their path from the screen's root.
+  - `looks` on a `CycleButtonWidget` is the picture of each value, and `lines` on a `TextBoxWidget` what it says.
+  - `by`: the picture and name go by a field of the cover. `{"field": its number, "names": [each value's], "looks": [the
+    picture of each, and last the one for none]}`.
+  - A prospector's map has `resources`, `{name: {"name", "color", "icon"}}` of each ore, and `modes`. An ender link's list
+    has `clear`, the picture of the button that takes a channel's description away, and `identifier`, what a channel's
+    whole name has before its colour.
+  - The picture of a machine without controls is added as the client would: its shadow and its item, both `client`.
   - `slotReference` is `{"index": number in the menu, "place": number in its container, "x", "y"}`.
   - A server's LDLib forgets what a button says and whether a text field has a border. Two mixins in the exporter keep
     `text` (a component) of a `TextTexture` and `isBordered` of a `TextFieldWidget`.

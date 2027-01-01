@@ -846,7 +846,7 @@ impl Maker<'_> {
                     many => many,
                 });
                 // A text may have lines of its own.
-                tip = tip.iter().flat_map(|line| lines_of(line)).collect();
+                tip = tip.iter().flat_map(lines_of).collect();
                 ([named(row, "show"), named(row, "hide")], tip)
             });
             Some((*button, rows.unzip::<_, _, Vec<_>, Vec<_>>()))
@@ -1002,7 +1002,9 @@ mod tests {
                     "ButtonWidget": ["a.ButtonWidget"], "LabelWidget": ["a.LabelWidget"],
                     "ProgressWidget": ["a.ProgressWidget"], "SwitchWidget": ["a.SwitchWidget"],
                     "SlotWidget": ["a.SlotWidget"], "TankWidget": ["a.TankWidget"],
-                    "SearchComponentWidget": ["a.SearchComponentWidget"]}}"#,
+                    "SearchComponentWidget": ["a.SearchComponentWidget"],
+                    "EnumSelectorWidget": ["a.EnumSelectorWidget", "a.WidgetGroup"],
+                    "CycleButtonWidget": ["a.CycleButtonWidget"]}}"#,
         )
         .unwrap();
         Screen::new(&raw, &serde_json::from_str(root).unwrap()).unwrap()

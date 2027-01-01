@@ -583,6 +583,44 @@ mod tests {
     }
 
     #[test]
+    fn a_selector_shows_what_goes_with_its_value() {
+        let screen = screen(
+            r#"{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {"class": "EnumSelectorWidget", "rect": [0, 0, 20, 20], "children": [
+                    {"class": "CycleButtonWidget", "rect": [0, 0, 20, 20], "range": 2}],
+                 "shows": [{"show": [[1]], "hide": [[2], [99]]}, {"show": [[2]], "hide": [[1]]}]},
+                {"class": "LabelWidget", "rect": [0, 0, 1, 1]},
+                {"class": "LabelWidget", "rect": [0, 0, 1, 1]}]}"#,
+        );
+        let mut state = State::empty(&screen);
+        let button = &screen.widgets[2];
+        for (value, hidden) in [(0, [false, true]), (1, [true, false]), (7, [true, false])] {
+            state.choose(button, value);
+            assert_eq!([3, 4].map(|at: usize| state.shows[at].hidden), hidden);
+        }
+    }
+
+    #[test]
+    fn a_held_item_opens_by_its_hand() {
+        let mut payload = vec![16];
+        payload.extend(CHANNEL.as_bytes());
+        payload.extend([OPEN, 2, 1, 42, 15]);
+        payload.extend(HELD.as_bytes());
+        payload.push(5);
+        let Some(Ok(NetworkEvent::LdlibScreen(message))) = event(&payload) else {
+            panic!("not read");
+        };
+        let Message::Open {
+            menu, hand, data, ..
+        } = *message
+        else {
+            panic!("not opened");
+        };
+        assert_eq!((menu, hand), (5, Some(1)));
+        assert_eq!(data, [42]);
+    }
+
+    #[test]
     fn a_machine_opens_by_its_block() {
         let mut payload = vec![16];
         payload.extend(CHANNEL.as_bytes());
