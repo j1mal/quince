@@ -31,6 +31,7 @@ const NEW_CHILD: i32 = 2;
 const MACHINE: &str = "gtceu:machine";
 /// That of a cover, whose data goes on with its side.
 const COVER: &str = "gtceu:cover";
+const HELD: &str = "ldlib:held_item";
 const MAX_NAME: usize = 256;
 const MAX_TEXT: usize = 262_144;
 const MAX_LINES: usize = 1024;
@@ -43,6 +44,8 @@ pub enum Message {
         block: Option<BlockPos>,
         /// The side of the block, if the screen is of its cover there.
         side: Option<Direction>,
+        /// The hand that holds the item, if the screen is an item's.
+        hand: Option<u8>,
         data: Vec<u8>,
     },
     Update {
@@ -81,11 +84,16 @@ fn open(data: &mut Reader) -> Result<Message, pomme_protocol::codec::DecodeError
     if cover {
         side = Direction::VALUES.get(inner.varint()? as usize).copied();
     }
+    let hand = match kind == HELD {
+        true => Some(inner.varint()?.min(1) as u8),
+        false => None,
+    };
     let data = bytes[inner.pos()..].to_vec();
     Ok(Message::Open {
         menu,
         block,
         side,
+        hand,
         data,
     })
 }

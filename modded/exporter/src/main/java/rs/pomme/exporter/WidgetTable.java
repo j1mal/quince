@@ -84,7 +84,9 @@ final class WidgetTable {
         }
         Player player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 1), "[Export]"));
         JsonObject names = new JsonObject();
+        // Any machine will do for covers, but one that stores energy is best: a detector's screen asks for it.
         Object coverable = null;
+        boolean powered = false;
         for (Export.BlockEntry entry : blocks) {
             if (!(entry.block() instanceof EntityBlock maker)) {
                 continue;
@@ -104,8 +106,10 @@ final class WidgetTable {
                     continue;
                 }
                 names.addProperty(entry.name(), screen(screen, player, menu, entry.name()));
-                if (coverable == null) {
-                    coverable = machine.getClass().getMethod("getCoverContainer").invoke(machine);
+                if (coverable == null || !powered) {
+                    Object covers = machine.getClass().getMethod("getCoverContainer").invoke(machine);
+                    powered = powered(made);
+                    coverable = coverable == null || powered ? covers : coverable;
                 }
             } catch (Throwable e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -117,6 +121,7 @@ final class WidgetTable {
         if (coverable != null) {
             table.add("covers", covers(coverable, player, menu));
         }
+        table.add("items", items(player, menu));
         JsonObject usual = usual(trees.keySet());
         Map<JsonElement, Integer> times = new HashMap<>();
         trees.keySet().forEach(tree -> roots(tree).forEach(root -> count(root, times)));
@@ -159,6 +164,17 @@ final class WidgetTable {
         return trees.computeIfAbsent(row, tree -> trees.size());
     }
 
+    /** Whether the machine has energy that a cover can read. */
+    private static boolean powered(BlockEntity made) {
+        try {
+            Class<?> all = Class.forName("com.gregtechceu.gtceu.api.capability.forge.GTCapability");
+            Object energy = all.getField("CAPABILITY_ENERGY_INFO_PROVIDER").get(null);
+            return made.getCapability((net.minecraftforge.common.capabilities.Capability<?>) energy, null).isPresent();
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return false;
+        }
+    }
+
     /** The screens of GregTech's covers, by their names, as each is on some machine. */
     private JsonObject covers(Object coverable, Player player, Class<?> menu) {
         JsonObject names = new JsonObject();
@@ -190,6 +206,43 @@ final class WidgetTable {
             }
         } catch (ReflectiveOperationException | LinkageError e) {
             warn.accept("covers: " + e);
+        }
+        return names;
+    }
+
+    /** The screens of items that open one in the hand, by their names. */
+    private JsonObject items(Player player, Class<?> menu) {
+        JsonObject names = new JsonObject();
+        net.minecraft.world.InteractionHand hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        // Tools open theirs for a player who sneaks.
+        player.setShiftKeyDown(true);
+        try {
+            Class<?> screened = Class.forName(GUI + "modular.IUIHolder$ItemUI");
+            Class<?> holder = Class.forName(GUI + "factory.HeldItemUIFactory$HeldItemHolder");
+            for (net.minecraft.world.item.Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+                if (!screened.isInstance(item)) {
+                    continue;
+                }
+                String name = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
+                try {
+                    player.setItemInHand(hand, item.getDefaultInstance());
+                    Object held = holder.getConstructor(Player.class, net.minecraft.world.InteractionHand.class)
+                            .newInstance(player, hand);
+                    Object screen = screened.getMethod("createUI", Player.class, holder).invoke(item, player, held);
+                    Object main = screen == null ? null : screen.getClass().getField("mainGroup").get(screen);
+                    if (main != null && !((List<?>) group.getField("widgets").get(main)).isEmpty()) {
+                        names.addProperty(name, screen(screen, player, menu, name));
+                    }
+                } catch (Throwable e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    warn.accept(name + ": screen: " + cause + at(cause));
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            warn.accept("screens of items: " + e);
+        } finally {
+            player.setItemInHand(hand, ItemStack.EMPTY);
+            player.setShiftKeyDown(false);
         }
         return names;
     }

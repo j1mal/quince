@@ -47,6 +47,9 @@ struct Raw {
     /// The same by the name of a cover on a block.
     #[serde(default)]
     covers: HashMap<String, usize>,
+    /// The same by the item in the hand.
+    #[serde(default)]
+    items: HashMap<String, usize>,
     #[serde(default)]
     screens: Vec<RawScreen>,
     /// Widgets found in many places, which name them by number.
@@ -101,6 +104,11 @@ pub fn of_block(name: &str) -> Option<&'static Screen> {
 /// The screen of the cover `name`.
 pub fn of_cover(name: &str) -> Option<&'static Screen> {
     opening(&RAW.covers, name)
+}
+
+/// The screen of the held item `name`.
+pub fn of_item(name: &str) -> Option<&'static Screen> {
+    opening(&RAW.items, name)
 }
 
 fn opening(places: &HashMap<String, usize>, name: &str) -> Option<&'static Screen> {

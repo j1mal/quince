@@ -9,6 +9,7 @@ use pomme_item::ItemStack;
 use crate::app::phases::in_game::{ContainerScreen, GameState, OpenContainer};
 use crate::audio::AudioEngine;
 use crate::net::sender::PacketSender;
+use crate::player::inventory::item_resource_name;
 use crate::position::BlockPos;
 use crate::renderer::chunk::atlas::AtlasRegion;
 use crate::renderer::chunk::block_lighter::LightLevels;
@@ -37,7 +38,7 @@ pub enum Taken {
 }
 
 /// Takes in what the server says about a screen.
-pub fn take(game: &mut GameState, message: Message) -> Taken {
+pub fn take(game: &mut GameState, selected: u8, message: Message) -> Taken {
     match message {
         Message::Update { menu, data } => {
             let Some(open) = game.open_container.as_mut().filter(|open| open.id == menu) else {
@@ -60,6 +61,7 @@ pub fn take(game: &mut GameState, message: Message) -> Taken {
             menu,
             block,
             side,
+            hand,
             data,
         } => {
             let cover = block.zip(side).and_then(|(at, side)| {
@@ -72,12 +74,18 @@ pub fn take(game: &mut GameState, message: Message) -> Taken {
                 let state = game.chunk_store.get_block_state(at.x, at.y, at.z);
                 game.block_registry.block_state_data(state).id()
             });
+            let held = hand.and_then(|hand| {
+                let [main, off] = game.player.inventory.hand_stacks(selected);
+                let held = if hand == 0 { main } else { off }?;
+                Some(item_resource_name(held.kind))
+            });
             let screen = match (side, &cover) {
+                _ if hand.is_some() => held.as_deref().and_then(ldlib_screen::of_item),
                 (None, _) => name.and_then(ldlib_screen::of_block),
                 (Some(_), cover) => cover.as_deref().and_then(ldlib_screen::of_cover),
             };
             let Some(screen) = screen else {
-                tracing::warn!("The pack has no LDLib screen for {name:?}, {cover:?}");
+                tracing::warn!("The pack has no LDLib screen for {name:?}, {cover:?}, {held:?}");
                 return Taken::Unknown(menu);
             };
             tracing::info!("The server opened LDLib menu {menu}");

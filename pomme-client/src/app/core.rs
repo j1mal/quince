@@ -3628,7 +3628,7 @@ impl AppCore {
                 }
                 NetworkEvent::LdlibScreen(message) => {
                     use crate::app::phases::ldlib;
-                    match ldlib::take(game, *message) {
+                    match ldlib::take(game, self.input.selected_slot(), *message) {
                         ldlib::Taken::Opened(open) => {
                             let id = open.id;
                             game.recipe_book_ui
