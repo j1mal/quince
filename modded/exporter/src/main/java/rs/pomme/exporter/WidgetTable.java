@@ -65,6 +65,9 @@ final class WidgetTable {
     private final Set<Object> backs = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** Buttons and labels for the side a machine puts out at. */
     private final Map<Object, JsonObject> outputs = new java.util.IdentityHashMap<>();
+    /** The groups that buttons put in another's place, by their page, and such a button for each; null where none is looked for. */
+    private Map<Object, Integer> turns;
+    private final Map<Object, java.util.function.Consumer<Object>> turners = new java.util.IdentityHashMap<>();
     private Class<?> widget;
     private Class<?> group;
     private Class<?> picture;
@@ -510,6 +513,8 @@ final class WidgetTable {
         texts.clear();
         backs.clear();
         outputs.clear();
+        turns = null;
+        turners.clear();
         screen.getClass().getMethod("initWidgets").invoke(screen);
         // The menu numbers the slots, in the order the widgets added them.
         menu.getConstructor(screen.getClass(), int.class).newInstance(screen, 1);
@@ -517,6 +522,11 @@ final class WidgetTable {
         row.addProperty("width", (int) screen.getClass().getMethod("getWidth").invoke(screen));
         row.addProperty("height", (int) screen.getClass().getMethod("getHeight").invoke(screen));
         Object main = screen.getClass().getField("mainGroup").get(screen);
+        // A frame with tabs has pages of its own.
+        List<?> first = (List<?>) group.getField("widgets").get(main);
+        if (first.isEmpty() || held(first.get(0), "sideTabsWidget") == null) {
+            turns = new java.util.IdentityHashMap<>();
+        }
         JsonObject root = widget(main, 0);
         try {
             if (owner != null) {
@@ -532,7 +542,7 @@ final class WidgetTable {
         if (with != null && !with.isEmpty()) {
             row.add("with", with);
         }
-        JsonArray pages = pages(main, name);
+        JsonArray pages = turns == null ? pages(main, name) : swapped(main);
         if (!pages.isEmpty()) {
             row.add("pages", pages);
         }
@@ -667,6 +677,54 @@ final class WidgetTable {
             warn.accept(name + ": page " + pages.size() + ": " + cause + at(cause));
         }
         return pages;
+    }
+
+    /** The whole screen after each button that puts one group in the place of another; it is turned back to the first. */
+    private JsonArray swapped(Object main) throws ReflectiveOperationException {
+        JsonArray pages = new JsonArray();
+        for (int number = 1; number < turns.size(); number++) {
+            turner(number).accept(null);
+            pages.add(widget(main, 0));
+        }
+        if (!pages.isEmpty() && turner(0) != null) {
+            turner(0).accept(null);
+        }
+        return pages;
+    }
+
+    private java.util.function.Consumer<Object> turner(int page) {
+        for (Map.Entry<Object, Integer> turn : turns.entrySet()) {
+            if (turn.getValue() == page) {
+                return turners.get(turn.getKey());
+            }
+        }
+        return null;
+    }
+
+    /** The page that a button turns to: what it does knows two groups, the one that holds the page and the next page. */
+    @SuppressWarnings("unchecked")
+    private Integer turn(Object button) throws ReflectiveOperationException {
+        if (turns == null || !(held(button, "onPressCallback") instanceof java.util.function.Consumer<?> press)) {
+            return null;
+        }
+        Field[] known = press.getClass().getDeclaredFields();
+        if (known.length != 2 || known[0].getType() != group || known[1].getType() != group) {
+            return null;
+        }
+        Object holder = read(known[0], press);
+        Object next = read(known[1], press);
+        List<?> now = holder == null || next == null ? List.of() : (List<?>) group.getField("widgets").get(holder);
+        if (now.size() != 1 || now.get(0) != held(button, "parent") || turns.size() >= 16) {
+            return null;
+        }
+        if (turns.isEmpty()) {
+            turns.put(now.get(0), 0);
+        }
+        if (!turns.containsKey(next)) {
+            turns.put(next, turns.size());
+        }
+        turners.putIfAbsent(next, (java.util.function.Consumer<Object>) press);
+        return turns.get(next);
     }
 
     /** For each class the fields all its widgets have, where most of them have the same value. */
@@ -805,6 +863,10 @@ final class WidgetTable {
             }
         }
         fancy(row, from);
+        Integer page = kind(from.getClass()).equals("ButtonWidget") ? turn(from) : null;
+        if (page != null) {
+            row.addProperty("turn", page);
+        }
         // What a button that goes through values looks like with each.
         if (kind(from.getClass()).equals("CycleButtonWidget") && held(from, "range") instanceof Integer range
                 && held(from, "texture") instanceof it.unimi.dsi.fastutil.ints.Int2ObjectFunction<?> looks) {

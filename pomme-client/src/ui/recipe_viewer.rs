@@ -221,12 +221,13 @@ impl RecipeViewer {
         }
     }
 
-    /// The items beside a screen whose panel is `panel_w` wide; true when it
-    /// has the pointer.
+    /// The items beside a screen whose panel is `panel_w` wide, clear of what
+    /// is `taken` by it; true when it has the pointer.
     pub fn build_list(
         &mut self,
         frame: &mut Frame,
         panel_w: f32,
+        taken: &[[f32; 4]],
         typed: &[TextInputEvent],
     ) -> bool {
         let Some(table) = recipe_table::get() else {
@@ -266,10 +267,22 @@ impl RecipeViewer {
         }
 
         let found = self.found.as_ref().map_or(&[][..], |(_, found)| found);
-        let rows = ((frame.h - 40.0) / 18.0).floor().max(1.0);
-        let fits = (rows * columns) as usize;
+        let [top, nav_x] = head([x, w], taken);
+        let rows = ((frame.h - 38.0 - top) / 18.0).floor().max(1.0);
+        let cells = (0..(rows * columns) as usize).map(|index| {
+            let column = (index % columns as usize) as f32;
+            let row = (index / columns as usize) as f32;
+            [x + column * 18.0, top + 17.0 + row * 18.0, 18.0, 18.0]
+        });
+        let free = |cell: &[f32; 4]| !taken.iter().any(|&area| meet(*cell, area));
+        let cells = cells.filter(free).collect::<Vec<_>>();
+        let fits = cells.len();
+        if fits == 0 {
+            self.typing = false;
+            return false;
+        }
         let pages = found.len().div_ceil(fits).max(1);
-        let over = frame.hovers(area);
+        let over = frame.hovers(area) && !taken.iter().any(|&area| frame.hovers(area));
         if over && frame.pointer.scroll != 0.0 {
             let step = if frame.pointer.scroll > 0.0 {
                 pages - 1
@@ -278,22 +291,20 @@ impl RecipeViewer {
             };
             self.list_page = (self.list_page + step) % pages;
         }
-        if frame.button([x, 2.0, 14.0, 14.0], "<", pages > 1) {
+        if frame.button([nav_x, top, 14.0, 14.0], "<", pages > 1) {
             self.list_page = (self.list_page + pages - 1) % pages;
         }
-        if frame.button([x + w - 14.0, 2.0, 14.0, 14.0], ">", pages > 1) {
+        if frame.button([x + w - 14.0, top, 14.0, 14.0], ">", pages > 1) {
             self.list_page = (self.list_page + 1) % pages;
         }
         let page = self.list_page.min(pages - 1);
         let label = format!("{}/{pages}", page + 1);
         let label_w = width(&label);
-        frame.text(x + (w - label_w) / 2.0, 5.0, w, &label, TITLE);
+        let label_x = nav_x + (x + w - nav_x - label_w) / 2.0;
+        frame.text(label_x, top + 3.0, w, &label, TITLE);
 
-        for (index, &item) in found.iter().skip(page * fits).take(fits).enumerate() {
-            let column = (index % columns as usize) as f32;
-            let row = (index / columns as usize) as f32;
-            let at = (x + column * 18.0 + 1.0, 20.0 + row * 18.0);
-            frame.item(at.0, at.1, &table.items[item].stack);
+        for (&item, [x, y, ..]) in found.iter().skip(page * fits).zip(cells) {
+            frame.item(x + 1.0, y + 1.0, &table.items[item].stack);
         }
         self.search_field(frame, search);
         over
@@ -359,6 +370,31 @@ impl RecipeViewer {
     }
 }
 
+fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
+    (0..2).all(|at| a[at] < b[at] + b[at + 2] && b[at] < a[at] + a[at + 2])
+}
+
+/// Where the row with the list's page buttons goes, in the `w` from `x`: its
+/// top, and how far left it starts. It is as high up as there is room.
+fn head([x, w]: [f32; 2], taken: &[[f32; 4]]) -> [f32; 2] {
+    const TOP: f32 = 2.0;
+    const ROOM: f32 = 70.0;
+    let starts = |top: f32| {
+        let row = [x, top, w, 14.0];
+        let beside = taken.iter().filter(|&&area| meet(row, area));
+        beside.fold(x, |left, area| left.max(area[0] + area[2] + 1.0))
+    };
+    let mut tops: Vec<f32> = taken.iter().map(|area| area[1] + area[3]).collect();
+    tops.retain(|&top| top > TOP);
+    tops.push(TOP);
+    tops.sort_by(f32::total_cmp);
+    let fits = tops
+        .into_iter()
+        .map(|top| [top, starts(top)])
+        .find(|[_, left]| x + w - left >= ROOM.min(w));
+    fits.filter(|[top, _]| *top < 100.0).unwrap_or([TOP, x])
+}
+
 fn draw_recipe(
     frame: &mut Frame,
     table: &RecipeTable,
@@ -416,5 +452,26 @@ fn ingredient(frame: &mut Frame, (x, y): (f32, f32), option: &Ingredient, note: 
                 frame.tooltip(&[(name, TITLE)]);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_list_starts_where_there_is_room() {
+        let list = [400.0, 160.0];
+        assert_eq!(head(list, &[]), [2.0, 400.0]);
+        // Beside what is there, or below it if that is too wide.
+        let narrow = [380.0, 0.0, 40.0, 300.0];
+        assert_eq!(head(list, &[narrow]), [2.0, 421.0]);
+        assert_eq!(
+            head(list, &[narrow, [380.0, 0.0, 170.0, 20.0]]),
+            [20.0, 421.0]
+        );
+        // No room at all.
+        assert_eq!(head(list, &[[0.0, 0.0, 900.0, 900.0]]), [2.0, 400.0]);
+        assert!(!meet([0.0, 0.0, 18.0, 18.0], [18.0, 0.0, 5.0, 5.0]));
     }
 }
