@@ -357,7 +357,12 @@ fn says(name: &str, many: bool) -> Vec<Spans> {
 
 /// A text that the server sent as JSON.
 pub fn line(json: &str) -> Option<Vec<TextSpan>> {
-    Some(spans(&serde_json::from_str(json).ok()?, WHITE))
+    line_in(json, WHITE)
+}
+
+/// The same, `color` where it says none.
+pub fn line_in(json: &str, color: [f32; 4]) -> Option<Vec<TextSpan>> {
+    Some(spans(&serde_json::from_str(json).ok()?, color))
 }
 
 fn spans(component: &Value, color: [f32; 4]) -> Spans {

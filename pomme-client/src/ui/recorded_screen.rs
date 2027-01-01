@@ -13,6 +13,7 @@ mod press;
 mod scroll;
 pub mod sorting;
 mod state;
+mod stations;
 pub mod stock;
 mod tools;
 mod upgrades;
@@ -29,6 +30,7 @@ pub use self::eyes::State as SlotEyes;
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Fact, Place, State};
+pub use self::stations::State as Station;
 pub use self::tools::State as ChoiceTools;
 pub use self::upgrades::State as UpgradePanel;
 use super::common::{self, FONT_SIZE, SLOT_SIZE, SLOT_STRIDE};
@@ -674,7 +676,11 @@ struct Screens {
 impl Screens {
     fn new(rows: std::collections::BTreeMap<String, serde_json::Value>) -> Self {
         let mut all = Self::default();
-        for (name, row) in rows {
+        let own = stations::rows().map(|(name, row)| (name.to_owned(), row));
+        let own: Vec<_> = (own.into_iter())
+            .filter(|(name, _)| !rows.contains_key(name))
+            .collect();
+        for (name, row) in rows.into_iter().chain(own) {
             // A screen that failed to record has an empty or partial row.
             let row = serde_json::from_value(row).ok();
             let screen = row.and_then(|mut row| {
@@ -708,6 +714,9 @@ fn screens() -> &'static Screens {
                 let own = own.chain(super::boss_frames::textures());
                 let own = own.chain(links::textures()).chain(sorting::texture());
                 let own = own.chain(super::ldlib_screen::textures());
+                let own = own
+                    .chain(stations::textures())
+                    .chain(super::book::textures());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);
@@ -882,6 +891,7 @@ pub fn build(
     if state.list.is_none() {
         view.buttons(state, slots);
     }
+    view.station(state, slots);
     for (&[x, y], stack) in &state.ghosts {
         view.item(x as f32, y as f32, stack);
     }

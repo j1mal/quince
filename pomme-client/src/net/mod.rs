@@ -699,6 +699,10 @@ pub enum NetworkEvent {
         id: i32,
         pose: u32,
     },
+    /// `ClientboundOpenBookPacket`: read the book in that hand.
+    OpenBook {
+        hand: pomme_protocol::serverbound::InteractionHand,
+    },
     /// Vanilla `handleSetCamera`: view the world from entity `id`, which is
     /// the local player's own id when spectating ends.
     SetCamera {

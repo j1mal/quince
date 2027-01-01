@@ -34,6 +34,8 @@ pub struct ModScreens {
     pub dialogue: Option<super::dialogue::Conversation>,
     /// Over the open menu that it shows.
     pub waystones: Option<Waystones>,
+    /// The same of a lectern's, or the one in hand.
+    pub book: Option<super::book::Book>,
 }
 
 /// What a screen wants done outside it.
@@ -43,6 +45,7 @@ pub enum Action {
     Fill(Box<Grid>),
     CloseMenu,
     Waystones(crate::net::waystones::Message),
+    Sound(&'static str),
 }
 
 impl ModScreens {
@@ -52,11 +55,14 @@ impl ModScreens {
             || self.recipes.is_open()
             || self.dialogue.is_some()
             || self.waystones.is_some()
+            || self.book.is_some()
     }
 
     /// Escape: closes the screen on top.
     pub fn escape(&mut self) {
         if self.map.screen.take().is_some() {
+        } else if let Some(book) = &mut self.book {
+            book.leaving = true;
         } else if self.recipes.is_open() {
             self.recipes.close();
         } else if let Some(dialogue) = &mut self.dialogue {
@@ -74,10 +80,14 @@ impl ModScreens {
         self.quests_open = false;
         self.dialogue = None;
         self.waystones = None;
+        self.book = None;
     }
 
     /// Whether typing goes to the screen on top.
     pub fn wants_text(&self) -> bool {
+        if let Some(book) = &self.book {
+            return book.wants_text();
+        }
         self.map.wants_text()
             || !self.recipes.is_open() && self.dialogue.is_none() && self.waystones.is_some()
     }
@@ -97,7 +107,11 @@ impl ModScreens {
             return actions;
         }
         frame.elements.push(MenuElement::BlurBackground);
-        if self.recipes.is_open() {
+        if let Some(book) = &mut self.book {
+            if !book.build(frame, &mut actions) {
+                self.book = None;
+            }
+        } else if self.recipes.is_open() {
             self.recipes.build(frame, bench, &mut actions);
         } else if let Some(dialogue) = &mut self.dialogue {
             if !dialogue.build(frame, &mut actions) {

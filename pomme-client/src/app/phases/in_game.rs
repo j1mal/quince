@@ -1562,6 +1562,7 @@ impl GameState {
     pub fn close_menu(&mut self) {
         self.mod_screens.recipes.stop_typing();
         self.mod_screens.waystones = None;
+        self.mod_screens.book = None;
         self.inventory_open = false;
         self.open_container = None;
         self.cursor_item = pomme_item::ItemStack::Empty;

@@ -3272,6 +3272,9 @@ impl AppCore {
                         });
                         game.mod_screens.waystones =
                             waystones.map(crate::ui::waystones::Waystones::new);
+                        game.mod_screens.book = (menu_type.to_str() == "minecraft:lectern"
+                            && pomme_modpack::active().is_some())
+                        .then(|| crate::ui::book::Book::on_lectern(container_id));
                         game.sync_container_from_inventory();
                         // The new menu replaces any previous one server-side;
                         // don't send a close for the replaced menu (the server
@@ -4243,6 +4246,13 @@ impl AppCore {
                 NetworkEvent::EntityPose { id, pose } => {
                     game.entity_store.set_pose(id, pose);
                     game.non_living_store.set_pose(id);
+                }
+                NetworkEvent::OpenBook { hand } => {
+                    let stack = game
+                        .player
+                        .inventory
+                        .hand_stacks(self.input.selected_slot())[hand as usize];
+                    game.mod_screens.book = stack.map(crate::ui::book::Book::read);
                 }
                 NetworkEvent::SetCamera { id } => {
                     if id == game.player.entity_id {
@@ -5280,6 +5290,15 @@ impl AppCore {
             },
             &mut effects,
         );
+        if let Some(hand) = game.interaction.writing.take()
+            && let Some(stack) = hand_stacks[hand as usize]
+        {
+            let slot = match hand {
+                InteractionHand::MainHand => i32::from(input.selected_slot()),
+                InteractionHand::OffHand => 40,
+            };
+            game.mod_screens.book = Some(crate::ui::book::Book::write(stack, slot));
+        }
         // `Entity.dropAllLeashConnections`, which the client runs too.
         for cut in game.interaction.take_leads_cut() {
             game.leash_holders

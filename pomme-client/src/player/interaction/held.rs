@@ -69,6 +69,11 @@ pub(super) fn hold(
             }
             (ItemUseAnimation::TootHorn, HORN_TICKS)
         }
+        // `LocalPlayer.openItemGui`; without a pack there is no such screen.
+        ItemKind::WritableBook if pomme_modpack::active().is_some() => {
+            state.writing = Some(hand);
+            return Some(UseResult::Success { swing: true });
+        }
         _ => return None,
     };
     state.using_item = Some(ActiveUse::new(hand, stack, animation, ticks));

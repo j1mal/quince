@@ -286,6 +286,8 @@ pub struct InteractionState {
     using_item: Option<ActiveUse>,
     /// The hand that just let go of a drawn trident, for `app::riptide`.
     pub thrown_trident: Option<InteractionHand>,
+    /// The hand whose book and quill was opened.
+    pub writing: Option<InteractionHand>,
     /// `Gui.scopeScale`.
     pub scope_scale: f32,
     swinging: bool,
@@ -335,6 +337,7 @@ impl InteractionState {
             use_delay: 0,
             using_item: None,
             thrown_trident: None,
+            writing: None,
             scope_scale: 0.5,
             swinging: false,
             swinging_arm: InteractionHand::MainHand,
