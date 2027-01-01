@@ -357,6 +357,9 @@ final class WidgetTable {
         if (!tips.isEmpty()) {
             row.add("tips", tips);
         }
+        if (held(from, "textResponder") != null || kind(from.getClass()).equals("TextFieldWidget")) {
+            row.addProperty("isBordered", PictureTexts.bordered(from));
+        }
         // The class's own fields, by their names: pictures, numbers and texts.
         for (Class<?> at = from.getClass(); at != null && at != Object.class; at = at.getSuperclass()) {
             for (Field field : at.getDeclaredFields()) {

@@ -2,7 +2,7 @@
   "required": false,
   "package": "rs.pomme.exporter.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["TextTextureMixin"],
+  "mixins": ["TextFieldWidgetMixin", "TextTextureMixin"],
   "client": ["BufferUploaderMixin", "InputConstantsMixin", "RenderSystemMixin",
     "ScreenMixin"]
 }

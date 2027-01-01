@@ -162,6 +162,8 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `groups`: widgets with children that appear more than once. A number in place of a widget is an index into it.
   - A field that holds a picture has an index into `pictures`: `[{"class", ...}]`, again with the Java fields.
   - `slotReference` is `{"index": number in the menu, "place": number in its container, "x", "y"}`.
+  - A server's LDLib forgets what a button says and whether a text field has a border. Two mixins in the exporter keep
+    `text` (a component) of a `TextTexture` and `isBordered` of a `TextFieldWidget`.
 
 ## Everything in one start
 
