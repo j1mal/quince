@@ -174,7 +174,10 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `with`, on a screen: the same one with each filter that can go into it. `filter` marks the slot the filter goes in,
     `filled` the group its controls come into.
   - `shows`, on an `EnumSelectorWidget`, has a row for each value of its button: `tips`, and the widgets to `show` and
-    `hide`, by their path from the screen's root.
+    `hide`, by their path from the screen's root. `limits` are the fields that take other numbers then: `[{"field": path,
+    "hover": the field's words for them}]`. A field's `hover` is also where the client has its range from.
+  - `beside_pipe`, on an `EnumSelectorWidget`: it only shows if there is one of the table's `item_pipes` where the cover puts
+    items, or at the cover's own block while the switch at this path is on. `tips_on` are a switch's words while it is on.
   - `looks` on a `CycleButtonWidget` is the picture of each value, and `lines` on a `TextBoxWidget` what it says.
   - `by`: the picture and name go by a field of the cover. `{"field": its number, "names": [each value's], "looks": [the
     picture of each, and last the one for none]}`.

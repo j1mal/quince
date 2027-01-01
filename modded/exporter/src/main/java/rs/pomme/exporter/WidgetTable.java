@@ -95,6 +95,7 @@ final class WidgetTable {
         }
         Player player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 1), "[Export]"));
         JsonObject names = new JsonObject();
+        JsonArray itemPipes = new JsonArray();
         // Any machine will do for covers, but one that stores energy is best: a detector's screen asks for it.
         Object coverable = null;
         BlockEntity on = null;
@@ -105,6 +106,9 @@ final class WidgetTable {
             }
             try {
                 BlockEntity made = maker.newBlockEntity(new BlockPos(0, level.getMaxBuildHeight() - 2, 0), entry.states().get(0));
+                if (made != null && kind(made.getClass()).equals("ItemPipeBlockEntity")) {
+                    itemPipes.add(entry.name());
+                }
                 if (!holder.isInstance(made)) {
                     continue;
                 }
@@ -138,6 +142,7 @@ final class WidgetTable {
         this.machine = null;
         JsonObject table = new JsonObject();
         table.add("blocks", names);
+        table.add("item_pipes", itemPipes);
         if (coverable != null) {
             // Some covers look for their machine in the world. It is only written there, high up, for as long as this
             // takes: nothing around it is told and nothing is saved.
@@ -269,12 +274,15 @@ final class WidgetTable {
             }
             if (choose != null) {
                 List<Map<JsonArray, Boolean>> seen = new ArrayList<>();
+                List<Map<JsonArray, JsonElement>> limits = new ArrayList<>();
                 try {
                     for (Object value : values) {
                         choose.invoke(from, value);
                         Map<JsonArray, Boolean> all = new LinkedHashMap<>();
-                        seen(main, new JsonArray(), all);
+                        Map<JsonArray, JsonElement> hints = new LinkedHashMap<>();
+                        seen(main, new JsonArray(), all, hints);
                         seen.add(all);
+                        limits.add(hints);
                     }
                 } finally {
                     choose.invoke(from, values.get(now));
@@ -297,9 +305,25 @@ final class WidgetTable {
                         });
                         one.add(name, paths);
                     }
+                    // What may be written in a field then.
+                    JsonArray fields = new JsonArray();
+                    limits.get(i).forEach((path, hint) -> {
+                        if (limits.stream().anyMatch(other -> !hint.equals(other.get(path)))) {
+                            JsonObject field = new JsonObject();
+                            field.add("field", path);
+                            field.add("hover", hint);
+                            fields.add(field);
+                        }
+                    });
+                    if (!fields.isEmpty()) {
+                        one.add("limits", fields);
+                    }
                     shows.add(one);
                 }
                 row.add("shows", shows);
+                if (values.get(0).getClass().getSimpleName().equals("DistributionMode")) {
+                    beside(main, row);
+                }
             }
         }
         if (group.isInstance(from) && row.has("children")) {
@@ -424,14 +448,59 @@ final class WidgetTable {
         return all;
     }
 
-    private void seen(Object from, JsonArray path, Map<JsonArray, Boolean> all) throws ReflectiveOperationException {
+    /** A conveyor's switch says which way it goes, but a server leaves the way out of its words. */
+    private static void modes(JsonObject row) throws ReflectiveOperationException {
+        String mode = "cover.conveyor.mode";
+        if (row.has("tips") && row.get("tips").toString().equals("[{\"translate\":\"" + mode + "\"}]")) {
+            Class<?> ways = Class.forName("com.gregtechceu.gtceu.api.capability.recipe.IO");
+            for (String way : List.of("OUT", "IN")) {
+                JsonObject word = new JsonObject();
+                word.addProperty("translate", (String) ways.getField("tooltip").get(ways.getField(way).get(null)));
+                JsonArray with = new JsonArray();
+                with.add(word);
+                JsonObject line = new JsonObject();
+                line.addProperty("translate", mode);
+                line.add("with", with);
+                JsonArray tips = new JsonArray();
+                tips.add(line);
+                row.add(way.equals("IN") ? "tips_on" : "tips", tips);
+            }
+        }
+        if (row.has("children")) {
+            for (JsonElement child : row.getAsJsonArray("children")) {
+                modes(child.getAsJsonObject());
+            }
+        }
+    }
+
+    /** The way items are handed out only matters to pipes: which switch says on what side of the cover one must be. */
+    private void beside(Object main, JsonObject row) throws ReflectiveOperationException {
+        Map<JsonArray, Boolean> all = new LinkedHashMap<>();
+        seen(main, new JsonArray(), all, new LinkedHashMap<>());
+        for (JsonArray path : all.keySet()) {
+            Object at = main;
+            for (JsonElement step : path) {
+                at = ((List<?>) group.getField("widgets").get(at)).get(step.getAsInt());
+            }
+            if (kind(at.getClass()).equals("SwitchWidget")) {
+                row.add("beside_pipe", path);
+                return;
+            }
+        }
+    }
+
+    private void seen(Object from, JsonArray path, Map<JsonArray, Boolean> all, Map<JsonArray, JsonElement> hints)
+            throws ReflectiveOperationException {
         all.put(path, (boolean) widget.getMethod("isVisible").invoke(from));
+        if (held(from, "hover") instanceof Component hint) {
+            hints.put(path, Component.Serializer.toJsonTree(hint));
+        }
         if (group.isInstance(from) && path.size() < DEPTH) {
             int number = 0;
             for (Object child : (List<?>) group.getField("widgets").get(from)) {
                 JsonArray below = path.deepCopy();
                 below.add(number++);
-                seen(child, below, all);
+                seen(child, below, all, hints);
             }
         }
     }
@@ -452,6 +521,7 @@ final class WidgetTable {
         try {
             if (owner != null) {
                 fields(main, root);
+                modes(root);
             }
             choices(main, root, main);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {

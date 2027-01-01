@@ -171,6 +171,16 @@ pub fn scene(
         }
     }
 
+    if let Some(side) = state.side {
+        let by = side.offset();
+        let beside = BlockPos::new(at.x + by[0], at.y + by[1], at.z + by[2]);
+        state.beside_pipes(screen, |own| {
+            let state = block_at(if own { at } else { beside });
+            let block = view.block_state_table().block_state_data(state).id();
+            ldlib_screen::is_item_pipe(block)
+        });
+    }
+
     for (widget, field, names) in screen.chosen() {
         if let Some(value) = nbt.and_then(|nbt| synced::own_choice(block, nbt, field, names)) {
             state.looks.insert(widget, value);
