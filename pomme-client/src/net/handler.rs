@@ -222,6 +222,10 @@ pub(crate) fn decode_raw_game_packet(
     }
 
     let payload = &raw[cur.position() as usize..];
+    if is_default_spawn(packet_id) {
+        let heard = crate::world::needles::hear_spawn(payload);
+        return claimed("set_default_spawn_position", Some(heard.ok_or("cut short")));
+    }
     if is_custom_payload(packet_id)
         && let Some(event) = super::curios::event(payload)
     {
@@ -474,7 +478,6 @@ const IGNORED_PACKETS: &[&str] = &[
     "projectile_power",
     "select_advancements_tab",
     "server_data",
-    "set_default_spawn_position",
     "store_cookie",
     "tag_query",
     "test_instance_block_status",
@@ -495,6 +498,13 @@ fn is_custom_payload(packet_id: u32) -> bool {
     pomme_modpack::active().is_some()
         && PacketTable::native().name_of(Phase::Game, Direction::Clientbound, packet_id)
             == Some("custom_payload")
+}
+
+fn is_default_spawn(packet_id: u32) -> bool {
+    use pomme_protocol::{Direction, PacketTable, Phase};
+
+    PacketTable::native().name_of(Phase::Game, Direction::Clientbound, packet_id)
+        == Some("set_default_spawn_position")
 }
 
 fn ignored(packet_id: u32) -> bool {

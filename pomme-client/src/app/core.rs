@@ -791,6 +791,8 @@ impl GameState {
             "Dimension: height={height}, min_y={min_y}, skylight={has_skylight}, cardinal_light={cardinal_light:?}"
         );
         self.cardinal_light = cardinal_light;
+        self.player.fast_lava =
+            cardinal_light == crate::world::block::model::CardinalLightType::Nether;
         self.ambient_light = ambient_light;
         self.default_clock = default_clock;
         self.flat = flat;

@@ -214,6 +214,11 @@ impl WaterContact {
     /// `CurrentAccumulator.applyTo` at water's 0.014: players average the
     /// currents (`average`), other entities normalize them.
     pub(crate) fn current_impulse(&self, velocity: glam::DVec3, average: bool) -> glam::DVec3 {
+        self.current_impulse_of(velocity, average, 0.014)
+    }
+
+    /// [`Self::current_impulse`] of a fluid that pushes by `flow`.
+    fn current_impulse_of(&self, velocity: glam::DVec3, average: bool, flow: f64) -> glam::DVec3 {
         if self.count == 0 || self.current.length_squared() < f64::from(1.0e-5_f32) {
             return glam::DVec3::ZERO;
         }
@@ -222,7 +227,7 @@ impl WaterContact {
         } else {
             crate::util::java_normalize(self.current)
         };
-        impulse *= 0.014;
+        impulse *= flow;
         if velocity.x.abs() < 0.003
             && velocity.z.abs() < 0.003
             && impulse.length() < 0.004_500_000_000_000_000_5
@@ -347,6 +352,9 @@ pub struct LocalPlayer {
     pub in_mod_fluid: bool,
     /// Vanilla `getFluidHeight(WATER)`: water surface height above the feet.
     pub fluid_height: f64,
+    /// `getFluidHeight(LAVA)`, and whether it runs fast, as in the Nether.
+    pub lava_height: f64,
+    pub fast_lava: bool,
     pub eyes_in_water: bool,
     pub eyes_in_mod_fluid: Option<ModFluid>,
     /// Vanilla `LocalPlayer.wasUnderwater`, a tick behind eye contact.
@@ -521,6 +529,8 @@ impl LocalPlayer {
             in_mod_fluid: false,
             eyes_in_mod_fluid: None,
             fluid_height: 0.0,
+            lava_height: 0.0,
+            fast_lava: false,
             eyes_in_water: false,
             under_water: false,
             swimming: false,
@@ -627,6 +637,7 @@ impl LocalPlayer {
         self.in_mod_fluid = false;
         self.eyes_in_mod_fluid = None;
         self.fluid_height = 0.0;
+        self.lava_height = 0.0;
         self.eyes_in_water = false;
         self.under_water = false;
         self.swimming = false;
@@ -743,6 +754,11 @@ impl LocalPlayer {
         self.hurt_time = 0;
         self.hurt_dir = 0.0;
         self.flash_on_set_health = false;
+    }
+
+    /// Vanilla `isInLava`.
+    pub fn in_lava(&self) -> bool {
+        self.lava_height > 0.0
     }
 
     /// `Player.isAffectedByFluids`.
@@ -873,6 +889,10 @@ impl LocalPlayer {
         is_passenger: bool,
     ) {
         self.refresh_water_interaction(chunks, block_state_table, tags);
+        // `Entity.baseTick`.
+        if self.in_lava() {
+            self.fall_distance *= 0.5;
+        }
         self.update_swimming_state(chunks, block_state_table, is_passenger);
     }
 
@@ -909,6 +929,15 @@ impl LocalPlayer {
             *self.velocity += impulse;
         }
         let fluid_height = water.height;
+        let lava = fluid_contact(chunks, block_state_table, tags, &bounds, |kind| {
+            kind == FluidKind::Lava
+        });
+        self.lava_height = lava.height;
+        if !self.flying {
+            let flow = if self.fast_lava { 0.007 } else { 0.007 / 3.0 };
+            let impulse = lava.current_impulse_of(*self.velocity, true, flow);
+            *self.velocity += impulse;
+        }
 
         let eye_y = self.position.y + eye_height;
         let eye_block_x = self.position.x.floor() as i32;
