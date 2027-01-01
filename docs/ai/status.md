@@ -232,9 +232,9 @@ about 690 machines. Needs `widgets.json`, `synced.json` and `fluids.json` of the
 Also there since the evening: screens of held items (filters, circuit, magnet, prospector), filters inside covers, selectors, text boxes, the prospector's map with list and
 search, ender links' channels. Tried in game against a local server; most kinds were compared with the real client, not the fluid regulator, the detectors, creative and super
 tanks and the ender fluid link. Open: the bedrock ore
-map was never seen, the coloured outline of machines, dragging over number fields.
-Long titles roll and the covers' modes and number fields work as in the mod. The computer monitor opens and keeps what one types on its first page; on its second
-one typing goes to the wrong field. The real client didn't open it, so it is not compared. A click on a prospector's map does nothing, as in the real game without a map mod.
+map was never seen, and the coloured outline of machines. Long titles roll; the covers' modes and number fields (typing, wheel, dragging) work as in the mod.
+The computer monitor's two pages work, and the item list keeps clear of these screens. The real client didn't open the monitor, so it was never compared. A click
+on a prospector's map does nothing, as in the real game without a map mod.
 Later still: the voiding button shows its mode; the blast furnace's buttons, the electric drill and chainsaw, item and fluid pipes were tried by hand. GregTech tools show the
 mod's durability and charge bars; batteries don't yet.
 
