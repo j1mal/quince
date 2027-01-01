@@ -1069,7 +1069,11 @@ impl InteractionState {
                             if entity_interact::cuts_leads(target, clicker) {
                                 self.leads_cut.push(hit.entity_id);
                             }
-                            entity_interact::interact_on(target, clicker)
+                            let taken = entity_interact::interact_on(target, clicker);
+                            if taken.is_some() {
+                                buckets::milks(audio, entity, held.stack, eye_pos);
+                            }
+                            taken
                         }
                     };
                     match taken {
@@ -1169,6 +1173,9 @@ impl InteractionState {
             }
             let main_hand = hand == InteractionHand::MainHand;
             if main_hand && use_succeeds(id) {
+                if id == "comparator" {
+                    buckets::clicks(audio, hit.block_pos, data);
+                }
                 return UseResult::Success { swing: true };
             }
             if main_hand
@@ -1218,7 +1225,7 @@ impl InteractionState {
                 return UseResult::Success { swing: true };
             }
             let item = held.map_or(String::new(), |stack| item_resource_name(stack.kind));
-            if let Some(given) = buckets::give(data, &item) {
+            if let Some(given) = buckets::give(audio, hit.block_pos, data, &item) {
                 return given;
             }
         }

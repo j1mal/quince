@@ -12,6 +12,7 @@ mod mob_particles;
 mod mob_signals;
 pub mod modded_level;
 mod mount;
+pub mod own_sounds;
 pub(crate) mod phantom;
 pub mod phases;
 pub mod riptide;

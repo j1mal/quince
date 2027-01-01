@@ -9,6 +9,7 @@ use pomme_protocol::player::{self, PlayerPacket};
 
 use super::handler::send_ordered;
 use super::{NetworkEvent, Weather};
+use crate::app::own_sounds;
 use crate::attribute::{
     AttributeKind, AttributeModifier, AttributeModifierOperation, AttributeSnapshot,
 };
@@ -102,6 +103,9 @@ fn event(packet: PlayerPacket) -> Option<NetworkEvent> {
             STOP_RAINING => NetworkEvent::WeatherUpdate(Weather::StopRaining),
             RAIN_LEVEL_CHANGE => NetworkEvent::WeatherUpdate(Weather::RainLevel(param)),
             THUNDER_LEVEL_CHANGE => NetworkEvent::WeatherUpdate(Weather::ThunderLevel(param)),
+            own_sounds::ARROW_HIT_PLAYER
+            | own_sounds::PUFFER_FISH_STING
+            | own_sounds::GUARDIAN_ELDER_EFFECT => NetworkEvent::ToldAlone { event, param },
             _ => return None,
         },
         PlayerPacket::CombatKill { player, message } => {

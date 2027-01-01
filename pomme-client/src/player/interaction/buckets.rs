@@ -5,10 +5,14 @@
 //! cauldron would also pour over the floor. From 1.20.1, for Forge packs.
 
 use glam::DVec3;
+use pomme_item::ItemStackData;
+use pomme_registry::builtin::ItemKind;
 
 use super::place_entity::{Fluids, PlaceWorld};
 use super::{InteractionState, UseResult, play_block_sound};
 use crate::audio::{AudioEngine, CATEGORY_NEUTRAL, CATEGORY_PLAYERS, SoundRef};
+use crate::entity::LivingEntity;
+use crate::position::BlockPos;
 use crate::world::block::{BlockStateData, FluidKind};
 
 const DONE: UseResult = UseResult::Success { swing: true };
@@ -88,10 +92,53 @@ fn takes<'a>(id: &str, get: impl Fn(&str) -> Option<&'a str>, item: &str) -> Opt
 }
 
 /// Gives `item` to the block that was clicked, if it takes it. The sounds are
-/// the server's.
-pub(super) fn give(block: &BlockStateData, item: &str) -> Option<UseResult> {
+/// the server's, but for a beehive's.
+pub(super) fn give(
+    audio: &AudioEngine,
+    pos: BlockPos,
+    block: &BlockStateData,
+    item: &str,
+) -> Option<UseResult> {
     pomme_modpack::active()?;
-    takes(block.id(), |key| block.properties().get(key), item)
+    let get = |key: &str| block.properties().get(key);
+    if matches!(block.id(), "beehive" | "bee_nest") && get("honey_level") == Some("5") {
+        let sound = match item {
+            "shears" => "block.beehive.shear",
+            "glass_bottle" => "item.bottle.fill",
+            _ => return None,
+        };
+        play_block_sound(audio, sound, pos, 1.0, 1.0);
+        return Some(DONE);
+    }
+    takes(block.id(), get, item)
+}
+
+/// A comparator's click, by the mode it goes to.
+pub(super) fn clicks(audio: &AudioEngine, pos: BlockPos, block: &BlockStateData) {
+    let pitch = match block.properties().get("mode") {
+        Some("compare") => 0.55,
+        _ => 0.5,
+    };
+    play_block_sound(audio, "block.comparator.click", pos, 0.3, pitch);
+}
+
+/// The sound of milking one that was clicked, if it was for its milk.
+pub(super) fn milks(
+    audio: &AudioEngine,
+    entity: &LivingEntity,
+    held: Option<&ItemStackData>,
+    eye: DVec3,
+) {
+    use pomme_registry::builtin::EntityKind;
+    let sound = match entity.entity_type {
+        EntityKind::Cow | EntityKind::Mooshroom => "entity.cow.milk",
+        EntityKind::Goat => "entity.goat.milk",
+        _ => return,
+    };
+    if held.is_some_and(|stack| stack.kind == ItemKind::Bucket) {
+        let (sound, seed) = (SoundRef::event(sound), fastrand::u64(..));
+        audio.play_world_sound(&sound, CATEGORY_PLAYERS, eye.into(), 1.0, 1.0, seed);
+    }
 }
 
 /// The sound of emptying a bucket, and which fluid comes out.

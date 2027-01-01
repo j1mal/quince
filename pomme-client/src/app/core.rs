@@ -2788,6 +2788,10 @@ impl AppCore {
                         tracker.loading_packets_received();
                     }
                 }
+                NetworkEvent::ToldAlone { event, param } => {
+                    let eyes = renderer.camera_render_position();
+                    super::own_sounds::told(&self.audio, game, event, param, eyes);
+                }
                 NetworkEvent::WinGame => self.open_win_screen(connection, window, game),
                 NetworkEvent::BiomeColors { colors } => {
                     game.seasons.set_climates(&colors);

@@ -30,6 +30,7 @@ pub struct ModdedLevel {
     dimension: String,
     idle: Entities,
     pub totems: super::mob_signals::Totems,
+    pub dive: super::own_sounds::Dive,
     /// The blocks the player is already inside of.
     touching: Vec<BlockPos>,
 }
@@ -40,6 +41,7 @@ pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     tick_food(game, camera_pos);
     super::fireworks::tick(game, camera_pos);
     super::mob_signals::tick(game, camera_pos);
+    super::own_sounds::tick(audio, game);
     game.interaction.too_hot = game.dimension == "minecraft:the_nether";
     for event in std::mem::take(&mut game.interaction.world_events) {
         super::world_events::happened(audio, game, event, camera_pos);

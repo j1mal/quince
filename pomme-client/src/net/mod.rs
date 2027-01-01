@@ -178,6 +178,11 @@ pub enum NetworkEvent {
     /// `WIN_GAME`: the player left the End through its exit portal, and the
     /// server waits for `PERFORM_RESPAWN` to bring it back.
     WinGame,
+    /// A game event that only the player hears, for `app::own_sounds`.
+    ToldAlone {
+        event: u8,
+        param: f32,
+    },
     DimensionInfo(DimensionInfo),
     ChunkLoaded {
         pos: ChunkPos,
