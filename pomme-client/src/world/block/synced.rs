@@ -32,6 +32,8 @@ const PIPE_ALONE: u8 = 0b1100;
 const MAX_TEXT: usize = 1024;
 const MAX_STRING: usize = 32767;
 const MAX_DEPTH: u32 = 8;
+/// The most reasons shown for a machine that does nothing.
+const MAX_REASONS: usize = 16;
 
 /// The export's `synced.json`.
 #[derive(Deserialize, Default)]
@@ -42,6 +44,9 @@ struct Raw {
     /// By block, its place in `fields`.
     #[serde(default)]
     blocks: HashMap<String, usize>,
+    /// By block and field, the place in `fields` of the field's own.
+    #[serde(default)]
+    inside: HashMap<String, HashMap<String, usize>>,
     /// By number, the Java class that reads a value.
     #[serde(default)]
     payloads: HashMap<u8, String>,
@@ -96,6 +101,36 @@ impl Table {
     fn field(&self, block: &str, name: &str) -> Option<usize> {
         let fields = self.raw.fields.get(*self.raw.blocks.get(block)?)?;
         fields.iter().position(|field| field == name)
+    }
+
+    /// What the field `inner` of the field `name` holds.
+    fn inner<'a>(
+        &self,
+        block: &str,
+        nbt: &'a NbtCompound,
+        [name, inner]: [&str; 2],
+    ) -> Option<&'a NbtTag> {
+        let own = value_of(nbt.compound(TAG)?, self.field(block, name)?)?.compound()?;
+        let fields = self.raw.inside.get(block)?.get(name)?;
+        let fields = self.raw.fields.get(*fields)?;
+        value_of(own, fields.iter().position(|field| field == inner)?)
+    }
+
+    fn waits(&self, block: &str, nbt: &NbtCompound, field: &str) -> Option<Vec<String>> {
+        let inner = |name: &str| self.inner(block, nbt, [field, name]);
+        let text = |tag: &NbtTag| tag.string().map(|text| text.to_str().into_owned());
+        let reason = inner("waitingReason").and_then(text);
+        let failures = inner("failureReasons").and_then(|tag| tag.list()?.compounds());
+        let failures = failures.into_iter().flatten().take(MAX_REASONS);
+        let failures: Vec<String> = failures.filter_map(|entry| text(entry.get("p")?)).collect();
+        if reason.is_none() && failures.is_empty() {
+            return None;
+        }
+        Some(match inner("status").and_then(text).as_deref() {
+            Some("waiting") => reason.into_iter().collect(),
+            Some("idle") => failures,
+            _ => Vec::new(),
+        })
     }
 
     /// The look a message numbers, or the one a block entity's data spells
@@ -316,6 +351,12 @@ pub fn number(block: &str, nbt: &NbtCompound, name: &str) -> Option<i32> {
         Some(_) => side_of(value).map(|side| side as i32),
         None => number_of(value),
     }
+}
+
+/// Why the recipe logic in `field` of a GregTech machine does nothing, as JSON
+/// texts; `None` if there is no reason.
+pub fn waits(block: &str, nbt: &NbtCompound, field: &str) -> Option<Vec<String>> {
+    TABLE.waits(block, nbt, field)
 }
 
 /// The bits set in a Java `BitSet`'s bytes.
@@ -596,6 +637,30 @@ mod tests {
         "looks": [{"active": "false", "formed": "false"}, {"active": "true", "formed": "false"}],
         "first_looks": {"a:machine": 0}
     }"#;
+
+    #[test]
+    fn a_machine_says_why_it_waits() {
+        let table = Table::new(
+            serde_json::from_str(
+                r#"{"fields": [["a", "logic"], ["status", "waitingReason", "failureReasons"]],
+                "blocks": {"a:m": 0}, "inside": {"a:m": {"logic": 1}}}"#,
+            )
+            .unwrap(),
+        );
+        let waits = |own: &str| {
+            let text = format!("{{{TAG}:{{c:[B;2b],l:[{{d:{own}}}]}}}}");
+            let nbt = crate::ui::snbt::read(&text).unwrap();
+            table.waits("a:m", &nbt, "logic")
+        };
+        let why = Some(vec!["why".to_owned()]);
+        assert_eq!(waits("{c:[B;3b],l:[{d:'waiting'},{d:'why'}]}"), why);
+        // Nothing, which has no value, and a list with nothing in it.
+        assert_eq!(waits("{c:[B;7b],l:[{d:'idle'},{t:0b},{d:[]}]}"), None);
+        let failed = "{c:[B;5b],l:[{d:'idle'},{d:[{t:15b,p:'why'}]}]}";
+        assert_eq!(waits(failed), why);
+        let works = "{c:[B;5b],l:[{d:'working'},{d:[{t:15b,p:'why'}]}]}";
+        assert_eq!(waits(works), Some(Vec::new()));
+    }
 
     fn table() -> Table {
         Table::new(serde_json::from_str(TABLE_JSON).unwrap())

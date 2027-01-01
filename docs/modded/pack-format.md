@@ -144,7 +144,8 @@ nothing). One that doesn't parse is logged and treated as missing.
   ends a main-hand click on one there, as it would after the mod's own code; it
   doesn't know when that code would have passed the click on to the held item.
 - `synced.json`, only with LDLib (GregTech): what its messages number and never name. `fields`: lists of field names in
-  the order of a message's bits. `blocks`: `{name: index into fields}`. `payloads`: `{number: class}`, how a value is
+  the order of a message's bits. `blocks`: `{name: index into fields}`. `inside`:
+  `{name: {field: index into fields}}`, for fields with fields of their own. `payloads`: `{number: class}`, how a value is
   written. With GregTech also `looks` (`[{property: value}]`, a machine's render states by network id), `first_looks`
   (`{name: index into looks}`, a new machine's) and `colors`
   (`{name: {tint index: colour}}`, a new machine's that aren't white).
@@ -158,6 +159,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   - GregTech's frame also has `button` on a side button (`icon`, `tips`; a switch has the pictures `base` and `pressed`),
     `tabs` on the row of tabs, the main one first, and `notes` on the panel of icons beside the window, each
     `{"class", "icon", "tips"}`.
+    A note with `waits` only shows while the machine has a reason to do nothing; it names the synced field that says it.
   - `usual`: `{class: {field: value}}`. A widget without one of these fields has the value given there.
   - `groups`: widgets with children that appear more than once. A number in place of a widget is an index into it.
   - A field that holds a picture has an index into `pictures`: `[{"class", ...}]`, again with the Java fields.
