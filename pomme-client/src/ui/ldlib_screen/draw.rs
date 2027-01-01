@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::finds::{Channel, Land};
 use super::wire::{PRESS, Shows, State};
-use super::{Fills, Kind, Output, Picture, Screen, Spans, WHITE, Widget, fluids, spans};
+use super::{Fills, Kind, Output, Picture, Screen, Spans, WHITE, Widget, fluids, limits, spans};
 use crate::chat_component::{ClickEvent, HoverEvent};
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
@@ -44,6 +44,8 @@ const TILE: f32 = 16.0;
 const WHEEL: f32 = 13.0;
 /// The colour of a machine's chosen mode, LDLib's cyan.
 const CHOSEN: u32 = -13_404_297_i32 as u32;
+/// The colour of a text that a field doesn't take.
+const REFUSED: u32 = -2_162_688_i32 as u32;
 /// The largest side of a tank's fluid, in GUI units.
 const MAX_TANK: f32 = 1024.0;
 
@@ -199,6 +201,7 @@ pub fn build(
     if let Some(spot) = spot.filter(|_| around.wheel != 0.0) {
         state.turn_amount(spot, input.shift, around);
         state.turn_circuit(screen, spot, slots, around);
+        state.turn_number(spot, around);
     }
     state.write(screen, around);
 
@@ -214,6 +217,7 @@ pub fn build(
     if let Some(spot) = spot.filter(|_| !quiet) {
         let mut lines = state.tank_tips(spot);
         lines.extend(spot.tips.iter().cloned());
+        lines.extend(state.field_tips(spot));
         if let Some(shows) = state.shows.get(spot.at)
             && matches!(spot.widget.kind, Kind::Progress(_))
         {
@@ -221,7 +225,9 @@ pub fn build(
         }
         lines.extend(spot.word.iter().flat_map(|(tips, _)| tips.iter().cloned()));
         if !lines.is_empty() {
-            let lines = lines.into_iter().map(TooltipLine::from_spans).collect();
+            // A code's colour stays when its line is broken.
+            let lines = lines.iter().map(|line| font_spans(line).into_owned());
+            let lines = lines.map(TooltipLine::from_spans).collect();
             common::push_tooltip_lines(elements, cursor, screen_w, screen_h, gs, lines);
         }
     }
@@ -272,6 +278,64 @@ impl State {
             lines.push(spans(&amount, WHITE));
         }
         lines
+    }
+
+    /// What a field says of the numbers it takes.
+    fn field_tips(&self, spot: &Spot) -> Vec<Spans> {
+        let Kind::Field { wheel, .. } = spot.widget.kind else {
+            return Vec::new();
+        };
+        let limits = self.shows.get(spot.at);
+        let limits = limits.and_then(|shows| shows.limits.as_ref());
+        let mut tips: Vec<_> = limits
+            .map(|limits| limits.hint.clone())
+            .into_iter()
+            .collect();
+        if wheel && self.typing.as_ref().is_some_and(|(at, _)| *at == spot.at) {
+            tips.push(limits::wheel_hint());
+        }
+        tips
+    }
+
+    /// The wheel over the field that is typed in changes its number.
+    fn turn_number(&mut self, spot: &Spot, around: &Around) {
+        if !matches!(spot.widget.kind, Kind::Field { wheel: true, .. }) {
+            return;
+        }
+        let (Some((at, field)), Some(shows)) = (&mut self.typing, self.shows.get(spot.at)) else {
+            return;
+        };
+        let now = shows.lines.first().map(|line| span_text(line));
+        let next = shows.limits.as_ref().zip(now);
+        let next = next.and_then(|(limits, now)| limits.turned(&now, around.wheel > 0.0));
+        let Some(next) = next.filter(|_| *at == spot.at) else {
+            return;
+        };
+        let width = |text: &str| (around.width)(text, FONT_SIZE);
+        field.set_value(&next, field_width(spot.widget), &width);
+        self.written(spot.widget, spot.at, next, around);
+    }
+
+    /// Keeps what a field holds now and tells it, unless it held that.
+    fn written(&mut self, widget: &Widget, at: usize, text: String, around: &Around) {
+        let (Kind::Field { color, .. }, Some(shows)) = (&widget.kind, self.shows.get_mut(at))
+        else {
+            return;
+        };
+        if shows
+            .lines
+            .first()
+            .is_some_and(|line| span_text(line) == text)
+        {
+            return;
+        }
+        let mut data = Vec::new();
+        write_utf(&mut data, &text);
+        shows.lines = vec![vec![TextSpan::new(text, *color)]];
+        // The server has none that the client made for itself.
+        if !widget.client {
+            self.act(around.menu, widget, 1, &data);
+        }
     }
 
     /// Does what a click on `spot` does; whether it was for that.
@@ -451,7 +515,7 @@ impl State {
         let Some((at, mut field)) = self.typing.take() else {
             return;
         };
-        let (Some(widget), Some(shows)) = (screen.widgets.get(at), self.shows.get_mut(at)) else {
+        let (Some(widget), Some(shows)) = (screen.widgets.get(at), self.shows.get(at)) else {
             return;
         };
         let width = |text: &str| (around.width)(text, FONT_SIZE);
@@ -460,17 +524,17 @@ impl State {
             changed |= field.handle(event, &mut SystemClipboard, field_width(widget), &width);
         }
         if changed {
-            let color = match widget.kind {
-                Kind::Field { color, .. } => color,
-                _ => WHITE,
+            let before = shows.lines.first().map(|line| span_text(line));
+            let before = before.unwrap_or_default();
+            let text = match &shows.limits {
+                Some(limits) => limits.held(field.value(), &before),
+                None => field.value().to_owned(),
             };
-            shows.lines = vec![vec![TextSpan::new(field.value().to_owned(), color)]];
-            let mut data = Vec::new();
-            write_utf(&mut data, field.value());
-            // The server has none that the client made for itself.
-            if !widget.client {
-                self.act(around.menu, widget, 1, &data);
+            // One that is corrected to what it was stays as it is written.
+            if text != before && text != field.value() {
+                field.set_value(&text, field_width(widget), &width);
             }
+            self.written(widget, at, text, around);
         }
         self.typing = Some((at, field));
     }
@@ -698,6 +762,9 @@ impl<'a> View<'a> {
                 press = Press::Scene;
             }
             _ => {}
+        }
+        if matches!(press, Press::Switch) && shows.on && !widget.tips_on.is_empty() {
+            tips = &widget.tips_on;
         }
         if let (Some(own), Some((look, _))) = (&widget.output, output) {
             tips = &own.tips[look];
@@ -1211,7 +1278,10 @@ impl<'a> View<'a> {
         let around = self.around;
         let width = |text: &str| (around.width)(text, FONT_SIZE);
         let info = field.render_info(field_width(widget), true, &width);
+        let held = shows.lines.first().map(|line| span_text(line));
         let color = match widget.kind {
+            // What it can't hold is red.
+            _ if held.unwrap_or_default() != field.value() => argb32(REFUSED),
             Kind::Field { color, .. } => color,
             _ => WHITE,
         };

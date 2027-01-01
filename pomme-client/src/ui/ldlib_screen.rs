@@ -8,10 +8,11 @@ mod draw;
 mod filled;
 mod finds;
 mod fluids;
+mod limits;
 pub mod scene;
 mod wire;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use parking_lot::Mutex;
@@ -23,6 +24,7 @@ use simdnbt::owned::NbtTag;
 
 pub use self::draw::build;
 use self::draw::title::{Stands, Style};
+use self::limits::Limits;
 pub use self::wire::{Message, State, event};
 use super::recorded_screen::RecordedScreen;
 use super::text::{TextSpan, argb32, component_from_json, format_component_spans};
@@ -57,6 +59,9 @@ struct Raw {
     /// The same by the item in the hand.
     #[serde(default)]
     items: HashMap<String, usize>,
+    /// Blocks that are item pipes.
+    #[serde(default)]
+    item_pipes: HashSet<String>,
     #[serde(default)]
     screens: Vec<RawScreen>,
     /// Widgets found in many places, which name them by number.
@@ -88,6 +93,10 @@ static RAW: LazyLock<Raw> = LazyLock::new(|| {
         .and_then(|pack| pack.optional_table("widgets"))
         .unwrap_or_default()
 });
+
+pub fn is_item_pipe(block: &str) -> bool {
+    RAW.item_pipes.contains(block)
+}
 
 /// The images of these screens, which are added to the recorded ones.
 pub fn textures() -> Vec<ResourceId> {
@@ -476,6 +485,8 @@ enum Kind {
         color: [f32; 4],
         bordered: bool,
         length: usize,
+        /// The wheel changes its number.
+        wheel: bool,
     },
     Tank {
         fills: Fills,
@@ -635,6 +646,14 @@ struct Widget {
     client: bool,
     /// For each value of a selector, the widgets it shows and hides.
     shows: Vec<[Vec<usize>; 2]>,
+    /// What may be written in it.
+    limits: Option<Limits>,
+    /// For each value of a selector, what may be written in which fields.
+    limited: Vec<Vec<(usize, Limits)>>,
+    /// The switch that says where an item pipe must be for it to show.
+    beside_pipe: Option<usize>,
+    /// What it says while it is on, if that is something else.
+    tips_on: Vec<Spans>,
     /// Its picture is by a field of the cover.
     by: Option<By>,
 }
@@ -689,6 +708,14 @@ impl Screen {
         })
     }
 
+    /// The widgets that only show if there is an item pipe where the cover
+    /// puts items, or where it is itself while the switch that comes second is
+    /// on.
+    pub fn beside_pipes(&self) -> impl Iterator<Item = (usize, usize)> {
+        let all = self.widgets.iter().enumerate();
+        all.filter_map(|(at, widget)| Some((at, widget.beside_pipe?)))
+    }
+
     /// The side buttons that go through the values of a field of the machine:
     /// the widget, the field's name, and its values'.
     pub fn chosen(&self) -> impl Iterator<Item = (usize, &str, &[String])> {
@@ -735,6 +762,7 @@ impl Screen {
             filled: None,
             filter: None,
             shows: Vec::new(),
+            besides: Vec::new(),
         };
         maker.add(root, &[])?;
         maker.choices();
@@ -786,6 +814,8 @@ struct Maker<'a> {
     filter: Option<usize>,
     /// The selectors that show and hide others, with the rows that say so.
     shows: Vec<(usize, Value)>,
+    /// What only shows beside a pipe, with the way to its switch.
+    besides: Vec<(usize, Value)>,
 }
 
 impl Maker<'_> {
@@ -837,6 +867,10 @@ impl Maker<'_> {
             inactive: truth(&whole, "inactive"),
             client: truth(&whole, "client"),
             shows: Vec::new(),
+            limits: whole.get("hover").and_then(Limits::new),
+            limited: Vec::new(),
+            beside_pipe: None,
+            tips_on: tips(&whole, "tips_on"),
             by: whole.get("by").and_then(|by| By::new(self.raw, by)),
         };
         let place = self.widgets.len();
@@ -852,6 +886,9 @@ impl Maker<'_> {
         if truth(&whole, "filled") {
             self.filled = Some((place, self.widgets.len()));
         }
+        if let Some(switch) = whole.get("beside_pipe") {
+            self.besides.push((place, switch.clone()));
+        }
         if let (Some(shows), Some(&button)) =
             (whole.get("shows"), self.widgets[place].children.first())
         {
@@ -866,6 +903,11 @@ impl Maker<'_> {
         let places: HashMap<&[u32], usize> = (self.widgets.iter().enumerate())
             .map(|(at, widget)| (widget.path.as_slice(), at))
             .collect();
+        let besides = self.besides.iter().filter_map(|(at, switch)| {
+            let path = serde_json::from_value::<Vec<u32>>(switch.clone()).ok()?;
+            Some((*at, *places.get(path.as_slice())?))
+        });
+        let besides = besides.collect::<Vec<_>>();
         let found = self.shows.iter().filter_map(|(button, rows)| {
             let named = |row: &Value, name: &str| {
                 let paths = row.get(name).and_then(Value::as_array);
@@ -875,8 +917,18 @@ impl Maker<'_> {
                 });
                 paths.collect::<Vec<_>>()
             };
-            let rows = rows.as_array()?.iter();
-            let rows = rows.take(MAX_CHOICES).map(|row| {
+            let rows = rows.as_array()?.iter().take(MAX_CHOICES);
+            let limited = rows.clone().map(|row| {
+                let fields = row.get("limits").and_then(Value::as_array);
+                let fields = fields.into_iter().flatten().filter_map(|field| {
+                    let path = serde_json::from_value::<Vec<u32>>(field.get("field")?.clone());
+                    let at = places.get(path.ok()?.as_slice())?;
+                    Some((*at, Limits::new(field.get("hover")?)?))
+                });
+                fields.collect::<Vec<_>>()
+            });
+            let limited = limited.collect::<Vec<_>>();
+            let rows = rows.map(|row| {
                 let tip = row.get("tips").and_then(Value::as_str);
                 let mut tip = tip.map_or(Vec::new(), |name| match says(name, true) {
                     many if many.is_empty() => says(name, false),
@@ -886,10 +938,15 @@ impl Maker<'_> {
                 tip = tip.iter().flat_map(lines_of).collect();
                 ([named(row, "show"), named(row, "hide")], tip)
             });
-            Some((*button, rows.unzip::<_, _, Vec<_>, Vec<_>>()))
+            Some((*button, rows.unzip::<_, _, Vec<_>, Vec<_>>(), limited))
         });
-        for (button, (shows, said)) in found.collect::<Vec<_>>() {
+        let found = found.collect::<Vec<_>>();
+        for (at, switch) in besides {
+            self.widgets[at].beside_pipe = Some(switch);
+        }
+        for (button, (shows, said), limited) in found {
             self.widgets[button].shows = shows;
+            self.widgets[button].limited = limited;
             if let Kind::Cycle { tips, .. } = &mut self.widgets[button].kind {
                 *tips = said;
             }
@@ -955,6 +1012,7 @@ impl Maker<'_> {
                 "TextFieldWidget" => Kind::Field {
                     color: text_color(row, "textColor"),
                     bordered: truth(row, "isBordered"),
+                    wheel: number(row, "wheelDur").is_some_and(|by| by > 0.0),
                     length: (row.get("maxStringLength").and_then(Value::as_u64))
                         .map_or(MAX_TYPED, |length| MAX_TYPED.min(length as usize)),
                 },

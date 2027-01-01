@@ -117,6 +117,8 @@ pub(super) struct Fluid {
 /// What the server last said of one widget.
 #[derive(Clone, Default)]
 pub(super) struct Shows {
+    /// What may be written in it.
+    pub limits: Option<super::limits::Limits>,
     pub hidden: bool,
     pub progress: f32,
     pub lines: Vec<Spans>,
@@ -186,6 +188,7 @@ impl State {
     pub(super) fn empty(screen: &Screen) -> Self {
         let shows = screen.widgets.iter().map(|widget| Shows {
             hidden: widget.hidden,
+            limits: widget.limits.clone(),
             ..Shows::default()
         });
         Self {
@@ -238,6 +241,17 @@ impl State {
         Some(next)
     }
 
+    /// Shows what only shows beside an item pipe; `pipe` says whether one is
+    /// at the cover's own block, or else where it puts items.
+    pub fn beside_pipes(&mut self, screen: &Screen, pipe: impl Fn(bool) -> bool) {
+        for (at, switch) in screen.beside_pipes() {
+            let own = self.shows.get(switch).is_some_and(|switch| switch.on);
+            if let Some(shows) = self.shows.get_mut(at) {
+                shows.hidden = !pipe(own);
+            }
+        }
+    }
+
     /// Goes to a page as GregTech's frame does, which remembers the way.
     pub(super) fn go(&mut self, from: usize, to: usize) {
         if to == 0 {
@@ -252,6 +266,11 @@ impl State {
 
     /// Shows and hides what goes with the value that a selector's button has.
     pub(super) fn choose(&mut self, widget: &Widget, value: u32) {
+        for (at, limits) in widget.limited.get(value as usize).into_iter().flatten() {
+            if let Some(shows) = self.shows.get_mut(*at) {
+                shows.limits = Some(limits.clone());
+            }
+        }
         let shows = widget.shows.get(value as usize);
         for (hidden, places) in [false, true].into_iter().zip(shows.into_iter().flatten()) {
             for &at in places {
@@ -598,6 +617,31 @@ mod tests {
         for (value, hidden) in [(0, [false, true]), (1, [true, false]), (7, [true, false])] {
             state.choose(button, value);
             assert_eq!([3, 4].map(|at: usize| state.shows[at].hidden), hidden);
+        }
+    }
+
+    #[test]
+    fn a_selector_says_what_may_be_written() {
+        let screen = screen(
+            r#"{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {"class": "EnumSelectorWidget", "rect": [0, 0, 20, 20], "beside_pipe": [1], "children": [
+                    {"class": "CycleButtonWidget", "rect": [0, 0, 20, 20], "range": 2}],
+                 "shows": [{}, {"limits": [
+                    {"field": [2], "hover": {"translate": "ldlib.gui.text_field.number.1", "with": ["5"]}},
+                    {"field": [9], "hover": {"translate": "ldlib.gui.text_field.number.3"}}]}]},
+                {"class": "SwitchWidget", "rect": [0, 0, 1, 1]},
+                {"class": "LabelWidget", "rect": [0, 0, 1, 1]}]}"#,
+        );
+        let mut state = State::empty(&screen);
+        for (value, limited) in [(0, false), (1, true), (7, true)] {
+            state.choose(&screen.widgets[2], value);
+            assert_eq!(state.shows[4].limits.is_some(), limited);
+        }
+        // It shows beside a pipe, and the switch says where.
+        for on in [false, true] {
+            state.shows[3].on = on;
+            state.beside_pipes(&screen, |own| own);
+            assert_eq!(state.shows[1].hidden, !on);
         }
     }
 
