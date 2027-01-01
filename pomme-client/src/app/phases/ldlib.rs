@@ -142,6 +142,15 @@ pub fn scene(
         }
     }
 
+    let waits = screen.waits().zip(nbt);
+    let waits = waits.and_then(|(field, nbt)| synced::waits(block, nbt, field));
+    state.waits = waits.map(|lines| {
+        lines
+            .iter()
+            .filter_map(|it| ldlib_screen::line(it))
+            .collect()
+    });
+
     let eye = state.scene.eye()?;
     let mut quads = Vec::new();
     let mut add = |by: Option<Direction>| {

@@ -137,6 +137,8 @@ pub struct State {
     pub scene: Scene,
     /// The numbers in the machine's fields that the screen shows.
     pub fields: HashMap<String, i32>,
+    /// Why the machine waits, if it does.
+    pub waits: Option<Vec<super::Spans>>,
 }
 
 impl State {
@@ -173,6 +175,7 @@ impl State {
             block: None,
             scene: Scene::default(),
             fields: HashMap::new(),
+            waits: None,
         }
     }
 

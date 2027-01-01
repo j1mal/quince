@@ -49,6 +49,7 @@ final class SyncTable {
         // Many blocks share a list.
         Map<List<String>, Integer> lists = new LinkedHashMap<>();
         JsonObject names = new JsonObject();
+        JsonObject inside = new JsonObject();
         for (Export.BlockEntry entry : blocks) {
             if (!(entry.block() instanceof EntityBlock maker)) {
                 continue;
@@ -57,6 +58,12 @@ final class SyncTable {
                 BlockEntity made = maker.newBlockEntity(BlockPos.ZERO, entry.states().get(0));
                 if (managed.isInstance(made)) {
                     names.addProperty(entry.name(), lists.computeIfAbsent(fields(managed, made), list -> lists.size()));
+                    JsonObject own = new JsonObject();
+                    inner(managed, made).forEach((field, list) ->
+                            own.addProperty(field, lists.computeIfAbsent(list, key -> lists.size())));
+                    if (own.size() > 0) {
+                        inside.add(entry.name(), own);
+                    }
                 }
             } catch (Throwable e) {
                 warn.accept(entry.name() + ": synced fields: " + e);
@@ -67,6 +74,7 @@ final class SyncTable {
         lists.keySet().forEach(list -> fields.add(strings(list)));
         table.add("fields", fields);
         table.add("blocks", names);
+        table.add("inside", inside);
         try {
             table.add("payloads", payloads());
         } catch (Throwable e) {
@@ -86,7 +94,32 @@ final class SyncTable {
 
     /** The names in the order of a message's bits. */
     private static List<String> fields(Class<?> managed, BlockEntity made) throws ReflectiveOperationException {
-        Object storage = managed.getMethod("getRootStorage").invoke(made);
+        return fields(managed.getMethod("getRootStorage").invoke(made));
+    }
+
+    /** Those of the fields that have fields of their own, by name. */
+    private static Map<String, List<String>> inner(Class<?> managed, BlockEntity made)
+            throws ReflectiveOperationException {
+        Object refs = Class.forName(LIBRARY + "IManagedStorage").getMethod("getSyncFields")
+                .invoke(managed.getMethod("getRootStorage").invoke(made));
+        Class<?> ref = Class.forName(LIBRARY + "managed.IRef");
+        Class<?> has = Class.forName(LIBRARY + "IManaged");
+        Method name = Class.forName(LIBRARY + "field.ManagedKey").getMethod("getName");
+        Map<String, List<String>> found = new LinkedHashMap<>();
+        for (int i = 0; i < Array.getLength(refs); i++) {
+            Object at = Array.get(refs, i);
+            Object value = ref.getMethod("readRaw").invoke(at);
+            if (has.isInstance(value)) {
+                List<String> own = fields(has.getMethod("getSyncStorage").invoke(value));
+                if (!own.isEmpty()) {
+                    found.put((String) name.invoke(ref.getMethod("getKey").invoke(at)), own);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static List<String> fields(Object storage) throws ReflectiveOperationException {
         Object refs = Class.forName(LIBRARY + "IManagedStorage").getMethod("getSyncFields").invoke(storage);
         Method key = Class.forName(LIBRARY + "managed.IRef").getMethod("getKey");
         Method name = Class.forName(LIBRARY + "field.ManagedKey").getMethod("getName");

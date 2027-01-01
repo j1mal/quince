@@ -120,6 +120,7 @@ pub fn build(
         typing: state.typing.as_ref(),
         contents: slots,
         fields: &state.fields,
+        waits: state.waits.as_deref(),
         side: state.scene.selected,
         scene: None,
         clip: None,
@@ -501,6 +502,7 @@ struct View<'a> {
     contents: &'a [ItemStack],
     /// What the machine says of itself, and its chosen side.
     fields: &'a HashMap<String, i32>,
+    waits: Option<&'a [Spans]>,
     side: Option<Direction>,
     /// Where the machine is shown, in pixels.
     scene: Option<[f32; 4]>,
@@ -659,13 +661,19 @@ impl View<'_> {
                 }
             }
             Kind::Notes(notes) => {
-                let shown = notes.iter().filter(|note| !note.hidden);
+                let waits = self.waits;
+                let shown = notes.iter().filter(|note| match note.waits {
+                    Some(_) => waits.is_some(),
+                    None => !note.hidden,
+                });
                 for (row, note) in shown.enumerate() {
                     let rect = [x, y + row as f32 * (w + 2.0), w, w];
                     if let Some(icon) = &note.icon {
                         self.picture(icon, rect, WHOLE, 0.0);
                     }
-                    self.take(at, rect, Press::Nothing, &note.tips, None);
+                    let why = note.waits.as_ref().and(waits);
+                    let why = why.map(|lines| (lines.to_vec(), String::new()));
+                    self.take(at, rect, Press::Nothing, &note.tips, why);
                 }
             }
             _ => {}

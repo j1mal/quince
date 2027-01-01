@@ -316,6 +316,8 @@ struct Extra {
     /// What it says while it is on.
     tips_on: Vec<Spans>,
     hidden: bool,
+    /// The machine's synced field that says why it waits; it shows if so.
+    waits: Option<String>,
     /// It shows and sets the machine's programmed circuit.
     circuit: bool,
 }
@@ -330,6 +332,7 @@ impl Extra {
             tips: tips(row, "tips"),
             tips_on: tips(row, "tips_on"),
             hidden: truth(row, "hidden"),
+            waits: row.get("waits").and_then(Value::as_str).map(str::to_owned),
             circuit: row.get("class").and_then(Value::as_str) == Some("CircuitFancyConfigurator"),
         })
     }
@@ -350,6 +353,11 @@ fn says(name: &str, many: bool) -> Vec<Spans> {
     let names = (0..MAX_DEPTH).map(|at| format!("{name}.{at}"));
     let known = names.take_while(|name| crate::lang::translate(name).is_some());
     known.map(line).collect()
+}
+
+/// A text that the server sent as JSON.
+pub fn line(json: &str) -> Option<Vec<TextSpan>> {
+    Some(spans(&serde_json::from_str(json).ok()?, WHITE))
 }
 
 fn spans(component: &Value, color: [f32; 4]) -> Spans {
@@ -520,6 +528,15 @@ impl Screen {
     pub fn fields(&self) -> impl Iterator<Item = &str> {
         let outputs = self.widgets.iter().filter_map(|it| it.output.as_ref());
         outputs.flat_map(|output| [output.side.as_str(), &output.auto])
+    }
+
+    /// The synced field that says why the machine waits.
+    pub fn waits(&self) -> Option<&str> {
+        let notes = self.widgets.iter().filter_map(|widget| match &widget.kind {
+            Kind::Notes(notes) => Some(notes),
+            _ => None,
+        });
+        notes.flatten().find_map(|note| note.waits.as_deref())
     }
 
     /// The colour of what is shown at the side that field names.

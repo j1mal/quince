@@ -493,6 +493,13 @@ final class WidgetTable {
             for (Object note : notes) {
                 JsonObject one = shown(note, "getFancyTooltipIcon", "getFancyTooltip");
                 flag(one, "hidden", !(boolean) call(note, "showFancyTooltip"));
+                if (kind(note.getClass()).equals("RecipeLogic")) {
+                    // Why the machine waits, which its synced field says; a new one doesn't.
+                    one.addProperty("waits", "recipeLogic");
+                    Object icon = Class.forName("com.gregtechceu.gtceu.api.gui.GuiTextures")
+                            .getField("INSUFFICIENT_INPUT").get(null);
+                    one.add("icon", value(icon, 0));
+                }
                 all.add(one);
             }
             row.add("notes", all);
