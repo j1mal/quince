@@ -4301,6 +4301,7 @@ impl AppCore {
                 NetworkEvent::RabbitJump { id } => {
                     game.entity_store.start_rabbit_jump(id);
                 }
+                NetworkEvent::FireworkBurst { id } => super::fireworks::burst(game, id),
                 NetworkEvent::SnifferDigging { id } => {
                     super::sniffer::start_digging_sound(&mut self.audio, game, id);
                 }

@@ -1,9 +1,11 @@
 //! What closes in on the view: the fog inside lava and powder snow and under
-//! Blindness and Darkness, the spyglass' tube, and frost.
+//! Blindness and Darkness, the spyglass' tube, frost, and the bend of portals
+//! and Nausea.
 
 use glam::{DVec3, FloatExt, Vec3};
 
 use super::in_game::GameState;
+use crate::renderer::Renderer;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, ViewFrame};
 use crate::world::block::FluidKind;
 use crate::world::block::compat::FluidFog;
@@ -87,6 +89,29 @@ fn darkness_fog(left: i32, far: f32, color: Vec3) -> FluidFog {
         start: end * 0.75,
         end,
     }
+}
+
+/// `LocalPlayer.spinningEffectIntensity`, from a portal or Nausea.
+fn spin(game: &GameState, partial_tick: f32) -> f32 {
+    let player = &game.player;
+    (player.prev_portal_effect_intensity).lerp(player.portal_effect_intensity, partial_tick)
+}
+
+/// How much of a portal lies over the screen: none under Nausea.
+pub fn portal(game: &GameState, partial_tick: f32) -> f32 {
+    if game.player.effects.has("nausea") {
+        return 0.0;
+    }
+    spin(game, partial_tick)
+}
+
+/// Bends the view in a portal and under Nausea.
+pub fn warp(renderer: &mut Renderer, game: &GameState, partial_tick: f32) {
+    let nauseous = game.player.effects.has("nausea");
+    let speed = if nauseous { 7.0 } else { 20.0 };
+    // Turned all the way after 360 ticks at either speed.
+    let ticks = (game.tick_count % 360) as f32 + partial_tick;
+    renderer.set_view_warp(spin(game, partial_tick), ticks * speed);
 }
 
 /// Whether `eye` is below the surface of lava.

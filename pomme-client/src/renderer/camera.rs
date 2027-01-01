@@ -146,6 +146,8 @@ pub struct Camera {
     bob_walk_dist: f32,
     bob_amount: f32,
     bob_enabled: bool,
+    /// How much a portal or Nausea bends the view, and its turn in degrees.
+    warp: (f32, f32),
     hurt_time: u8,
     hurt_dir: f32,
     damage_tilt_strength: f32,
@@ -177,6 +179,7 @@ impl Camera {
             bob_walk_dist: 0.0,
             bob_amount: 0.0,
             bob_enabled: false,
+            warp: (0.0, 0.0),
             hurt_time: 0,
             hurt_dir: 0.0,
             damage_tilt_strength: 1.0,
@@ -194,6 +197,10 @@ impl Camera {
         self.bob_enabled = enabled;
     }
 
+    pub fn set_warp(&mut self, strength: f32, degrees: f32) {
+        self.warp = (strength, degrees);
+    }
+
     pub fn set_hurt(&mut self, hurt_time: u8, hurt_dir: f32, damage_tilt_strength: f32) {
         self.hurt_time = hurt_time;
         self.hurt_dir = hurt_dir;
@@ -205,6 +212,20 @@ impl Camera {
     /// arm/item.
     pub fn view_effect_matrix(&self) -> Mat4 {
         self.death_matrix() * self.hurt_matrix() * self.bob_matrix()
+    }
+
+    /// The same for the level alone, which `GameRenderer.renderLevel` also
+    /// stretches along a turning axis in portals and under Nausea.
+    fn level_effect_matrix(&self) -> Mat4 {
+        let (strength, degrees) = self.warp;
+        if strength <= 0.0 {
+            return self.view_effect_matrix();
+        }
+        let squeeze = (5.0 / (strength * strength + 5.0) - strength * 0.04).powi(2);
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let turn = Mat4::from_axis_angle(Vec3::new(0.0, half, half), degrees.to_radians());
+        let stretch = Mat4::from_scale(Vec3::new(1.0 / squeeze, 1.0, 1.0));
+        self.view_effect_matrix() * turn * stretch * turn.inverse()
     }
 
     fn death_matrix(&self) -> Mat4 {
@@ -555,7 +576,7 @@ impl Camera {
         // Vanilla renders the sky under the same level projection that already
         // contains bobHurt (death roll + hurt tilt) followed by bobView. Keep
         // the full view effect while omitting only camera translation.
-        let view = self.view_effect_matrix() * view::look_to_mat4(Vec3::ZERO, forward, up);
+        let view = self.level_effect_matrix() * view::look_to_mat4(Vec3::ZERO, forward, up);
         let mut proj = proj::directx::perspective(
             self.fov_radians(self.render_partial_tick),
             self.aspect_ratio,
@@ -578,7 +599,7 @@ impl Camera {
     /// the eye-relative view with its bob, and an OpenGL projection.
     pub fn pack_matrices(&self) -> (Mat4, Mat4) {
         let (forward, up) = self.view_basis();
-        let view = self.view_effect_matrix() * view::look_to_mat4(Vec3::ZERO, forward, up);
+        let view = self.level_effect_matrix() * view::look_to_mat4(Vec3::ZERO, forward, up);
         let projection = proj::opengl::perspective(
             self.fov_radians(self.render_partial_tick),
             self.aspect_ratio,
@@ -653,7 +674,7 @@ impl Camera {
 
     fn view_projection_with_planes(&self, fov: f32, near: f32, far: f32) -> Mat4 {
         let (forward, up) = self.view_basis();
-        let view = self.view_effect_matrix() * view::look_to_mat4(Vec3::ZERO, forward, up);
+        let view = self.level_effect_matrix() * view::look_to_mat4(Vec3::ZERO, forward, up);
         let mut proj = proj::directx::perspective(fov, self.aspect_ratio, near, far);
         proj.y_axis.y *= -1.0; // Vulkan NDC has +Y down
         proj * view

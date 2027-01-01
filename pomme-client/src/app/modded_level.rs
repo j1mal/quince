@@ -37,6 +37,7 @@ pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     tick_touch(game);
     tick_idle(game);
     tick_food(game, camera_pos);
+    super::fireworks::tick(game, camera_pos);
     for sound in game.particle_store.take_sounds(camera_pos) {
         audio.play_world_sound(
             &SoundRef::from_id(sound.event),

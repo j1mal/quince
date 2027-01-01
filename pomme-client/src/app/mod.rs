@@ -2,6 +2,7 @@ mod breeze;
 mod copper_golem;
 pub mod core;
 mod ender_dragon;
+mod fireworks;
 mod guardian;
 mod illusioner;
 pub mod input;

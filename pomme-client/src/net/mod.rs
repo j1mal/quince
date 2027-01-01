@@ -737,6 +737,9 @@ pub enum NetworkEvent {
         id: i32,
         shaking: bool,
     },
+    FireworkBurst {
+        id: i32,
+    },
     RabbitJump {
         id: i32,
     },

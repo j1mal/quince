@@ -1064,6 +1064,11 @@ impl LocalPlayer {
         if inside_portal {
             triggered = self.portal_effect_intensity == 0.0;
             step = 0.0125;
+        } else if let Some(left) = self.effects.duration("nausea")
+            && !(0..=60).contains(&left)
+        {
+            // 1.20.1's rate; it goes before the effect does.
+            step = 1.0 / 150.0;
         } else if self.portal_effect_intensity > 0.0 {
             step = -0.05;
         }

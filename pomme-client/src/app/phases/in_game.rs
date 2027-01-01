@@ -4078,6 +4078,7 @@ pub fn update_game(
         bob_amount,
         core.menu.view_bobbing && !game.deterministic,
     );
+    super::views::warp(&mut gfx.renderer, game, partial_tick);
     gfx.renderer.set_post_effect(game.drawn_spectator_effect());
     gfx.renderer.update_third_person_distance(
         game.block_registry.render_view(),
@@ -4226,10 +4227,7 @@ pub fn update_game(
     if !benchmark_running && !game.hide_gui {
         // Vanilla Hud.extractCameraOverlays: vignette, pumpkin, and portal
         // draw under everything else in the HUD.
-        let portal_intensity = game
-            .player
-            .prev_portal_effect_intensity
-            .lerp(game.player.portal_effect_intensity, partial_tick);
+        let portal_intensity = super::views::portal(game, partial_tick);
         let border_warning = game
             .world_border
             .warning_strength(game.player.position.x, game.player.position.z);
