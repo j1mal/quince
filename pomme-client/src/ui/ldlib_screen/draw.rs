@@ -650,8 +650,9 @@ impl<'a> View<'a> {
             }
             Kind::Colour => {
                 let color = self.typed_color(at);
-                self.fill(rect, [0.0, 0.0, 0.0, 1.0]);
-                self.fill([x + 1.0, y + 1.0, w - 2.0, h - 2.0], color);
+                self.fill(self.panel.rect(rect), [0.0, 0.0, 0.0, 1.0]);
+                let inner = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
+                self.fill(self.panel.rect(inner), color);
             }
             Kind::Slot(num) => self.slots.push((*num, [x + 1.0, y + 1.0])),
             Kind::Forgets(num) => {
