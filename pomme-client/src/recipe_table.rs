@@ -355,7 +355,8 @@ impl RecipeTable {
     /// Those a recipe book can have. Without the pack's word on it, all but
     /// JEI's own.
     pub fn for_books(&self) -> impl Iterator<Item = u32> + '_ {
-        let all = (0..self.places.len() as u32).filter_map(|place| Some((place, self.recipe(place)?)));
+        let all =
+            (0..self.places.len() as u32).filter_map(|place| Some((place, self.recipe(place)?)));
         let listed = all.filter(|(_, recipe)| match (&recipe.name, self.book.is_empty()) {
             (Some(name), true) => !name.contains(":jei."),
             (Some(_), false) => recipe.book.is_some(),

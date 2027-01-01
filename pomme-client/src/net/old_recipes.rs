@@ -7,11 +7,10 @@
 use std::sync::LazyLock;
 
 use pomme_item::ItemStackData;
-use pomme_registry::builtin::DataComponentKind;
 use pomme_protocol::codec::{DecodeResult, Reader};
 use pomme_protocol::wire;
 use pomme_registry::Registry;
-use pomme_registry::builtin::ItemKind;
+use pomme_registry::builtin::{DataComponentKind, ItemKind};
 
 use super::NetworkEvent;
 use crate::recipe::{
@@ -198,7 +197,8 @@ impl Waiting {
             book.apply_add(entries.collect(), true);
         }
         let all = std::mem::take(&mut self.told).into_iter();
-        all.flat_map(|unlocked| unlocked.apply(table, book)).collect()
+        all.flat_map(|unlocked| unlocked.apply(table, book))
+            .collect()
     }
 }
 
@@ -316,7 +316,9 @@ fn used_part(grid: &[Vec<ItemKind>; 9]) -> [std::ops::Range<usize>; 2] {
 /// the game's own have.
 fn crafting_tab(made: &ItemStackData) -> u32 {
     let name = made.kind.to_str();
-    if made.has_component(DataComponentKind::MaxDamage) || made.has_component(DataComponentKind::Equippable) {
+    if made.has_component(DataComponentKind::MaxDamage)
+        || made.has_component(DataComponentKind::Equippable)
+    {
         2
     } else if BUILDING_BLOCKS_ITEMS.contains(&made.kind) {
         0

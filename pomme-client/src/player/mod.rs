@@ -771,16 +771,16 @@ impl LocalPlayer {
         }
         self.back_wings
             || EquipmentSlot::ALL.iter().any(|&slot| {
-            self.inventory
-                .equipped(slot, selected)
-                .is_some_and(|stack| {
-                    stack.has_component(DataComponentKind::Glider)
-                        && stack
-                            .component::<Equippable>()
-                            .is_some_and(|equippable| equippable.slot == slot)
-                        && !stack.next_damage_will_break()
-                })
-        })
+                self.inventory
+                    .equipped(slot, selected)
+                    .is_some_and(|stack| {
+                        stack.has_component(DataComponentKind::Glider)
+                            && stack
+                                .component::<Equippable>()
+                                .is_some_and(|equippable| equippable.slot == slot)
+                            && !stack.next_damage_will_break()
+                    })
+            })
     }
 
     /// What starts a glide on [`Self::back_wings`], where a mod has its own

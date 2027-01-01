@@ -60,8 +60,11 @@ enum Look {
     Item { item: String, tips: Vec<String> },
 }
 
-static ROWS: LazyLock<Vec<Row>> =
-    LazyLock::new(|| pack_tooltips::sections::<Vec<Row>>("inventory_buttons").flatten().collect());
+static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
+    pack_tooltips::sections::<Vec<Row>>("inventory_buttons")
+        .flatten()
+        .collect()
+});
 
 /// The images drawn here, for the screens' own list of them.
 pub fn textures() -> Vec<ResourceId> {
@@ -202,7 +205,11 @@ impl Link {
             } => {
                 let [u, v] = tab[usize::from(!own)];
                 // It comes out from behind the window, its lower edge first.
-                let shown = if own { h } else { tab_height(h, *shows, self.out) };
+                let shown = if own {
+                    h
+                } else {
+                    tab_height(h, *shows, self.out)
+                };
                 picture(texture, *size, [u, v + h - shown], shown);
             }
             Look::Item { item, tips } => {
@@ -307,7 +314,9 @@ mod tests {
 
     fn rows(name: &str) -> Vec<Row> {
         let (_, json) = FILES.iter().find(|(id, _)| *id == name).unwrap();
-        serde_json::from_str::<File>(json).unwrap().inventory_buttons
+        serde_json::from_str::<File>(json)
+            .unwrap()
+            .inventory_buttons
     }
 
     #[test]

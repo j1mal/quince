@@ -10,8 +10,8 @@ use pomme_registry::builtin::{EntityKind, ItemKind};
 use serde::Deserialize;
 
 use crate::entity::components::Position;
-use crate::entity::{back_wings, dimensions};
 use crate::entity::minecart::MINECART_KINDS;
+use crate::entity::{back_wings, dimensions};
 use crate::player::default_skin;
 use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::block_lighter::{LightLevels, NO_CARDINAL_LIGHTING, UNLIT_LANE};

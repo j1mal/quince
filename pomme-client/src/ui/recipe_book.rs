@@ -512,7 +512,10 @@ impl RecipeBookView {
             .collect();
         let of = |index: usize| {
             let recipes = &self.collections[index];
-            (recipes.has_craftable(), recipes.entries.iter().map(|entry| entry.id))
+            (
+                recipes.has_craftable(),
+                recipes.entries.iter().map(|entry| entry.id),
+            )
         };
         crate::net::old_recipes::best_first(&mut self.shown, book, of);
         self.shown_generation += 1;
@@ -1994,14 +1997,8 @@ fn main_panel(
     gs: f32,
     x_offset: f32,
 ) -> MainPanel {
-    let panel = super::container::panel_at(
-        screen_w,
-        screen_h,
-        gs,
-        spec.panel_w,
-        spec.panel_h,
-        x_offset,
-    );
+    let panel =
+        super::container::panel_at(screen_w, screen_h, gs, spec.panel_w, spec.panel_h, x_offset);
     MainPanel {
         x: panel.ox,
         y: panel.oy,

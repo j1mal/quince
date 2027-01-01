@@ -3225,8 +3225,8 @@ impl AppCore {
                             other.to_str(),
                             crate::player::is_creative(game.player.game_mode),
                         )
-                            .or_else(|| crate::ui::recorded_screen::plain(36))
-                            .map(ContainerScreen::Recorded),
+                        .or_else(|| crate::ui::recorded_screen::plain(36))
+                        .map(ContainerScreen::Recorded),
                     };
                     tracing::info!("The server opened menu {container_id}");
                     let menu_data = std::mem::take(&mut game.menu_data);

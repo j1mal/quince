@@ -6,9 +6,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Cursor;
 
-use pomme_protocol::wire::write_utf;
 use pomme_item::ItemStack;
 use pomme_item::components::MaxDamage;
+use pomme_protocol::wire::write_utf;
 use pomme_registry::builtin::ItemKind;
 use simdnbt::owned::{Nbt, NbtCompound};
 
