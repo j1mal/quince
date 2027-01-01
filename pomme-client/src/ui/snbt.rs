@@ -6,7 +6,7 @@ use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 const MAX_TEXT: usize = 1 << 14;
 const MAX_DEPTH: usize = 32;
 
-/// The compound `text` says, if it is one. Arrays of numbers aren't read.
+/// The compound `text` says, if it is one.
 pub fn read(text: &str) -> Option<NbtCompound> {
     if text.len() > MAX_TEXT {
         return None;
@@ -68,6 +68,26 @@ impl Reader<'_> {
         None
     }
 
+    /// The numbers of an array, from its letter on.
+    fn array(&mut self, kind: char) -> Option<NbtTag> {
+        self.left = self.left.get(kind.len_utf8() + 1..)?;
+        let mut numbers = Vec::new();
+        let mut done = self.take(']').is_some();
+        while !done {
+            let (word, _) = self.word()?;
+            let word = word.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+            numbers.push(word.parse::<i64>().ok()?);
+            done = self.ends(']')?;
+        }
+        let numbers = numbers.into_iter();
+        Some(match kind {
+            'B' => NbtTag::ByteArray(numbers.map(|n| n as u8).collect()),
+            'I' => NbtTag::IntArray(numbers.map(|n| n as i32).collect()),
+            'L' => NbtTag::LongArray(numbers.collect()),
+            _ => return None,
+        })
+    }
+
     fn value(&mut self, depth: usize) -> Option<NbtTag> {
         if depth > MAX_DEPTH {
             return None;
@@ -87,6 +107,11 @@ impl Reader<'_> {
             }
             '[' => {
                 self.take('[')?;
+                if let Some(kind) = self.left.chars().next()
+                    && self.left[kind.len_utf8()..].starts_with(';')
+                {
+                    return self.array(kind);
+                }
                 let mut tags = Vec::new();
                 let mut done = self.take(']').is_some();
                 while !done {
@@ -173,6 +198,20 @@ mod tests {
         assert_eq!(text("a b").as_deref(), Some("it's \"é\""));
         assert_eq!(text("d").as_deref(), Some("hello"));
         assert_eq!(tag.float("e"), Some(1.5));
+    }
+
+    #[test]
+    fn arrays_of_numbers_are_read() {
+        let tag = read("{b:[B;1b,-1b],i:[I;-7,8],l:[L;5L],none:[I;]}").unwrap();
+        assert_eq!(tag.byte_array("b"), Some(&[1, 255][..]));
+        assert_eq!(
+            tag.int_array("i").map(|all| all.to_vec()),
+            Some(vec![-7, 8])
+        );
+        assert_eq!(tag.long_array("l").map(|all| all.to_vec()), Some(vec![5]));
+        assert_eq!(tag.int_array("none").map(|all| all.len()), Some(0));
+        assert!(read("{a:[X;1]}").is_none());
+        assert!(read("{a:[B;1b").is_none());
     }
 
     #[test]

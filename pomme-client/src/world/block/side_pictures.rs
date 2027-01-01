@@ -112,10 +112,7 @@ pub(super) fn cover_field() -> Option<&'static str> {
 impl Output {
     /// What shows on `side` if the machine puts out there.
     pub(super) fn pictures(&self, side: Direction, auto: bool) -> impl Iterator<Item = Picture> {
-        let names = [
-            Some(&self.picture),
-            Some(&self.auto_picture).filter(|_| auto),
-        ];
+        let names = [Some(&self.picture), auto.then_some(&self.auto_picture)];
         names.into_iter().flatten().map(move |name| Picture {
             side,
             texture: TextureId::intern(name),
@@ -270,7 +267,7 @@ impl Picture {
             tint: Tint::None,
             tint_index: None,
             shade_light: 1.0,
-            shade_face: Some(side).filter(|_| !self.glows),
+            shade_face: (!self.glows).then_some(side),
             emission: if self.glows { GLOWS } else { 0 },
             ambient_occlusion: false,
         }
