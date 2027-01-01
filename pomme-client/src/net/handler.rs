@@ -12,7 +12,8 @@ use crate::net::chunk_batch::ChunkBatchSizeCalculator;
 use crate::net::registry_holder::RegistryHolder;
 use crate::particle::{ExplosionBlockParticle, ServerParticleKind, TrackedExplosion};
 use crate::renderer::pipelines::entity_renderer::{
-    CAT_VARIANT_ORDER, CHICKEN_VARIANT_ORDER, COW_VARIANT_ORDER, WOLF_VARIANT_ORDER,
+    CAT_VARIANT_ORDER, CHICKEN_VARIANT_ORDER, COW_VARIANT_ORDER, FROG_VARIANT_ORDER,
+    WOLF_VARIANT_ORDER,
 };
 use crate::world::block::BlockStateTable;
 
@@ -66,6 +67,12 @@ fn variant_pool(
             "entity/cat/cat_",
             "tabby",
         ),
+        EntityKind::Frog => (
+            "minecraft:frog_variant",
+            FROG_VARIANT_ORDER,
+            "entity/frog/frog_",
+            "temperate",
+        ),
         // TODO: wolf NBT nests its textures (assets.wild, no flat
         // asset_id/model), so datapack wolves only resolve by registry path.
         EntityKind::Wolf => (
@@ -95,6 +102,28 @@ pub(crate) fn named_variant_index(
     })
 }
 
+/// The names of a variant registry before the server synced it (1.21.5), when
+/// it was built in: `CatVariant.bootstrap` and `FrogVariant`'s fields.
+fn unsynced_variants(kind: EntityKind) -> &'static [&'static str] {
+    match kind {
+        EntityKind::Cat => &[
+            "tabby",
+            "black",
+            "red",
+            "siamese",
+            "british_shorthair",
+            "calico",
+            "persian",
+            "ragdoll",
+            "white",
+            "jellie",
+            "all_black",
+        ],
+        EntityKind::Frog => &["temperate", "warm", "cold"],
+        _ => &[],
+    }
+}
+
 /// Resolves a variant registry holder id to the mob's renderer pool slot.
 /// Matches vanilla, which reads the entry's synced NBT and never the registry
 /// id: a known `asset_id` picks the exact slot, else the `model` field picks
@@ -110,6 +139,10 @@ pub(super) fn variant_index(
     };
     let order_pos = |name: &str| order.iter().position(|p| *p == name).map(|i| i as u32);
     let fallback = order_pos(default).unwrap_or(0);
+    if registry_holder.get(&Identifier::new(registry)).is_none() {
+        let name = unsynced_variants(kind).get(protocol_id as usize);
+        return name.and_then(|name| order_pos(name)).unwrap_or(fallback);
+    }
     // Position == protocol id only holds while every entry carries NBT
     // (the holder takes NBT-less ones out). Entries the server skips for a
     // pack pomme claimed are filled in first (`net::known_packs`).
@@ -709,6 +742,20 @@ mod tests {
             done_rx.recv_timeout(Duration::from_secs(1)).unwrap();
             assert_event(event_rx.recv().unwrap());
         });
+    }
+
+    /// A server before 1.21.5 numbers its cats and frogs by the built-in
+    /// registries, and never sends those.
+    #[test]
+    fn an_old_servers_cats_and_frogs_keep_their_colours() {
+        let holder = RegistryHolder::default();
+        let named =
+            |kind, order: &[&'static str], id| order[variant_index(&holder, kind, id) as usize];
+        let cat = |id| named(EntityKind::Cat, CAT_VARIANT_ORDER, id);
+        assert_eq!([cat(0), cat(2), cat(10)], ["tabby", "red", "all_black"]);
+        assert_eq!(cat(99), "tabby");
+        let frog = |id| named(EntityKind::Frog, FROG_VARIANT_ORDER, id);
+        assert_eq!([0, 1, 2].map(frog), ["temperate", "warm", "cold"]);
     }
 
     #[test]

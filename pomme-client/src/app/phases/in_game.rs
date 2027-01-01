@@ -6321,6 +6321,7 @@ pub fn update_game(
                     panda: extras.panda,
                     armadillo: extras.armadillo,
                     camel: extras.camel,
+                    frog: extras.frog,
                     goat: extras.goat,
                     shulker_peek: e.shulker.peek(partial_tick),
                     ender_dragon: extras.ender_dragon,
@@ -8138,6 +8139,7 @@ struct EntityExtras {
     panda: crate::renderer::entity_model::PandaAnims,
     armadillo: crate::renderer::entity_model::ArmadilloAnims,
     camel: crate::renderer::entity_model::CamelAnims,
+    frog: crate::renderer::entity_model::FrogAnims,
     goat: crate::renderer::entity_model::GoatAnims,
     ender_dragon: crate::renderer::entity_model::EnderDragonAnims,
     /// A renderer's own yaw, in place of the interpolated body yaw.
@@ -8517,6 +8519,11 @@ fn entity_extras(
         },
         EntityKind::Camel => EntityExtras {
             camel: camel_anims(e, alpha),
+            ..Default::default()
+        },
+        EntityKind::Frog => EntityExtras {
+            variant_index: e.variant,
+            frog: frog_anims(e, alpha),
             ..Default::default()
         },
         // `GoatRenderer.extractRenderState`.
@@ -9134,6 +9141,21 @@ fn camel_anims(
         sit_up: clock(c.sit_up_start),
         idle: clock(c.idle_start),
         dash: clock(c.dash_start),
+    }
+}
+
+/// Vanilla `FrogRenderer.extractRenderState`.
+fn frog_anims(
+    e: &crate::entity::LivingEntity,
+    alpha: f32,
+) -> crate::renderer::entity_model::FrogAnims {
+    let clock = |start: Option<u32>| start.map(|s| anim_clock_secs(e, s, alpha));
+    crate::renderer::entity_model::FrogAnims {
+        is_swimming: e.is_in_water,
+        jump: clock(e.frog.jump_start),
+        croak: clock(e.frog.croak_start),
+        tongue: clock(e.frog.tongue_start),
+        swim_idle: clock(e.frog.swim_idle_start),
     }
 }
 
