@@ -75,6 +75,8 @@ enum Press {
     /// A row in the list of channels, and the button that empties it.
     Channel(usize),
     Clear(usize),
+    /// What a search found, by its place among all.
+    Named(usize),
 }
 
 /// What the mouse does this frame, for a scene.
@@ -284,7 +286,7 @@ impl State {
         let mut about = 1;
         match spot.press {
             Press::Nothing | Press::Scene => return false,
-            Press::Found(_) | Press::Channel(_) | Press::Clear(_) => {
+            Press::Found(_) | Press::Channel(_) | Press::Clear(_) | Press::Named(_) => {
                 return self.press_row(screen, spot, around);
             }
             Press::Field => {
@@ -464,7 +466,10 @@ impl State {
             shows.lines = vec![vec![TextSpan::new(field.value().to_owned(), color)]];
             let mut data = Vec::new();
             write_utf(&mut data, field.value());
-            self.act(around.menu, widget, 1, &data);
+            // The server has none that the client made for itself.
+            if !widget.client {
+                self.act(around.menu, widget, 1, &data);
+            }
         }
         self.typing = Some((at, field));
     }
@@ -750,7 +755,10 @@ impl<'a> View<'a> {
             }
         }
         match &widget.kind {
-            Kind::Chart(_) => self.chart(at, rect),
+            Kind::Chart(_) => {
+                self.chart(at, rect);
+                self.search(at, [x, y]);
+            }
             Kind::Tabs { tabs, tab, chosen } => {
                 for (row, extra) in tabs.iter().enumerate() {
                     let rect = [x, y + TAB_START + row as f32 * TAB, TAB, TAB];

@@ -763,6 +763,19 @@ final class WidgetTable {
             java.lang.reflect.Method start = cover.getClass().getDeclaredMethod("identifier");
             start.setAccessible(true);
             row.addProperty("identifier", (String) start.invoke(cover));
+            // What is behind a channel's item or fluid in the list: a tank's own picture, or that of a slot in a group.
+            java.lang.reflect.Method entry = cover.getClass().getDeclaredMethod("getEntry");
+            entry.setAccessible(true);
+            for (java.lang.reflect.Method made : cover.getClass().getDeclaredMethods()) {
+                if (made.getName().equals("addVirtualEntryWidget") && !made.isBridge()) {
+                    made.setAccessible(true);
+                    Object shown = made.invoke(cover, entry.invoke(cover), 0, 0, 16, 16, false);
+                    if (group.isInstance(shown) && !((List<?>) held(shown, "widgets")).isEmpty()) {
+                        shown = ((List<?>) held(shown, "widgets")).get(0);
+                    }
+                    row.add("slot", value(held(shown, "backgroundTexture"), 0));
+                }
+            }
         }
         if (filters != null) {
             flag(row, "filled", from == held(filters, "filterGroup"));

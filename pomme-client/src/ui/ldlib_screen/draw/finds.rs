@@ -1,10 +1,11 @@
 //! Draws a prospector's map and the channels of an ender link, and the lists
 //! that go with them.
 
+use pomme_item::ItemStack;
 use pomme_protocol::wire::write_utf;
 
-use super::super::finds::{CHUNK, Land, Mode, name};
-use super::super::{Kind, Picture, Screen};
+use super::super::finds::{CHUNK, Channel, Land, Mode, name};
+use super::super::{Fills, Kind, Picture, Screen};
 use super::{Press, Spot, State, View, WHITE, WHOLE, argb32, fluids};
 use crate::ui::recorded_screen::Around;
 use crate::ui::text::TextSpan;
@@ -14,6 +15,8 @@ const ROW: f32 = 15.0;
 const CHANNEL: f32 = 22.0;
 /// The rows of channels, and the parts of one.
 const CHANNEL_SIZE: [f32; 2] = [156.0, 16.0];
+/// The most rows that a search shows at once.
+const RESULTS: usize = 10;
 const WORDS: f32 = CHANNEL_SIZE[0] - 3.0 * 18.0;
 /// LDLib's red and grey, and what lies over the chunk under the mouse.
 const RED: u32 = 0xFF9D_0122;
@@ -40,6 +43,17 @@ fn list(screen: &Screen, widget: &super::Widget) -> Option<usize> {
         Kind::Channels { .. } => widget.children.get(2).copied(),
         _ => None,
     }
+}
+
+/// The search box of the map at `at`: itself, its field, and the group for what
+/// it finds.
+fn search(screen: &Screen, at: usize) -> Option<[usize; 3]> {
+    let side = screen.widgets.get(at)?.children.get(1)?;
+    let own = *screen.widgets.get(*side)?.children.get(1)?;
+    let [field, results] = screen.widgets.get(own)?.children[..] else {
+        return None;
+    };
+    Some([own, field, results])
 }
 
 /// The group of channels that the switch at `at` opens the list of.
@@ -80,6 +94,19 @@ impl State {
                     .checked_sub(1)
                     .and_then(|row| land.found.get(row))
                     .cloned();
+            }
+            Press::Named(row) => {
+                let Kind::Chart(chart) = &spot.widget.kind else {
+                    return false;
+                };
+                let land = &mut self.land;
+                land.only = land.found.get(row).cloned();
+                // The field says what was chosen.
+                let field = search(screen, spot.at).map(|[_, field, _]| field);
+                let shows = field.and_then(|at| self.shows.get_mut(at));
+                if let (Some(id), Some(shows)) = (&land.only, shows) {
+                    shows.lines = vec![name(chart, land.mode.unwrap_or(Mode::Ores), id)];
+                }
             }
             Press::Channel(row) | Press::Clear(row) => {
                 let group = owner(screen, spot.at).and_then(|at| screen.widgets.get(at));
@@ -150,7 +177,7 @@ impl View<'_> {
                     self.take(at, rect, Press::Found(row), &[], None);
                 }
             }
-            Some(Kind::Channels { clear, .. }) => {
+            Some(Kind::Channels { clear, slot, .. }) => {
                 let channels = self.channels;
                 let current = self.channel.map(str::to_owned).or_else(|| self.typed(at));
                 for (row, channel) in channels.iter().enumerate() {
@@ -173,6 +200,8 @@ impl View<'_> {
                         self.edge(rect, 1.0);
                     }
                     self.take(at, rect, Press::Channel(row), &[], None);
+                    let inside = [x + w - 2.0 * h - 2.0, y];
+                    self.inside(channel, slot.as_ref(), inside);
                     if let Some(clear) = clear {
                         let button = [x + w - h, y, h, h];
                         self.picture(clear, button, WHOLE, 0.0);
@@ -181,6 +210,79 @@ impl View<'_> {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// The item or the fluid of a channel.
+    fn inside(&mut self, channel: &Channel, slot: Option<&Picture>, [x, y]: [f32; 2]) {
+        // Only what holds a fluid says how much fits.
+        let tank = channel.fluid.capacity > 0;
+        let size = if tank { 16.0 } else { 18.0 };
+        if let Some(slot) = slot {
+            self.picture(slot, [x, y, size, size], WHOLE, 0.0);
+        }
+        if tank {
+            self.tank(&channel.fluid, Fills::Whole, true, [x, y, size, size]);
+            return;
+        }
+        let place = [x + 1.0, y + 1.0, 16.0, 16.0];
+        self.item(&channel.item, 1.0, place);
+        let many = match &channel.item {
+            ItemStack::Present(stack) if stack.count != 1 => stack.count.to_string(),
+            _ => return,
+        };
+        let many = vec![TextSpan::new(many, WHITE)];
+        let wide = (self.around.spans_width)(&many, super::FONT_SIZE);
+        self.text(x + 18.0 - wide, y + 10.0, &many, true);
+    }
+
+    /// What the search box of the map at `at` finds for what is being typed,
+    /// over all else.
+    pub(super) fn search(&mut self, at: usize, [x, y]: [f32; 2]) {
+        let (screen, land) = (self.screen, self.land);
+        let Some([own, field, results]) = search(screen, at) else {
+            return;
+        };
+        let typed = self.typing.filter(|(typed, _)| *typed == field);
+        let Some((_, typed)) = typed.filter(|(_, typed)| !typed.value().is_empty()) else {
+            return;
+        };
+        let places = [screen.widgets[at].children[1], own, results];
+        let places = places.map(|at| &screen.widgets[at]);
+        let [left, top] = places.iter().fold([x, y], |[x, y], widget| {
+            [x + widget.rect[0], y + widget.rect[1]]
+        });
+        let Kind::Chart(chart) = &screen.widgets[at].kind else {
+            return;
+        };
+        let found = chart.named(land, typed.value());
+        let wide = places[2].rect[2];
+        let high = found.len().min(RESULTS) as f32 * ROW;
+        let all = [left, top, wide, high];
+        if self.around.wheel != 0.0 && self.panel.holds(self.cursor, all) {
+            let far = self.scrolled.entry(results).or_default();
+            *far -= self.around.wheel.signum();
+        }
+        let more = found.len().saturating_sub(RESULTS) as f32;
+        let far = self.scrolled.entry(results).or_default();
+        *far = far.clamp(0.0, more);
+        let first = *far as usize;
+        // It hides the list below it.
+        self.take(at, all, Press::Nothing, &[], None);
+        if let Some(behind) = &places[2].background {
+            self.picture(behind, all, WHOLE, 0.0);
+        }
+        let mode = land.mode.unwrap_or(Mode::Ores);
+        for (row, &place) in found.iter().skip(first).take(RESULTS).enumerate() {
+            let rect = [left, top + row as f32 * ROW, wide, ROW];
+            let words = name(chart, mode, &land.found[place]);
+            let spare = wide - (self.around.spans_width)(&words, super::FONT_SIZE);
+            let start = left + (spare / 2.0).max(0.0).floor();
+            self.text(start, rect[1] + 3.0, &words, true);
+            if self.panel.holds(self.cursor, rect) {
+                self.edge(rect, -1.0);
+            }
+            self.take(at, rect, Press::Named(place), &[], None);
         }
     }
 

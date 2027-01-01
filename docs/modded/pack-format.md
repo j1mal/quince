@@ -176,7 +176,8 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `by`: the picture and name go by a field of the cover. `{"field": its number, "names": [each value's], "looks": [the
     picture of each, and last the one for none]}`.
   - A prospector's map has `resources`, `{name: {"name", "color", "icon"}}` of each ore, and `modes`. An ender link's list
-    has `clear`, the picture of the button that takes a channel's description away, and `identifier`, what a channel's
+    has `clear`, the picture of the button that takes a channel's description away, `slot`, the one behind what is in a
+    channel, and `identifier`, what a channel's
     whole name has before its colour.
   - The picture of a machine without controls is added as the client would: its shadow and its item, both `client`.
   - `slotReference` is `{"index": number in the menu, "place": number in its container, "x", "y"}`.

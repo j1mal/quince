@@ -493,6 +493,8 @@ enum Kind {
     Channels {
         /// The button that forgets what one is called.
         clear: Option<Picture>,
+        /// What is behind the item or fluid in one.
+        slot: Option<Picture>,
         /// What a channel's whole name has before its colour.
         prefix: String,
     },
@@ -899,6 +901,7 @@ impl Maker<'_> {
                 "ProspectingMapWidget" => Kind::Chart(finds::Chart::new(raw, row)),
                 "AbstractEnderLinkCover$VirtualEntryWidget" => Kind::Channels {
                     clear: picture("clear"),
+                    slot: picture("slot"),
                     prefix: (row.get("identifier").and_then(Value::as_str))
                         .unwrap_or_default()
                         .to_owned(),

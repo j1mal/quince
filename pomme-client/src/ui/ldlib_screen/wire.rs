@@ -503,9 +503,10 @@ fn plain(data: &mut Reader, color: [f32; 4]) -> Option<Vec<Spans>> {
 
 /// A fluid as a tag; `Some(None)` for none.
 fn fluid(data: &mut Reader) -> Option<Option<Fluid>> {
-    let Some(tag) = named_nbt(data)? else {
-        return Some(None);
-    };
+    Some(named_nbt(data)?.as_ref().and_then(fluid_of))
+}
+
+pub(super) fn fluid_of(tag: &simdnbt::owned::NbtCompound) -> Option<Fluid> {
     let name = tag.string("FluidName").map(|name| name.to_string());
     // LDLib's own holds more than Forge's.
     let amount = tag.long("Amount").or(tag.int("Amount").map(i64::from));
@@ -513,7 +514,7 @@ fn fluid(data: &mut Reader) -> Option<Option<Fluid>> {
     let fluid = name
         .zip(amount)
         .map(|(name, amount)| Fluid { name, amount });
-    Some(fluid.filter(|fluid| fluid.amount > 0 && fluid.name != "minecraft:empty"))
+    fluid.filter(|fluid| fluid.amount > 0 && fluid.name != "minecraft:empty")
 }
 
 #[cfg(test)]

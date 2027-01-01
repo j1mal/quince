@@ -4,10 +4,13 @@
 
 use std::collections::HashMap;
 
+use pomme_item::ItemStack;
 use pomme_protocol::codec::Reader;
 use serde_json::{Map, Value};
 
+use super::wire::{self, Shows};
 use super::{Picture, Raw, Spans, WHITE, color, fluids, spans};
+use crate::net::translate::stored_stacks;
 use crate::world::block::synced::named_nbt;
 
 /// Blocks in a chunk, and pixels for it on the map.
@@ -55,6 +58,20 @@ impl Chart {
                 })
                 .collect(),
         }
+    }
+
+    /// The places of what has `text` in its name, among those found.
+    pub(super) fn named(&self, land: &Land, text: &str) -> Vec<usize> {
+        let text = text.to_lowercase();
+        let mode = land.mode.unwrap_or(Mode::Ores);
+        let found = land.found.iter().enumerate();
+        let fits = |id: &str| {
+            let said = crate::ui::text::span_text(&name(self, mode, id));
+            said.to_lowercase().contains(&text) || id.to_lowercase().contains(&text)
+        };
+        found
+            .filter_map(|(at, id)| fits(id).then_some(at))
+            .collect()
     }
 
     pub(super) fn resource(&self, id: &str) -> Option<&Resource> {
@@ -289,10 +306,13 @@ fn read(mode: Mode, data: &[u8]) -> Option<Vec<Vec<Find>>> {
 }
 
 /// A channel of an ender link: its colour is its name.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub(super) struct Channel {
     pub color: String,
     pub says: String,
+    /// What is in it, an item or a fluid.
+    pub item: ItemStack,
+    pub fluid: Shows,
 }
 
 /// The channels as the server lists them.
@@ -305,7 +325,16 @@ pub(super) fn channels(data: &mut Reader) -> Option<Vec<Channel>> {
         .map(|_| {
             let tag = named_nbt(data)??;
             let text = |name: &str| tag.string(name).map(|text| text.to_string());
+            let stacks = tag.compound("items").map(stored_stacks);
+            let stack = stacks.and_then(|stacks| stacks.into_iter().next());
+            let capacity = tag.int("capacity").and_then(|all| u64::try_from(all).ok());
             Some(Channel {
+                item: stack.map_or(ItemStack::Empty, |(_, stack)| ItemStack::Present(stack)),
+                fluid: Shows {
+                    fluid: tag.compound("fluid").and_then(wire::fluid_of),
+                    capacity: capacity.unwrap_or(0),
+                    ..Shows::default()
+                },
                 color: text("color")?,
                 says: text("description").unwrap_or_default(),
             })
@@ -402,12 +431,30 @@ mod tests {
     }
 
     #[test]
+    fn a_search_goes_by_part_of_a_name() {
+        let row = serde_json::json!({});
+        let chart = Chart::new(&Raw::default(), row.as_object().unwrap());
+        let mut land = land();
+        land.found = ["a:iron", "a:tin", "a:cast_iron"]
+            .map(str::to_owned)
+            .to_vec();
+        assert_eq!(chart.named(&land, "IRON"), [0, 2]);
+        assert!(chart.named(&land, "gold").is_empty());
+    }
+
+    #[test]
     fn channels_are_read() {
-        // {color: "FF0000FF"}
+        // {color: "FF0000FF", capacity: 9, fluid: {FluidName: "a:b", Amount:
+        // 7}}
         let mut data = vec![1, 10, 0, 0, 8, 0, 5];
-        data.extend(b"color\0\x08FF0000FF\0");
+        data.extend(b"color\0\x08FF0000FF");
+        data.extend(b"\x03\0\x08capacity\0\0\0\x09\x0A\0\x05fluid");
+        data.extend(b"\x08\0\x09FluidName\0\x03a:b\x03\0\x06Amount\0\0\0\x07\0\0");
         let read = channels(&mut Reader::new(&data)).unwrap();
         assert_eq!(read[0].color, "FF0000FF");
         assert_eq!(read[0].says, "");
+        assert_eq!(read[0].fluid.capacity, 9);
+        assert_eq!(read[0].fluid.fluid.as_ref().unwrap().amount, 7);
+        assert!(read[0].item.is_empty());
     }
 }
