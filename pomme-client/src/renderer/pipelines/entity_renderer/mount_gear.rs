@@ -1,22 +1,24 @@
 //! Saddles on mounts and the armour of horses: the `SimpleEquipmentLayer`s of
-//! `HorseRenderer`, `DonkeyRenderer`, `UndeadHorseRenderer` and `PigRenderer`.
+//! `HorseRenderer`, `DonkeyRenderer`, `UndeadHorseRenderer`, `PigRenderer` and
+//! `CamelRenderer`.
 
 use pomme_registry::builtin::EntityKind;
 
 use super::{
     ArmorMesh, ArmorTextureLayer, DrawRecord, EntityRenderer, Instances, VisEntity,
-    build_armor_mesh,
+    build_armor_mesh, old_mobs,
 };
 use crate::renderer::{entity_model, rhi};
 
 /// The layer types of equipment that only these wear.
-pub(super) const LAYERS: [&str; 7] = [
+pub(super) const LAYERS: [&str; 8] = [
     "horse_saddle",
     "donkey_saddle",
     "mule_saddle",
     "skeleton_horse_saddle",
     "zombie_horse_saddle",
     "pig_saddle",
+    "camel_saddle",
     HORSE_BODY,
 ];
 const HORSE_BODY: &str = "horse_body";
@@ -38,6 +40,8 @@ pub(super) struct Meshes {
     /// A horse's, then an undead one's.
     armor: [ArmorMesh; 2],
     pig: ArmorMesh,
+    /// Without and with a rider.
+    camel: [ArmorMesh; 2],
 }
 
 impl Meshes {
@@ -51,12 +55,21 @@ impl Meshes {
             armor: [SCALES[0], SCALES[3]]
                 .map(|scale| build(entity_model::bake_horse_armor_model(scale))),
             pig: build(entity_model::bake_pig_saddle_model()),
+            camel: [false, true].map(|ridden| {
+                build(entity_model::bake_camel_saddle_model(
+                    old_mobs::camel_shape(),
+                    ridden,
+                ))
+            }),
         }
     }
 
     pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut ArmorMesh> {
         let saddles = self.saddles.iter_mut().flatten();
-        saddles.chain(&mut self.armor).chain([&mut self.pig])
+        saddles
+            .chain(&mut self.armor)
+            .chain([&mut self.pig])
+            .chain(&mut self.camel)
     }
 }
 
@@ -80,6 +93,7 @@ impl EntityRenderer {
             EntityKind::SkeletonHorse => (3, "skeleton_horse_saddle"),
             EntityKind::ZombieHorse => (3, "zombie_horse_saddle"),
             EntityKind::Pig => (0, "pig_saddle"),
+            EntityKind::Camel => (0, "camel_saddle"),
             _ => return,
         };
         let armor = match v.info.entity_kind {
@@ -87,10 +101,11 @@ impl EntityRenderer {
             EntityKind::SkeletonHorse | EntityKind::ZombieHorse => Some(&meshes.armor[1]),
             _ => None,
         };
-        let saddle = if v.info.entity_kind == EntityKind::Pig {
-            &meshes.pig
-        } else {
-            &meshes.saddles[scale][usize::from(v.info.is_ridden)]
+        let ridden = usize::from(v.info.is_ridden);
+        let saddle = match v.info.entity_kind {
+            EntityKind::Pig => &meshes.pig,
+            EntityKind::Camel => &meshes.camel[ridden],
+            _ => &meshes.saddles[scale][ridden],
         };
         let worn = [
             (armor, &v.info.body_armor, HORSE_BODY),

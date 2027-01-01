@@ -756,6 +756,7 @@ pub fn is_ageable_mob(kind: EntityKind) -> bool {
             | EntityKind::HappyGhast
             | EntityKind::Strider
             | EntityKind::Hoglin
+            | EntityKind::Camel
     ) || is_equine(&kind)
         || is_llama(kind)
 }
@@ -1424,7 +1425,8 @@ fn pushes_local_player(entity: &LivingEntity) -> bool {
 // TODO: AbstractHorse.isPushable is `!isVehicle()`; ridden equines aren't
 // tracked.
 fn accepts_reciprocal_push(entity: &LivingEntity) -> bool {
-    is_equine(&entity.entity_type) || is_llama(entity.entity_type) || entity.health > 0.0
+    let kind = entity.entity_type;
+    is_equine(&kind) || is_llama(kind) || kind == EntityKind::Camel || entity.health > 0.0
 }
 
 /// `Entity.push(Entity)` impulses as (local player, remote entity).
@@ -3758,6 +3760,7 @@ pub fn is_living_mob(kind: &EntityKind) -> bool {
                 | EntityKind::Ravager
                 | EntityKind::Endermite
                 | EntityKind::Shulker
+                | EntityKind::Camel
                 | EntityKind::Tadpole
                 | EntityKind::Vex
                 | EntityKind::Villager

@@ -8,7 +8,7 @@ use glam::Vec3;
 use pomme_registry::builtin::EntityKind;
 
 use super::{BlendMode, EntityRenderInfo, MobDef, MobEntry, MobVariant, VariantDef};
-use crate::renderer::entity_model::{BakedEntityModel, bake_model};
+use crate::renderer::entity_model::{BakedEntityModel, CamelShape, bake_camel_model, bake_model};
 use crate::renderer::rhi;
 use crate::resources::managers::ResourceManager;
 use crate::resources::{ResourceId, resource_id};
@@ -168,10 +168,18 @@ fn old_game() -> bool {
     *ACTIVE
 }
 
+pub(super) fn camel_shape() -> CamelShape {
+    if old_game() {
+        CamelShape::Old
+    } else {
+        CamelShape::Native
+    }
+}
+
 /// Whether the babies of `kind` have their parents' parts, and so move like
 /// them.
 pub(super) fn has_adult_shaped_baby(kind: EntityKind) -> bool {
-    old_game() && (baby_shape(kind).is_some() || is_llama(kind))
+    old_game() && (baby_shape(kind).is_some() || is_llama(kind) || kind == EntityKind::Camel)
 }
 
 /// The model `info`'s animation is worked out for: a shrunk baby's parts are
@@ -320,6 +328,16 @@ pub(super) fn restore(def: &mut MobDef, resources: &dyn ResourceManager) {
     {
         adult.model = old_model(def.kind, &adult.model);
         adult.tex_variants = textures;
+    }
+    // `CamelModel.renderToBuffer` shrinks a baby as a whole.
+    if def.kind == EntityKind::Camel
+        && let Some(adult) = def.adult.first_mut()
+    {
+        adult.model = bake_camel_model(CamelShape::Old, 1.0);
+        def.baby = Some(VariantDef {
+            model: bake_camel_model(CamelShape::Old, 0.45),
+            ..*adult
+        });
     }
     if is_llama(def.kind) {
         def.baby = def.adult.first().map(|adult| VariantDef {

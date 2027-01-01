@@ -4,6 +4,7 @@
 use pomme_item::ItemStack;
 use pomme_item::components::CustomData;
 use pomme_protocol::codec::Reader;
+use pomme_protocol::serverbound::GamePacket;
 use simdnbt::owned::{NbtCompound, NbtTag};
 
 use crate::app::phases::in_game::{ContainerScreen, GameState, OpenContainer};
@@ -12,11 +13,13 @@ use crate::net::sender::PacketSender;
 use crate::player::interaction::HitResult;
 use crate::position::BlockPos;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
-use crate::ui::container::{ContainerInput, Panel};
+use crate::ui::common::SLOT_STRIDE;
+use crate::ui::container::{ContainerInput, Panel, panel_at};
 use crate::ui::recipe_book::RecipeBookScreenSpec;
 use crate::ui::recorded_screen::links::{self, Leads, State as Links};
 use crate::ui::recorded_screen::{
-    ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, UpgradePanel, stock,
+    ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, UpgradePanel, sorting,
+    stock,
 };
 
 /// How far from the player a menu's block may be.
@@ -161,6 +164,14 @@ pub fn inventory_buttons(
     sender: &PacketSender,
     audio: &AudioEngine,
 ) -> Option<Vec<TooltipLine>> {
+    let menu = sorting::Menu {
+        id: 0,
+        slots: game.player.inventory.slots(),
+        chest: None,
+        main: (crate::player::inventory::MAIN_START, 84.0),
+    };
+    let packets = sorting::buttons(elements, panel, cursor, input, &menu);
+    press_sort(packets, sender, audio);
     let state = &mut game.mod_screens.inventory_buttons;
     let carried = &game.cursor_item;
     let pointed = links::on_inventory(state, elements, panel, cursor, input, user, carried);
@@ -174,6 +185,47 @@ pub fn inventory_buttons(
         }
     }
     pointed.tooltip.filter(|_| game.cursor_item.is_empty())
+}
+
+/// The mods' buttons beside a chest, as [`inventory_buttons`].
+pub fn chest_buttons(
+    container: &OpenContainer,
+    (sw, sh, gs): (f32, f32, f32),
+    cursor: (f32, f32),
+    input: &mut ContainerInput,
+    sender: &PacketSender,
+    audio: &AudioEngine,
+) -> Vec<MenuElement> {
+    let mut elements = Vec::new();
+    let (rows, height, main_y) = match container.screen {
+        ContainerScreen::Chest { rows } => {
+            let rows_h = f32::from(rows) * SLOT_STRIDE;
+            (rows, 114.0 + rows_h, rows_h + 31.0)
+        }
+        ContainerScreen::ShulkerBox => (3, 167.0, 84.0),
+        _ => return elements,
+    };
+    let slots = usize::from(rows) * 9;
+    let menu = sorting::Menu {
+        id: container.id,
+        slots: &container.slots,
+        chest: Some((slots, 18.0)),
+        main: (slots, main_y),
+    };
+    let panel = panel_at(sw, sh, gs, 176.0, height, 0.0);
+    let packets = sorting::buttons(&mut elements, &panel, cursor, input, &menu);
+    press_sort(packets, sender, audio);
+    elements
+}
+
+fn press_sort(packets: Vec<GamePacket>, sender: &PacketSender, audio: &AudioEngine) {
+    if packets.is_empty() {
+        return;
+    }
+    for packet in packets {
+        sender.send(packet);
+    }
+    audio.play_ui_sound("ui.button.click", 1.0, 1.0);
 }
 
 /// Has the player's own inventory follow the open menu, which the server was

@@ -1,0 +1,11 @@
+{
+  "sort_buttons": {
+    "channel": "clientsort:main",
+    "messages": { "collect": 0, "sort": 1, "fill": 2, "transfer": 3 },
+    "texture": "clientsort:textures/gui.png",
+    "size": [256, 256],
+    "button": 13,
+    "from_edge": -4,
+    "step": 14
+  }
+}

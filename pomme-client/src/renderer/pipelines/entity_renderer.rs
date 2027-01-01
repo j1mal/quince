@@ -319,6 +319,7 @@ pub struct EntityRenderInfo {
     pub axolotl: entity_model::AxolotlAnims,
     pub panda: entity_model::PandaAnims,
     pub armadillo: entity_model::ArmadilloAnims,
+    pub camel: entity_model::CamelAnims,
     pub goat: entity_model::GoatAnims,
     pub ender_dragon: entity_model::EnderDragonAnims,
     pub wither: entity_model::WitherAnims,
@@ -469,6 +470,7 @@ impl Default for EntityRenderInfo {
             axolotl: entity_model::AxolotlAnims::default(),
             panda: entity_model::PandaAnims::default(),
             armadillo: entity_model::ArmadilloAnims::default(),
+            camel: entity_model::CamelAnims::default(),
             goat: entity_model::GoatAnims::default(),
             ender_dragon: entity_model::EnderDragonAnims::default(),
             wither: entity_model::WitherAnims::default(),
@@ -1230,6 +1232,7 @@ enum AnimationType {
     Fox,
     Panda,
     Armadillo,
+    Camel,
     Goat,
     /// Hoglin and zoglin.
     Hoglin,
@@ -1543,6 +1546,8 @@ fn mob_definitions() -> Vec<MobDef> {
     const TURTLE_BABY_TEX: &[&[ResourceId]] = tex_table!("turtle" => "turtle_baby");
     const ARMADILLO_TEX: &[&[ResourceId]] = tex_table!("armadillo" => "armadillo");
     const ARMADILLO_BABY_TEX: &[&[ResourceId]] = tex_table!("armadillo" => "armadillo_baby");
+    const CAMEL_TEX: &[&[ResourceId]] = tex_table!("camel" => "camel");
+    const CAMEL_BABY_TEX: &[&[ResourceId]] = tex_table!("camel" => "camel_baby");
     const GOAT_TEX: &[&[ResourceId]] = tex_table!("goat" => "goat");
     const GOAT_BABY_TEX: &[&[ResourceId]] = tex_table!("goat" => "goat_baby");
     const HOGLIN_TEX: &[&[ResourceId]] = tex_table!("hoglin" => "hoglin");
@@ -1807,6 +1812,22 @@ fn mob_definitions() -> Vec<MobDef> {
             baby: Some(opaque(
                 entity_model::bake_baby_armadillo_model(),
                 ARMADILLO_BABY_TEX,
+                64,
+            )),
+            adult_overlays: vec![],
+            baby_overlays: vec![],
+        },
+        MobDef {
+            kind: EntityKind::Camel,
+            anim: AnimationType::Camel,
+            adult: vec![opaque(
+                entity_model::bake_camel_model(entity_model::CamelShape::Native, 1.0),
+                CAMEL_TEX,
+                128,
+            )],
+            baby: Some(opaque(
+                entity_model::bake_baby_camel_model(),
+                CAMEL_BABY_TEX,
                 64,
             )),
             adult_overlays: vec![],
@@ -3897,6 +3918,14 @@ impl EntityRenderer {
                 is_baby,
                 &info.armadillo,
             ),
+            AnimationType::Camel => entity_model::compute_camel_anim(
+                model,
+                [info.head_x_rot_deg, local_head_y],
+                info.walk_anim_pos,
+                info.walk_anim_speed,
+                is_baby,
+                &info.camel,
+            ),
             AnimationType::Hoglin => entity_model::compute_hoglin_anim(
                 model,
                 local_head_y,
@@ -5276,6 +5305,7 @@ pub(crate) fn standing_eye_height(kind: EntityKind, is_baby: bool) -> f32 {
 pub(crate) fn entity_bounds(kind: EntityKind, is_baby: bool) -> (f32, f32) {
     let (w, h) = match kind {
         EntityKind::Pig => (0.9, 0.9),
+        EntityKind::Camel => (1.7, 2.375),
         EntityKind::Cow => (0.9, 1.4),
         EntityKind::Chicken => (0.4, 0.7),
         EntityKind::Sheep => (0.9, 1.3),
