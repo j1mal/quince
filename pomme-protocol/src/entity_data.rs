@@ -12,6 +12,7 @@ const EOF_MARKER: u8 = 0xFF;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
     Cat,
+    Frog,
     Cow,
     Wolf,
     Chicken,
@@ -213,8 +214,7 @@ macro_rules! serializers_26_2 {
     S::Variant(Variant::Wolf),
     // WOLF_SOUND_VARIANT
     S::Skip(REGISTRY_ID),
-    // FROG_VARIANT
-    S::Skip(REGISTRY_ID),
+    S::Variant(Variant::Frog),
     // PIG_VARIANT
     S::Skip(REGISTRY_ID),
     // PIG_SOUND_VARIANT

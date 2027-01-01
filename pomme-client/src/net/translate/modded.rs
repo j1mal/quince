@@ -283,7 +283,7 @@ pub fn is_recorded_vanilla(id: u32) -> bool {
         // native ones are the same.
         .is_some_and(|name| {
             !name.contains(':')
-                && !matches!(name, "shulker" | "camel")
+                && !matches!(name, "shulker" | "camel" | "frog")
                 && entity::recorded::of_type(name).is_some()
         })
 }

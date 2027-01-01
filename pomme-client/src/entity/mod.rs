@@ -10,6 +10,7 @@ pub mod dimensions;
 pub mod display;
 pub mod elytra;
 pub mod ender_dragon;
+pub mod frog;
 pub mod glowing;
 pub mod guardian;
 pub mod illusioner;
@@ -1068,6 +1069,7 @@ pub struct LivingEntity {
     pub axolotl: AxolotlSim,
     pub armadillo: ArmadilloSim,
     pub camel: camel::CamelSim,
+    pub frog: frog::FrogSim,
     pub shulker: shulker::ShulkerSim,
     pub mount: mount::MountSim,
     pub goat: GoatSim,
@@ -1268,7 +1270,11 @@ fn named_slot(data: &NbtCompound, key: &str, names: &[&str]) -> Option<u32> {
 fn saved_variant(kind: EntityKind, data: &NbtCompound, registries: &RegistryHolder) -> Option<u32> {
     let int = |key: &str| saved_int(data, key);
     Some(match kind {
-        EntityKind::Cow | EntityKind::Chicken | EntityKind::Cat | EntityKind::Wolf => {
+        EntityKind::Cow
+        | EntityKind::Chicken
+        | EntityKind::Cat
+        | EntityKind::Wolf
+        | EntityKind::Frog => {
             let name = data
                 .string("variant")
                 .map(|name| Identifier::new(&*name.to_str()));
@@ -1316,8 +1322,8 @@ impl LivingEntity {
     // TODO: the rest of each type's `readAdditionalSaveData` that pomme draws
     // from: the wolf's and cat's collar colour, the villager's and zombie
     // villager's `VillagerData`, the panda's genes, and the sitting, sleeping
-    // and crouching flags of the fox, wolf, cat and parrot. The pig's, the
-    // frog's and the zombie nautilus' variants wait on pomme drawing them.
+    // and crouching flags of the fox, wolf, cat and parrot. The pig's and the
+    // zombie nautilus' variants wait on pomme drawing them.
     pub(crate) fn apply_spawn_data(&mut self, data: &NbtCompound, registries: &RegistryHolder) {
         if let Some(variant) = saved_variant(self.entity_type, data, registries) {
             self.variant = variant;
@@ -1606,6 +1612,7 @@ impl LivingEntity {
             axolotl: AxolotlSim::default(),
             armadillo: ArmadilloSim::default(),
             camel: camel::CamelSim::default(),
+            frog: frog::FrogSim::default(),
             shulker: shulker::ShulkerSim::default(),
             mount: mount::MountSim::default(),
             goat: GoatSim::default(),
@@ -2280,6 +2287,12 @@ impl LivingEntity {
                     self.head_y_rot_deg += wrap_degrees(self.body_y_rot_deg - self.head_y_rot_deg);
                 }
             }
+            // `Frog.tick` reads the water and the walk before they update.
+            EntityKind::Frog => self.frog.tick(
+                self.is_in_water,
+                self.prev_walk_anim_speed,
+                self.age_in_ticks + 1,
+            ),
             EntityKind::Goat => self.goat.tick(),
             EntityKind::Fox => self.fox.tick(),
             // `Axolotl.baseTick` runs before the interpolation step, where a
@@ -3123,6 +3136,7 @@ impl EntityStore {
             match entity.entity_type {
                 EntityKind::Warden => entity.warden.set_pose(pose as i32, entity.age_in_ticks),
                 EntityKind::Breeze => entity.breeze.set_pose(pose, entity.age_in_ticks),
+                EntityKind::Frog => entity.frog.set_pose(pose, entity.age_in_ticks),
                 _ => {}
             }
         }
@@ -3505,7 +3519,11 @@ impl EntityStore {
                     &mut entity.prev_walk_anim_speed,
                 );
             } else {
-                let rests = entity.entity_type == EntityKind::Camel && entity.camel.legs_rest();
+                let rests = match entity.entity_type {
+                    EntityKind::Camel => entity.camel.legs_rest(),
+                    EntityKind::Frog => entity.frog.jump_start.is_some(),
+                    _ => false,
+                };
                 let [dx, dy, dz] = if rests { [0.0; 3] } else { [dx, dy, dz] };
                 update_walk_animation(
                     entity.entity_type,
@@ -3615,6 +3633,8 @@ pub fn update_walk_animation(
         EntityKind::Creaking => ((distance * 25.0).min(3.0), 0.4),
         // `Camel.updateWalkAnimation`.
         EntityKind::Camel => ((distance * 6.0).min(1.0), 0.2),
+        // `Frog.updateWalkAnimation`.
+        EntityKind::Frog => ((distance * 25.0).min(1.0), 0.4),
         _ => ((distance * 4.0).min(1.0), 0.4),
     };
     *prev_walk_speed = *walk_speed;
@@ -3761,6 +3781,7 @@ pub fn is_living_mob(kind: &EntityKind) -> bool {
                 | EntityKind::Endermite
                 | EntityKind::Shulker
                 | EntityKind::Camel
+                | EntityKind::Frog
                 | EntityKind::Tadpole
                 | EntityKind::Vex
                 | EntityKind::Villager
@@ -3839,6 +3860,7 @@ fn probes_water(kind: &EntityKind) -> bool {
             | EntityKind::Turtle
             | EntityKind::Axolotl
             | EntityKind::Tadpole
+            | EntityKind::Frog
             | EntityKind::Camel
     ) || is_guardian(*kind)
 }

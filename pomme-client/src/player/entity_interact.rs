@@ -417,6 +417,7 @@ fn kind_interact(target: Target, clicker: Clicker) -> Option<Taken> {
         E::Rabbit => animal("rabbit_food"),
         E::Fox => animal("fox_food"),
         E::Turtle => animal("turtle_food"),
+        E::Frog => animal("frog_food"),
         E::Sniffer => animal("sniffer_food"),
         E::PolarBear | E::Squid | E::GlowSquid => ageable_interact(t, c),
         E::Cow => milked("cow_food"),
