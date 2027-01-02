@@ -122,7 +122,7 @@ fn between(corners: &[(f64, f64)], wide: f64, y: f64) -> Vec<(usize, usize)> {
         .map(|(a, b)| a.0 + (y - a.1) * (b.0 - a.0) / (b.1 - a.1))
         .collect();
     met.sort_by(f64::total_cmp);
-    let parts = met.chunks_exact(2).map(|pair| {
+    let parts = met.as_chunks::<2>().0.iter().map(|pair| {
         let from = (pair[0] * wide - 0.5).ceil().max(0.0) as usize;
         let to = ((pair[1] * wide - 0.5).floor() + 1.0).clamp(0.0, wide) as usize;
         (from, to)

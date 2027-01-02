@@ -553,14 +553,4 @@ pub fn stack(name: &str, count: i32) -> Option<ItemStackData> {
     (kind != ItemKind::Air).then(|| ItemStackData::new(kind, count.max(1)))
 }
 
-/// A translation or, without one, the id's own words.
-pub fn name_of(kind: &str, id: &str) -> String {
-    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
-    let key = format!("{kind}.{namespace}.{}", path.replace('/', "."));
-    match crate::lang::translate(&key) {
-        Some(name) => name.to_owned(),
-        None => path.rsplit('/').next().unwrap_or(path).replace('_', " "),
-    }
-}
-
 pub const TITLE: [f32; 4] = WHITE;

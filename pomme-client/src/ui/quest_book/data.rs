@@ -11,7 +11,7 @@ use crate::net::waybound::Journal;
 use crate::net::waybound::requests::Request;
 use crate::recipe::ItemTags;
 use crate::ui::common::item_display_name;
-use crate::ui::mod_screens::{name_of, stack};
+use crate::ui::mod_screens::stack;
 use crate::ui::quest_board::{self, t, ui};
 
 /// The most quests, chapters, tasks or rewards taken from a server.
@@ -144,15 +144,72 @@ fn icon(value: &Value) -> Option<ItemStackData> {
     stack(icon.get("resource")?.as_str()?, 1)
 }
 
-/// `item.minecraft.…` for a tag: `tag.item.minecraft.logs`, or its own words.
-fn tag_name(tag: &str) -> String {
-    let key = format!("tag.item.{}", tag.replace([':', '/'], "."));
-    match crate::lang::translate(&key) {
-        Some(name) => name.to_owned(),
-        None => {
-            let path = tag.split_once(':').map_or(tag, |(_, path)| path);
-            path.replace(['_', '/'], " ")
+/// `TargetNames.readable`: the words of an id.
+fn readable(id: &str) -> String {
+    let path = id.split_once(':').map_or(id, |(_, path)| path);
+    let mut words = String::new();
+    let mut before = ' ';
+    for letter in path.chars() {
+        let parts = matches!(letter, '_' | '-' | '.' | '/' | '\\') || letter.is_whitespace();
+        let camel = letter.is_ascii_uppercase() && before.is_ascii_alphanumeric();
+        if !words.is_empty() && before != ' ' && (parts || camel && !before.is_ascii_uppercase()) {
+            words.push(' ');
         }
+        if !parts {
+            match words.ends_with(' ') || words.is_empty() {
+                true => words.extend(letter.to_uppercase()),
+                false => words.push(letter),
+            }
+        }
+        before = if parts { ' ' } else { letter };
+    }
+    words.trim_end().to_owned()
+}
+
+/// `TargetNames.name`.
+fn named(kind: &str, id: &str) -> String {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let path = path.replace('/', ".");
+    let key = match kind {
+        "advancement" if namespace == "minecraft" => format!("advancements.{path}.title"),
+        "advancement" => format!("advancements.{namespace}.{path}.title"),
+        _ => format!("{kind}.{namespace}.{path}"),
+    };
+    crate::lang::translate(&key).map_or_else(|| readable(id), str::to_owned)
+}
+
+/// `ItemTagNames`: a tag's own name, or what its id says: `ingots/iron` are
+/// iron ingots.
+fn tag_name(tag: &str) -> String {
+    const KINDS: [&str; 17] = [
+        "ingots",
+        "nuggets",
+        "gems",
+        "dusts",
+        "ores",
+        "rods",
+        "plates",
+        "gears",
+        "blocks",
+        "storage_blocks",
+        "raw_materials",
+        "tools",
+        "armors",
+        "seeds",
+        "crops",
+        "logs",
+        "planks",
+    ];
+    let key = format!("tag.item.{}", tag.replace([':', '/'], "."));
+    if let Some(name) = crate::lang::translate(&key) {
+        return name.to_owned();
+    }
+    let path = tag.split_once(':').map_or(tag, |(_, path)| path);
+    match path.split_once('/') {
+        Some(("food" | "foods", rest)) => readable(rest),
+        Some((kind, rest)) if KINDS.contains(&kind) => readable(&format!("{rest}_{kind}")),
+        _ if path == "fishes" => readable("fish"),
+        _ => readable(path),
     }
 }
 
@@ -183,7 +240,7 @@ fn task(value: &Value, tags: &ItemTags) -> Task {
     // What an importer wrote for want of a name.
     let automatic = given.is_empty() || given == format!("Any #{tag}");
     let about = |field: &str, kind_of: &str| {
-        let name = name_of(kind_of, &text(data, field));
+        let name = named(kind_of, &text(data, field));
         format!("{}: {name}", t(&format!("objective.{kind}.label"), &[]))
     };
     let label = match kind {
@@ -198,6 +255,16 @@ fn task(value: &Value, tags: &ItemTags) -> Task {
             }
         }
         "kill" => about("entity", "entity"),
+        _ if data.get("observation_rule").is_some() => {
+            let rule = data.get("observation_rule").unwrap_or(&Value::Null);
+            let ticks = match whole(rule, "ticks") {
+                ticks if ticks > 0 => {
+                    ui("observation_duration", " (%s ticks)", &[&ticks.to_string()])
+                }
+                _ => String::new(),
+            };
+            ui("observe", "Observe: %s%s", &[&text(rule, "target"), &ticks])
+        }
         "observation_entity" => about("entity", "entity"),
         "dimension" => about("dimension", "dimension"),
         "structure" => about("structure", "structure"),
@@ -516,5 +583,23 @@ fn note(at: usize, request: &Request) -> Quest {
         hides_unlocks: false,
         tasks: Vec::new(),
         rewards: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tag_says_what_is_in_it() {
+        for (tag, name) in [
+            ("minecraft:fishes", "Fish"),
+            ("forge:food/meat", "Meat"),
+            ("forge:ingots/iron", "Iron Ingots"),
+            ("handcrafted:wooden_benches", "Wooden Benches"),
+        ] {
+            assert_eq!(tag_name(tag), name);
+        }
+        assert_eq!(readable("mod:some/fineThing_here"), "Some Fine Thing Here");
     }
 }

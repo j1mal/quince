@@ -412,7 +412,7 @@ impl QuestBook {
             frame.rect(badge, hex(0xFFB3_312C));
             paint::line(frame, (badge[0] + 2.0, y - 2.0), long, &count, 1.0, false);
         }
-        x -= 23.0;
+        x -= 27.0;
         Sign::Book.draw(frame, x, y + 4.0, WHITE);
         if frame.hovers([x, y, 12.0, 20.0]) {
             let quests = self.book.quests.iter();

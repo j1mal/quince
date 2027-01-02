@@ -22,8 +22,9 @@ const FAR: f32 = 0.34;
 const TILE: f32 = 48.0;
 const MIDDLE: f32 = 16.0;
 const SQUARE: f32 = 24.0;
-/// The map's paper, which the world shows through.
-const WASH: [f32; 4] = [0.412, 0.443, 0.471, 0.18];
+/// The map's paper, which the world shows through: a slot's colour in the
+/// pack, as measured on the real client.
+const WASH: [f32; 4] = [0.271, 0.286, 0.329, 0.682];
 
 type Rect = [f32; 4];
 
@@ -32,6 +33,8 @@ struct Camera {
     zoom: f32,
     /// Where the map's own start is, from the canvas's corner.
     pan: (f32, f32),
+    /// The canvas's size that is for.
+    canvas: (f32, f32),
 }
 
 #[derive(Default)]
@@ -115,7 +118,7 @@ fn fit(quests: &[&Quest], (w, h): (f32, f32), spacing: f32) -> f32 {
         };
         let wide = (w - SQUARE) / ((right - left) * spacing).max(1.0);
         let high = (h - SQUARE) / ((bottom - top) * spacing).max(1.0);
-        zoom = wide.min(high).min(ZOOM).max(LEAST_ZOOM);
+        zoom = wide.min(high).clamp(LEAST_ZOOM, ZOOM);
     }
     zoom
 }
@@ -129,7 +132,11 @@ fn centred(quests: &[&Quest], (w, h): (f32, f32), spacing: f32) -> Camera {
         w / 2.0 - (left + right) / 2.0 * scale,
         h / 2.0 - (top + bottom) / 2.0 * scale,
     );
-    Camera { zoom, pan }
+    Camera {
+        zoom,
+        pan,
+        canvas: (w, h),
+    }
 }
 
 impl Camera {
@@ -252,8 +259,8 @@ impl Map {
         let traced = over.map(|at| Traced::new(nodes[at].quest, &places, &nodes));
         let edges = edges(&nodes, &places, traced.as_ref(), camera.zoom);
         let mut told = Told::default();
+        frame.rect(area, WASH);
         frame.clipped(inside, |frame| {
-            frame.rect(inside, WASH);
             for image in &chapter.images {
                 let corner = (left + pan.0, top + pan.1);
                 picture(frame, image, corner, scale);
@@ -321,6 +328,10 @@ impl Map {
         let apart = spacing(chapter);
         let first = || centred(quests, (w, h), apart);
         let camera = self.cameras.entry(chapter.to_owned()).or_insert_with(first);
+        // What was in the middle stays there when the canvas changes.
+        camera.pan.0 += (w - camera.canvas.0) / 2.0;
+        camera.pan.1 += (h - camera.canvas.1) / 2.0;
+        camera.canvas = (w, h);
         let at = frame.pointer.at;
         if let Some(from) = self.dragged {
             camera.pan.0 += at.0 - from.0;
@@ -405,6 +416,8 @@ fn picture(frame: &mut Frame, image: &Image, corner: (f32, f32), scale: f32) {
     tile.inline_object = Some(InlineObject::Picture(Picture {
         texture: format!("{namespace}:{}", path.strip_suffix(".png").unwrap_or(path)),
         left: 0,
+        up: 1,
+        size: 9,
         advance: 9,
     }));
     let [x, y, w, h] = image.rect;

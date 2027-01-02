@@ -17,7 +17,7 @@ pub fn build(frame: &mut Frame, requests: &Requests, offset: &mut usize) -> bool
     let slots = format!("{}/{}", requests.active.len(), requests.limit);
     let after = x + width(frame, &title) + 10.0;
     line(frame, (after, top + 12.0), room, &slots, 1.0, false);
-    rule(frame, [x, top + LIST_Y - 7.0, room, 1.0], RULE);
+    rule(frame, [x, top + LIST_Y - 6.0, room, 1.0], RULE);
     let mut y = top + LIST_Y;
     let heading = match requests.active.is_empty() {
         true => t("request.empty_no_board", &[]),
@@ -66,7 +66,7 @@ pub fn build(frame: &mut Frame, requests: &Requests, offset: &mut usize) -> bool
         }
         y += ROW;
     }
-    rule(frame, [x, layout.foot() - 5.0, room, 1.0], RULE);
+    rule(frame, [x, layout.foot() - 6.0, room, 1.0], RULE);
     let back = [x, layout.foot(), 20.0, 20.0];
     !paint::button(
         frame,
