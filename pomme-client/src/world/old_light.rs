@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use glam::{Vec3, Vec4, vec3};
 
+use crate::pack_features::Feature;
 use crate::renderer::pipelines::lightmap::LightmapInfo;
 use crate::renderer::pipelines::mod_sky::ModSky;
 use crate::renderer::pipelines::sky::SkyState;
@@ -18,7 +19,7 @@ pub fn applies() -> bool {
 /// The chunks the fog and the sky reckon with: the player's own setting where
 /// Farsight has the game ignore the server's.
 pub fn fog_chunks(server: u32, own: u32) -> u32 {
-    if applies() && crate::ui::pack_tooltips::client_has_mod("farsight_view") {
+    if Feature::Farsight.is_on() {
         own
     } else {
         server
@@ -132,6 +133,7 @@ pub fn lightmap(
     flashing: bool,
     flicker: f32,
     ambient: f32,
+    end_flash: f32,
 ) -> LightmapInfo {
     let light = daylight(sky.day_time, sky.rain(), sky.thunder());
     let faded = light + (1.0 - light) * 0.35;
@@ -146,6 +148,7 @@ pub fn lightmap(
             info.ambient_color[3].min(sky.mod_sky.map_or(1.0, |sky| sky.brightness)),
         ],
         old: 1.0,
+        end_flash,
         ..info
     }
 }

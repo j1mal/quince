@@ -38,6 +38,11 @@ before those moved to other registries gets.
   call `simple` has options we can't size: its packet, or the rest of the
   entity's data, is dropped (`net/translate/modded.rs`).
 
+- `rising_particles` is for steam that outlives the recording: it goes straight up
+  through water and drifts once it is out (`particle/rising.rs`).
+- Block entities' own ticks (`idle.json`'s `entity_*`) run in every chunk up to 16 away.
+  `world/block/idle.rs` finds them by the chunks' palettes, a few chunks a tick.
+
 ## Biome sounds and records
 
 - `audio/biome.rs` is 1.20.1's `BiomeAmbientSoundsHandler` and `MusicManager`,

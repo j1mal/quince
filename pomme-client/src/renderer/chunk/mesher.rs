@@ -492,6 +492,8 @@ fn tint_color(
         Tint::HueWave(wave) => wave.rgb(x, z),
         Tint::Ripple(ripple) => ripple.rgb([x, y, z]),
         Tint::Noise(noise) => noise.rgb([x, y, z]),
+        Tint::Cycle(cycle) => cycle.rgb([x, y, z]),
+        Tint::Stages(stages) => stages.rgb(snapshot.block_state_table.block_state_data(state)),
         Tint::OfBiome(own) => blend_color(x, z, |bx, bz| {
             own.rgb(snapshot.climate_at(bx, sample_y, bz).name)
         }),

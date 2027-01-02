@@ -10,6 +10,7 @@ use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 use super::{RecordedScreen, choices, corner, eyes, offers, stock, tools, upgrades};
 use crate::net::old_items;
 use crate::position::BlockPos;
+use crate::world::block::BlockTags;
 
 /// The most stacks shown in the places of a screen that aren't slots.
 const MAX_GHOSTS: usize = 256;
@@ -27,6 +28,11 @@ pub enum Fact {
     Held(Vec<String>),
     /// Whether something is in the menu's own slots.
     Filled,
+    /// Whether something is in this one.
+    Slot(usize),
+    /// Whether heat comes from below: from a lit block of the first tag,
+    /// maybe through one of the second.
+    Heat(String, String),
 }
 
 impl Fact {
@@ -36,6 +42,11 @@ impl Fact {
             Some(("number", at)) => Some(Self::Number(at.parse().ok()?)),
             Some(("block", property)) => Some(Self::Block(property.to_owned())),
             Some(("tag", path)) => Some(Self::Tag(split(path))),
+            Some(("slot", at)) => Some(Self::Slot(at.parse().ok()?)),
+            Some(("heat", tags)) => {
+                let (sources, through) = tags.split_once('+')?;
+                Some(Self::Heat(sources.to_owned(), through.to_owned()))
+            }
             Some(("held", path)) => Some(Self::Held(split(path))),
             None if name == "filled" => Some(Self::Filled),
             _ => None,
@@ -50,6 +61,16 @@ pub struct Place<'a> {
     pub properties: HashMap<&'a str, &'a str>,
     pub tag: Option<&'a NbtCompound>,
     pub held: Option<NbtCompound>,
+    pub slots: &'a [ItemStack],
+    /// The two blocks under it, the nearer first, and the blocks' tags.
+    pub below: Vec<Below<'a>>,
+    pub tags: Option<&'a BlockTags>,
+}
+
+pub struct Below<'a> {
+    pub name: &'a str,
+    /// Of blocks that can be lit.
+    pub lit: Option<bool>,
 }
 
 impl Place<'_> {
@@ -61,8 +82,29 @@ impl Place<'_> {
             Fact::Tag(path) => self.tag.and_then(|tag| in_tag(tag, path)),
             Fact::Held(path) => self.held.as_ref().and_then(|tag| in_tag(tag, path)),
             Fact::Filled => Some(filled.to_string()),
+            Fact::Slot(at) => self
+                .slots
+                .get(*at)
+                .map(|stack| (!stack.is_empty()).to_string()),
+            Fact::Heat(sources, through) => Some(self.is_heated(sources, through).to_string()),
         }
         .unwrap_or_default()
+    }
+
+    fn is_heated(&self, sources: &str, through: &str) -> bool {
+        let is = |block: &Below, tag: &str| {
+            let tags = self.tags;
+            tags.is_some_and(|tags| tags.contains(tag, block.name))
+        };
+        let hot = |block: &Below| is(block, sources) && block.lit.unwrap_or(true);
+        let mut below = self.below.iter();
+        let Some(next) = below.next() else {
+            return false;
+        };
+        if is(next, sources) {
+            return hot(next);
+        }
+        is(next, through) && below.next().is_some_and(hot)
     }
 }
 
@@ -243,6 +285,34 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heat_comes_from_below_or_through_a_conductor() {
+        let hot: &[&str] = &["magma_block", "campfire"];
+        let tags = crate::world::block::block_tags_for_test(
+            crate::world::block::BlockStateTable::native(),
+            &[("hot", hot), ("through", &["hopper"])],
+        );
+        let heated = |names: [&str; 2], lit| {
+            let below = names.map(|name| Below {
+                name,
+                lit: (name == "campfire").then_some(lit),
+            });
+            let place = Place {
+                below: below.into(),
+                tags: Some(&tags),
+                ..Place::default()
+            };
+            let fact = Fact::parse("heat.minecraft:hot+minecraft:through").unwrap();
+            place.value(&fact, &[], false) == "true"
+        };
+        assert!(heated(["magma_block", "stone"], false));
+        assert!(heated(["campfire", "stone"], true));
+        assert!(!heated(["campfire", "magma_block"], false));
+        assert!(heated(["hopper", "campfire"], true));
+        assert!(!heated(["stone", "magma_block"], true));
+        assert!(!heated(["hopper", "hopper"], true));
+    }
 
     #[test]
     fn a_value_is_found_in_a_tag() {

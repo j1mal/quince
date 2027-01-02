@@ -352,6 +352,8 @@ impl ModelFactory {
                 ModelTint::Constant(to_bytes(int_to_rgb(ripple.anywhere() as i32)))
             }
             Tint::Noise(noise) => ModelTint::Constant(to_bytes(noise.rgb([0; 3]))),
+            Tint::Cycle(cycle) => ModelTint::Constant(to_bytes(cycle.rgb([0; 3]))),
+            Tint::Stages(stages) => ModelTint::Constant(to_bytes(stages.rgb(data))),
             Tint::BiomeMix(mix) => ModelTint::Constant(to_bytes(int_to_rgb(mix.anywhere() as i32))),
             // TODO: one colour stands for every biome's.
             Tint::OfBiome(own) => ModelTint::Constant(to_bytes(int_to_rgb(own.anywhere() as i32))),

@@ -490,6 +490,7 @@ pub struct ChunkStore {
     pub biome_seed: i64,
     pub light_data: std::collections::HashMap<(i32, i32), Arc<ChunkLightData>>,
     pub block_entities: BlockEntities,
+    pub kept: super::kept_chunks::KeptChunks,
 }
 
 /// The 128-chunk max extended-view-distance servers allow; server
@@ -513,6 +514,7 @@ impl ChunkStore {
             biome_seed: 0,
             light_data: std::collections::HashMap::new(),
             block_entities: BlockEntities::default(),
+            kept: Default::default(),
         }
     }
 

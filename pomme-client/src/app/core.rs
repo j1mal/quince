@@ -749,6 +749,10 @@ impl GameState {
 
     /// Shows the time of year, when it changed.
     pub fn update_season(&mut self) {
+        self.seasons.show_calendar(&self.dimension, || {
+            let at = self.player.position.floor().as_ivec3();
+            self.chunk_store.biome_id(at.x, at.y, at.z)
+        });
         let (grass, foliage, _) = self.mesh_dispatcher.colormaps();
         if let Some(climates) = self.seasons.update(&self.dimension, &grass, &foliage) {
             self.set_biome_climate(climates);
@@ -844,6 +848,7 @@ impl GameState {
         heightmaps: &[(crate::world::chunk::HeightmapKind, Box<[u64]>)],
         light: &crate::net::PacketLightData,
     ) {
+        self.chunk_store.kept.sent(pos);
         let biomes = crate::net::connection::biome_count(&self.registries);
         if let Err(e) = self.chunk_store.load_chunk(
             pos,
@@ -962,6 +967,7 @@ impl GameState {
     /// `SetChunkCacheRadius`; clamped to the chunk grid.
     pub fn set_server_view_distance(&mut self, distance: u32) {
         tracing::info!("Server view distance: {distance}");
+        let distance = crate::world::kept_chunks::view_distance(distance);
         self.server_render_distance = distance.min(crate::world::chunk::MAX_VIEW_DISTANCE);
     }
 }
@@ -2829,9 +2835,14 @@ impl AppCore {
                 NetworkEvent::LightUpdate { pos, light } => game.apply_light_update(pos, &light),
                 NetworkEvent::ChunkBiomes { chunks } => game.replace_biomes(&chunks),
                 NetworkEvent::ChunkUnloaded { pos } => {
-                    game.unload_chunk(pos);
-                    renderer.remove_chunk_mesh(&pos);
-                    renderer.set_distant_column_sections(pos, 0, game.chunk_store.min_section_y());
+                    let player = game.player_chunk();
+                    let distance = self.menu.render_distance;
+                    for pos in game.chunk_store.kept.taken_back(pos, player, distance) {
+                        game.unload_chunk(pos);
+                        renderer.remove_chunk_mesh(&pos);
+                        let floor = game.chunk_store.min_section_y();
+                        renderer.set_distant_column_sections(pos, 0, floor);
+                    }
                 }
                 NetworkEvent::ChunkCacheCenter { x, z } => {
                     tracing::debug!("Chunk cache center: [{x}, {z}]");

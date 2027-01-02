@@ -12,6 +12,7 @@ layout(push_constant) uniform LightmapInfo {
     float darkness_scale;
     float boss_overlay_world_darkening_factor;
     float old;
+    float end_flash;
 };
 
 layout(location = 0) out vec4 frag_color;

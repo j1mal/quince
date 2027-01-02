@@ -27,7 +27,8 @@ pub struct LightmapInfo {
     pub boss_overlay_world_darkening_factor: f32,
     /// Above 0 for 1.20.1's own mix, see `world::old_light`.
     pub old: f32,
-    pub _pad: f32,
+    /// The strength of a flash in the End, on 1.20.1's mix.
+    pub end_flash: f32,
 }
 
 /// The lightmap's texture and sampler, for the stages that sample it.

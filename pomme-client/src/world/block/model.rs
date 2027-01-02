@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 mod custom;
 mod diagonal;
+mod glowing;
 
 use custom::{Chain, CustomGeometry, CustomParts};
 
@@ -41,6 +42,7 @@ pub(crate) struct ModelInputs {
     meshes: BTreeMap<ResourceId, ResourceContent>,
     pub(crate) items: BTreeMap<ResourceId, ResourceContent>,
     grass_colormap: Option<ResourceContent>,
+    glowing: glowing::Glowing,
 }
 
 impl ModelInputs {
@@ -86,13 +88,38 @@ impl ModelInputs {
                 "minecraft:textures/colormap/grass.png"
             ))?
             .map(|resource| resource.content().clone());
-        Ok(Self {
+        let mut inputs = Self {
             blockstates,
             models,
             meshes,
             items,
             grass_colormap,
-        })
+            glowing: glowing::Glowing::read(resources)?,
+        };
+        inputs.stand_in();
+        Ok(inputs)
+    }
+}
+
+impl ModelInputs {
+    /// Puts the files a mod has the game load in place of others' there.
+    fn stand_in(&mut self) {
+        let sections =
+            crate::ui::pack_tooltips::sections::<HashMap<String, String>>("model_stand_ins");
+        for (theirs, own) in sections.flatten() {
+            let id = |name: &str| {
+                let (namespace, path) = name.split_once(':')?;
+                ResourceId::from_parts(namespace, &format!("{path}.json")).ok()
+            };
+            let (Some(theirs), Some(own)) = (id(&theirs), id(&own)) else {
+                continue;
+            };
+            if let Some(stack) = self.blockstates.get(&own).cloned() {
+                self.blockstates.insert(theirs, stack);
+            } else if let Some(model) = self.models.get(&own).cloned() {
+                self.models.insert(theirs, model);
+            }
+        }
     }
 }
 
@@ -822,6 +849,7 @@ pub fn bake_all_models(
             let rotation = model_turn(model_ref.x, model_ref.y, model_ref.z);
             let mut baked = bake_turned_model(&resolved, rotation, model_ref.uvlock, Tint::None)?;
             apply_block_tints(&mut baked, block_name);
+            inputs.glowing.add(&mut baked.quads);
             super::tag_models::hide(&mut baked, block_name);
             crate::world::kinetics::hide(&mut baked, block_name);
             let baked = Arc::new(baked);
@@ -1201,6 +1229,7 @@ pub fn bake_item_models(
                 gui_transform,
                 gui_light.unwrap_or_default(),
             );
+            inputs.glowing.add(&mut baked.quads);
             item_models.insert(name.to_string(), baked);
         }
     };
@@ -1234,6 +1263,11 @@ pub fn bake_item_models(
             serde_json::from_str(&contents).ok()
         });
         super::crossbow_models::add(&mut json, |model| {
+            let id = AssetId::parse(model).resource_id("models", ".json").ok()?;
+            let contents = read_json(bundle, &id, || inputs.models.get(&id))?;
+            serde_json::from_str(&contents).ok()
+        });
+        crate::world::calendar::add(&mut json, |model| {
             let id = AssetId::parse(model).resource_id("models", ".json").ok()?;
             let contents = read_json(bundle, &id, || inputs.models.get(&id))?;
             serde_json::from_str(&contents).ok()

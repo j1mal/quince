@@ -9,7 +9,7 @@ use crate::resources::{ResourceManager, resource_id};
 use crate::world::block::compat::FluidFog;
 use crate::world::block::model::CardinalLightType;
 use crate::world::environment::{EnvAttributes, Skybox};
-use crate::world::old_light;
+use crate::world::{end_flash, old_light};
 
 const STAR_COUNT: u32 = 1500;
 const SUN_SIZE: f32 = 30.0;
@@ -150,6 +150,8 @@ pub struct SkyState {
     pub fluid_fog: Option<FluidFog>,
     /// The dimension's directional light, vanilla `Lighting.updateLevel`.
     pub cardinal_light: CardinalLightType,
+    /// How strong the flash in the End's sky is, for the packs that have it.
+    pub end_flash: f32,
 }
 
 impl SkyState {
@@ -171,6 +173,7 @@ impl SkyState {
             fog_color: Vec3::ZERO,
             fluid_fog: None,
             cardinal_light: CardinalLightType::Default,
+            end_flash: 0.0,
         }
     }
 
@@ -206,6 +209,7 @@ pub struct SkyPipeline {
     end_sky: rhi::backend::Texture,
     end_sky_sampler: rhi::backend::Sampler,
     mod_skies: ModSkies,
+    end_flash: Option<(rhi::backend::Texture, rhi::backend::BindGroup)>,
 }
 
 impl SkyPipeline {
@@ -271,6 +275,16 @@ impl SkyPipeline {
         let end_sky_set =
             util::create_texture_group(device, tex_layout, end_sky.handle(), end_sky_sampler);
 
+        let flash = util::load_asset_png(
+            resources,
+            &resource_id!("minecraft:textures/environment/end_flash.png"),
+        )
+        .map(|(pixels, width, height)| {
+            let texture = util::create_sampled_texture(device, "end_flash", &pixels, width, height);
+            let set = util::create_texture_group(device, tex_layout, texture.handle(), sampler);
+            (texture, set)
+        });
+
         let (mut vertices, ranges) = build_all_geometry();
         let mod_skies = ModSkies::new(device, resources, tex_layout, &mut vertices);
         let vertex_buffer = rhi::backend::Buffer::with_data(
@@ -299,6 +313,7 @@ impl SkyPipeline {
             end_sky,
             end_sky_sampler,
             mod_skies,
+            end_flash: flash,
         }
     }
 
@@ -360,6 +375,20 @@ impl SkyPipeline {
                 SkyDraw::new(stage, pose, color, texture, vertices)
             })
             .collect();
+        // Only on the End's own sky: a mod's takes the whole place.
+        let own = draws.iter().any(|draw| draw.stage == SkyStage::CustomSky);
+        if let Some((_, texture)) = &self.end_flash
+            && own
+            && sky.end_flash > 1e-5
+        {
+            draws.push(SkyDraw::new(
+                SkyStage::Sun,
+                end_flash::pose(sky),
+                Vec4::splat(sky.end_flash),
+                *texture,
+                self.ranges.end_flash,
+            ));
+        }
         // The void hides what a mod draws below the horizon.
         let at = draws.iter().position(|draw| draw.stage == SkyStage::Void);
         let at = at.unwrap_or(draws.len());
@@ -420,6 +449,9 @@ impl SkyPipeline {
         self.mod_skies.destroy(device);
         std::mem::take(&mut self.sun).destroy(device);
         std::mem::take(&mut self.end_sky).destroy(device);
+        if let Some((texture, _)) = self.end_flash.take() {
+            texture.destroy(device);
+        }
 
         for moon in self.moons.drain(..) {
             moon.destroy(device);
@@ -553,6 +585,7 @@ struct Ranges {
     sunrise: (u32, u32),
     dark_disc: (u32, u32),
     end_sky: (u32, u32),
+    end_flash: (u32, u32),
     horizon: [(u32, u32); HORIZONS],
 }
 
@@ -575,6 +608,7 @@ fn build_all_geometry() -> (Vec<SkyVertex>, Ranges) {
         // Built at -16 and drawn 12 higher, so its fog distances are vanilla's.
         dark_disc: add(&|v| build_sky_disc(v, -16.0)),
         end_sky: add(&build_end_sky),
+        end_flash: add(&|v| build_celestial_quad(v, 60.0, CELESTIAL_UVS)),
         horizon: std::array::from_fn(|i| {
             add(&|v| build_horizon(v, i as u32 + HORIZON_MIN_DISTANCE))
         }),

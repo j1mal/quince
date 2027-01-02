@@ -11,6 +11,7 @@ pub mod links;
 mod offers;
 mod press;
 mod scroll;
+mod signs;
 pub mod sorting;
 mod state;
 mod stations;
@@ -29,7 +30,7 @@ use pomme_item::ItemStack;
 pub use self::eyes::State as SlotEyes;
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
-pub use self::state::{Fact, Place, State};
+pub use self::state::{Below, Fact, Place, State};
 pub use self::stations::State as Station;
 pub use self::tools::State as ChoiceTools;
 pub use self::upgrades::State as UpgradePanel;
@@ -67,6 +68,8 @@ struct Row {
     images: Vec<RowImage>,
     #[serde(default)]
     bars: Vec<RowBar>,
+    #[serde(skip)]
+    signs: Vec<signs::Row>,
     texts: Vec<Text>,
     #[serde(default)]
     buttons: Vec<Button<RowImage>>,
@@ -321,6 +324,7 @@ pub struct RecordedScreen {
     slots: Vec<Slot>,
     images: Vec<Image>,
     bars: Vec<Bar>,
+    signs: Vec<signs::Sign>,
     texts: Vec<Text>,
     buttons: Vec<Button<Image>>,
     /// How else it can look, each a whole screen with the same slots.
@@ -420,6 +424,7 @@ impl RecordedScreen {
         }
         let looks = std::iter::once(&screen).chain(&screen.looks);
         let said = looks.flat_map(|look| look.texts.iter().filter_map(|text| text.fact.as_deref()));
+        let said = said.chain(screen.signs.iter().map(signs::Sign::fact));
         let said: std::collections::BTreeSet<&str> = said.collect();
         let said = said.into_iter();
         let said = said.filter_map(|name| Some((name.to_owned(), Fact::parse(name)?)));
@@ -456,6 +461,9 @@ impl RecordedScreen {
         let bars = row.bars.iter().filter(|bar| !row.misread(bar));
         let bars = bars.filter_map(|bar| Bar::new(bar, place(&bar.texture)?));
         let bars = bars.collect();
+        let signs = row.signs.into_iter();
+        let signs = signs.filter_map(|sign| signs::Sign::new(sign, &mut place));
+        let signs = signs.collect();
         let mut read = |images: Vec<RowImage>| -> Vec<Image> {
             let images = images.into_iter();
             images
@@ -499,6 +507,7 @@ impl RecordedScreen {
             slots: row.slots.into_iter().map(slot).collect(),
             images,
             bars,
+            signs,
             texts: row.texts,
             buttons,
             looks: Vec::new(),
@@ -566,6 +575,7 @@ impl RecordedScreen {
                     .filter_map(|image| beside(image, of.width, kept, left))
                     .collect(),
                 bars: Vec::new(),
+                signs: Vec::new(),
                 texts: of.texts.clone(),
                 buttons: Vec::new(),
                 looks: Vec::new(),
@@ -661,6 +671,7 @@ impl RecordedScreen {
             slots: all,
             images,
             bars: Vec::new(),
+            signs: Vec::new(),
             texts: vec![text("Title", 6.0), text("Inventory", below + 3.0)],
             buttons: Vec::new(),
             looks: Vec::new(),
@@ -897,6 +908,7 @@ pub fn build(
         Some(list) => view.offers(state, list, slots),
         None => view.bars(),
     }
+    view.signs(state);
     state.preview = state.player.map(|rect| {
         view.elements.push(MenuElement::PictureInPicture);
         (panel.rect(rect), panel.scale)

@@ -43,6 +43,13 @@ pub enum Feature {
     HotbarChanger,
     /// Clouds end nearer, with the render distance, and are seen under water.
     NearClouds,
+    /// Chunks stay after the server takes them back, and it has no say in how
+    /// far one sees.
+    Farsight,
+    /// Flashes in the End's sky.
+    EndFlashes,
+    /// Pictures with a twin named `_e` glow where the twin is.
+    GlowingTextures,
 }
 
 impl Feature {
@@ -66,6 +73,9 @@ impl Feature {
             Self::Crawl => "crawlondemand",
             Self::HotbarChanger => "quark",
             Self::NearClouds => "embeddium",
+            Self::Farsight => "farsight_view",
+            Self::EndFlashes => "vanillabackport",
+            Self::GlowingTextures => "continuity",
         }
     }
 

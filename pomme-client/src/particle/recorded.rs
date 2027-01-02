@@ -231,6 +231,8 @@ pub(super) struct Playing {
     power: f64,
     /// How strong it is since it was close to the eyes.
     faded: Option<f32>,
+    /// The rule it rises by instead of its recording, and whether it drifts.
+    rises: Option<(&'static rising::Rule, bool)>,
 }
 
 /// The one simple particle whose speed is how far off it starts. There are
@@ -326,6 +328,10 @@ impl Particle {
         self.alpha = playing.faded.unwrap_or_else(|| get(&run.a));
         playing.prev_roll = std::mem::replace(&mut playing.roll, get(&run.roll));
         playing.light = get(&run.light);
+        if let Some((rule, _)) = playing.rises {
+            self.alpha = rule.alpha(self.lifetime - age);
+            self.size = rule.grown(run.size.at(0, run.step), age);
+        }
         let sprite = playing
             .sprites
             .get(run.sprite.step_at(age, run.step))
@@ -333,6 +339,20 @@ impl Particle {
         if let Some(sprite) = sprite {
             self.set_sprite(&sprite);
         }
+    }
+
+    /// `ParticleGeyser.tick`: false once something stops it.
+    fn rise(&mut self, chunks: &ChunkStore, block_state_table: BlockStateTable) -> bool {
+        let in_water = self.in_water(chunks, block_state_table);
+        if let Kind::Recorded(playing) = &mut self.kind
+            && let Some((rule, drifts)) = &mut playing.rises
+        {
+            self.vel = rule.way(self.vel, in_water, drifts);
+        }
+        self.age += 1;
+        self.move_with_collision(chunks, block_state_table);
+        self.look();
+        !self.stopped_by_collision
     }
 
     pub(super) fn tick_recorded(
@@ -343,6 +363,9 @@ impl Particle {
         let Kind::Recorded(playing) = &self.kind else {
             return false;
         };
+        if playing.rises.is_some() {
+            return self.rise(chunks, block_state_table);
+        }
         let recording = playing.recording;
         self.vel = playing.at(self.age + 1) - playing.at(self.age);
         self.age += 1;
@@ -490,10 +513,12 @@ impl ParticleStore {
             turn,
             power,
             faded: None,
+            rises: rising::of(&recording.name).map(|rule| (rule, false)),
         };
+        let life = (playing.rises).map_or(run.life, |(rule, _)| fastrand::i32(rule.lives()));
         let at = playing.at(0);
         let mut particle = Particle::base(Kind::Recorded(Box::new(playing)), pos + at, DVec3::ZERO);
-        particle.lifetime = run.life;
+        particle.lifetime = life;
         particle.look();
         if let Kind::Recorded(playing) = &mut particle.kind {
             playing.prev_roll = playing.roll;
@@ -587,6 +612,7 @@ mod tests {
             turn: 0.0,
             power: 1.0,
             faded: None,
+            rises: None,
         };
         let mut particle = Particle::base(
             Kind::Recorded(Box::new(playing)),
