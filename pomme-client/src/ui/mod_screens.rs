@@ -10,6 +10,7 @@ use super::mod_map::Map;
 use super::mod_map::screen::Shown;
 use super::quest_board::Board;
 use super::quest_book::QuestBook;
+use super::quest_party::Party;
 use super::recipe_viewer::RecipeViewer;
 use super::text::{TextSpan, legacy_format_spans};
 use super::text_edit::TextInputEvent;
@@ -30,6 +31,8 @@ pub struct ModScreens {
     pub quests: QuestBook,
     pub quests_open: bool,
     pub board: Option<Board>,
+    /// Over the quest book.
+    pub party: Option<Party>,
     pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,
     pub old_recipes: crate::net::old_recipes::Waiting,
@@ -55,6 +58,7 @@ impl ModScreens {
         self.map.screen.is_some()
             || self.quests_open
             || self.board.is_some()
+            || self.party.is_some()
             || self.recipes.is_open()
             || self.dialogue.is_some()
             || self.waystones.is_some()
@@ -74,6 +78,8 @@ impl ModScreens {
             waystones.leaving = true;
         } else if let Some(board) = &mut self.board {
             board.back();
+        } else if let Some(party) = &mut self.party {
+            party.back();
         } else {
             self.quests_open = false;
         }
@@ -84,6 +90,7 @@ impl ModScreens {
         self.recipes.close();
         self.quests_open = false;
         self.board = None;
+        self.party = None;
         self.dialogue = None;
         self.waystones = None;
         self.book = None;
@@ -96,6 +103,9 @@ impl ModScreens {
         }
         if self.recipes.is_open() {
             return self.recipes.typing();
+        }
+        if self.dialogue.is_none() && self.waystones.is_none() && self.board.is_none() {
+            return self.map.wants_text() || self.party.as_ref().is_some_and(Party::wants_text);
         }
         self.map.wants_text() || self.dialogue.is_none() && self.waystones.is_some()
     }
@@ -136,8 +146,15 @@ impl ModScreens {
             if !board.build(frame, journal, &mut actions) {
                 self.board = None;
             }
+        } else if let Some(party) = &mut self.party {
+            if !party.build(frame, journal, &mut actions) {
+                self.party = None;
+            }
         } else if self.quests_open {
             self.quests.build(frame, journal, &mut actions);
+            if std::mem::take(&mut self.quests.to_party) {
+                self.party = Some(Party::new(journal.parties.version));
+            }
         }
         self.finish(frame);
         actions

@@ -13,8 +13,10 @@ use uuid::Uuid;
 
 use super::NetworkEvent;
 
+pub mod party;
 pub mod requests;
 
+use party::Parties;
 use requests::{Notices, Requests, Station};
 
 const CHANNEL: &str = "waybound:main";
@@ -42,7 +44,10 @@ pub enum Message {
         bytes: Vec<u8>,
     },
     /// The answer to a claim: the reward's or quest's id and the outcome.
-    Claimed { id: String, result: String },
+    Claimed {
+        id: String,
+        result: String,
+    },
     /// A Quest Board or villager that was opened, or closed.
     Station(Value),
     /// The requests the player has, or a cue about one.
@@ -53,6 +58,7 @@ pub enum Message {
         standing: i64,
         points: i64,
     },
+    Party(party::Said),
 }
 
 /// What a message asks for besides being kept.
@@ -64,6 +70,8 @@ pub enum Heard {
     /// The visit that is over.
     Closed(Uuid),
     Sound(&'static str),
+    /// An invitation to a party, from this player.
+    Invited(String),
 }
 
 /// The journal, put together from the server's frames.
@@ -77,6 +85,7 @@ pub struct Journal {
     pub answers: Vec<(String, String)>,
     pub requests: Requests,
     pub notices: Notices,
+    pub parties: Parties,
     parts: Option<Parts>,
     update: Option<Update>,
 }
@@ -152,6 +161,11 @@ impl Journal {
                 let now = Instant::now();
                 if self.notices.paid(&request, standing, points, now) {
                     return Heard::Sound("entity.villager.work_cartographer");
+                }
+            }
+            Message::Party(said) => {
+                if let Some(from) = self.parties.hear(said) {
+                    return Heard::Invited(from);
                 }
             }
         }
@@ -272,6 +286,7 @@ pub(super) fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
         "waybound:station_view" => station(&mut body),
         "waybound:request_view" => json(&mut body).map(Message::Requests),
         "waybound:request_done" => delivered(&mut body),
+        "waybound:party_view" => party_view(&mut body),
         _ => return None,
     };
     Some(
@@ -320,6 +335,14 @@ fn delivered(cur: &mut Cursor<&[u8]>) -> Option<Message> {
     })
 }
 
+fn party_view(cur: &mut Cursor<&[u8]>) -> Option<Message> {
+    let text = utf(cur)?;
+    (text.len() <= MAX_JSON_BYTES)
+        .then(|| party::read(text, Instant::now()))
+        .flatten()
+        .map(Message::Party)
+}
+
 fn json(cur: &mut Cursor<&[u8]>) -> Option<Value> {
     let text = utf(cur)?;
     (text.len() <= MAX_JSON_BYTES)
@@ -334,6 +357,16 @@ pub fn request_action(session: Uuid, operation: &str, id: &str) -> GamePacket {
     write_utf(&mut body, operation);
     write_utf(&mut body, id);
     to_server("request_action", &body)
+}
+
+/// Does something about parties: `view`, `create` (with a `name`), `invite`,
+/// `cancel_invite`, `accept`, `decline`, `leave`, `transfer` or `kick`.
+pub fn party_action(operation: &str, target: &str, name: &str) -> GamePacket {
+    let mut body = Vec::new();
+    for text in [operation, target, name] {
+        write_utf(&mut body, text);
+    }
+    to_server("party_action", &body)
 }
 
 /// Asks for the journal. Leaving out `#waybound/patches` gets whole sections.

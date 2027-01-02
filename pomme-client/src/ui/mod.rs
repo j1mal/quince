@@ -41,6 +41,7 @@ pub mod pause;
 pub mod player_tab;
 pub mod quest_board;
 pub mod quest_book;
+pub mod quest_party;
 pub mod recipe_book;
 pub mod recipe_viewer;
 pub mod recorded_screen;

@@ -28,7 +28,12 @@ pub(super) fn build_mod_screens(
         return;
     }
     // A step smaller than other screens, for the room these need.
-    let full = game.mod_screens.recipes.is_open() || game.mod_screens.board.is_some();
+    let own = game.mod_screens.board.is_some() || game.mod_screens.party.is_some();
+    let full = game.mod_screens.recipes.is_open() || own;
+    if let Some(party) = &mut game.mod_screens.party {
+        let online = game.tab_list.players.keys();
+        party.see(online.map(|id| id.to_string()).collect());
+    }
     let small = gs > 2.0 && !full;
     let mut size = (sw, sh, if small { gs - 1.0 } else { gs });
     if let Some(book) = &mut game.mod_screens.book {
@@ -103,6 +108,7 @@ pub(crate) fn hear_quests(
     message: crate::net::waybound::Message,
     game: &mut GameState,
     audio: &crate::audio::AudioEngine,
+    quests_key: &str,
 ) -> bool {
     use crate::net::waybound::Heard;
     let board = &mut game.mod_screens.board;
@@ -122,6 +128,12 @@ pub(crate) fn hear_quests(
                 None => *board = Some(crate::ui::quest_board::Board::new(*station)),
             }
             true
+        }
+        Heard::Invited(from) => {
+            let (title, words) = crate::ui::quest_party::invited(&from, quests_key);
+            game.toasts
+                .add_notice(title, &words, "minecraft:player_head");
+            false
         }
         Heard::Closed(session) => board.take_if(|open| open.session() == session).is_some(),
     }
