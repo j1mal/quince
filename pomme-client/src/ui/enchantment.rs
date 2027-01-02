@@ -274,7 +274,7 @@ pub fn build_enchantment(
         35.0,
         47.0,
         item(SLOT_LAPIS),
-        Some(SpriteId::EmptyLapisLazuli),
+        super::recorded_screen::new_hint(SpriteId::EmptyLapisLazuli),
         SLOT_LAPIS,
     );
     let (hovered, shown_cursor) = ctx.finish(cursor_item);

@@ -55,6 +55,9 @@ pub struct Setting {
     /// The image all its pictures are in, 256 pixels wide and high.
     pub texture: String,
     pub faces: Vec<Face>,
+    /// What it is where nothing is kept.
+    #[serde(default)]
+    default: i32,
 }
 
 #[derive(serde::Deserialize)]
@@ -228,7 +231,10 @@ impl State {
         if self.told != told {
             for (setting, value) in kind.settings.iter().zip(&told) {
                 let last = i32::try_from(setting.faces.len()).unwrap_or(1) - 1;
-                let value = value.parse().unwrap_or(0).clamp(0, last.max(0));
+                let value = value
+                    .parse()
+                    .unwrap_or(setting.default)
+                    .clamp(0, last.max(0));
                 self.settings.insert(setting.name.clone(), value);
             }
             self.told = told;

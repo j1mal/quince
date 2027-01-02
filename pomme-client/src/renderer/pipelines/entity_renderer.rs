@@ -3440,8 +3440,9 @@ impl EntityRenderer {
         frame: usize,
         infos: &[EntityRenderInfo],
         view_proj: glam::Mat4,
+        from_below: bool,
     ) {
-        let uniform = CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light();
+        let uniform = CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light(from_below);
         self.gui_camera_buffers[frame].write(bytemuck::bytes_of(&uniform));
         let everywhere = [[0.0, 0.0, 0.0, 1.0]; 6];
         self.draw(

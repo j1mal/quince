@@ -6,7 +6,9 @@
 
 mod amend;
 mod choices;
+mod compass;
 mod eyes;
+mod hints;
 pub mod links;
 mod offers;
 mod press;
@@ -28,6 +30,7 @@ use parking_lot::Mutex;
 use pomme_item::ItemStack;
 
 pub use self::eyes::State as SlotEyes;
+pub use self::hints::{new_hint, search_icon};
 pub use self::offers::Kind as OfferList;
 use self::press::{Fill, Message};
 pub use self::state::{Below, Fact, Place, State};
@@ -39,6 +42,7 @@ use super::container::{
     ContainerInput, ContainerResult, DragState, Panel, SlotCtx, gesture_result, push_backdrop,
     push_cursor_stack,
 };
+use super::text::TextSpan;
 use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::net::registry_holder::RegistryHolder;
 use crate::player::menu_click::ContainerKind;
@@ -70,6 +74,10 @@ struct Row {
     bars: Vec<RowBar>,
     #[serde(skip)]
     signs: Vec<signs::Row>,
+    #[serde(skip)]
+    compass: Option<compass::Compass>,
+    #[serde(skip)]
+    counts: Vec<signs::Count>,
     texts: Vec<Text>,
     #[serde(default)]
     buttons: Vec<Button<RowImage>>,
@@ -163,6 +171,8 @@ struct Text {
     shadow: bool,
     #[serde(skip)]
     name: Option<amend::Name>,
+    #[serde(skip)]
+    italic: bool,
 }
 
 impl Text {
@@ -325,6 +335,8 @@ pub struct RecordedScreen {
     images: Vec<Image>,
     bars: Vec<Bar>,
     signs: Vec<signs::Sign>,
+    compass: Option<compass::Compass>,
+    counts: Vec<signs::Count>,
     texts: Vec<Text>,
     buttons: Vec<Button<Image>>,
     /// How else it can look, each a whole screen with the same slots.
@@ -425,6 +437,7 @@ impl RecordedScreen {
         let looks = std::iter::once(&screen).chain(&screen.looks);
         let said = looks.flat_map(|look| look.texts.iter().filter_map(|text| text.fact.as_deref()));
         let said = said.chain(screen.signs.iter().map(signs::Sign::fact));
+        let said = said.chain(screen.compass.iter().flat_map(compass::Compass::facts));
         let said: std::collections::BTreeSet<&str> = said.collect();
         let said = said.into_iter();
         let said = said.filter_map(|name| Some((name.to_owned(), Fact::parse(name)?)));
@@ -508,6 +521,8 @@ impl RecordedScreen {
             images,
             bars,
             signs,
+            compass: row.compass.filter(compass::Compass::is_readable),
+            counts: row.counts,
             texts: row.texts,
             buttons,
             looks: Vec::new(),
@@ -576,6 +591,8 @@ impl RecordedScreen {
                     .collect(),
                 bars: Vec::new(),
                 signs: Vec::new(),
+                compass: None,
+                counts: Vec::new(),
                 texts: of.texts.clone(),
                 buttons: Vec::new(),
                 looks: Vec::new(),
@@ -672,6 +689,8 @@ impl RecordedScreen {
             images,
             bars: Vec::new(),
             signs: Vec::new(),
+            compass: None,
+            counts: Vec::new(),
             texts: vec![text("Title", 6.0), text("Inventory", below + 3.0)],
             buttons: Vec::new(),
             looks: Vec::new(),
@@ -732,6 +751,7 @@ fn screens() -> &'static Screens {
             .map(|mut all| {
                 all.textures.push(CHEST);
                 all.textures.extend(super::pack_hud::textures());
+                all.textures.extend(hints::textures());
                 let own = offers::textures().into_iter().chain(eyes::textures());
                 let own = own.chain(super::boss_frames::textures());
                 let own = own.chain(links::textures()).chain(sorting::texture());
@@ -909,6 +929,9 @@ pub fn build(
         None => view.bars(),
     }
     view.signs(state);
+    view.counts();
+    view.compass(state);
+    view.empty_slots(shown, slots, state.opened.elapsed());
     state.preview = state.player.map(|rect| {
         view.elements.push(MenuElement::PictureInPicture);
         (panel.rect(rect), panel.scale)
@@ -1121,6 +1144,21 @@ impl View<'_> {
             let scale = FONT_SIZE * self.panel.scale;
             let color = crate::ui::text::argb32(color);
             let shown = shown.to_owned();
+            if text.italic {
+                let span = TextSpan {
+                    italic: true,
+                    shadow_color: Some([0.0; 4]),
+                    ..TextSpan::new(shown, color)
+                };
+                self.elements.push(MenuElement::TextSpans {
+                    x,
+                    y,
+                    spans: vec![span],
+                    scale,
+                    centered: false,
+                });
+                continue;
+            }
             self.elements.push(if text.shadow {
                 MenuElement::Text {
                     x,

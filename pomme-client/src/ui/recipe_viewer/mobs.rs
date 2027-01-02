@@ -62,6 +62,8 @@ struct Pose {
     #[serde(rename = "move")]
     by: [f32; 2],
     scale: f32,
+    /// How far over its own body lies, as a squid's on land.
+    body: f32,
 }
 
 impl Default for Pose {
@@ -70,6 +72,7 @@ impl Default for Pose {
             turn: [0.0; 2],
             by: [0.0; 2],
             scale: 1.0,
+            body: 0.0,
         }
     }
 }
@@ -270,6 +273,15 @@ impl Mob {
     /// The kind it has in this client, if it isn't a mod's.
     pub fn kind(&self) -> Option<EntityKind> {
         self.id.parse().ok()
+    }
+
+    /// One that is drawn mirrored has its normals turned around.
+    pub fn lit_from_below(&self) -> bool {
+        self.rule.turns.is_none()
+    }
+
+    pub fn body_tilt(&self) -> f32 {
+        self.rule.poses.get(self.id).map_or(0.0, |pose| pose.body)
     }
 
     /// `RenderHelper.renderEntity` of Just Enough Resources, for one of that

@@ -16,11 +16,10 @@ pub(super) fn preview(
     mobs: &[Mob],
     (width, height, gs): (f32, f32, f32),
 ) -> Option<EntityPreview> {
-    if mobs.is_empty() {
-        return None;
-    }
+    let first = mobs.first()?;
     let mut preview = EntityPreview {
         rect: [0.0, 0.0, width, height],
+        lit_from_below: first.lit_from_below(),
         infos: Vec::new(),
         blocks: Vec::new(),
         quads: Vec::new(),
@@ -29,6 +28,8 @@ pub(super) fn preview(
         match mob.kind() {
             Some(kind) if is_living_mob(&kind) => {
                 let mut entity = kept_mob(kind, &Default::default(), &game.registries);
+                entity.x_body_rot = mob.body_tilt();
+                entity.prev_x_body_rot = entity.x_body_rot;
                 if let Some(profession) = mob.profession {
                     entity.villager_profession = profession;
                 }

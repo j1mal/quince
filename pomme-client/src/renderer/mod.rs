@@ -248,6 +248,8 @@ pub struct EntityPreview {
     /// What else it has on it or in its hands, in the box's space.
     pub blocks: Vec<pipelines::item_entity::ItemRenderInfo>,
     pub quads: Vec<pipelines::custom_geometry::CustomQuad>,
+    /// As 1.20.1 lights what a mod draws mirrored.
+    pub lit_from_below: bool,
 }
 
 /// An [`EntityPreview`] with its held items resolved: each one's item, arm
@@ -3584,10 +3586,11 @@ impl Renderer {
                     pass.clear_depth(rect);
                     pass.set_scissor_rect(rect);
                     let view_proj = gui_view_proj(sw, sh);
+                    let from_below = draw.preview.lit_from_below;
                     if !draw.preview.infos.is_empty() {
                         let infos = &draw.preview.infos;
                         self.entity_renderer
-                            .draw_in_gui(&mut pass, frame, infos, view_proj);
+                            .draw_in_gui(&mut pass, frame, infos, view_proj, from_below);
                     }
                     let hands: Vec<_> = draw
                         .hands
@@ -3615,7 +3618,8 @@ impl Renderer {
                     self.custom_geometry_pipeline.draw_in_gui(
                         &mut pass,
                         frame,
-                        &camera::CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light(),
+                        &camera::CameraUniform::with_view_proj(view_proj)
+                            .with_entity_in_ui_light(from_below),
                     );
                     pass.set_scissor_rect(scissor);
                 }

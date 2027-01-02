@@ -5019,6 +5019,7 @@ pub fn update_game(
             let mut input = input;
             let mut buttons = super::recorded::chest_buttons(
                 container,
+                main_x_offset,
                 (sw, sh, gs),
                 cursor,
                 &mut input,
