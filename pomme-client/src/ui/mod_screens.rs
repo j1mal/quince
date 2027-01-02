@@ -166,11 +166,15 @@ impl ModScreens {
             self.finish(frame);
             return actions;
         }
-        if self.advancements.open {
+        let others = self.book.is_some() || self.dialogue.is_some() || self.waystones.is_some();
+        let picks = !others && self.jobs.as_ref().is_some_and(quest_jobs::Window::picks);
+        if !self.advancements.open && !picks {
+            frame.elements.push(MenuElement::BlurBackground);
+        }
+        // `Screen.renderBackground`, which Waybound draws over its blur.
+        if !others && !picks {
             let (w, h) = (frame.w * frame.gs, frame.h * frame.gs);
             super::container::push_transparent_background(frame.elements, w, h);
-        } else {
-            frame.elements.push(MenuElement::BlurBackground);
         }
         if let Some(book) = &mut self.book {
             if !book.build(frame, &mut actions) {

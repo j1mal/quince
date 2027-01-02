@@ -1,10 +1,15 @@
 //! Waystones' screens: where to travel, and a waystone's name. Laid out as
 //! the mod's own.
 
+use super::common::rgb;
 use super::mod_screens::{Action, Frame, GRAY, TITLE, YELLOW};
 use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::net::waystones::{Menu, Message, Waystone, sort};
 
+/// `EditBox`'s colours.
+const EDGE: u32 = 0xA0_A0A0;
+const TYPED: u32 = 0xE0_E0E0;
+const CARET: u32 = 0xD0_D0D0;
 const WIDTH: f32 = 200.0;
 const ROW: f32 = 22.0;
 /// The mod's limit on a name.
@@ -259,18 +264,26 @@ pub fn field_of(
     for event in typed {
         state.handle(event, &mut SystemClipboard, w - 8.0, &width);
     }
-    frame.panel(rect, [0.0, 0.0, 0.0, 1.0], GRAY);
+    // `EditBox`: its edge lies around it.
+    let edge = if focused { TITLE } else { rgb(EDGE) };
+    let around = [x - 1.0, y - 1.0, w + 2.0, h + 2.0];
+    frame.panel(around, [0.0, 0.0, 0.0, 1.0], edge);
     let info = state.render_info(w - 8.0, focused, &width);
     let shown = &state.value()[info.display_start..info.display_end];
     let text_y = y + ((h - 8.0) / 2.0).floor();
-    if shown.is_empty() && !hint.is_empty() {
+    if shown.is_empty() && !focused && !hint.is_empty() {
         frame.text(x + 4.0, text_y, w - 8.0, hint, GRAY);
         return;
     }
-    frame.text(x + 4.0, text_y, w, shown, TITLE);
+    frame.text(x + 4.0, text_y, w, shown, rgb(TYPED));
     if info.caret_visible {
         let caret = x + 4.0 + width(&shown[..info.caret_byte]);
-        frame.rect([caret, text_y - 1.0, 1.0, 10.0], TITLE);
+        if info.insert_mode {
+            frame.rect([caret, text_y - 1.0, 1.0, 11.0], rgb(CARET));
+        } else {
+            let gap = if shown.is_empty() { 0.0 } else { 1.0 };
+            frame.text(caret + gap, text_y, w, "_", rgb(TYPED));
+        }
     }
 }
 
