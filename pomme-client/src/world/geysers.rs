@@ -229,9 +229,13 @@ mod tests {
 
     #[test]
     fn nextdouble_is_javas() {
-        // `new java.util.Random(42).nextDouble()`.
-        let first = next_double(&mut JavaRandom::new(42));
-        assert!((first - 0.727_563_637_312_2).abs() < 1.0e-9, "{first}");
+        // `new java.util.Random(seed).nextDouble()` on the JVM.
+        for (seed, java) in [
+            (42, 0.727_563_680_032_868_1),
+            (-987_654_321, 0.693_881_118_539_670_3),
+        ] {
+            assert!((next_double(&mut JavaRandom::new(seed)) - java).abs() < 1.0e-15);
+        }
     }
 
     #[test]
