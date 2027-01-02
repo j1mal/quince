@@ -4872,6 +4872,7 @@ impl AppCore {
         super::illusioner::tick(&self.audio, game);
         super::phantom::tick(&self.audio, game);
         super::trader_bell::tick(game, &self.audio);
+        game.hotbar_changer.tick();
         super::guardian::tick(&self.audio, game);
         super::warden::tick(&self.audio, game);
         super::breeze::tick(&mut self.audio, game, renderer.camera_render_position());

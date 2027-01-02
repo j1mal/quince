@@ -111,6 +111,10 @@ impl KeyBindings {
             .map_or_else(|| super::NOT_BOUND.resolve(), InputKey::display_name)
     }
 
+    pub fn is_bound(&self, action: Action) -> bool {
+        self.inputs_for_action(action).next().is_some()
+    }
+
     /// Whether a physical input is assigned to this action.
     pub fn matches(&self, action: Action, input: &InputKey) -> bool {
         self.inputs_for_action(action)

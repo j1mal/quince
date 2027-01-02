@@ -401,6 +401,7 @@ pub struct GameState {
     /// F1 (vanilla `hideGui`): the HUD, chat, and overlays don't render.
     pub hide_gui: bool,
     pub zoom: crate::app::zoom::Zoom,
+    pub hotbar_changer: crate::ui::hotbar_changer::HotbarChanger,
     pub crawl: crate::player::crawl::Hold,
     pub trader_bell: crate::app::trader_bell::TraderBell,
     pub tips: crate::ui::messages::Tips,
@@ -822,6 +823,7 @@ impl GameState {
             show_chunk_borders: false,
             hide_gui: false,
             zoom: Default::default(),
+            hotbar_changer: Default::default(),
             crawl: Default::default(),
             trader_bell: Default::default(),
             tips: Default::default(),
@@ -3802,6 +3804,7 @@ pub fn update_game(
         core.time_tick_accumulator -= TICK_RATE;
     }
 
+    crate::ui::hotbar_changer::keys(game, &connection.packet_tx, &mut core.input);
     let zoom_key = core.input.action_held(Action::Zoom);
     crate::app::zoom::frame(game, &mut gfx.renderer, &core.audio, zoom_key, dt);
     if game.input_live() && game.chunk_load_bench.is_none() {
@@ -4310,6 +4313,14 @@ pub fn update_game(
             );
         }
         crate::ui::item_marks::look(game.inventory_open, core.input.selected_slot());
+        game.hotbar_changer.draw(
+            &mut elements,
+            (sw, sh, gs),
+            partial_tick,
+            game.player.inventory.main_slots(),
+            crate::ui::hotbar_changer::labels(&core.input),
+            &|spans| gfx.renderer.menu_spans_width(spans, common::FONT_SIZE),
+        );
         hud::build_hud(
             &mut elements,
             sw,
@@ -4346,6 +4357,7 @@ pub fn update_game(
             gfx.renderer.is_first_person(),
             gs,
             &attack,
+            game.hotbar_changer.lift(partial_tick),
             &|t, s| gfx.renderer.menu_text_width(t, s),
         );
         if core.input.touch().seen() && game.world_has_pointer() {
