@@ -1205,13 +1205,19 @@ pub fn bake_item_models(
         }
     };
 
-    for (id, content) in &inputs.items {
+    let made = super::block_items::missing(bundle);
+    let items = inputs.items.iter().map(|(id, content)| (id, Ok(content)));
+    for (id, content) in items.chain(made.iter().map(|(id, made)| (id, Err(made)))) {
         LoadProgress::step(progress);
         let Some(item_name) = item_definition_key(id) else {
             continue;
         };
         let item_name = item_name.as_str();
-        let Some(contents) = read_json(bundle, id, || Some(content)) else {
+        let contents = match content {
+            Ok(content) => read_json(bundle, id, || Some(content)),
+            Err(made) => Some(made.as_str().into()),
+        };
+        let Some(contents) = contents else {
             continue;
         };
         let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&contents) else {
