@@ -37,6 +37,8 @@ pub struct Window {
     /// The party, opened from here.
     party: Option<Party>,
     leaving: bool,
+    /// The way to a board was asked for.
+    pub to_board: bool,
 }
 
 /// Where everything is, for what there is to say.
@@ -157,11 +159,16 @@ impl Window {
             page: 0,
             party: None,
             leaving: false,
+            to_board: false,
         }
     }
 
     pub fn wants_text(&self) -> bool {
         self.party.as_ref().is_some_and(Party::wants_text)
+    }
+
+    pub fn hall(&self) -> Option<i64> {
+        self.hall
     }
 
     /// The party's window, if it is on top.
@@ -349,10 +356,11 @@ impl Window {
             return;
         }
         if guild.trial_ready && layout.w > 245.0 {
-            // TODO: the mod remembers the boards it saw and points to one.
             let most = (layout.w - 194.0).min(94.0);
             let label = t("guild.show_board", &[]);
-            right = link(frame, (right, y), most, &label, Face::Plain, false).0;
+            let clicked;
+            (right, clicked) = link(frame, (right, y), most, &label, Face::Plain, true);
+            self.to_board |= clicked;
         }
         if own.specialities > 0 {
             let most = (right - layout.left - 36.0).min(138.0);

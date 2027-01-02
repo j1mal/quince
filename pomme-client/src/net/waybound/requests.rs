@@ -192,6 +192,8 @@ pub struct Requests {
     /// The ready ones first, then by how much is done.
     pub active: Vec<Request>,
     pub limit: i64,
+    /// Boards the server tells of, packed.
+    pub boards: Vec<i64>,
 }
 
 impl Requests {
@@ -201,6 +203,11 @@ impl Requests {
         Self {
             active,
             limit: whole(from, "limit"),
+            boards: (from.get("marks").and_then(Value::as_object).into_iter())
+                .flat_map(|marks| marks.keys())
+                .take(MAX_REQUESTS)
+                .filter_map(|place| place.parse().ok())
+                .collect(),
         }
     }
 
