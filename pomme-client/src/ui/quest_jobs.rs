@@ -130,7 +130,7 @@ fn goods(goods: &Goods) -> String {
         Some(kind) => crate::lang::item_display_name(kind),
         None => goods.item.clone(),
     };
-    format!("{name} × {}", goods.count)
+    format!("{} × {name}", goods.count)
 }
 
 /// What is shown besides the list.
@@ -300,6 +300,11 @@ impl Window {
 
     pub fn wants_text(&self) -> bool {
         self.picker.is_some() || matches!(self.view, View::Post) && self.form.focus.is_some()
+    }
+
+    /// Whether the picker lies on top, which leaves the world as it is.
+    pub fn picks(&self) -> bool {
+        self.picker.is_some()
     }
 
     /// The items the player carries, for the picker.
@@ -568,7 +573,7 @@ impl Window {
             x += half + 20.0;
         }
         let audience = if job.guild { "job.guild" } else { "job.public" };
-        let mut who = format!("{} · {}", t(audience, &[]), job.name);
+        let mut who = format!("{} · {}", job.name, t(audience, &[]));
         if !job.worker_name.is_empty() {
             who += &format!(" · {}", t("job.assigned", &[&job.worker_name]));
         }
@@ -643,7 +648,7 @@ impl Window {
                 let look = Face::Sign(Sign::Edit);
                 if button(frame, pick, &t("job.pick", &[]), look, true) {
                     let reward = *field == Line::Reward;
-                    self.picker = Some(Picker::new(field.label(), reward));
+                    self.picker = Some(Picker::new(reward));
                 }
             }
             let rect = [x, y, room, 20.0];
@@ -746,12 +751,12 @@ impl Window {
             }
         }
         let taken = layout.right() - right + if paged { 98.0 } else { 0.0 };
-        paint::item(frame, left + EDGE, top + 9.0, "minecraft:writable_book");
+        paint::item(frame, left + EDGE, top + 7.0, "minecraft:writable_book");
         let room = layout.wide() - taken - 24.0;
         let title = t("job.title", &[]);
         line(
             frame,
-            (left + EDGE + 24.0, top + 14.0),
+            (left + EDGE + 24.0, top + 11.0),
             room,
             &title,
             1.0,
@@ -775,7 +780,13 @@ impl Window {
         // One of the buttons at the right, beside those before it.
         let mut press = |frame: &mut Frame, label: &str| {
             let most = most.min(right - left - 24.0);
-            let (next, clicked) = link(frame, (right, y), most, &t(label, &[]), Face::Plain, true);
+            // Its plain buttons have no sign, unlike those of one job.
+            let look = match label {
+                "job.deposit" | "job.post" => Face::Plain,
+                "job.accept" => Face::Sign(Sign::Check),
+                _ => Face::Sign(Sign::Next),
+            };
+            let (next, clicked) = link(frame, (right, y), most, &t(label, &[]), look, true);
             right = next;
             clicked
         };
