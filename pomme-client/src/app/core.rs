@@ -3493,6 +3493,7 @@ impl AppCore {
                     game.boss_bars.apply(id, op);
                 }
                 NetworkEvent::AdvancementsUpdate(update) => {
+                    game.mod_screens.advancements.apply(&update);
                     game.toasts.apply_advancements(*update);
                 }
                 NetworkEvent::RecipeBookAdd { entries, replace } => {

@@ -729,7 +729,8 @@ fn screens() -> &'static Screens {
                 let own = own.chain(crate::recipe_table::textures());
                 let own = own
                     .chain(stations::textures())
-                    .chain(super::book::textures());
+                    .chain(super::book::textures())
+                    .chain(super::advancements::textures());
                 for id in own.chain(upgrades::textures()) {
                     if !all.textures.contains(&id) {
                         all.textures.push(id);

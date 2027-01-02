@@ -1268,6 +1268,12 @@ impl GameState {
         }
     }
 
+    /// Opens the advancements, in a pack whose window for them is known.
+    pub fn open_advancements(&mut self) {
+        self.mod_screens.advancements.open |=
+            crate::pack_features::Feature::BetterAdvancements.is_on();
+    }
+
     /// Opens the world map or the waypoints, in a pack that has them.
     pub fn open_map(&mut self, action: Action) {
         use crate::pack_features::Feature;
@@ -7296,6 +7302,11 @@ pub fn update_game(
     match pause_action {
         PauseAction::Resume => {
             game.paused = false;
+            core.apply_cursor_grab(&gfx.window, Some(game));
+        }
+        PauseAction::Advancements => {
+            game.paused = false;
+            game.open_advancements();
             core.apply_cursor_grab(&gfx.window, Some(game));
         }
         PauseAction::Options => {

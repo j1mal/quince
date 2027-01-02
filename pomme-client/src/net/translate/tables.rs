@@ -353,7 +353,6 @@ impl GameIds {
                 level_particles_id: id(Clientbound, "level_particles"),
                 container_set_slot_id: id(Clientbound, "container_set_slot"),
                 respawn_id: id(Clientbound, "respawn"),
-                update_advancements_id: id(Clientbound, "update_advancements"),
                 player_chat_id: id(Clientbound, "player_chat"),
                 disguised_chat_id: id(Clientbound, "disguised_chat"),
                 server_data_id: id(Clientbound, "server_data"),

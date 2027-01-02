@@ -248,6 +248,14 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::F2)],
     },
+    Advancements => {
+        id: "key.advancements",
+        translation_id: Some(StringId::new("key.advancements")),
+        fallback: "Advancements",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyL)],
+    },
     /// A quest mod's book, on a server that has one.
     Quests => {
         id: "key.quince.quests",

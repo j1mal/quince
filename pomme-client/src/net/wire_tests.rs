@@ -3964,6 +3964,10 @@ fn advancement_entry(protocol: i32, name: &str, item: Option<&str>) -> Vec<u8> {
         let table = RegistryTable::for_protocol(protocol).unwrap();
         let item = registry_id(table, ClientRegistry::Item, item);
         for text in ["Title", "Description"] {
+            if protocol <= 764 {
+                wire::write_utf(&mut out, &format!("\"{text}\""));
+                continue;
+            }
             out.extend_from_slice(&[8, 0, text.len() as u8]);
             out.extend_from_slice(text.as_bytes());
         }
@@ -3975,7 +3979,8 @@ fn advancement_entry(protocol: i32, name: &str, item: Option<&str>) -> Vec<u8> {
             wire::write_varint(&mut out, item);
             out.push(1);
         }
-        out.extend_from_slice(&[0, 0]); // empty patch
+        // An empty patch; through 1.20.4 the count and no NBT.
+        out.extend_from_slice(if protocol <= 765 { &[1, 0] } else { &[0, 0] });
         out.push(2); // goal
         out.extend_from_slice(&2i32.to_be_bytes()); // show toast, no background
     }
@@ -3988,6 +3993,10 @@ fn advancement_entry(protocol: i32, name: &str, item: Option<&str>) -> Vec<u8> {
     // 26.3 sends the position after the entry, display or not.
     if item.is_some() && protocol < 777 {
         out.extend_from_slice(&position);
+    }
+    if protocol <= 763 {
+        out.push(1); // one criterion
+        wire::write_utf(&mut out, "a");
     }
     out.push(1); // one requirement group
     out.push(1);
@@ -4031,7 +4040,7 @@ fn translate_update_advancements_to_native() {
         native_id,
         &entries(pomme_protocol::version::NATIVE.protocol),
     );
-    for protocol in [766, 769, 772, 774, 775, 776] {
+    for protocol in [763, 764, 765, 766, 769, 772, 774, 775, 776] {
         let old = advancements_frame(
             protocol,
             old_id(protocol, Direction::Clientbound, "update_advancements"),

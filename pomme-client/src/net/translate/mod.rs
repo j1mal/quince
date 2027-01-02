@@ -308,7 +308,7 @@
 //! - `level_particles` leads with the particle type id; `chat_command` is
 //!   always the signed form (empty signatures appended), so
 //!   `chat_command_signed` goes out as it, checksum stripped
-//! - `update_advancements` drops (old-form icons nested in display data);
+//! - `update_advancements` has old-form icons, and through 1.20.2 JSON words;
 //!   serializer ids from `particles` (18) up shift
 //! - `player_chat`/`disguised_chat` carry a direct chat-type registry id where
 //!   1.20.5 put a holder (bumped by one on the way through)
@@ -362,8 +362,7 @@
 //! - `update_enabled_features` is a game packet here (1.20.2 moved it into
 //!   configuration) and drops through the id map; `update_tags` stayed a game
 //!   packet, 1.20.2 only adding a configuration copy beside it. Pomme reads
-//!   neither. `update_advancements` still nests its criteria map, but the 765
-//!   gate already drops the packet for its old-form icons
+//!   neither. `update_advancements` lists the criteria before the requirements
 //! - `Display` gained `teleport_duration` at index 10 in 1.20.2, so a display's
 //!   transformation, look and size sit one index lower here, and its block,
 //!   item or text at 22. The metadata rewrite lifts them, for the entities
@@ -618,10 +617,6 @@ struct Ids765 {
     level_particles_id: u32,
     container_set_slot_id: u32,
     respawn_id: u32,
-    /// Dropped quietly: the advancement icons are old-form items nested in
-    /// display NBT the walker can't rewrite.
-    /// TODO: rewrite the icons bare so 765 advancement toasts show.
-    update_advancements_id: u32,
     /// Pre-1.20.5 chat packets carry a direct chat-type registry id where
     /// 1.20.5 put a holder (id + 1).
     player_chat_id: u32,
