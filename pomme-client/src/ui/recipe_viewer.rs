@@ -2,7 +2,9 @@
 //! pack's own recordings of JEI, and the searchable list of items beside an
 //! inventory.
 
+mod jei;
 mod list_layout;
+mod window;
 
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -10,25 +12,28 @@ use std::time::Instant;
 use pomme_item::ItemStackData;
 use pomme_registry::builtin::ItemKind;
 
+pub use self::jei::textures;
 use self::list_layout::Place;
-use super::mod_screens::{Action, Frame, GRAY, TITLE, YELLOW};
+use self::window::Window;
+use super::mod_screens::{Action, Frame, GRAY, TITLE};
 use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::player::recipe_fill::{self, Bench};
-use crate::recipe_table::{self, Ingredient, RecipeTable, Role, Slot};
-
-const PANEL: [f32; 4] = [0.16, 0.17, 0.2, 0.97];
-const BORDER: [f32; 4] = [0.45, 0.47, 0.55, 1.0];
-const CELL: [f32; 4] = [0.08, 0.08, 0.1, 1.0];
+use crate::recipe_table::{self, Ingredient, Recipe, RecipeTable, Role, Slot};
 /// The most recent pages Backspace goes back through.
 const MAX_BACK: usize = 64;
 
 struct Page {
+    /// What it is about.
     kind: ItemKind,
     uses: bool,
     /// The categories with a recipe about it, and those recipes.
     found: Vec<(usize, Vec<u32>)>,
     tab: usize,
+    /// Which of the categories' tabs are shown.
+    tab_page: usize,
     first: usize,
+    /// The rows a grid in a recipe is scrolled by.
+    scrolled: usize,
 }
 
 /// `hidden_item_list` of a mod's file: the list beside an inventory only shows
@@ -119,12 +124,15 @@ impl RecipeViewer {
             self.pages.remove(0);
         }
         self.typing = false;
+        self.opened = Instant::now();
         self.pages.push(Page {
             kind,
             uses,
             found,
             tab: 0,
+            tab_page: 0,
             first: 0,
+            scrolled: 0,
         });
     }
 
@@ -132,7 +140,7 @@ impl RecipeViewer {
         let Some(table) = recipe_table::get() else {
             return;
         };
-        let turn = self.opened.elapsed().as_secs() as usize;
+        let millis = self.opened.elapsed().as_millis() as u64;
         let Some(page) = self.pages.last_mut() else {
             return;
         };
@@ -140,97 +148,106 @@ impl RecipeViewer {
             return;
         };
         let category = &table.categories[*category];
-        let w = (category.width + 48.0).max(196.0).min(frame.w);
-        let (x, top) = (((frame.w - w) / 2.0).floor(), 6.0);
-        let h = frame.h - 12.0;
-        frame.panel([x, top, w, h], PANEL, BORDER);
-
-        // The categories, then what the page is about.
-        let tabs = page.found.len();
-        let mut tab = page.tab;
-        if frame.button([x + 4.0, top + 4.0, 16.0, 16.0], "<", tabs > 1) {
-            tab = (tab + tabs - 1) % tabs;
-        }
-        if frame.button([x + w - 20.0, top + 4.0, 16.0, 16.0], ">", tabs > 1) {
-            tab = (tab + 1) % tabs;
-        }
-        let title = format!("{} ({}/{tabs})", category.title, page.tab + 1);
-        frame.text(x + 25.0, top + 8.0, w - 50.0, &title, TITLE);
-        let about = ItemStackData::new(page.kind, 1);
-        frame.item(x + 4.0, top + 24.0, &about);
-        let verb = if page.uses { "Uses of" } else { "Recipes for" };
-        let line = format!("{verb} {}", super::common::item_display_name(&about));
-        frame.text(x + 25.0, top + 28.0, w - 50.0, &line, GRAY);
-
-        // What makes them.
-        let mut y = top + 44.0;
-        if !category.catalysts.is_empty() {
-            frame.text(x + 6.0, y + 4.0, 44.0, "Made in", GRAY);
-            for (index, catalyst) in category.catalysts.iter().take(8).enumerate() {
-                let at = (x + 50.0 + index as f32 * 18.0, y);
-                if at.0 + 18.0 < x + w {
-                    ingredient(frame, at, catalyst, None);
-                }
-            }
-            y += 20.0;
-        }
-
-        let foot = top + h - 22.0;
-        let row = category.height + 10.0;
-        let fits = (((foot - y) / row) as usize).max(1);
-        let pages = recipes.len().div_ceil(fits);
-        let mut first = page.first.min(recipes.len() - 1) / fits;
-        let scrolled = frame.hovers([x, top, w, h]) && frame.pointer.scroll != 0.0;
-        let turned = if scrolled {
-            -frame.pointer.scroll.signum()
-        } else {
-            0.0
-        };
-        if frame.button([x + 4.0, foot, 16.0, 16.0], "<", pages > 1) || turned < 0.0 {
-            first = (first + pages - 1) % pages;
-        }
-        if frame.button([x + w - 20.0, foot, 16.0, 16.0], ">", pages > 1) || turned > 0.0 {
-            first = (first + 1) % pages;
-        }
-        let count = format!("Page {} of {pages}", first + 1);
-        frame.text(x + w / 2.0 - 30.0, foot + 4.0, 100.0, &count, GRAY);
         let crafting = category.id == "minecraft:crafting";
-        let body = [x + 1.0, y - 1.0, w - 2.0, foot - y];
-        frame.clipped(body, |frame| {
-            for &place in recipes.iter().skip(first * fits).take(fits) {
-                let Some(recipe) = table.recipe(place) else {
-                    continue;
+        let size = [category.width, category.height];
+        // JEI's button for marking a recipe has its room. TODO: the button.
+        let named = recipes
+            .first()
+            .and_then(|&at| table.recipe(at))
+            .is_some_and(Recipe::named);
+        let window = Window::new([frame.w, frame.h], size, named || crafting);
+        jei::frame(frame, &jei::WINDOW, window.area);
+
+        let per_page = window.per_page();
+        let pages = recipes.len().div_ceil(per_page);
+        let first = page.first / per_page;
+        let over = frame.hovers(window.area);
+        let mut wheel = if over { frame.pointer.scroll } else { 0.0 };
+        let shown = recipes.iter().skip(first * per_page).take(per_page);
+        for (place, &at) in shown.enumerate() {
+            let Some(grid) = table.recipe(at).and_then(|recipe| Grid::of(table, recipe)) else {
+                continue;
+            };
+            if wheel != 0.0 && grid.hidden_rows() > 0 && frame.hovers(window.recipe(place)) {
+                let at = page.scrolled.min(grid.hidden_rows());
+                page.scrolled = match wheel > 0.0 {
+                    true => at.saturating_sub(1),
+                    false => (at + 1).min(grid.hidden_rows()),
                 };
-                let left = (x + (w - category.width) / 2.0).floor();
-                frame.rect(
-                    [left - 5.0, y - 1.0, category.width + 10.0, row - 3.0],
-                    CELL,
-                );
-                draw_recipe(frame, table, (left, y + 2.0), recipe, turn);
-                if let Some(bench) = bench.filter(|_| crafting) {
-                    let grid = recipe_table::crafting_grid(table, recipe);
-                    let ready = recipe_fill::clicks(bench, &grid).is_some();
-                    let button = [left + category.width + 7.0, y + 38.0, 14.0, 14.0];
-                    if frame.button(button, "+", ready) {
-                        actions.push(Action::Fill(Box::new(grid)));
-                    }
-                    if frame.hovers(button) {
-                        let line = if ready {
-                            "Put the ingredients in the grid"
-                        } else {
-                            "The ingredients aren't in your inventory, or don't fit this grid"
-                        };
-                        frame.tooltip(&[(line, TITLE)]);
-                    }
-                }
-                y += row;
+                wheel = 0.0;
             }
-        });
-        page.first = first * fits;
+        }
+        let line = format!("{}/{pages}", first + 1);
+        let tab = jei::turn(
+            frame,
+            &window,
+            0,
+            &category.title,
+            (page.tab, page.found.len()),
+        );
+        let first = jei::turn(frame, &window, 1, &line, (first, pages));
+        let first = match wheel {
+            0.0 => first,
+            wheel if wheel > 0.0 => (first + pages - 1) % pages,
+            _ => (first + 1) % pages,
+        };
+
+        for (place, &at) in recipes
+            .iter()
+            .skip(first * per_page)
+            .take(per_page)
+            .enumerate()
+        {
+            let Some(recipe) = table.recipe(at) else {
+                continue;
+            };
+            let area = window.recipe(place);
+            draw_recipe(frame, table, area, recipe, page, millis);
+            let Some(bench) = bench.filter(|_| crafting) else {
+                continue;
+            };
+            let grid = recipe_table::crafting_grid(table, recipe);
+            let ready = recipe_fill::clicks(bench, &grid).is_some();
+            let button = Window::beside(area);
+            if jei::button(frame, button, "recipe_transfer", 7.0, ready) {
+                actions.push(Action::Fill(Box::new(grid)));
+            }
+            if frame.hovers(button) {
+                let line = if ready {
+                    "Put the ingredients in the grid"
+                } else {
+                    "The ingredients aren't in your inventory, or don't fit this grid"
+                };
+                frame.tooltip(&[(line, TITLE)]);
+            }
+        }
+
+        if !category.catalysts.is_empty() {
+            let (area, rows) = window.catalysts(category.catalysts.len());
+            jei::frame(frame, &jei::CATALYSTS, area);
+            let [x, y, w, h] = area;
+            let inside = [x + 5.0, y + 5.0, w - 10.0, h - 10.0];
+            jei::frame(frame, &jei::CATALYST_SLOTS, inside);
+            for (place, catalyst) in category.catalysts.iter().enumerate() {
+                let (column, row) = ((place / rows) as f32, (place % rows) as f32);
+                let at = (x + 6.0 + column * 16.0, y + 6.0 + row * 16.0);
+                ingredient(frame, at, catalyst, None);
+            }
+        }
+        let tab = jei::tabs(frame, &window, table, page, millis).unwrap_or(tab);
+        if page.first != first * per_page {
+            page.first = first * per_page;
+            page.scrolled = 0;
+        }
         if tab != page.tab {
             page.tab = tab;
+            page.tab_page = tab / window.tabs_per_page();
             page.first = 0;
+            page.scrolled = 0;
+            self.opened = Instant::now();
         }
+        let typed = frame.typed;
+        self.build_list(frame, window.area[2], &[], typed);
     }
 
     /// The items beside a screen whose panel is `panel_w` wide, clear of what
@@ -302,10 +319,17 @@ impl RecipeViewer {
         let [_, top, _, high] = grid.pages().floats();
         let side = high.min((w / 2.0).trunc());
         frame.rect([x + side, top, w - 2.0 * side, high], PAGES_BACK);
-        if frame.button([x, top, side, high], "<", pages > 1) {
+        if jei::button(
+            frame,
+            [x, top, side, high],
+            "arrow_previous",
+            9.0,
+            pages > 1,
+        ) {
             self.list_page = (self.list_page + pages - 1) % pages;
         }
-        if frame.button([x + w - side, top, side, high], ">", pages > 1) {
+        let on = [x + w - side, top, side, high];
+        if jei::button(frame, on, "arrow_next", 9.0, pages > 1) {
             self.list_page = (self.list_page + 1) % pages;
         }
         let page = self.list_page.min(pages - 1);
@@ -380,35 +404,120 @@ impl RecipeViewer {
     }
 }
 
+/// Items in a grid that scrolls: JEI records them all in one place, and the
+/// grid's boxes among the pictures.
+struct Grid {
+    /// The first of them among the recipe's slots, and how many they are.
+    first: usize,
+    count: usize,
+    boxes: Vec<[f32; 2]>,
+    columns: usize,
+}
+
+impl Grid {
+    fn of(table: &RecipeTable, recipe: &Recipe) -> Option<Self> {
+        let boxes = || Some(jei::boxes(&table.drawing(recipe)?.images));
+        Self::new(&recipe.slots, boxes)
+    }
+
+    fn new(slots: &[Slot], boxes: impl FnOnce() -> Option<Vec<[f32; 2]>>) -> Option<Self> {
+        let first = slots
+            .windows(2)
+            .position(|pair| pair[0].is_with(&pair[1]))?;
+        let heap = &slots[first];
+        let with = slots[first..].iter();
+        let count = with.take_while(|slot| heap.is_with(slot)).count();
+        // The boxes of the other slots aren't the grid's.
+        let mut boxes = boxes()?;
+        let own = |slot: &Slot, [x, y]: [f32; 2]| slot.x == x && slot.y == y;
+        boxes.retain(|&at| {
+            !slots
+                .iter()
+                .any(|slot| !heap.is_with(slot) && own(slot, at))
+        });
+        // Items that share one box take turns in it.
+        if boxes.len() < 2 {
+            return None;
+        }
+        let top = boxes[0][1];
+        let columns = boxes.iter().filter(|[_, y]| *y == top).count();
+        Some(Self {
+            first,
+            count,
+            boxes,
+            columns,
+        })
+    }
+
+    fn hidden_rows(&self) -> usize {
+        let hidden = self.count.saturating_sub(self.boxes.len());
+        hidden.div_ceil(self.columns)
+    }
+}
+
+/// One recipe in its box.
 fn draw_recipe(
     frame: &mut Frame,
     table: &RecipeTable,
-    (left, top): (f32, f32),
-    recipe: &recipe_table::Recipe,
-    turn: usize,
+    area: [f32; 4],
+    recipe: &Recipe,
+    page: &Page,
+    millis: u64,
 ) {
-    for text in table.texts(recipe) {
-        // Recorded for a light background, so in one colour that shows here.
-        frame.text(left + text.x, top + text.y, 400.0, &text.text, GRAY);
+    let (left, top) = (area[0] + window::BOX, area[1] + window::BOX);
+    let turn = (millis / 1000) as usize;
+    let drawing = table.drawing(recipe);
+    let (images, texts) = drawing.map_or((&[][..], &[][..]), |d| (&d.images, &d.texts));
+    // The first recordings had none, not even a slot's box.
+    let plain = images.is_empty();
+    if plain {
+        jei::frame(frame, &jei::RECIPE, area);
     }
-    let same = |a: &Slot, b: &Slot| a.x == b.x && a.y == b.y && a.role == b.role;
+    let grid = Grid::of(table, recipe);
+    let hidden = grid.as_ref().map_or(0, Grid::hidden_rows);
+    let rows = page.scrolled.min(hidden);
+    let scrolled = rows as f32 / hidden.max(1) as f32;
+    jei::pictures(frame, (left, top), images, false, millis, scrolled);
     let mut at = 0;
     while let Some(slot) = recipe.slots.get(at) {
         // Slots in one place take turns, as in the lists some mods scroll.
         let run = recipe.slots[at..]
             .iter()
-            .take_while(|other| same(slot, other))
+            .take_while(|other| slot.is_with(other))
             .count();
+        if let Some(grid) = grid.as_ref().filter(|grid| grid.first == at) {
+            let rest = &recipe.slots[at + rows * grid.columns..at + run];
+            for (slot, [x, y]) in rest.iter().zip(&grid.boxes) {
+                let options = table.options(slot);
+                if let Some(option) = options.get(turn % options.len().max(1)) {
+                    ingredient(frame, (left + x, top + y), option, None);
+                }
+            }
+            at += run;
+            continue;
+        }
         let slot = &recipe.slots[at + turn % run];
         at += run;
         let place = (left + slot.x, top + slot.y);
-        let edge = match slot.role {
-            Role::Output => YELLOW,
-            _ => BORDER,
-        };
-        frame.panel([place.0 - 1.0, place.1 - 1.0, 18.0, 18.0], PANEL, edge);
+        if plain {
+            jei::frame(
+                frame,
+                &jei::SLOT,
+                [place.0 - 1.0, place.1 - 1.0, 18.0, 18.0],
+            );
+        }
         let options = table.options(slot);
-        if let Some(option) = options.get(turn % options.len().max(1)) {
+        // The one the page is about, where it may be.
+        let about = match slot.role {
+            Role::Output => !page.uses,
+            Role::Input | Role::Catalyst => page.uses,
+            Role::RenderOnly => false,
+        };
+        let mut options_of = options.iter();
+        let asked = options_of.find(|option| {
+            about && matches!(option, Ingredient::Item { stack, .. } if stack.kind == page.kind)
+        });
+        if let Some(option) = asked.or_else(|| options.get(turn % options.len().max(1))) {
             let note = match (run, options.len()) {
                 (1, 1) => None,
                 (1, n) => Some(format!("Any of {n} items")),
@@ -417,25 +526,56 @@ fn draw_recipe(
             ingredient(frame, place, option, note.as_deref());
         }
     }
+    jei::pictures(frame, (left, top), images, true, millis, scrolled);
+    for text in texts {
+        let color = if plain { jei::TEXT } else { text.color() };
+        frame.line(left + text.x, top + text.y, &text.text, color, text.shadow);
+    }
 }
 
 /// One ingredient, with `note` under its name.
 fn ingredient(frame: &mut Frame, (x, y): (f32, f32), option: &Ingredient, note: Option<&str>) {
     let rect = [x, y, 16.0, 16.0];
     let hovered = frame.hovers(rect);
-    match option {
-        Ingredient::Item { stack, tag } => {
-            frame.item(x, y, stack);
-            if hovered {
-                frame.add_tooltip(note.into_iter().chain(tag.as_deref()), GRAY);
-            }
+    if let Some((stack, tag)) = option.item() {
+        frame.item(x, y, stack);
+        if hovered {
+            frame.add_tooltip(note.into_iter().chain(tag), GRAY);
         }
+    }
+    match option {
+        Ingredient::Item { .. } => {}
         Ingredient::Other(name) => {
             frame.rect(rect, [0.2, 0.35, 0.7, 1.0]);
             frame.text(x + 5.0, y + 4.0, 16.0, name.get(..1).unwrap_or("?"), TITLE);
             if hovered {
                 frame.tooltip(&[(name, TITLE)]);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_items_in_one_place_fill_a_grid() {
+        let raw = r#"{"categories":[{"id":"a","title":"A","width":9,"height":9,"catalysts":[],
+            "recipes":[["r",0,[[63,0,"input",0],[0,0,"output",0],[0,0,"output",0],
+                [0,0,"output",0],[0,0,"output",0],[0,0,"output",0]]]]}],
+            "ingredients":[[["minecraft:coal",1]]],"drawings":[]}"#;
+        let table = recipe_table::for_tests(raw);
+        let slots = &table.recipe(0).unwrap().slots;
+        let other = [63.0, 0.0];
+        let boxes = vec![other, [1.0, 21.0], [19.0, 21.0]];
+        let grid = Grid::new(slots, || Some(boxes)).unwrap();
+        assert_eq!((grid.first, grid.count, grid.columns), (1, 5, 2));
+        assert_eq!(grid.boxes.len(), 2);
+        assert_eq!(grid.hidden_rows(), 2);
+        // One box, or none recorded: they take turns.
+        for boxes in [Some(vec![other, [1.0, 1.0]]), Some(Vec::new()), None] {
+            assert!(Grid::new(slots, || boxes).is_none());
         }
     }
 }

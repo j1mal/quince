@@ -52,8 +52,12 @@ final class Sprites {
     }
 
     private Optional<Source> source(TextureAtlasSprite sprite) {
-        ResourceLocation file = sprite.contents().name().withPath(path -> "textures/" + path + ".png");
-        Optional<Resource> resource = game.getResourceManager().getResource(file);
+        ResourceLocation block = sprite.contents().name().withPath(path -> "textures/" + path + ".png");
+        // JEI's own atlas is made of these.
+        ResourceLocation gui = sprite.contents().name().withPath(path -> "textures/gui/sprites/" + path + ".png");
+        Optional<Resource> resource = game.getResourceManager().getResource(block);
+        ResourceLocation file = resource.isPresent() ? block : gui;
+        resource = resource.or(() -> game.getResourceManager().getResource(gui));
         if (resource.isEmpty()) {
             return Optional.empty();
         }

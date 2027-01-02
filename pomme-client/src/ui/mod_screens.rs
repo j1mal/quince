@@ -16,7 +16,7 @@ use super::waystones::{Here, Waystones};
 use crate::net::registry_holder::RegistryHolder;
 use crate::net::waybound::Journal;
 use crate::player::recipe_fill::{Bench, Grid};
-use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
+use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
 
 pub const GRAY: [f32; 4] = [0.67, 0.67, 0.67, 1.0];
 pub const GREEN: [f32; 4] = [0.33, 1.0, 0.33, 1.0];
@@ -88,8 +88,10 @@ impl ModScreens {
         if let Some(book) = &self.book {
             return book.wants_text();
         }
-        self.map.wants_text()
-            || !self.recipes.is_open() && self.dialogue.is_none() && self.waystones.is_some()
+        if self.recipes.is_open() {
+            return self.recipes.typing();
+        }
+        self.map.wants_text() || self.dialogue.is_none() && self.waystones.is_some()
     }
 
     pub fn build(
@@ -106,13 +108,18 @@ impl ModScreens {
             self.finish(frame);
             return actions;
         }
+        if self.book.is_none() && self.recipes.is_open() {
+            let (w, h) = (frame.w * frame.gs, frame.h * frame.gs);
+            super::container::push_transparent_background(frame.elements, w, h);
+            self.recipes.build(frame, bench, &mut actions);
+            self.finish(frame);
+            return actions;
+        }
         frame.elements.push(MenuElement::BlurBackground);
         if let Some(book) = &mut self.book {
             if !book.build(frame, &mut actions) {
                 self.book = None;
             }
-        } else if self.recipes.is_open() {
-            self.recipes.build(frame, bench, &mut actions);
         } else if let Some(dialogue) = &mut self.dialogue {
             if !dialogue.build(frame, &mut actions) {
                 self.dialogue = None;
@@ -285,6 +292,49 @@ impl<'a> Frame<'a> {
             }
         }
         self.spans(x, y, line);
+    }
+
+    /// One line in the game's own lettering, as a recording has it.
+    pub fn line(&mut self, x: f32, y: f32, text: &str, color: [f32; 4], shadow: bool) {
+        let spans = legacy_format_spans(&[TextSpan::new(text.to_owned(), color)], true);
+        self.elements.push(MenuElement::McText {
+            x: x * self.gs,
+            y: y * self.gs,
+            spans,
+            scale: FONT_SIZE * self.gs,
+            centered: false,
+            shadow,
+        });
+    }
+
+    /// A line with its shadow in the middle of `rect`, cut off there.
+    pub fn centered(&mut self, rect: [f32; 4], text: &str, color: [f32; 4]) {
+        let [x, y, w, h] = rect;
+        let spans = [TextSpan::new(text.to_owned(), color)];
+        let left = (w - (self.spans_width)(&spans, FONT_SIZE)) / 2.0;
+        let down = ((h - 9.0) / 2.0).round();
+        self.clipped(rect, |frame| {
+            frame.line(x + left.max(0.0).floor(), y + down, text, color, true);
+        });
+    }
+
+    /// The part `uv` of a picture, over `rect`.
+    pub fn picture(&mut self, sprite: SpriteId, rect: [f32; 4], uv: [f32; 4]) {
+        self.tinted(sprite, rect, uv, WHITE);
+    }
+
+    pub fn tinted(&mut self, sprite: SpriteId, rect: [f32; 4], uv: [f32; 4], tint: [f32; 4]) {
+        let [x, y, w, h] = rect;
+        let gs = self.gs;
+        self.elements.push(MenuElement::SubImage {
+            x: x * gs,
+            y: y * gs,
+            w: w * gs,
+            h: h * gs,
+            sprite,
+            src_rect: uv,
+            tint,
+        });
     }
 
     /// Text over as many lines as it needs; returns the height they took.

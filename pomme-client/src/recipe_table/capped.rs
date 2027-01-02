@@ -93,7 +93,9 @@ fn missing(list: Option<&Vec<Ingredient>>, tags: &ItemTags) -> Vec<ItemKind> {
     let mut kinds = HashSet::new();
     for option in list.into_iter().flatten() {
         match option {
-            Ingredient::Item { stack, tag: None } => kinds.insert(stack.kind.to_u32()),
+            Ingredient::Item {
+                stack, tag: None, ..
+            } => kinds.insert(stack.kind.to_u32()),
             _ => return Vec::new(),
         };
     }

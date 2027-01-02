@@ -63,6 +63,9 @@ class Recorder extends GuiGraphics {
         return this;
     }
 
+    /** A picture that fills, or empties, from a side over so many milliseconds. */
+    record Fill(String from, int time, boolean fills) {}
+
     record Drawn(ItemStack stack, float x, float y) {}
 
     /** For JEI's recipes, which it draws itself. */
@@ -100,19 +103,31 @@ class Recorder extends GuiGraphics {
             return;
         }
         float[] uv = {u / tw, v / th, (u + uw) / tw, (v + vh) / th};
-        add(texture, place(x, y), w, h, uv);
+        add(texture, place(x, y), w, h, uv, null);
     }
 
     /** A picture drawn past {@link GuiGraphics}, at its place in the window. */
-    void direct(ResourceLocation texture, float x, float y, float w, float h, float[] uv) {
+    void direct(ResourceLocation texture, float x, float y, float w, float h, float[] uv, Fill fill) {
         if (!foreign()) {
-            add(texture, new float[] {x - left, y - top}, w, h, uv);
+            add(texture, new float[] {x - left, y - top}, w, h, uv, fill);
         }
     }
 
-    private void add(ResourceLocation texture, float[] at, float w, float h, float[] corners) {
+    /** A picture whose edges stay as they are: left, right, top, bottom, then its own size. */
+    void frame(ResourceLocation texture, int x, int y, int w, int h, float[] edges) {
+        JsonObject image = add(texture, place(x, y), w, h, new float[] {0, 0, 1, 1}, null);
+        if (image != null) {
+            JsonArray row = new JsonArray();
+            for (float value : edges) {
+                row.add(value);
+            }
+            image.add("edges", row);
+        }
+    }
+
+    private JsonObject add(ResourceLocation texture, float[] at, float w, float h, float[] corners, Fill fill) {
         if (cut(at, w, h)) {
-            return;
+            return null;
         }
         JsonObject image = new JsonObject();
         image.addProperty("texture", vanilla.name(texture));
@@ -126,7 +141,19 @@ class Recorder extends GuiGraphics {
             uv.add(value);
         }
         image.add("uv", uv);
+        if (fill != null) {
+            JsonArray moves = new JsonArray();
+            moves.add(fill.from());
+            moves.add(fill.time());
+            moves.add(fill.fills());
+            image.add("fill", moves);
+        }
+        if (jei && items.stream().anyMatch(item -> item.x() < at[0] + w && at[0] < item.x() + 16
+                && item.y() < at[1] + h && at[1] < item.y() + 16)) {
+            image.addProperty("over", true);
+        }
         images.add(image);
+        return image;
     }
 
     @Override
