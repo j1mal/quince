@@ -14,10 +14,12 @@ use uuid::Uuid;
 use super::NetworkEvent;
 
 pub mod guild;
+pub mod jobs;
 pub mod party;
 pub mod requests;
 
 use guild::Guild;
+use jobs::Jobs;
 use party::Parties;
 use requests::{Notices, Requests, Station};
 
@@ -71,6 +73,8 @@ pub enum Heard {
     Nothing,
     /// A station to show.
     Opened(Box<Station>),
+    /// The community's jobs, or the end of the visit to them.
+    Jobs(Box<Jobs>),
     /// The visit that is over.
     Closed(Uuid),
     Sound(&'static str),
@@ -145,6 +149,9 @@ impl Journal {
                 let closed = station.get("closed_board").and_then(Value::as_str);
                 if let Some(closed) = closed {
                     return Uuid::parse_str(closed).map_or(Heard::Nothing, Heard::Closed);
+                }
+                if let Some(jobs) = Jobs::read(&station) {
+                    return Heard::Jobs(Box::new(jobs));
                 }
                 match Station::read(&station) {
                     Some(station) => return Heard::Opened(Box::new(station)),

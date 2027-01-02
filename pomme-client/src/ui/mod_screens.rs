@@ -11,12 +11,12 @@ use super::mod_map::Map;
 use super::mod_map::screen::Shown;
 use super::quest_board::Board;
 use super::quest_book::QuestBook;
-use super::quest_guild;
 use super::quest_party::Party;
 use super::recipe_viewer::RecipeViewer;
 use super::text::{TextSpan, legacy_format_spans};
 use super::text_edit::TextInputEvent;
 use super::waystones::{Here, Waystones};
+use super::{quest_guild, quest_jobs};
 use crate::net::registry_holder::RegistryHolder;
 use crate::net::waybound::Journal;
 use crate::player::recipe_fill::{Bench, Grid};
@@ -37,6 +37,8 @@ pub struct ModScreens {
     pub party: Option<Party>,
     /// Over the board or the party it was opened from.
     pub guild: Option<quest_guild::Window>,
+    /// Over the board it was opened from.
+    pub jobs: Option<quest_jobs::Window>,
     pub ready: super::quest_ready::Ready,
     pub advancements: Advancements,
     pub inventory_buttons: super::recorded_screen::links::State,
@@ -66,6 +68,7 @@ impl ModScreens {
             || self.board.is_some()
             || self.party.is_some()
             || self.guild.is_some()
+            || self.jobs.is_some()
             || self.advancements.open
             || self.recipes.is_open()
             || self.dialogue.is_some()
@@ -84,6 +87,8 @@ impl ModScreens {
             dialogue.leaving = true;
         } else if let Some(waystones) = &mut self.waystones {
             waystones.leaving = true;
+        } else if let Some(jobs) = &mut self.jobs {
+            jobs.back();
         } else if let Some(guild) = &mut self.guild {
             guild.back();
         } else if let Some(board) = &mut self.board {
@@ -104,6 +109,7 @@ impl ModScreens {
         self.board = None;
         self.party = None;
         self.guild = None;
+        self.jobs = None;
         self.advancements.open = false;
         self.dialogue = None;
         self.waystones = None;
@@ -117,6 +123,12 @@ impl ModScreens {
         }
         if self.recipes.is_open() {
             return self.recipes.typing();
+        }
+        if self.dialogue.is_none()
+            && self.waystones.is_none()
+            && let Some(jobs) = &self.jobs
+        {
+            return self.map.wants_text() || jobs.wants_text();
         }
         if self.dialogue.is_none()
             && self.waystones.is_none()
@@ -167,6 +179,12 @@ impl ModScreens {
             }
         } else if let Some(waystones) = &mut self.waystones {
             waystones.build(frame, here, &mut actions);
+        } else if let Some(jobs) = &mut self.jobs {
+            if !jobs.build(frame, &mut actions) {
+                // The server took the visit to the board for this one.
+                self.jobs = None;
+                self.board = None;
+            }
         } else if let Some(guild) = &mut self.guild {
             if !guild.build(frame, journal, &mut actions) {
                 self.guild = None;
@@ -176,6 +194,8 @@ impl ModScreens {
                 self.board = None;
             } else if std::mem::take(&mut board.to_guild) {
                 self.guild = Some(quest_guild::Window::new(Some(board.position())));
+            } else if std::mem::take(&mut board.to_jobs) {
+                self.jobs = Some(quest_jobs::Window::new(board.session()));
             }
         } else if let Some(party) = &mut self.party {
             if !party.build(frame, journal, &mut actions) {

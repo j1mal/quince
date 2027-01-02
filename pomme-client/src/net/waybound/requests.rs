@@ -143,6 +143,8 @@ pub struct Station {
     pub session: Uuid,
     /// The visit this one carries on.
     pub refresh_of: Option<Uuid>,
+    /// The visit to the community this comes back from.
+    pub community_back: Option<Uuid>,
     /// Where it is, packed.
     pub position: i64,
     pub board: bool,
@@ -169,6 +171,7 @@ impl Station {
         Some(Self {
             session: id("session").unwrap_or_default(),
             refresh_of: id("refresh_of"),
+            community_back: id("community_back"),
             position: (from.get("position").and_then(Value::as_i64)).unwrap_or(0),
             board: flag(from, "board"),
             community: flag(from, "community"),
