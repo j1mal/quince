@@ -764,6 +764,7 @@ mod tests {
             nbt,
             time: 0,
             partial_tick: 0.0,
+            since: 0.0,
             pos: BlockPos::new(0, 0, 0),
             tags: &ItemTags::default(),
             solid,
