@@ -409,6 +409,15 @@ pub fn checkmark(quest: &str, objective: &str, revision: i64, cycle: i64) -> Gam
     to_server("checkmark", &body)
 }
 
+/// Keeps a quest in the list on the screen, or no longer.
+pub fn pin(pack: &str, quest: &str, pinned: bool) -> GamePacket {
+    let mut body = Vec::new();
+    write_utf(&mut body, pack);
+    write_utf(&mut body, quest);
+    body.push(u8::from(pinned));
+    to_server("tracker_edit", &body)
+}
+
 /// Claims a quest's rewards; `choices` is a JSON object, `{}` for none.
 pub fn claim(id: &str, revision: i64, choices: &str) -> GamePacket {
     let mut body = Vec::new();
