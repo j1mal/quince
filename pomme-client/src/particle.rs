@@ -1617,7 +1617,10 @@ impl ParticleStore {
             ServerParticleKind::Crumb(_)
             | ServerParticleKind::FallingDust(_)
             | ServerParticleKind::Marker(_) => self.add_of_state((pos, vel, kind)),
-            ServerParticleKind::ElderGhost => self.ghosts.push(ghost::Ghost::new(pos)),
+            ServerParticleKind::ElderGhost if self.ghosts.len() < ghost::MOST => {
+                self.ghosts.push(ghost::Ghost::new(pos));
+            }
+            ServerParticleKind::ElderGhost => {}
         }
     }
 

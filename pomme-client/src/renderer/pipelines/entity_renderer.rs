@@ -1,5 +1,6 @@
 mod mount_gear;
 mod old_mobs;
+mod sorted;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -4597,6 +4598,7 @@ impl EntityRenderer {
             let mut outline_only = VariantGroups::default();
             // Translucent bodies, drawn after their translucent layers.
             let mut translucent_bodies = Vec::new();
+            let mut ghosts = Vec::new();
             // Wind bodies (a wind charge), drawn with the breeze's wind layers.
             let mut wind_bodies = Vec::new();
             for (vi, v) in vis.iter().enumerate() {
@@ -4626,7 +4628,7 @@ impl EntityRenderer {
                             (vi, [r, g, b, a * SEEN_ALPHA], member.2, member.3),
                         );
                     }
-                    Route::Ghost => translucent_bodies.push((base, texture_set, member)),
+                    Route::Ghost => ghosts.push((vi, base, texture_set)),
                     Route::OutlineOnly => outline_only.add(base, texture_set, member),
                     Route::Skip => {}
                 }
@@ -4671,7 +4673,12 @@ impl EntityRenderer {
             let [armor, armor_glint] = self.collect_armor_draws(&vis, &mut instances);
             let culled = culled.emit(&vis, &mut instances, false);
             let translucent = translucent.emit(&vis, &mut instances, false);
-            let body = body.emit(&vis, &mut instances, false);
+            let mut body = body.emit(&vis, &mut instances, false);
+            let from_anchor = (eye - anchor).as_vec3();
+            for (vi, base, texture_set) in ghosts {
+                let faces = sorted::faces(&vis, vi, base, texture_set, from_anchor, &mut instances);
+                body.extend(faces);
+            }
             let wind = wind.emit(&vis, &mut instances, false);
             let eyes = eyes.emit(&vis, &mut instances, true);
             let swirl = swirl.emit(&vis, &mut instances, self.pack_binding.is_none());
