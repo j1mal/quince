@@ -163,9 +163,7 @@ impl View<'_> {
                         let icon = [x, rect[1], ROW, ROW];
                         if mode == Mode::Fluids {
                             self.fluid(id, icon);
-                        } else if let Some(Picture::Item { stack, scale }) =
-                            chart.resource(id).and_then(|found| found.icon.as_ref())
-                        {
+                        } else if let Some(Picture::Item { stack, scale }) = chart.icon(mode, id) {
                             self.item(stack, *scale, icon);
                         }
                         let words = name(chart, mode, id);

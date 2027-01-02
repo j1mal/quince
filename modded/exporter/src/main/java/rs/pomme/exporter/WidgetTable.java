@@ -425,6 +425,9 @@ final class WidgetTable {
         }
         Class<?> mode = Class.forName("com.gregtechceu.gtceu.api.gui.misc.ProspectorMode");
         Object ores = mode.getField("ORE").get(null);
+        Object bedrock = mode.getField("BEDROCK_ORE").get(null);
+        java.lang.reflect.Constructor<?> found = Class.forName(mode.getName() + "$OreInfo").getConstructors()[0];
+        Map<String, Object> materials = new java.util.HashMap<>();
         Set<String> names = new java.util.LinkedHashSet<>();
         Object manager = Class.forName("com.gregtechceu.gtceu.api.GTCEuAPI").getField("materialManager").get(null);
         Class<?> keys = Class.forName("com.gregtechceu.gtceu.api.data.chemical.material.properties.PropertyKey");
@@ -432,6 +435,7 @@ final class WidgetTable {
         for (Object material : (Iterable<?>) call(manager, "getRegisteredMaterials")) {
             if ((boolean) material.getClass().getMethod("hasProperty", keys).invoke(material, ore)) {
                 names.add("material_" + material);
+                materials.put("material_" + material, material);
             }
         }
         for (net.minecraft.world.level.block.Block block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
@@ -448,6 +452,14 @@ final class WidgetTable {
             JsonElement icon = value(mode.getMethod("getItemIcon", Object.class).invoke(ores, name), 0);
             if (icon != null) {
                 row.add("icon", icon);
+            }
+            // Below the bedrock the same ore has another picture, by the mod's settings.
+            if (materials.containsKey(name)) {
+                Object info = found.newInstance(materials.get(name), 1, 1, 1);
+                JsonElement below = value(mode.getMethod("getItemIcon", Object.class).invoke(bedrock, info), 0);
+                if (below != null) {
+                    row.add("bedrock_icon", below);
+                }
             }
             all.add(name, row);
         }

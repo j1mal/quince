@@ -186,7 +186,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `looks` on a `CycleButtonWidget` is the picture of each value, and `lines` on a `TextBoxWidget` what it says.
   - `by`: the picture and name go by a field of the cover. `{"field": its number, "names": [each value's], "looks": [the
     picture of each, and last the one for none]}`.
-  - A prospector's map has `resources`, `{name: {"name", "color", "icon"}}` of each ore, and `modes`. An ender link's list
+  - A prospector's map has `resources`, `{name: {"name", "color", "icon", "bedrock_icon"}}` of each ore, and `modes`. An ender link's list
     has `clear`, the picture of the button that takes a channel's description away, `slot`, the one behind what is in a
     channel, and `identifier`, what a channel's
     whole name has before its colour.

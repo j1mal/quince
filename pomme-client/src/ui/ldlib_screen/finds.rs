@@ -25,7 +25,8 @@ const MAX_CHANNELS: usize = 1024;
 pub(super) struct Resource {
     pub name: Spans,
     pub color: [f32; 4],
-    pub icon: Option<Picture>,
+    icon: Option<Picture>,
+    bedrock_icon: Option<Picture>,
 }
 
 /// What a prospector's map is from the export.
@@ -49,10 +50,12 @@ impl Chart {
             resources: resources
                 .filter_map(|(id, row)| {
                     let row = row.as_object()?;
+                    let icon = |key: &str| Picture::at(raw, row.get(key)?, 0);
                     let resource = Resource {
                         name: named(row.get("name")?),
                         color: solid(color(row, "color")),
-                        icon: row.get("icon").and_then(|icon| Picture::at(raw, icon, 0)),
+                        icon: icon("icon"),
+                        bedrock_icon: icon("bedrock_icon"),
                     };
                     Some((short(id).to_owned(), resource))
                 })
@@ -72,6 +75,15 @@ impl Chart {
         found
             .filter_map(|(at, id)| fits(id).then_some(at))
             .collect()
+    }
+
+    /// The picture of a find in the list, which isn't a fluid.
+    pub(super) fn icon(&self, mode: Mode, id: &str) -> Option<&Picture> {
+        let found = self.resource(id)?;
+        let below = found.bedrock_icon.as_ref();
+        below
+            .filter(|_| mode == Mode::Bedrock)
+            .or(found.icon.as_ref())
     }
 
     pub(super) fn resource(&self, id: &str) -> Option<&Resource> {
