@@ -55,7 +55,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Using items | Modded bows draw and modded shields block, in the hand and on the arms |
 | Quests | The quest book (Waybound), opened with J or by using the item, shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No quest boards or parties |
 | Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search follows JEI's rules, as in the real client of this pack (`@mod`, `-not`, `a \| b`; tested in code, not seen in game yet), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
-| Recipes | A JEI-like viewer: search, recipes and uses, filling the crafting grid. Filling works at the pack's own crafting table and with any wood (seen in game); lists an older export cut at 64 items are completed from the server's item tags, while their pictures still turn through the first 64. Potions and tags have no names there; no stonecutter recipes |
+| Recipes | JEI's own window (2027-01-02, compared side by side for iron ingots, oak logs and the brewing stand): tabs, frames, arrows, flames, makers at the side, all from a recording, so mods' categories too; tag lists and Chipped's tables scroll. Filling works at the pack's own crafting table and with any wood (seen in game). Missing: mobs in villager and mob recipes, trades narrowed to the one asked for, the buttons for bookmarks and sorting, damage bars on worn tools in anvil recipes. Needs a `recipes.json` recorded since; with an older one the slots have plain frames and no arrows, and lists cut at 64 items are completed from the server's tags |
 | Bosses | Every boss a quest asks for was killed, most with their health lowered by command. Their attacks are animated: Ignis, Frostmaw and Maledictus seen in game, not compared side by side with the real client |
 | Held keys | Vein mining (hold Z) and Carry On (sneak and right-click, empty hands) seen working; carried blocks show in both views, carried animals don't yet (not compared with the real client). Grown trees fall whole |
 | Server settings | The configs a server sends are kept and read by our screens: the anvil's level limit and Easy Magic's reroll button, both seen working |
@@ -273,7 +273,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-Next: the recipe screen with JEI's look (lead).
+Next: a mount in cobwebs, powder snow and slime, then quest boards (claude-2); more mod screens beside the real client (lead).
 
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up. A scripted player got to iron tools without them in one world (2026-12-27).
