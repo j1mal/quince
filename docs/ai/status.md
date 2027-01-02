@@ -205,7 +205,7 @@ Smaller differences still there:
 
 - Vanilla's mobs beside the real client: the drowned lacks its outer layer there (some mod's doing, not traced), the wandering trader has an outline and quest givers have markers, magma cubes keep the newer texture.
   Quark's rare bees and the sparkle of its rare animals are missing, and so are blazes' flames; blazes don't light themselves less as they are hurt.
-- Mods' mobs show what they hold and wear, which needs a new export; 15 kinds seen beside the real client (2027-01-02). Not: left-handed ones,
+- Mods' mobs burn like others (five seen beside the real client, 2027-01-02; the sparks and smoke of Subtle Effects are missing round every mob), and show what they hold and wear, which needs a new export; 15 kinds seen beside the real client (2027-01-02). Not: left-handed ones,
   an arm lifted by a torch, drawn bows and other fighting poses, a loyal zombie's green armour. Young ones in armour weren't looked at.
   Their glowing eyes need the export too: with an older one a black eye picture covers the face. Dragons flap only with a new export.
 - Code-drawn items don't move. A code-drawn shield doesn't change its angle in first person when raised.
