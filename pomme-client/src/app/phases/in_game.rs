@@ -953,7 +953,7 @@ impl GameState {
                 *v.position,
                 v.entity_type,
                 v.look_dir.y_rot_deg(),
-                v.crouched_height().unwrap_or(v.type_size().height),
+                v.lowered_height().unwrap_or(v.type_size().height),
             ),
             (None, Some(v)) => (*v.position, v.kind, 0.0, 0.0),
             _ if vehicle_id == self.player.entity_id => (
@@ -5900,6 +5900,12 @@ pub fn update_game(
                         && !game.tab_list.is_spectator(e))
                     .then(|| crate::entity::living_entity_dimensions(e)),
                     elytra_rot: e.elytra.rot(partial_tick),
+                    swimming: (e.entity_type == EntityKind::Player)
+                        .then(|| {
+                            e.swim
+                                .pose(partial_tick, e.is_visually_swimming, e.is_in_water)
+                        })
+                        .flatten(),
                     fall_flying: e.is_fall_flying.then(|| {
                         // `LivingEntity.getViewYRot` looks along the head.
                         FallFlyingPose::new(
@@ -6101,6 +6107,11 @@ pub fn update_game(
             is_passenger: game.riding_vehicle_id.is_some(),
             is_crouching: game.player.crouching && (!game.dead || game.player.death_time > 0),
             elytra_rot: game.player.elytra.rot(partial_tick),
+            swimming: game.player.swim.pose(
+                partial_tick,
+                game.player.is_visually_swimming(),
+                game.player.in_water,
+            ),
             fall_flying: game.player.fall_flying.then(|| {
                 FallFlyingPose::new(
                     game.player.fall_fly_ticks,

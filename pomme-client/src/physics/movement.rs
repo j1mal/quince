@@ -240,6 +240,8 @@ pub fn tick(
     player
         .elytra
         .tick(player.fall_flying, player.crouching, *player.velocity);
+    let lies = player.is_visually_swimming();
+    player.swim.tick(lies);
 }
 
 /// `Entity.applyEffectsFromBlocks`' `Block.stepOn`, which only a slime block
