@@ -132,7 +132,7 @@ fn animate_tick_with_draw(
 
 /// Each bounded draw is in `0..radius`; preserve vanilla's radius and XYZ
 /// order.
-fn sample_animation_blocks(
+pub(super) fn sample_animation_blocks(
     player_pos: DVec3,
     mut next: impl FnMut(i32) -> i32,
     mut sample: impl FnMut(BlockPos),

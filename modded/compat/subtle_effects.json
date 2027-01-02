@@ -1,4 +1,24 @@
 {
+  "air_particles": [
+    { "particle": "subtle_effects:mushroom_spore", "biomes": ["minecraft:mushroom_fields"], "probability": 0.005, "highest": 40 },
+    { "particle": "subtle_effects:pollen", "biomes": ["minecraft:flower_forest", "minecraft:sunflower_plains"], "probability": 0.0075, "highest": 10 },
+    { "particle": "subtle_effects:sculk_dust", "biomes": ["minecraft:deep_dark"], "probability": 0.0025, "highest": 15 }
+  ],
+  "geysers": [
+    {
+      "number": 1, "dimension": "minecraft:the_nether", "blocks": ["netherrack", "blackstone", "soul_soil"], "chance": 0.0005, "height": 5, "active": 300, "inactive": 500,
+      "sound": { "name": "subtle_effects:environment.geyser.whoosh", "every": 5, "volume": 0.5 },
+      "gives": [
+        { "particles": ["minecraft:flame"], "instead": ["minecraft:soul_sand_valley", "minecraft:soul_fire_flame"], "count": 10, "up": [0.3, 0.35] },
+        { "particles": ["minecraft:large_smoke", "minecraft:smoke", "minecraft:smoke"], "count": 4, "up": [0.2, 0.25] }
+      ]
+    },
+    {
+      "number": 2, "dimension": "minecraft:the_nether", "blocks": ["netherrack", "blackstone", "soul_soil"], "chance": 0.0005, "height": 4, "active": 300, "inactive": 500,
+      "sound": { "name": "subtle_effects:environment.geyser.hiss", "every": 5, "volume": 0.2 },
+      "gives": [{ "particles": ["minecraft:smoke"], "count": 10, "up": [0.2, 0.25] }]
+    }
+  ],
   "particles_faded_near_eyes": {
     "particles": [
       "minecraft:entity_effect",
