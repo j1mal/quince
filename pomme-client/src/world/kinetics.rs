@@ -3,6 +3,7 @@
 //! `modded/compat/<mod>.json` says which models a block adds, where they
 //! point and what turns them. The server sends each machine's speed.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -49,6 +50,8 @@ enum Axis {
     Facing,
     /// `DirectionalAxisKineticBlock`'s, across its `facing`.
     Across,
+    /// `SawBlock`'s: that of a level `facing`, else across it.
+    Saw,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +84,17 @@ enum At {
     OpenEnds,
     /// One to each side off the axis.
     Sides,
+    /// A saw's shaft: half of one at its back, or a whole one across. The
+    /// model is the half.
+    SawHalf,
+    SawWhole,
+    /// A saw's blade, `model` ending in `%s`.
+    Blade,
+    /// `GaugeRenderer`'s faces, and the needles on them.
+    Dials,
+    Needles,
+    /// `DeployerRenderer`'s pole, turned with its shaft.
+    Pole,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq)]
@@ -108,6 +122,61 @@ enum Moves {
     Mixer,
 }
 
+/// `BeltRenderer`'s.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Belt {
+    /// Where its models are.
+    folder: String,
+    pulley: String,
+    /// The texture that takes the place of another on a belt that moves.
+    scrolling: HashMap<String, String>,
+}
+
+/// The pieces of a belt, by `getBeltPartial`.
+const BELT_PIECES: [&str; 9] = [
+    "start",
+    "middle",
+    "end",
+    "start_bottom",
+    "middle_bottom",
+    "end_bottom",
+    "diagonal_start",
+    "diagonal_middle",
+    "diagonal_end",
+];
+const BLADES: [&str; 6] = [
+    "horizontal_active",
+    "horizontal_inactive",
+    "horizontal_reversed",
+    "vertical_active",
+    "vertical_inactive",
+    "vertical_reversed",
+];
+
+static BELTS: LazyLock<HashMap<String, Belt>> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct File {
+        #[serde(default)]
+        belts: HashMap<String, Belt>,
+    }
+    if pomme_modpack::active().is_none() && !cfg!(test) {
+        return HashMap::new();
+    }
+    crate::compat::FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.belts)
+        .collect()
+});
+
+/// The textures of belts that move, for the blocks' atlas.
+pub fn atlas_sprites<'a>() -> impl Iterator<Item = &'a str> {
+    BELTS
+        .values()
+        .flat_map(|belt| belt.scrolling.values().map(String::as_str))
+}
+
 static MACHINES: LazyLock<HashMap<String, Machine>> = LazyLock::new(|| {
     #[derive(Deserialize)]
     struct File {
@@ -126,14 +195,20 @@ static MACHINES: LazyLock<HashMap<String, Machine>> = LazyLock::new(|| {
 
 /// The models that no block has, for them to be baked.
 pub fn models() -> impl Iterator<Item = String> {
-    MACHINES
-        .values()
-        .flat_map(|machine| &machine.parts)
-        .map(|part| part.model.clone())
+    let parts = MACHINES.values().flat_map(|machine| &machine.parts);
+    let parts = parts.flat_map(|part| match part.model.contains("%s") {
+        true => BLADES.map(|blade| part.model.replace("%s", blade)).to_vec(),
+        false => vec![part.model.clone()],
+    });
+    let belts = BELTS.values().flat_map(|belt| {
+        let pieces = BELT_PIECES.map(|piece| format!("{}{piece}", belt.folder));
+        pieces.into_iter().chain([belt.pulley.clone()])
+    });
+    parts.chain(belts)
 }
 
 pub fn is_machine(block: &str) -> bool {
-    MACHINES.contains_key(block)
+    MACHINES.contains_key(block) || BELTS.contains_key(block)
 }
 
 /// Takes the mesh of a block that turns as a whole out of the chunks.
@@ -166,7 +241,8 @@ fn axis_of(axis: Axis, properties: &PropMap) -> Option<IVec3> {
             _ => IVec3::Z,
         },
         Axis::Facing => facing()?,
-        Axis::Across => {
+        Axis::Saw if facing()? != IVec3::Y => facing()?,
+        Axis::Across | Axis::Saw => {
             let first = properties.get("axis_along_first") == Some("true");
             match (facing()?, first) {
                 (IVec3::X, true) => IVec3::Y,
@@ -352,7 +428,7 @@ fn nearest(to: glam::DVec3) -> Option<IVec3> {
 }
 
 /// The models on a machine now, each with its place in the block.
-fn posed(block: &BlockStateData, driven: &Driven) -> Vec<(&'static str, Mat4)> {
+fn posed(block: &BlockStateData, driven: &Driven) -> Vec<(Cow<'static, str>, Mat4)> {
     let Some(machine) = MACHINES.get(block.id()) else {
         return Vec::new();
     };
@@ -373,7 +449,7 @@ fn posed(block: &BlockStateData, driven: &Driven) -> Vec<(&'static str, Mat4)> {
                 * Mat4::from_axis_angle(about.as_vec3(), angle.to_radians())
                 * pointing(to, upright)
                 * Mat4::from_translation(Vec3::splat(-0.5));
-            all.push((part.model.as_str(), pose));
+            all.push((Cow::Borrowed(part.model.as_str()), pose));
         };
         let angle = |to| driven.angle(part.turn, axis, to);
         let open = |name| properties.get(name) != Some("false");
@@ -404,8 +480,139 @@ fn posed(block: &BlockStateData, driven: &Driven) -> Vec<(&'static str, Mat4)> {
                     }
                 }
             }
+            (At::SawHalf, Some(to)) if to.y == 0 => add(-to, false, axis, angle(-to)),
+            (At::SawWhole, Some(to)) if to.y != 0 => add(axis, true, axis, angle(axis)),
+            (At::SawHalf | At::SawWhole, _) => {}
+            (At::Blade, Some(to)) => {
+                let level = if to.y == 0 { "horizontal" } else { "vertical" };
+                let way = match driven.speed {
+                    speed if speed > 0.0 => "active",
+                    speed if speed < 0.0 => "reversed",
+                    _ => "inactive",
+                };
+                let first = properties.get("axis_along_first") == Some("true");
+                let yaw = if to.y != 0 && first { 90.0f32 } else { 0.0 };
+                let pose = centred(Mat4::from_rotation_y(yaw.to_radians()) * pointing(to, false));
+                let model = part.model.replace("%s", &format!("{level}_{way}"));
+                all.push((Cow::Owned(model), pose));
+            }
+            (At::Dials, Some(facing)) => {
+                let faces = dials(facing, axis).map(dial);
+                all.extend(faces.map(|pose| (Cow::Borrowed(part.model.as_str()), pose)));
+            }
+            (At::Needles, Some(facing)) => {
+                let value = driven.nbt.float("Value").filter(|value| value.is_finite());
+                let value = value.unwrap_or(0.0).clamp(0.0, 1.125);
+                let pivot = Vec3::new(0.0, 5.75 / 16.0, 5.75 / 16.0);
+                let turn = Mat4::from_translation(pivot)
+                    * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2 * value)
+                    * Mat4::from_translation(-pivot);
+                let faces = dials(facing, axis).map(|to| dial(to) * turn);
+                all.extend(faces.map(|pose| (Cow::Borrowed(part.model.as_str()), pose)));
+            }
+            (At::Pole, Some(to)) => {
+                let first = properties.get("axis_along_first") == Some("true");
+                let roll = if first ^ (to.z != 0) { 90.0f32 } else { 0.0 };
+                let pose = centred(pointing(to, false) * Mat4::from_rotation_z(roll.to_radians()));
+                all.push((Cow::Borrowed(part.model.as_str()), pose));
+            }
             (_, None) => {}
         }
+    }
+    all
+}
+
+/// `turn` about the middle of a block.
+fn centred(turn: Mat4) -> Mat4 {
+    Mat4::from_translation(Vec3::splat(0.5)) * turn * Mat4::from_translation(Vec3::splat(-0.5))
+}
+
+/// `GaugeBlock.shouldRenderHeadOnFace`, but for what its neighbours hide.
+fn dials(facing: IVec3, axis: IVec3) -> impl Iterator<Item = IVec3> {
+    let sides = [IVec3::NEG_Z, IVec3::Z, IVec3::NEG_X, IVec3::X];
+    sides
+        .into_iter()
+        .filter(move |&to| to != -facing && to.abs() != axis && (axis != IVec3::Y || to == facing))
+}
+
+/// `GaugeRenderer.rotateBufferTowards`, for a model that faces east.
+fn dial(to: IVec3) -> Mat4 {
+    let east = Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    centred(pointing(to, false) * east)
+}
+
+/// One piece of a belt: its model, its place, and how far its texture has
+/// moved, as a part of the one that takes its place.
+type Piece = (String, Mat4, Option<f32>);
+
+/// `BeltRenderer.renderSafe`.
+// TODO: dyed belts, and the items on them.
+fn belt(belt: &Belt, block: &BlockStateData, driven: &Driven) -> Vec<Piece> {
+    let property = |name| block.properties().get(name);
+    let Some(facing) = property("facing").and_then(direction) else {
+        return Vec::new();
+    };
+    let slope = property("slope").unwrap_or("horizontal");
+    let (down, up, side) = (slope == "downward", slope == "upward", slope == "sideways");
+    let diagonal = down || up;
+    let positive = facing.element_sum() > 0;
+    let along_x = facing.x != 0;
+    let yaw = [(up, 180.0f32), (side, 270.0)];
+    let yaw: f32 = yaw
+        .into_iter()
+        .filter(|(is, _)| *is)
+        .map(|(_, by)| by)
+        .sum();
+    let quarter = |is: bool| if is { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+    let pose = centred(
+        Mat4::from_rotation_y(yaw.to_radians())
+            * pointing(facing, false)
+            * Mat4::from_rotation_z(quarter(side))
+            * Mat4::from_rotation_x(quarter(!diagonal && slope != "horizontal")),
+    );
+    let swapped = down || (slope == "vertical" && positive);
+    let part = property("part").unwrap_or("middle");
+    let piece = match (part, swapped) {
+        ("start", false) | ("end", true) => "start",
+        ("end", false) | ("start", true) => "end",
+        _ => "middle",
+    };
+    let back = match (diagonal, side) {
+        (true, _) => down ^ along_x,
+        (_, true) => !positive,
+        _ => along_x,
+    };
+    let speed = if back == positive {
+        -driven.speed
+    } else {
+        driven.speed
+    };
+    let scrolled = |bottom: f64| {
+        let far = f64::from(speed) * driven.time / 504.0 + bottom;
+        let share = if diagonal { 0.375 } else { 0.5 };
+        (speed != 0.0).then_some((far - far.floor()) as f32 * share)
+    };
+    let model = |name: &str| format!("{}{name}", belt.folder);
+    let mut all = match diagonal {
+        true => vec![(model(&format!("diagonal_{piece}")), pose, scrolled(0.5))],
+        false => vec![
+            (model(&format!("{piece}_bottom")), pose, scrolled(0.5)),
+            (model(piece), pose, scrolled(0.0)),
+        ],
+    };
+    if part != "middle" {
+        // Clockwise of where it leads.
+        let to = match side {
+            true => IVec3::Y,
+            false => IVec3::new(-facing.z, 0, facing.x),
+        };
+        let angle = driven.angle(Turn::Speed, to.abs(), to).to_radians();
+        let turn = Mat4::from_axis_angle(to.abs().as_vec3(), angle);
+        all.push((
+            belt.pulley.clone(),
+            centred(turn * pointing(to, true)),
+            None,
+        ));
     }
     all
 }
@@ -421,22 +628,39 @@ pub fn push(
     (origin, light): (Vec3, LightLevels),
 ) {
     let light = light.lane();
-    for (model, pose) in posed(block, &Driven::new(block, pos, nbt, now)) {
-        let Some(model) = assets.get_loose_model(model) else {
+    let driven = Driven::new(block, pos, nbt, now);
+    let of = BELTS.get(block.id());
+    let pieces = match of {
+        Some(of) => belt(of, block, &driven),
+        None => posed(block, &driven)
+            .into_iter()
+            .map(|(model, pose)| (model.into_owned(), pose, None))
+            .collect(),
+    };
+    for (model, pose, scrolled) in pieces {
+        let Some(model) = assets.get_loose_model(&model) else {
             continue;
         };
         quads.extend(model.quads.iter().map(|quad| {
             let corners = quad.positions.map(|at| pose.transform_point3(at.into()));
             let shade = shade(quad, &corners);
             let region = atlas.region(quad.texture);
+            // `SuperByteBuffer.shiftUVScrolling` keeps the texels' size: the
+            // texture that takes the place of this one is a longer one.
+            let moving = scrolled.and_then(|by| {
+                let name = of?.scrolling.get(quad.texture.name())?;
+                let to = atlas.get_region(name);
+                Some((to.u_min, to.v_min + by * (to.v_max - to.v_min)))
+            });
+            let (u, v) = moving.unwrap_or((region.u_min, region.v_min));
             CustomQuad {
                 texture: CustomTexture::BlockAtlas,
                 render: CustomRender::Cutout,
                 corners: [0, 1, 2, 3].map(|i| CustomVertex {
                     position: (origin + corners[i]).into(),
                     uv: [
-                        region.u_min + (region.u_max - region.u_min) * quad.uvs[i][0],
-                        region.v_min + (region.v_max - region.v_min) * quad.uvs[i][1],
+                        u + (region.u_max - region.u_min) * quad.uvs[i][0],
+                        v + (region.v_max - region.v_min) * quad.uvs[i][1],
                     ],
                     color: [shade, shade, shade, 255],
                     // The shade is in the colour.
@@ -533,6 +757,31 @@ mod tests {
         assert_eq!(at(130), 19.0 / 16.0);
         assert_eq!((at(240), at(900)), (0.0, 0.0));
         assert_eq!(driven(&NbtCompound::new(), None).lowered(Moves::Press), 0.0);
+    }
+
+    #[test]
+    fn a_gauge_has_its_dials_on_the_free_sides() {
+        let on = |facing, axis| dials(facing, axis).collect::<Vec<_>>();
+        assert_eq!(on(IVec3::Y, IVec3::X), [IVec3::NEG_Z, IVec3::Z]);
+        assert_eq!(on(IVec3::X, IVec3::Y), [IVec3::X]);
+        for to in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+            let faces = dial(to).transform_vector3(Vec3::X);
+            assert!((faces - to.as_vec3()).length() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn belts_and_blades_are_among_the_models() {
+        let all: Vec<_> = models().collect();
+        for name in [
+            "belt/diagonal_end",
+            "belt_pulley",
+            "mechanical_saw/blade_vertical_reversed",
+        ] {
+            assert!(all.contains(&format!("create:block/{name}")), "{name}");
+        }
+        assert_eq!(atlas_sprites().count(), 3);
+        assert!(is_machine("create:belt"));
     }
 
     #[test]

@@ -32,8 +32,20 @@
     "create:mechanical_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top", "at": "upright", "turn": "not"}]},
     "create:clockwork_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top", "at": "upright", "turn": "not"}]},
     "create:windmill_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top_wooden", "at": "upright", "turn": "not"}]},
-    "create:speedometer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}]},
-    "create:stressometer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}]},
-    "create:deployer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}]}
+    "create:speedometer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/gauge/speedometer/head", "at": "dials"}, {"model": "create:block/gauge/dial", "at": "needles"}]},
+    "create:stressometer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/gauge/stressometer/head", "at": "dials"}, {"model": "create:block/gauge/dial", "at": "needles"}]},
+    "create:deployer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/deployer/pole", "at": "pole"}, {"model": "create:block/deployer/hand_pointing", "at": "front", "turn": "not"}]},
+    "create:mechanical_saw": {"axis": "saw", "parts": [{"model": "create:block/shaft_half", "at": "saw_half"}, {"model": "create:block/shaft", "at": "saw_whole"}, {"model": "create:block/mechanical_saw/blade_%s", "at": "blade"}]}
+  },
+  "belts": {
+    "create:belt": {
+      "folder": "create:block/belt/",
+      "pulley": "create:block/belt_pulley",
+      "scrolling": {
+        "create:block/belt": "create:block/belt_scroll",
+        "create:block/belt_offset": "create:block/belt_scroll",
+        "create:block/belt_diagonal": "create:block/belt_diagonal_scroll"
+      }
+    }
   }
 }
