@@ -73,7 +73,7 @@ impl Mark {
             Kind::Other | Kind::Item | Kind::Living => REACH,
         };
         let below = eye - at.y;
-        if !(below.abs() < reach) {
+        if below.is_nan() || below.abs() >= reach {
             return None;
         }
         let (left, far) = (reach - below, reach * 0.75);
