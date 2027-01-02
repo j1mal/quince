@@ -213,7 +213,7 @@ fn with_tag(stack: &ItemStackData, tag: &str) -> Option<Box<ItemStackData>> {
     let nbt = crate::ui::snbt::read(tag)?;
     // As a file has it: its kind, no name, and what is in it.
     let mut bytes = vec![10, 0, 0];
-    simdnbt::owned::NbtTag::Compound(nbt).write(&mut bytes);
+    nbt.write(&mut bytes);
     let name = old_name(stack.kind.to_str());
     let whole = crate::net::translate::tagged_stack(stack.kind, &name, &bytes)?;
     Some(Box::new(ItemStackData {
@@ -541,6 +541,16 @@ mod tests {
         let option = option.unwrap();
         let (stack, tag) = option.item().unwrap();
         assert_eq!((stack.count, tag), (3, Some("{a:")));
+    }
+
+    #[test]
+    fn a_worn_tool_keeps_its_damage() {
+        let worn = RawIngredient::Tagged("minecraft:wooden_sword".into(), 1, "{Damage:44}".into());
+        let option = ingredient(worn).unwrap();
+        let (stack, tag) = option.item().unwrap();
+        let own = stack.component::<pomme_item::components::CustomData>();
+        let own = own.and_then(|data| data.nbt.compound()).unwrap();
+        assert_eq!((own.int("Damage"), tag), (Some(44), None));
     }
 
     #[test]
