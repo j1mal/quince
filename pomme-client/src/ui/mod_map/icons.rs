@@ -11,7 +11,8 @@ use super::{BLACK, rect};
 use crate::player::inventory::item_resource_name;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
 use crate::resources::ResourceId;
-use crate::ui::common::{FONT_SIZE, WHITE, push_item_glyph};
+use crate::ui::common::{FONT_SIZE, TextWidthFn, WHITE, push_item_glyph};
+use crate::ui::text::{TextSpan, legacy_format_spans};
 
 /// The sheet's image.
 const SHEET: &str = "pommeexport:textures/radar.png";
@@ -161,29 +162,41 @@ impl Mark {
                     tint,
                 });
                 if let Some(name) = name {
-                    push_name(elements, (x, rim_y + rim), brush, name);
+                    let pixel = (brush.unit * 0.5).round().max(1.0);
+                    push_label(elements, (x, rim_y + rim), pixel, brush.width, name);
                 }
             }
         }
     }
 }
 
-/// A player's name on its strip, under their head.
-fn push_name(elements: &mut Vec<MenuElement>, (x, y): (f32, f32), brush: &Brush, name: &str) {
-    let pixel = (brush.unit * 0.5).round().max(1.0);
-    let width = (brush.width)(name, FONT_SIZE * pixel);
-    let left = (x - width / 2.0).round();
+/// A line of text on its strip, whose top is at `y`, as Xaero's labels are.
+pub(super) fn push_label(
+    elements: &mut Vec<MenuElement>,
+    (x, y): (f32, f32),
+    pixel: f32,
+    width: TextWidthFn<'_>,
+    text: &str,
+) {
+    let spans = legacy_format_spans(&[TextSpan::new(text.to_owned(), WHITE)], true);
+    let scale = FONT_SIZE * pixel;
+    let wide: f32 = spans.iter().map(|span| width(&span.text, scale)).sum();
+    let mut left = (x - wide / 2.0).round();
     elements.push(rect(
-        [left - pixel * 2.0, y, width + pixel * 3.0, pixel * 10.0],
+        [left - pixel * 2.0, y, wide + pixel * 3.0, pixel * 9.0],
         [0.0, 0.0, 0.0, 0.353],
     ));
-    elements.push(MenuElement::TextFlat {
-        x: left,
-        y: y + pixel,
-        text: name.to_owned(),
-        scale: FONT_SIZE * pixel,
-        color: WHITE,
-    });
+    for span in spans {
+        let wide = width(&span.text, scale);
+        elements.push(MenuElement::TextFlat {
+            x: left,
+            y: y + pixel,
+            text: span.text,
+            scale,
+            color: span.color,
+        });
+        left += wide;
+    }
 }
 
 /// Xaero's round dot, yellow for a mob without a picture.

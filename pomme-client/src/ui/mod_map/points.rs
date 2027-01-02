@@ -8,11 +8,11 @@ use glam::{DVec3, IVec3};
 use serde::{Deserialize, Serialize};
 use winit::keyboard::KeyCode;
 
-use super::{BLACK, rect, text};
+use super::icons::{Brush, push_label};
+use super::{BLACK, rect};
 use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::ui::common::{FONT_SIZE, WHITE};
 use crate::ui::mod_screens::{Frame, GRAY, YELLOW};
-use crate::ui::text::TextSpan;
 use crate::ui::text_edit::{TextFieldState, TextInputEvent};
 use crate::world::waypoints::{WaypointCamera, project_point_to_screen};
 
@@ -21,6 +21,12 @@ const MAX_NAME: usize = 32;
 const MAX_POINTS: usize = 1000;
 /// How near a death counts as reached.
 const REACHED: f64 = 4.0;
+/// Up to here a mark in the world says its name, in blocks.
+const NEAR: f64 = 20.0;
+/// How far to the side a mark may be to be the one looked at, in degrees.
+const LOOKED_AT: f32 = 10.0;
+/// How solid marks on a map are.
+const ON_MAP: f32 = 0.8;
 /// Chat's colours that show up on a map.
 const COLORS: [[f32; 3]; 10] = [
     [1.0, 0.33, 0.33],
@@ -56,13 +62,13 @@ pub struct Point {
 }
 
 impl Point {
-    fn rgb(&self) -> [f32; 4] {
+    fn color(&self, opacity: f32) -> [f32; 4] {
         let [r, g, b] = if self.death {
             [0.0; 3]
         } else {
             COLORS[self.color % COLORS.len()]
         };
-        [r, g, b, 0.8]
+        [r, g, b, opacity]
     }
 
     fn letter(&self) -> String {
@@ -179,44 +185,65 @@ impl Points {
     pub fn draw_on_map(
         &self,
         elements: &mut Vec<MenuElement>,
-        unit: f32,
+        brush: &Brush,
         place: impl Fn(DVec3) -> Option<(f32, f32)>,
     ) {
         for point in self.shown() {
             if let Some(at) = place(point.middle()) {
-                push_mark(elements, at, unit, point);
+                push_mark(elements, at, brush, point, ON_MAP);
             }
         }
     }
 
-    /// In the world, over what lies between; the name of the one looked at.
+    /// In the world, over what lies between: each stands on its place. Those
+    /// near say their name, as does a death; of the others the one looked at
+    /// says it, and how far it is.
     pub fn draw_in_world(
         &self,
         elements: &mut Vec<MenuElement>,
         (sw, sh): (f32, f32),
-        unit: f32,
+        brush: &Brush,
         camera: &WaypointCamera,
+        feet: DVec3,
     ) {
-        for point in self.shown() {
+        let (unit, width) = (brush.unit, brush.width);
+        let on_screen = |point: &Point| {
             let middle = point.middle();
             let on_screen = project_point_to_screen(camera, middle);
             let ahead = (middle - camera.position).as_vec3().extend(1.0);
             if (camera.view_rot_proj * ahead).w <= 0.0 || !on_screen.is_finite() {
-                continue;
+                return None;
             }
-            let at = (
+            let (x, y) = (
                 (on_screen.x + 1.0) / 2.0 * sw,
                 (1.0 - on_screen.y) / 2.0 * sh,
             );
-            if !(0.0..sw).contains(&at.0) || !(0.0..sh).contains(&at.1) {
-                continue;
+            ((0.0..sw).contains(&x) && (0.0..sh).contains(&y)).then_some((x, y))
+        };
+        let marks: Vec<_> = (self.shown())
+            .filter_map(|point| Some((point, on_screen(point)?)))
+            .collect();
+        let across = |(x, _): (f32, f32)| (x - sw / 2.0).abs();
+        let reach =
+            sh / 2.0 * LOOKED_AT.to_radians().tan() / (camera.fov_y_deg / 2.0).to_radians().tan();
+        let looked_at = (marks.iter().enumerate())
+            .filter(|(_, (_, at))| across(*at) < reach)
+            .min_by(|(_, (_, a)), (_, (_, b))| across(*a).total_cmp(&across(*b)))
+            .map(|(index, _)| index);
+        let small = (unit / 2.0).floor().max(1.0);
+        for (index, (point, (x, y))) in marks.into_iter().enumerate() {
+            let looked_at = looked_at == Some(index);
+            let opacity = if looked_at { 0.627 } else { 0.418 };
+            push_mark(elements, (x, y - unit * 4.5), brush, point, opacity);
+            let far = (point.middle() - DVec3::Y).distance(feet);
+            let says_far = looked_at && far > NEAR;
+            let mut top = y.round() + 2.0;
+            if says_far || far <= NEAR || point.death {
+                push_label(elements, (x, top), small, width, &point.name);
+                top += small * 9.0 + 2.0;
             }
-            push_mark(elements, at, unit, point);
-            if (at.0 - sw / 2.0).abs() < sw * 0.06 {
-                let far = middle.distance(camera.position);
-                let below = at.1 + unit * 7.0;
-                elements.push(text(at.0, below, distance(far), unit));
-                elements.push(text(at.0, below + unit * 9.0, point.name.clone(), unit));
+            if says_far {
+                push_label(elements, (x, top), unit, width, &distance(far));
             }
         }
     }
@@ -247,10 +274,9 @@ impl Points {
         for (row, &i) in order.iter().skip(*page * rows).take(rows).enumerate() {
             let point = self.here()[i].clone();
             let y = 28.0 + row as f32 * ROW;
-            let [r, g, b, _] = point.rgb();
             frame.panel(
                 [x, y + 3.0, 14.0, 14.0],
-                [r, g, b, 1.0],
+                point.color(1.0),
                 [0.0, 0.0, 0.0, 1.0],
             );
             let color = if point.hidden { GRAY } else { WHITE };
@@ -372,12 +398,19 @@ fn distance(blocks: f64) -> String {
     }
 }
 
-fn push_mark(elements: &mut Vec<MenuElement>, (x, y): (f32, f32), unit: f32, point: &Point) {
+fn push_mark(
+    elements: &mut Vec<MenuElement>,
+    (x, y): (f32, f32),
+    brush: &Brush,
+    point: &Point,
+    opacity: f32,
+) {
+    let (unit, width) = (brush.unit, brush.width);
     let [x, y] = [x, y].map(f32::round);
     let half = unit * 4.5;
     elements.push(rect(
         [x - half, y - half, half * 2.0, half * 2.0],
-        point.rgb(),
+        point.color(opacity),
     ));
     if point.death {
         for (row, bits) in SKULL.into_iter().enumerate() {
@@ -389,12 +422,13 @@ fn push_mark(elements: &mut Vec<MenuElement>, (x, y): (f32, f32), unit: f32, poi
         }
         return;
     }
-    elements.push(MenuElement::TextSpans {
-        x: x + unit * 0.5,
+    let (letter, scale) = (point.letter(), FONT_SIZE * unit);
+    elements.push(MenuElement::TextFlat {
+        x: (x - (width(&letter, scale) - unit) / 2.0).round(),
         y: y - unit * 3.5,
-        spans: vec![TextSpan::new(point.letter(), WHITE)],
-        scale: FONT_SIZE * unit,
-        centered: true,
+        text: letter,
+        scale,
+        color: WHITE,
     });
 }
 

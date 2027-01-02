@@ -427,8 +427,13 @@ impl Map {
         let pixel = f64::from(unit) / 2.0;
         let (zoom, wide) = (f64::from(texel) / pixel, f64::from(side) / pixel);
         self.points.quests = self.quests.on_minimap(shown.at, zoom, wide);
+        let brush = Brush {
+            unit,
+            cave: self.in_cave,
+            width: hud.width,
+        };
         self.points
-            .draw_in_world(elements, hud.screen, unit, hud.camera);
+            .draw_in_world(elements, hud.screen, &brush, hud.camera, shown.at);
         let frame = unit * 3.0;
         let x = hud.screen.0 - side - frame - unit * 4.0;
         let y = frame + unit * 5.0 + hud.top;
@@ -450,11 +455,6 @@ impl Map {
         );
         let middle = (x + side / 2.0, y + side / 2.0);
         let reach = side / 2.0;
-        let brush = Brush {
-            unit,
-            cave: self.in_cave,
-            width: hud.width,
-        };
         elements.push(MenuElement::ScissorPush {
             x,
             y,
@@ -469,9 +469,9 @@ impl Map {
             }
         }
         elements.push(MenuElement::ScissorPop);
-        // Those too far for it wait at its edge.
-        let edge = side / 2.0 - unit * 5.0;
-        self.points.draw_on_map(elements, unit, |at| {
+        // Those too far for it wait on its frame.
+        let edge = side / 2.0 + unit;
+        self.points.draw_on_map(elements, &brush, |at| {
             let dx = (at.x - shown.at.x) as f32 * texel;
             let dz = (at.z - shown.at.z) as f32 * texel;
             let over = (dx.abs().max(dz.abs()) / edge).max(1.0);

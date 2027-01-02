@@ -130,19 +130,6 @@ impl Advancements {
         }
         let mut added: Vec<&(String, Arc<AdvancementData>)> = update.added.iter().collect();
         as_java_goes(&mut added, |(id, _)| id_hash(id));
-        tracing::info!(
-            "ADV reset {} added {} roots {:?}",
-            update.reset,
-            added.len(),
-            added
-                .iter()
-                .filter(|(_, d)| d.parent.is_none())
-                .map(|(i, d)| (
-                    i.as_str(),
-                    d.display.as_ref().and_then(|d| d.background.clone())
-                ))
-                .collect::<Vec<_>>()
-        );
         for (id, data) in added {
             let entry = Entry {
                 data: data.clone(),

@@ -200,12 +200,14 @@ fn push_entity(
     // each tick.
     let flames = |out: &mut NonLivingRenders| {
         if super::flame::displays_fire(e.kind, e.is_on_fire()) {
-            frame.flames.push(
-                &mut out.quads,
-                relative,
-                EntityDimensions::of(e.kind),
-                light(),
-            );
+            let size = match e.recording {
+                Some(recording) => {
+                    let (width, height) = recording.size(e.look);
+                    EntityDimensions::scalable(width * e.grown(), height * e.grown())
+                }
+                None => EntityDimensions::of(e.kind),
+            };
+            frame.flames.push(&mut out.quads, relative, size, light());
         }
     };
     // TODO: a glowing painting's, orb's or dragon fireball's outline; the
