@@ -18,8 +18,8 @@ use crate::ui::container::{ContainerInput, Panel, panel_at};
 use crate::ui::recipe_book::RecipeBookScreenSpec;
 use crate::ui::recorded_screen::links::{self, Leads, State as Links};
 use crate::ui::recorded_screen::{
-    ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, Station, UpgradePanel,
-    sorting, stock,
+    Below, ChoiceTools, Fact, OfferList, Place, RecordedScreen, SlotEyes, State, Station,
+    UpgradePanel, sorting, stock,
 };
 
 /// How far from the player a menu's block may be.
@@ -116,12 +116,24 @@ pub fn follow(game: &mut GameState, selected: u8) {
     }
     let mut place = Place {
         held: held.then(|| held_tag(&game.player, selected)).flatten(),
+        slots,
+        tags: Some(game.block_registry.tags()),
         ..Place::default()
     };
     if let Some(at) = state.block {
         let block = game.chunk_store.get_block_state(at.x, at.y, at.z);
         let block = game.block_registry.block_state_data(block);
         place.properties = block.properties().entries().collect();
+        let below = [1, 2].map(|down| {
+            let state = game.chunk_store.get_block_state(at.x, at.y - down, at.z);
+            let block = game.block_registry.block_state_data(state);
+            let lit = block.properties().get("lit");
+            Below {
+                name: block.id(),
+                lit: lit.map(|lit| lit == "true"),
+            }
+        });
+        place.below = below.into();
         let entity = game.chunk_store.block_entities.get(&at);
         place.tag = entity.map(|entity| &entity.nbt);
     }

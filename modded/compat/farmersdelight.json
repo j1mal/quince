@@ -1,4 +1,22 @@
 {
+  "recorded_screens": {
+    "farmersdelight:cooking_pot": {
+      "signs": [
+        {
+          "image": {
+            "texture": "farmersdelight:textures/gui/cooking_pot.png",
+            "rect": [47, 55, 17, 15], "uv": [0.6875, 0, 0.75390625, 0.05859375]
+          },
+          "fact": "heat.farmersdelight:heat_sources+farmersdelight:heat_conductors",
+          "shown": ["true"],
+          "tips": {
+            "true": "container.farmersdelight.cooking_pot.heated",
+            "false": "container.farmersdelight.cooking_pot.not_heated"
+          }
+        }
+      ]
+    }
+  },
   "sign_kinds": { "wood": "canvas", "ink": 0.6, "down": 1 },
   "shown_items": [
     {

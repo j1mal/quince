@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::{Row, RowBar, Text};
+use super::{Row, RowBar, Text, signs};
 use crate::compat::FILES;
 use crate::ui::common;
 use crate::ui::text::TextSpan;
@@ -44,6 +44,13 @@ struct Amended {
     /// What is different of its window outside creative mode, in which it was
     /// recorded.
     survival: Option<Window>,
+    /// Pictures that come and go, each in the place of a recorded one if
+    /// there is any.
+    #[serde(default)]
+    signs: Vec<signs::Row>,
+    /// Colours the recording lost, by the text.
+    #[serde(default)]
+    colors: HashMap<String, i32>,
     /// Bars to add, written as in a recording.
     #[serde(default)]
     bars: Vec<RowBar>,
@@ -140,7 +147,8 @@ impl Amended {
             row.ghosts_from = self.ghosts_from;
         }
         row.slots.truncate(self.slots.unwrap_or(usize::MAX));
-        let kept = |rect: &[f32; 4]| !self.without.contains(rect);
+        let sign = |rect: &[f32; 4]| self.signs.iter().any(|sign| sign.rect() == *rect);
+        let kept = |rect: &[f32; 4]| !self.without.contains(rect) && !sign(rect);
         row.images.retain(|image| kept(&image.rect));
         row.buttons.retain(|button| kept(&button.rect));
         if let Some(title) = &self.title {
@@ -152,7 +160,11 @@ impl Amended {
             row.when.clear();
         }
         row.bars.extend(self.bars.iter().cloned());
+        row.signs.clone_from(&self.signs);
         for text in &mut row.texts {
+            if let Some(&color) = self.colors.get(&text.text) {
+                text.color = color;
+            }
             let name = self.names.iter().find(|name| name.y == text.y);
             if let Some(name) = name.filter(|_| text.text != row.title) {
                 text.fact = Some(name.fact.clone());

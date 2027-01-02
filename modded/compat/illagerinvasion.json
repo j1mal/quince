@@ -1,0 +1,23 @@
+{
+  "recorded_screens": {
+    "illagerinvasion:imbuing": {
+      "signs": [
+        {
+          "image": {
+            "texture": "illagerinvasion:textures/gui/container/imbuing_table.png",
+            "rect": [74, 32, 28, 21], "uv": [0.6875, 0, 0.796875, 0.08203125]
+          },
+          "fact": "number.0",
+          "shown": ["1", "2", "3", "4", "5"],
+          "tips": {
+            "1": "container.imbue.tooManyEnchantments",
+            "2": "container.imbue.notAtMaxLevel",
+            "3": "container.imbue.atWrongLevel",
+            "4": "container.imbue.invalidEnchantment",
+            "5": "container.imbue.invalidItem"
+          }
+        }
+      ]
+    }
+  }
+}
