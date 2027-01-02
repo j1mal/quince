@@ -167,6 +167,8 @@ pub enum NetworkEvent {
     ItemTags(crate::recipe::ItemTags),
     /// The painting variants `#minecraft:placeable` lists, by registry id.
     PlaceablePaintings(Vec<i32>),
+    /// The biomes of each biome tag.
+    BiomeTags(std::collections::HashMap<String, Vec<u32>>),
     BlockTags {
         tags: Vec<(String, Vec<i32>)>,
     },

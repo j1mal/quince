@@ -1,9 +1,11 @@
 pub mod biome;
+mod cave;
 mod decoder;
 pub mod elytra_wind;
 pub mod embedded_openal;
 pub mod jukebox;
 pub mod minecart;
+pub mod music_choice;
 mod openal;
 mod sounds;
 
@@ -257,6 +259,8 @@ pub struct AudioEngine {
     /// drives every decrement, so this is never cleared directly.
     entity_sound_targets: HashMap<i32, u32>,
     music_id: Option<u64>,
+    /// The volume and pitch of the music's own file.
+    music_entry: (f32, f32),
     menu_music_active: bool,
     next_song_delay_ticks: i32,
     music_tick_accumulator: f32,
@@ -341,6 +345,7 @@ impl AudioEngine {
             next_id: AtomicU64::new(1),
             entity_sound_targets: HashMap::new(),
             music_id: None,
+            music_entry: (1.0, 1.0),
             menu_music_active: false,
             next_song_delay_ticks: MENU_MUSIC_STARTING_DELAY_TICKS,
             music_tick_accumulator: 0.0,
@@ -774,7 +779,7 @@ impl AudioEngine {
     }
 
     fn play_menu_track(&mut self) {
-        if self.play_music(MENU_MUSIC_EVENT) {
+        if self.play_music(music_choice::menu_event(self, MENU_MUSIC_EVENT)) {
             self.next_song_delay_ticks = i32::MAX;
         } else {
             self.next_song_delay_ticks = MENU_MUSIC_MIN_DELAY_TICKS;
@@ -818,7 +823,20 @@ impl AudioEngine {
         }));
         // Without a worker nothing would ever report it over.
         self.music_id = self.command_tx.is_some().then_some(id);
+        self.music_entry = (sound.entry_volume, sound.entry_pitch);
         true
+    }
+
+    /// Makes the playing music as loud as `gain` of itself.
+    fn set_music_gain(&self, gain: f32) {
+        let Some(id) = self.music_id else { return };
+        let (volume, pitch) = self.music_entry;
+        self.send(AudioCommand::Update {
+            id,
+            volume: volume * gain,
+            pitch,
+            position: [0.0, 0.0, 0.0],
+        });
     }
 
     fn resolve_sound(&self, sound: &SoundRef, seed: Option<u64>) -> Option<ResolvedSound> {
@@ -1392,7 +1410,9 @@ fn sound_matches_stop(
 }
 
 fn random_menu_delay_ticks() -> i32 {
-    fastrand::i32(MENU_MUSIC_MIN_DELAY_TICKS..=MENU_MUSIC_MAX_DELAY_TICKS)
+    let [min, max] =
+        [MENU_MUSIC_MIN_DELAY_TICKS, MENU_MUSIC_MAX_DELAY_TICKS].map(music_choice::delay);
+    fastrand::i32(min..=max)
 }
 
 fn menu_delay_after_finish(random_delay: i32) -> i32 {

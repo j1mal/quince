@@ -64,6 +64,10 @@ impl Jukeboxes {
         Some(description)
     }
 
+    pub fn any_plays(&self) -> bool {
+        !self.playing.is_empty()
+    }
+
     pub fn stop_all(&mut self, audio: &AudioEngine) {
         for (_, sound) in self.playing.drain() {
             audio.stop(sound.id);

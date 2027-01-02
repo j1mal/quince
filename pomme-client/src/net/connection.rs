@@ -887,7 +887,9 @@ fn forward_tags(event_tx: &Sender<NetworkEvent>, tags: &Tags) {
             let biomes = biomes.iter().filter_map(|&id| u32::try_from(id).ok());
             (name.to_string(), biomes.collect())
         });
-        if let Some(event) = crate::world::seasons::tags(biomes) {
+        let biomes: std::collections::HashMap<String, Vec<u32>> = biomes.collect();
+        send_ordered(event_tx, NetworkEvent::BiomeTags(biomes.clone()));
+        if let Some(event) = crate::world::seasons::tags(biomes.into_iter()) {
             send_ordered(event_tx, event);
         }
     }
