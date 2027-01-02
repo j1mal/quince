@@ -4479,6 +4479,8 @@ pub fn update_game(
         let chat_takes_click = game
             .chat
             .hovering_clickable(core.input.cursor_pos(), core.input.shift_held());
+        let faces = crate::pack_features::Feature::ChatHeads.is_on();
+        let players = &game.tab_list.players;
         let chat_action = game.chat.build(
             &mut elements,
             crate::ui::chat::ChatBuildContext {
@@ -4487,11 +4489,18 @@ pub fn update_game(
                 gui_scale: gs,
                 cursor: core.input.cursor_pos(),
                 covered: dialog_open,
+                lift: crate::ui::pack_hud::chat_lift(&game.player),
                 clicked: core.input.left_just_pressed(),
                 shift: core.input.shift_held(),
                 command_tree: command_tree.as_deref(),
                 advanced_item_tooltips: core.menu.advanced_item_tooltips,
                 key_bindings: &core.input.key_bindings,
+                player_face: &|name| {
+                    let player = players
+                        .values()
+                        .find(|player| faces && player.name == name)?;
+                    Some(crate::ui::chat_heads::face(player))
+                },
                 text_width_fn: &|t, s| gfx.renderer.menu_text_width(t, s),
                 spans_width_fn: &|spans, s| gfx.renderer.menu_spans_width(spans, s),
             },

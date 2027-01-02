@@ -23,6 +23,8 @@ pub enum Feature {
     MovingLights,
     /// The outer layer of players' skins stands out.
     SkinLayers,
+    /// Who wrote a chat line, by their face.
+    ChatHeads,
 }
 
 impl Feature {
@@ -36,6 +38,7 @@ impl Feature {
             Self::EffectList => "stylisheffects",
             Self::MovingLights => "sodium_dynamic_lights",
             Self::SkinLayers => "skinlayers3d",
+            Self::ChatHeads => "chat_heads",
         }
     }
 

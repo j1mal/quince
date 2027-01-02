@@ -5774,7 +5774,7 @@ pub const ATLAS_CELL: u32 = 64;
 /// (`AtlasManager.KNOWN_ATLASES`).
 fn object_has_glyph(object: &InlineObject) -> bool {
     match object {
-        InlineObject::Player { .. } | InlineObject::Picture(_) => true,
+        InlineObject::Player { .. } | InlineObject::Picture(_) | InlineObject::Face(_) => true,
         InlineObject::AtlasSprite { atlas, .. } => crate::ui::object_glyph::is_known_atlas(atlas),
     }
 }
@@ -5902,6 +5902,7 @@ fn tooltip_line_y(text_y: f32, index: usize, line_h: f32, px: f32) -> f32 {
 fn inline_object_advance(object: &InlineObject, bold: bool) -> f32 {
     match object {
         InlineObject::Picture(picture) => f32::from(picture.advance),
+        InlineObject::Face(_) => 11.0,
         _ => 8.0 + if bold { 1.0 } else { 0.0 },
     }
 }
@@ -6031,18 +6032,19 @@ fn push_mc_text(
             {
                 let (glyph_w, left) = match object {
                     InlineObject::Picture(picture) => (9.0 * px_scale, f32::from(picture.left)),
+                    InlineObject::Face(_) => (8.0 * px_scale, -1.0),
                     _ => (8.0 * px_scale, 0.0),
                 };
                 let sx = (cx - left * px_scale).round();
                 let sy = (cy - px_scale).round();
                 let key = object.atlas_key();
-                let fallback = match object {
+                let fallback = match object.head() {
                     InlineObject::Player { uuid, name, .. } => SpriteId::DefaultHead(
                         default_skin::for_profile(*uuid, name.as_deref()) as u8,
                     ),
-                    InlineObject::AtlasSprite { .. } | InlineObject::Picture(_) => {
-                        SpriteId::UnknownServer
-                    }
+                    InlineObject::AtlasSprite { .. }
+                    | InlineObject::Picture(_)
+                    | InlineObject::Face(_) => SpriteId::UnknownServer,
                 };
                 let mut draw_object = |dx: f32, color: [f32; 4]| {
                     push_atlas_image(

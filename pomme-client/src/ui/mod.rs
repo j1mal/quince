@@ -4,6 +4,7 @@ pub mod boss_bar;
 pub mod boss_frames;
 pub mod brewing_stand;
 pub mod chat;
+pub mod chat_heads;
 pub mod chest;
 pub mod common;
 pub mod confirm_screen;

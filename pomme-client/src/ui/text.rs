@@ -19,6 +19,8 @@ pub enum InlineObject {
     },
     /// A picture a mod puts in a line, which vanilla has no text for.
     Picture(Picture),
+    /// A player's head with room around it, which Chat Heads puts in a line.
+    Face(Box<InlineObject>),
 }
 
 /// Nine pixels a side, from one above the text, and without a shadow.
@@ -32,6 +34,14 @@ pub struct Picture {
 }
 
 impl InlineObject {
+    /// The head itself, of one with room around it.
+    pub fn head(&self) -> &Self {
+        match self {
+            Self::Face(head) => head,
+            other => other,
+        }
+    }
+
     /// The glyph's key in the shared atlas. A head carries its whole profile
     /// identity, the way vanilla keys `PlayerSkinRenderCache` by
     /// `ResolvableProfile`: two heads with the same id but different textures
@@ -52,6 +62,7 @@ impl InlineObject {
                 format!("player:{id}:{name}:{textures}:{layer}")
             }
             Self::Picture(picture) => format!("picture:{}", picture.texture),
+            Self::Face(head) => head.atlas_key(),
         }
     }
 }

@@ -110,6 +110,23 @@ pub fn lists_effects() -> bool {
     Feature::EffectList.is_on() && Sheet::EffectBackground.sprite().is_some()
 }
 
+/// `move_chat_above_armor` of Overflowing Bars: ten pixels for each row over
+/// the hearts, also while none are shown (`ChatOffsetHelper`).
+pub fn chat_lift(player: &LocalPlayer) -> f32 {
+    if !Feature::Bars.is_on() {
+        return 0.0;
+    }
+    let absorption = player.absorption;
+    let two_hearts = absorption > 0.0 && player.max_health + absorption > 20.0;
+    let mut rows = u8::from(two_hearts) + u8::from(player.armor > 0);
+    // Toughness is on the other side, but starts at the same height.
+    let toughness = player.attributes.value(AttributeKind::ArmorToughness);
+    if rows == 0 && toughness.unwrap_or(0.0) >= 1.0 {
+        rows = 1;
+    }
+    f32::from(rows) * 10.0
+}
+
 /// How the hearts look.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Hearts {

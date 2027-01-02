@@ -2208,6 +2208,7 @@ impl AppCore {
             InlineObject::Picture(picture) => {
                 self.load_inline_sprite(crate::ui::pack_tooltips::LOOSE_TEXTURE, &picture.texture)
             }
+            InlineObject::Face(head) => self.load_inline_object(head, game),
             InlineObject::Player {
                 uuid,
                 name,
@@ -3387,6 +3388,11 @@ impl AppCore {
                         &self.input.key_bindings,
                     );
                     tracing::info!("Chat: {}", crate::ui::text::span_text(&spans));
+                    let spans = if crate::pack_features::Feature::ChatHeads.is_on() {
+                        game.chat.heads.add(spans, sender_uuid, &game.tab_list)
+                    } else {
+                        spans
+                    };
                     if let (Some(sender_uuid), Some(body)) = (sender_uuid, signed_body) {
                         let now_ms = crate::net::chat_security::now_ms();
                         let validation =
