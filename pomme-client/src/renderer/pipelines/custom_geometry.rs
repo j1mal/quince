@@ -12,11 +12,12 @@
 //! it covers.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::atlas::TextureAtlas;
 use crate::renderer::pipelines::lightmap::Lightmap;
-use crate::renderer::{rhi, shader, util};
+use crate::renderer::{rhi, shader, trims, util};
 use crate::resources::{ResourceId, ResourceManager, resource_id};
 
 /// The textures the geometry samples. Paintings key theirs by sprite id
@@ -51,6 +52,8 @@ pub enum CustomTexture {
     Flame,
     /// A mod's entity's, by its index in `entity::recorded::textures`.
     Recorded(u16),
+    /// The trim over a mod's armour, which is a recording.
+    Trim(Arc<trims::Key>),
     /// `ItemRenderer.ENCHANTED_GLINT_ENTITY`.
     ArmorGlint,
     /// A record on a jukebox, by its texture (`world::records`).
@@ -204,6 +207,7 @@ pub struct CustomGeometryPipeline {
     gui_sets: Vec<rhi::backend::BindGroup>,
     gui_buffers: Vec<rhi::backend::Buffer>,
     maps: super::map_pictures::MapPictures,
+    trims: trims::WornTrims,
 }
 
 impl CustomGeometryPipeline {
@@ -283,6 +287,7 @@ impl CustomGeometryPipeline {
             gui_sets,
             gui_buffers,
             maps: super::map_pictures::MapPictures::new(),
+            trims: trims::WornTrims::default(),
         };
         pipeline.reload_textures(device, resources);
         pipeline.rebind_atlas(device, atlas);
@@ -297,6 +302,8 @@ impl CustomGeometryPipeline {
         resources: &dyn ResourceManager,
     ) {
         self.destroy_textures(device);
+        self.trims.destroy(device);
+        self.trims = trims::WornTrims::read(resources);
         self.maps.forget_sheet();
         crate::world::globes::read_palettes(resources);
         crate::world::bubbles::read_colors(resources);
@@ -410,18 +417,6 @@ impl CustomGeometryPipeline {
         self.end_portal = Some(end_portal);
     }
 
-    /// The image a recording's quads give as `index`.
-    pub fn recorded_texture(&self, index: u16) -> Option<rhi::backend::BindGroup> {
-        let texture = self.textures.get(&CustomTexture::Recorded(index))?;
-        Some(texture.set)
-    }
-
-    /// The glint over worn armour.
-    pub fn armor_glint(&self) -> Option<rhi::backend::BindGroup> {
-        let texture = self.textures.get(&CustomTexture::ArmorGlint)?;
-        Some(texture.set)
-    }
-
     fn insert_texture(
         &mut self,
         device: &rhi::backend::Device,
@@ -462,9 +457,11 @@ impl CustomGeometryPipeline {
         );
     }
 
-    fn texture_set(&self, texture: &CustomTexture) -> Option<rhi::backend::BindGroup> {
+    /// A trim's is there from the frame after it is first asked for.
+    pub fn texture_set(&self, texture: &CustomTexture) -> Option<rhi::backend::BindGroup> {
         match texture {
             CustomTexture::BlockAtlas => Some(self.atlas_set),
+            CustomTexture::Trim(key) => self.trims.texture(key),
             _ => self.textures.get(texture).map(|loaded| loaded.set),
         }
     }
@@ -519,6 +516,7 @@ impl CustomGeometryPipeline {
         game_time: f32,
     ) {
         self.game_time = game_time;
+        self.trims.upload(device, self.tex_layout, self.sampler);
         let center = |quad: &CustomQuad| {
             quad.corners
                 .iter()
@@ -685,6 +683,7 @@ impl CustomGeometryPipeline {
 
     pub fn destroy(&mut self, device: &rhi::backend::Device) {
         self.destroy_textures(device);
+        self.trims.destroy(device);
         self.maps.destroy(device);
         util::destroy_buffers(device, &mut self.camera_buffers);
         util::destroy_buffers(device, &mut self.hand_buffers);

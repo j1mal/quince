@@ -951,6 +951,7 @@ async fn game_loop(
     let shared_tree: crate::net::commands::SharedCommandTree =
         std::sync::Arc::new(parking_lot::Mutex::new(None));
 
+    crate::world::trim_registry::hear(&configured.registries);
     // Share the registries with the game loop for hashing predicted container
     // clicks.
     send_ordered(
@@ -1110,6 +1111,7 @@ async fn game_loop(
                 .await?;
                 if !std::sync::Arc::ptr_eq(&next.registries, &configured.registries) {
                     chat_types = chat_types_from_registry_holder(&next.registries);
+                    crate::world::trim_registry::hear(&next.registries);
                     send_ordered(event_tx, NetworkEvent::Registries(next.registries.clone()));
                     send_ordered(
                         event_tx,

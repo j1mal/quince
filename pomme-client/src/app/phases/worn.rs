@@ -1,9 +1,11 @@
 //! Draws what a recording has for modded gear on its wearer.
 
+use std::sync::Arc;
+
 use glam::{DVec3, Mat4};
 
 use crate::entity::recorded::{self};
-use crate::entity::worn::{PlacedQuad, recorded_gear};
+use crate::entity::worn::{Gear, PlacedQuad, recorded_gear};
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::entity_model::pack_normal;
 use crate::renderer::pipelines::custom_geometry::{
@@ -34,7 +36,7 @@ pub fn push(
     let mirrored = info.gui_pose.is_some();
     for gear in recorded {
         let placed = gear.worn.place(&frames, info.is_baby, gear.dye);
-        push_placed(quads, &placed, info.light, mirrored, gear.shines);
+        push_placed(quads, &placed, info.light, mirrored, &gear);
     }
 }
 
@@ -45,9 +47,9 @@ pub fn push_on_mob(
     frames: &[Mat4; 6],
     light: LightLevels,
 ) {
-    for (worn, dye, shines) in gear.worn() {
-        let placed = worn.place(frames, false, dye);
-        push_placed(quads, &placed, light, false, shines);
+    for gear in gear.worn() {
+        let placed = gear.worn.place(frames, false, gear.dye);
+        push_placed(quads, &placed, light, false, &gear);
     }
 }
 
@@ -56,10 +58,21 @@ fn push_placed(
     placed: &[PlacedQuad],
     light: LightLevels,
     mirrored: bool,
-    shines: bool,
+    gear: &Gear,
 ) {
     quads.extend(placed.iter().map(|quad| custom_quad(quad, light, mirrored)));
-    if shines {
+    if let Some(trim) = &gear.trim {
+        let trimmed = placed.iter().filter(|quad| quad.trims);
+        quads.extend(trimmed.map(|quad| {
+            let mut quad = custom_quad(quad, light, mirrored);
+            quad.texture = CustomTexture::Trim(Arc::clone(trim));
+            for corner in &mut quad.corners {
+                corner.color = [255; 4];
+            }
+            quad
+        }));
+    }
+    if gear.shines {
         let offset = glint::offset_tint();
         let solid = placed.iter().filter(|quad| !quad.blend.glows());
         quads.extend(solid.map(|quad| shimmer(quad, [offset[0], offset[1]])));

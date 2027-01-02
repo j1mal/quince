@@ -181,14 +181,22 @@ enum Select {
 
 #[derive(Clone, Debug)]
 enum Range {
-    UseDuration { remaining: bool },
+    UseDuration {
+        remaining: bool,
+    },
     CrossbowPull,
     UseCycle(f32),
-    Damage { normalize: bool },
-    Count { normalize: bool },
+    Damage {
+        normalize: bool,
+    },
+    Count {
+        normalize: bool,
+    },
     CustomModelData(usize),
     Time,
     Compass(needles::Target),
+    /// [`super::trim_models::PROPERTY`].
+    TrimType,
     Unsupported,
 }
 
@@ -902,7 +910,10 @@ impl Select {
             // TODO: a material that names a registry entry.
             Self::TrimMaterial => match stack?.component::<Trim>()?.material {
                 Holder::Direct(material) => {
-                    Some(strip_mc_prefix(&material.palette_id.to_string()).to_owned())
+                    let name = material.palette_id.to_string();
+                    let name = strip_mc_prefix(&name);
+                    let own = crate::world::trim_registry::nearest_own(name);
+                    Some(own.unwrap_or(name).to_owned())
                 }
                 Holder::Reference(_) => None,
             },
@@ -927,6 +938,9 @@ impl Range {
     ];
 
     fn parse(node: &serde_json::Value) -> Result<Self, String> {
+        if node["property"] == super::trim_models::PROPERTY {
+            return Ok(Self::TrimType);
+        }
         Ok(match property(node, Self::KNOWN)? {
             "use_duration" => Self::UseDuration {
                 remaining: flag(node, "remaining", false)?,
@@ -976,6 +990,7 @@ impl Range {
                 }
             }),
             // TODO: other players', whose Quick Charge isn't looked at.
+            Self::TrimType => crate::world::trim_registry::trim_type(stack),
             Self::CrossbowPull => using.map_or(0.0, |u| {
                 let elapsed = (u.duration - u.remaining) as f32;
                 crate::player::interaction::held::crossbow_pull(elapsed, u.duration)
