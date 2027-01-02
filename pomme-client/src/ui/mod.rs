@@ -46,6 +46,7 @@ pub mod pause;
 pub mod player_tab;
 pub mod quest_board;
 pub mod quest_book;
+pub mod quest_guild;
 pub mod quest_party;
 pub mod quest_ready;
 pub mod recipe_book;

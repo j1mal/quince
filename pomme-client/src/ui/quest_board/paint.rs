@@ -33,6 +33,7 @@ pub enum Sign {
     Pinned,
     Earlier,
     Later,
+    Lock,
 }
 
 impl Sign {
@@ -108,6 +109,9 @@ impl Sign {
             Self::Earlier => &[
                 "    #", "   # ", "  #  ", " #   ", "#    ", " #   ", "  #  ", "   # ", "    #",
             ],
+            Self::Lock => &[
+                " #### ", " #  # ", " #  # ", "######", "## ###", "## ###", "######",
+            ],
             Self::Later => &[
                 "#    ", " #   ", "  #  ", "   # ", "    #", "   # ", "  #  ", " #   ", "#    ",
             ],
@@ -127,7 +131,7 @@ impl Sign {
         }
     }
 
-    fn draw(self, frame: &mut Frame, x: f32, y: f32, color: [f32; 4]) {
+    pub fn draw(self, frame: &mut Frame, x: f32, y: f32, color: [f32; 4]) {
         for (row, line) in self.shape().iter().enumerate() {
             let mut from = 0;
             for run in line.split_inclusive(' ') {

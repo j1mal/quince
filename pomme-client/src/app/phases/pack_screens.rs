@@ -29,9 +29,11 @@ pub(super) fn build_mod_screens(
     }
     // A step smaller than other screens, for the room these need.
     let own = game.mod_screens.board.is_some() || game.mod_screens.party.is_some();
-    let own = own || game.mod_screens.advancements.open;
+    let own = own || game.mod_screens.guild.is_some() || game.mod_screens.advancements.open;
     let full = game.mod_screens.recipes.is_open() || own;
-    if let Some(party) = &mut game.mod_screens.party {
+    let screens = &mut game.mod_screens;
+    let inner = screens.guild.as_mut().and_then(|guild| guild.party());
+    if let Some(party) = inner.or(screens.party.as_mut()) {
         let online = game.tab_list.players.keys();
         party.see(online.map(|id| id.to_string()).collect());
     }
@@ -134,6 +136,15 @@ pub(crate) fn hear_quests(
             let (title, words) = crate::ui::quest_party::invited(&from, quests_key);
             game.toasts
                 .add_notice(title, &words, "minecraft:player_head");
+            false
+        }
+        Heard::Promoted => {
+            audio.play_ui_sound("ui.toast.challenge_complete", 0.75, 1.0);
+            audio.play_ui_sound("entity.player.levelup", QUEST_VOLUME, 1.0);
+            if let Some((title, words, item)) = crate::ui::quest_guild::promoted(&game.quests.guild)
+            {
+                game.toasts.add_notice(title, &words, &item);
+            }
             false
         }
         Heard::Closed(session) => board.take_if(|open| open.session() == session).is_some(),
