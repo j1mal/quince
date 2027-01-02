@@ -227,6 +227,8 @@ pub struct EntityRenderInfo {
     pub armor: [Option<ArmorRenderInfo>; 4],
     /// What Curios' slots show, by item name.
     pub curios: Vec<ArmorRenderInfo>,
+    /// The lantern at a player's hip (Immersive Lanterns).
+    pub belt_lantern: Option<pomme_block::BlockState>,
     /// Vanilla `ArmedEntityRenderState`'s right then left hand items.
     pub held_items: [Option<pomme_item::ItemStackData>; 2],
     /// The arm whose fishing rod has its line out, the right one 0.
@@ -399,6 +401,7 @@ impl Default for EntityRenderInfo {
     fn default() -> Self {
         Self {
             curios: Vec::new(),
+            belt_lantern: None,
             position: Position::new(0.0, 0.0, 0.0),
             head_x_rot_deg: 0.0,
             head_y_rot_deg: 0.0,

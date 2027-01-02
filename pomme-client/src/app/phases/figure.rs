@@ -8,7 +8,7 @@ use glam::{DVec3, Mat4, Quat, Vec2, Vec3};
 use pomme_registry::builtin::EntityKind;
 
 use super::limb_state::LimbStates;
-use super::{held_blocks, limb_poses, worn};
+use super::{belt_lantern, held_blocks, limb_poses, worn};
 use crate::entity::components::Position;
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::pipelines::entity_renderer::{EntityRenderInfo, PackShadow};
@@ -31,7 +31,7 @@ pub fn own(entities: &[EntityRenderInfo], uuid: uuid::Uuid) -> Option<EntityRend
 
 /// `preview` with `own` in it.
 pub fn preview(
-    states: &mut LimbStates,
+    (states, lanterns): (&mut LimbStates, &mut belt_lantern::Swings),
     maps: &Maps,
     ticks: (u64, f32),
     renderer: &mut Renderer,
@@ -47,6 +47,7 @@ pub fn preview(
     held_blocks::raise_arms(view, one);
     limb_poses::hold(states, maps, ticks, renderer, &mut quads, DVec3::ZERO, one);
     held_blocks::in_third_person(renderer, view, &mut blocks, DVec3::ZERO, one);
+    belt_lantern::draw(lanterns, renderer, view, &mut blocks, DVec3::ZERO, one);
     worn::push(&mut quads, renderer, &info, DVec3::ZERO);
     EntityPreview {
         rect: stand.rect,
