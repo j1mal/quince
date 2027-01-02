@@ -139,6 +139,18 @@ pub fn translate(key: &str) -> Option<&'static str> {
         .copied()
 }
 
+/// One of the texts whose key starts with `prefix`, at random, but not
+/// `except`'s.
+pub fn any_under(prefix: &str, except: &str) -> Option<&'static str> {
+    let lang = LANG.read().unwrap_or_else(|e| e.into_inner());
+    let texts = lang.as_ref()?.iter();
+    let texts: Vec<_> = texts
+        .filter(|(key, _)| key.starts_with(prefix) && *key != except)
+        .map(|(_, text)| *text)
+        .collect();
+    fastrand::choice(texts)
+}
+
 pub fn item_display_name(kind: ItemKind) -> String {
     let bare = item_resource_name(kind);
     let (namespace, path) = bare.split_once(':').unwrap_or(("minecraft", &bare));

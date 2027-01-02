@@ -7,6 +7,7 @@ pub mod inventory;
 pub mod item_cooldowns;
 pub mod menu_click;
 pub mod menu_keys;
+pub mod mouse_tweaks;
 pub mod pick;
 pub mod recipe_fill;
 pub mod skin;

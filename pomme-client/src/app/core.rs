@@ -4868,6 +4868,7 @@ impl AppCore {
         super::ender_dragon::tick(&self.audio, game);
         super::illusioner::tick(&self.audio, game);
         super::phantom::tick(&self.audio, game);
+        super::trader_bell::tick(game, &self.audio);
         super::guardian::tick(&self.audio, game);
         super::warden::tick(&self.audio, game);
         super::breeze::tick(&mut self.audio, game, renderer.camera_render_position());

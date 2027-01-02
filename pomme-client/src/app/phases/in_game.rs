@@ -309,6 +309,7 @@ pub struct GameState {
     /// Which container menu was open last frame (0 = survival inventory), to
     /// detect the close transition and send a container-close packet.
     pub container_was_open: Option<i32>,
+    pub mouse_tweaks: crate::player::mouse_tweaks::MouseTweaks,
     /// Active survival click-drag (button + slots covered), if any.
     pub inv_drag: Option<(crate::player::click::QuickCraftKind, Vec<u16>)>,
     /// Last survival left click (slot, time) for double-click detection.
@@ -399,6 +400,8 @@ pub struct GameState {
     /// F1 (vanilla `hideGui`): the HUD, chat, and overlays don't render.
     pub hide_gui: bool,
     pub zoom: crate::app::zoom::Zoom,
+    pub trader_bell: crate::app::trader_bell::TraderBell,
+    pub tips: crate::ui::messages::Tips,
     /// A chord fired while F3 was held, so releasing F3 must not toggle the
     /// overlay (vanilla `usedDebugKeyAsModifier`).
     pub f3_chord_consumed: bool,
@@ -761,6 +764,7 @@ impl GameState {
             cursor_item: pomme_item::ItemStack::Empty,
             open_container: None,
             container_was_open: None,
+            mouse_tweaks: Default::default(),
             inv_drag: None,
             inv_last_click: None,
             screen_pointer: false,
@@ -816,6 +820,8 @@ impl GameState {
             show_chunk_borders: false,
             hide_gui: false,
             zoom: Default::default(),
+            trader_bell: Default::default(),
+            tips: Default::default(),
             f3_chord_consumed: false,
             debug_overlay_pending: false,
             pending_chunk_reload: false,
@@ -4460,6 +4466,13 @@ pub fn update_game(
 
     if !benchmark_running {
         build_minimap(&mut elements, (sw, sh, gs), gfx, game);
+        if let Some(message) = game.trader_bell.message(dt)
+            && !game.hide_gui
+        {
+            message.draw(&mut elements, (sw, sh, gs), &|spans| {
+                gfx.renderer.menu_spans_width(spans, common::FONT_SIZE)
+            });
+        }
         build_jade(
             &mut elements,
             gs,
@@ -4870,6 +4883,8 @@ pub fn update_game(
                 &|t, s| r.menu_text_width(t, s),
             )
         };
+        let width = |spans: &[_]| gfx.renderer.menu_spans_width(spans, common::FONT_SIZE);
+        game.tips.draw(&mut elements, (sw, sh, gs), dt, &width);
         core.input.clear_just_pressed_actions();
     } else if game.paused && !matches!(game.pause_screen, PauseScreen::Hidden) && !dialog_open {
         let cursor = core.input.cursor_pos();
@@ -4888,6 +4903,8 @@ pub fn update_game(
             game.server_render_distance,
             game.singleplayer,
         );
+        let width = |spans: &[_]| gfx.renderer.menu_spans_width(spans, common::FONT_SIZE);
+        game.tips.draw(&mut elements, (sw, sh, gs), dt, &width);
         core.input.clear_just_pressed_actions();
     }
 
@@ -5541,6 +5558,11 @@ pub fn update_game(
                 );
             }
         }
+        let mut ops = ops;
+        let turn = if bundle_scrolls { 0.0 } else { menu_scroll.1 };
+        ops.extend(crate::player::mouse_tweaks::clicks(
+            game, &input, hovered, turn,
+        ));
         send_container_clicks(game, connection, &core.audio, ops);
 
         let bundle_tooltip = bundle_slot_hover(
@@ -5943,7 +5965,8 @@ pub fn update_game(
                         e.is_glowing,
                         e.entity_type == EntityKind::Player,
                         &name,
-                    ),
+                    )
+                    .or_else(|| game.trader_bell.outline(e.uuid)),
                     // `IllusionerRenderer.isBodyVisible`.
                     visibility: if e.entity_type == EntityKind::Illusioner {
                         Visibility::Visible
