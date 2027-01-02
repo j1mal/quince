@@ -5,6 +5,13 @@
     {"color": {"stages": {"from": "#ed5014", "to": "#ed9e14", "last": 7}}, "blocks": ["helix_tree_leaves"]},
     {"color": {"stages": {"from": "#d98eff", "to": "#a400ff", "last": 7}}, "blocks": ["jellyshroom_cap_purple"]}
   ],
+  "model_stand_ins": {
+    "minecraft:blockstates/chorus_flower": "betterend:blockstates/custom_chorus_flower",
+    "minecraft:blockstates/chorus_plant": "betterend:blockstates/custom_chorus_plant",
+    "minecraft:models/item/chorus_flower": "betterend:models/item/custom_chorus_flower",
+    "minecraft:models/item/chorus_plant": "betterend:models/item/custom_chorus_plant",
+    "minecraft:models/block/chorus_flower": "betterend:models/item/custom_chorus_flower"
+  },
   "skies": {
     "minecraft:the_end": {
       "hides": ["end"],

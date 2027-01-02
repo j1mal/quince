@@ -48,6 +48,8 @@ pub enum Feature {
     Farsight,
     /// Flashes in the End's sky.
     EndFlashes,
+    /// Pictures with a twin named `_e` glow where the twin is.
+    GlowingTextures,
 }
 
 impl Feature {
@@ -73,6 +75,7 @@ impl Feature {
             Self::NearClouds => "embeddium",
             Self::Farsight => "farsight_view",
             Self::EndFlashes => "vanillabackport",
+            Self::GlowingTextures => "continuity",
         }
     }
 
