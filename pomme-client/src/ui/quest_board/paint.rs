@@ -28,6 +28,7 @@ pub enum Sign {
     Back,
     Cancel,
     Accept,
+    Add,
     Pin,
     Pinned,
     Earlier,
@@ -71,6 +72,10 @@ impl Sign {
                 "  ##  ##      ",
                 "   ####       ",
                 "    ##        ",
+            ],
+            Self::Add => &[
+                "   ##   ", "   ##   ", "   ##   ", "########", "########", "   ##   ", "   ##   ",
+                "   ##   ",
             ],
             Self::Pin => &[
                 " ######## ",
@@ -116,7 +121,7 @@ impl Sign {
 
     fn color(self) -> [f32; 4] {
         match self {
-            Self::Accept => GREEN,
+            Self::Accept | Self::Add => GREEN,
             Self::Pinned => GOLD,
             _ => WHITE,
         }
@@ -146,6 +151,9 @@ pub enum Face<'a> {
     /// The same, for what can't be undone.
     Danger(Sign),
     Words,
+    /// Words from the left edge on.
+    Plain,
+    PlainDanger,
 }
 
 pub fn width(frame: &Frame, text: &str) -> f32 {
@@ -165,7 +173,7 @@ pub fn line(
     colored(frame, (x, y), most, text, (INK, scale, shadow));
 }
 
-fn colored(
+pub fn colored(
     frame: &mut Frame,
     (x, y): (f32, f32),
     most: f32,
@@ -275,6 +283,10 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
     let wide = w >= WITH_WORDS;
     let item_y = y + ((h - 16.0) / 2.0).floor();
     let mut words = (x + 28.0, w - 33.0);
+    if enabled && matches!(look, Face::Danger(_) | Face::PlainDanger) {
+        let red = if over { DANGER_OVER } else { DANGER };
+        frame.rect([x + 2.0, y + 2.0, w - 4.0, h - 4.0], red);
+    }
     match look {
         Face::Item(name) => {
             let at = if wide {
@@ -293,10 +305,6 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
             words = (left + 18.0, long);
         }
         Face::Sign(sign) | Face::Danger(sign) => {
-            if matches!(look, Face::Danger(_)) {
-                let red = if over { DANGER_OVER } else { DANGER };
-                frame.rect([x + 2.0, y + 2.0, w - 4.0, h - 4.0], red);
-            }
             let (wide_sign, tall) = sign.size();
             let middle = if wide { 14.0 } else { (w / 2.0).floor() };
             let at = (
@@ -312,14 +320,68 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
                 w - 10.0,
             )
         }
+        Face::Plain | Face::PlainDanger => words = (x + 7.0, w - 12.0),
     }
-    if (wide || matches!(look, Face::Words)) && words.1 > 0.0 {
+    let only_words = matches!(look, Face::Words | Face::Plain | Face::PlainDanger);
+    if (wide || only_words) && words.1 > 0.0 {
         let at = (words.0, words_y(y, h));
         colored(frame, at, words.1 + 1.0, label, (ink, 1.0, true));
     } else if frame.hovers(rect) {
         frame.tooltip(&[(label, WHITE)]);
     }
     enabled && frame.clicks(rect)
+}
+
+/// A button as wide as its words that ends at `right`: where the next one
+/// ends, and whether it was clicked.
+pub fn link(
+    frame: &mut Frame,
+    (right, y): (f32, f32),
+    most: f32,
+    label: &str,
+    look: Face,
+    enabled: bool,
+) -> (f32, bool) {
+    let long = button_width(
+        frame,
+        label,
+        most,
+        !matches!(look, Face::Plain | Face::PlainDanger),
+    );
+    let rect = [right - long, y, long, 20.0];
+    let clicked = button(frame, rect, label, look, enabled);
+    (rect[0] - 4.0, clicked)
+}
+
+/// `WayboundConfirmScreen`: a window with a title, what it means and two
+/// answers; true for `yes`.
+pub fn question(
+    frame: &mut Frame,
+    title: &str,
+    help: &str,
+    yes: (&str, Face),
+    no: (&str, Face),
+) -> Option<bool> {
+    let (sw, sh) = (frame.w.ceil(), frame.h.ceil());
+    let w = (sw - 32.0).min(400.0);
+    let lines = frame.broken(help, w - 32.0);
+    let h = (94.0 + 11.0 * lines.len() as f32).min(sh - 32.0);
+    let (left, top) = (((sw - w) / 2.0).floor(), ((sh - h) / 2.0).floor());
+    panel(frame, [left, top, w, h]);
+    let (x, room) = (left + 16.0, w - 32.0);
+    line(frame, (x, top + 16.0), room, title, 1.0, false);
+    rule(frame, [x, top + 32.0, room, 1.0], RULE);
+    for (at, part) in lines.iter().enumerate() {
+        let y = top + 42.0 + 11.0 * at as f32;
+        line(frame, (x, y), room + 8.0, part, 1.0, false);
+    }
+    rule(frame, [x, top + h - 44.0, room, 1.0], RULE);
+    let y = top + h - 36.0;
+    let most = ((w - 36.0) / 2.0).floor();
+    let right = left + w - 16.0;
+    let (right, sure) = link(frame, (right, y), most, yes.0, yes.1, true);
+    let (_, unsure) = link(frame, (right, y), most, no.0, no.1, true);
+    (sure || unsure).then_some(sure)
 }
 
 /// An item's picture, without its tooltip.
