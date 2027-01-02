@@ -116,7 +116,7 @@ fn palette_ids(palette: &str) -> Vec<ResourceId> {
 }
 
 /// The trim of a worn piece: its pattern, and its material's name.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WornTrim {
     pattern: String,
     material: String,
@@ -139,11 +139,30 @@ impl WornTrim {
 }
 
 /// A trim on armour of one material, on the legs or elsewhere.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct Key {
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Key {
     trim: WornTrim,
     armor: String,
     leggings: bool,
+}
+
+impl Key {
+    /// The trim on the armour item `item`, which is named for its material.
+    // TODO: a mod's own `override_armor_materials`, if it names a palette
+    // other than `<material>_darker`.
+    pub fn on_item(trim: &WornTrim, item: &str, leggings: bool) -> Self {
+        let item = Identifier::new(item);
+        let (material, _) = item.path().rsplit_once('_').unwrap_or((item.path(), ""));
+        let armor = match material {
+            "golden" => "gold",
+            other => other,
+        };
+        Self {
+            trim: trim.clone(),
+            armor: armor.to_owned(),
+            leggings,
+        }
+    }
 }
 
 struct Uploaded {
@@ -189,11 +208,16 @@ impl WornTrims {
             armor: Identifier::new(armor).path().to_owned(),
             leggings,
         };
-        match self.uploaded.get(&key) {
+        self.texture(&key)
+    }
+
+    /// [`Self::get`] by its key.
+    pub fn texture(&self, key: &Key) -> Option<rhi::backend::BindGroup> {
+        match self.uploaded.get(key) {
             Some(uploaded) => uploaded.as_ref().map(|uploaded| uploaded.set),
             None => {
                 let mut wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
-                wanted.insert(key);
+                wanted.insert(key.clone());
                 None
             }
         }

@@ -4,11 +4,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::sync::Arc;
 
 use glam::{Mat4, Vec2, Vec3};
 
 use super::recorded::{Blend, Textures};
-use crate::renderer::pipelines::entity_renderer::ArmorRenderInfo;
+use crate::renderer::pipelines::entity_renderer::{ArmorRenderInfo, LEGS_SLOT};
+use crate::renderer::trims;
 
 /// The model parts the quads follow, by the number the file has for them.
 pub const LIMBS: [&str; 6] = [
@@ -64,6 +66,8 @@ struct Quad {
 }
 
 struct Part {
+    /// It is an armour layer, which a trim goes over.
+    trims: bool,
     texture: u16,
     blend: Blend,
     dye: Option<u32>,
@@ -77,6 +81,8 @@ pub struct Worn(Vec<Part>);
 pub struct PlacedQuad {
     /// Its place in [`super::recorded::textures`].
     pub texture: u16,
+    /// A trim goes over it.
+    pub trims: bool,
     pub blend: Blend,
     pub corners: [Corner; 4],
 }
@@ -94,6 +100,7 @@ impl Worn {
             let (vertices, _) = data.get(row.offset..end)?.as_chunks::<VERTEX_SIZE>();
             let (quads, _) = vertices.as_chunks::<4>();
             Some(Part {
+                trims: is_armor_layer(&row.texture),
                 texture: textures.index(&row.texture)?,
                 blend: row.blend,
                 dye: row.dye,
@@ -122,6 +129,7 @@ impl Worn {
                 };
                 PlacedQuad {
                     texture: part.texture,
+                    trims: part.trims,
                     blend: part.blend,
                     corners: quad.corners.map(|(at, uv, color)| {
                         let at = frames[quad.limb].transform_point3(at * scale);
@@ -132,6 +140,14 @@ impl Worn {
         }
         placed
     }
+}
+
+/// Whether the mod gives this texture to the game's own armour layer, which
+/// draws the trims, going by the names those have: `.../armor/<name>_layer_1`.
+fn is_armor_layer(texture: &str) -> bool {
+    let stem = texture.strip_suffix(".png").unwrap_or(texture);
+    let stem = stem.strip_suffix("_dyed").unwrap_or(stem);
+    texture.contains("/armor/") && (stem.ends_with("_1") || stem.ends_with("_2"))
 }
 
 fn dyed([r, g, b, a]: [u8; 4], tint: u32) -> [u8; 4] {
@@ -227,9 +243,16 @@ pub fn curio(name: &str) -> Option<&'static Worn> {
 pub struct Gear {
     pub worn: &'static Worn,
     pub dye: Option<u32>,
+    pub trim: Option<Arc<trims::Key>>,
     /// Whether the glint slides over it; not over Curios items, which are left
     /// to their mods.
     pub shines: bool,
+}
+
+/// The picture of a worn piece's trim. `armor` is its item.
+pub fn trim_of(info: &ArmorRenderInfo, armor: &str, legs: bool) -> Option<Arc<trims::Key>> {
+    let trim = info.trim.as_ref()?;
+    Some(Arc::new(trims::Key::on_item(trim, armor, legs)))
 }
 
 /// The recordings of what is worn.
@@ -237,12 +260,14 @@ pub fn recorded_gear(
     armor: &[Option<ArmorRenderInfo>; 4],
     curios: &[ArmorRenderInfo],
 ) -> Vec<Gear> {
-    let armor = armor.iter().flatten().filter_map(|info| {
+    let armor = armor.iter().enumerate().filter_map(|(slot, info)| {
+        let info = info.as_ref()?;
         Some(Gear {
             // The game's own are recorded for mobs that are recordings.
             worn: self::armor(&info.asset_id)
                 .filter(|_| !info.asset_id.starts_with("minecraft:"))?,
             dye: info.dyed_color,
+            trim: trim_of(info, &info.asset_id, slot == LEGS_SLOT),
             shines: info.foil,
         })
     });
@@ -250,6 +275,7 @@ pub fn recorded_gear(
         Some(Gear {
             worn: curio(&info.asset_id)?,
             dye: info.dyed_color,
+            trim: None,
             shines: false,
         })
     });
@@ -292,6 +318,16 @@ mod tests {
         );
         assert_eq!(at(true, Some(0xFF_00_00)).0.y, 0.4375);
         assert_eq!(at(false, Some(0xFF_00_00)).2, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn trims_go_over_armour_layers() {
+        assert!(is_armor_layer("a:textures/models/armor/zanite_layer_2.png"));
+        assert!(is_armor_layer("a:textures/armor/arctic_1_dyed.png"));
+        assert!(!is_armor_layer(
+            "a:textures/models/armor/leather_layer_1_overlay.png"
+        ));
+        assert!(!is_armor_layer("a:textures/armor/sombrero.png"));
     }
 
     #[test]

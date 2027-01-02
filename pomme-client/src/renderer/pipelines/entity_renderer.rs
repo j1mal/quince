@@ -141,7 +141,7 @@ pub const ARMOR_SLOTS: [EquipmentSlot; 4] = [
     EquipmentSlot::Feet,
 ];
 const CHEST_SLOT: usize = 1;
-const LEGS_SLOT: usize = 2;
+pub(crate) const LEGS_SLOT: usize = 2;
 /// Vanilla `HumanoidArmorLayer.submit` order: chest, legs, feet, head.
 pub(crate) const ARMOR_SUBMIT_ORDER: [usize; 4] = [CHEST_SLOT, LEGS_SLOT, 3, 0];
 
