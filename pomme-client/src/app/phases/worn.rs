@@ -2,7 +2,7 @@
 
 use glam::{DVec3, Mat4};
 
-use crate::entity::recorded::{self, Blend};
+use crate::entity::recorded::{self};
 use crate::entity::worn::{PlacedQuad, recorded_gear};
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::entity_model::pack_normal;
@@ -61,7 +61,7 @@ fn push_placed(
     quads.extend(placed.iter().map(|quad| custom_quad(quad, light, mirrored)));
     if shines {
         let offset = glint::offset_tint();
-        let solid = placed.iter().filter(|quad| quad.blend != Blend::Emissive);
+        let solid = placed.iter().filter(|quad| !quad.blend.glows());
         quads.extend(solid.map(|quad| shimmer(quad, [offset[0], offset[1]])));
     }
 }
@@ -93,16 +93,13 @@ fn custom_quad(quad: &PlacedQuad, light: LightLevels, mirrored: bool) -> CustomQ
     let [a, b, c, d] = quad.corners.map(|(at, ..)| at);
     let normal = (c - a).cross(d - b);
     let normal = pack_normal(if mirrored { -normal } else { normal });
-    let light = match quad.blend {
-        Blend::Emissive => LightLevels::FULL_BRIGHT,
-        Blend::Cutout | Blend::Translucent => light,
+    let light = match quad.blend.glows() {
+        true => LightLevels::FULL_BRIGHT,
+        false => light,
     };
     CustomQuad {
         texture: CustomTexture::Recorded(quad.texture),
-        render: match quad.blend {
-            Blend::Cutout => CustomRender::CutoutNoCull,
-            Blend::Translucent | Blend::Emissive => CustomRender::Translucent,
-        },
+        render: quad.blend.render(),
         corners: quad.corners.map(|(at, uv, color)| CustomVertex {
             position: at.into(),
             uv: uv.into(),

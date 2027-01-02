@@ -166,6 +166,7 @@ fn main() {
         ("entity.vert", shaderc::ShaderKind::Vertex),
         ("custom_geometry.vert", shaderc::ShaderKind::Vertex),
         ("custom_geometry.frag", shaderc::ShaderKind::Fragment),
+        ("custom_eyes.frag", shaderc::ShaderKind::Fragment),
         ("custom_glint.frag", shaderc::ShaderKind::Fragment),
         ("lightning.frag", shaderc::ShaderKind::Fragment),
         ("end_portal.vert", shaderc::ShaderKind::Vertex),

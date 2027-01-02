@@ -17,6 +17,7 @@ use glam::{Mat3, Vec2, Vec3};
 use self::follow::Follow;
 pub use self::places::Gear;
 use super::worn::AllWorn;
+use crate::renderer::pipelines::custom_geometry::CustomRender;
 use crate::resources::ResourceId;
 
 /// Positions are 16-bit, in this many steps a block.
@@ -36,6 +37,8 @@ struct Row {
     eye_height: Option<f32>,
     #[serde(default)]
     living: bool,
+    /// The display context of what it holds, if it isn't the one of a hand.
+    held_as: Option<String>,
     file: Option<String>,
     #[serde(flatten)]
     motion: Motion,
@@ -132,6 +135,25 @@ pub enum Blend {
     Translucent,
     /// Drawn at full light.
     Emissive,
+    /// Its light is added to what is behind, as vanilla's `RenderType.eyes`:
+    /// black shows nothing.
+    Additive,
+}
+
+impl Blend {
+    /// Whether it is at full light.
+    pub fn glows(self) -> bool {
+        matches!(self, Self::Emissive | Self::Additive)
+    }
+
+    /// The render type it is drawn with.
+    pub fn render(self) -> CustomRender {
+        match self {
+            Self::Cutout => CustomRender::CutoutNoCull,
+            Self::Translucent | Self::Emissive => CustomRender::Translucent,
+            Self::Additive => CustomRender::Eyes,
+        }
+    }
 }
 
 /// One texture's quads, four vertices each.
@@ -148,6 +170,8 @@ pub struct Recording {
     name: String,
     painted: Vec<painted::Layer>,
     pub living: bool,
+    /// It holds things as they lie on the ground, like a fish in its mouth.
+    pub holds_as_ground: bool,
     /// In the plain look.
     eye_height: Option<f32>,
     file: Option<String>,
@@ -815,6 +839,7 @@ impl Recordings {
                     painted: painted::layers(&name, &mut all.textures),
                     name,
                     living: row.living,
+                    holds_as_ground: row.held_as.as_deref() == Some("ground"),
                     eye_height: row.eye_height,
                     file: row.file,
                     looks,

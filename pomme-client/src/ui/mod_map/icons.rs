@@ -20,8 +20,10 @@ const REACH: f64 = 20.0;
 const PLAYER_REACH: f64 = 2050.0;
 /// What a head of eight pixels is wide, in the map's units.
 const HEAD: f32 = 8.0;
+/// An item is this wide.
+const ITEM: f32 = 8.75;
 /// The same for a picture of the sheet, without its outermost pixels.
-const PICTURE: f32 = 15.5;
+const PICTURE: f32 = 31.0;
 
 /// What a mark stands for, those drawn over others last.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -143,7 +145,7 @@ impl Mark {
                 });
             }
             Look::Item(stack) => {
-                let [x, y, size] = square(HEAD / 2.0);
+                let [x, y, size] = square(ITEM / 2.0);
                 let name = item_resource_name(stack.kind);
                 push_item_glyph(elements, [x, y, size, size], name, Some(stack), None);
             }

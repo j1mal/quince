@@ -42,7 +42,7 @@ const ADDED: rhi::BlendComponent = rhi::BlendComponent {
 };
 
 /// 1.20.1's `ADDITIVE_TRANSPARENCY`.
-pub(super) const EYES_BLEND: rhi::BlendState = rhi::BlendState {
+pub const EYES_BLEND: rhi::BlendState = rhi::BlendState {
     color: ADDED,
     alpha: ADDED,
 };

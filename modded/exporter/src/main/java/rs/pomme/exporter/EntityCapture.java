@@ -280,7 +280,7 @@ final class EntityCapture {
                 return null;
             }
             if (Marks.oddContext != null) {
-                warn.accept("entity " + name + " holds its item as " + Marks.oddContext);
+                row.addProperty("held_as", Marks.oddContext);
             }
             holding(game, name, living, EquipmentSlot.OFFHAND, marks);
             writeMarks(row, marks, data);
@@ -658,7 +658,8 @@ final class EntityCapture {
                     || text.contains("glint") || text.contains("shadow") || text.startsWith("RenderType[text")) {
                 return new Part();
             }
-            String blend = text.contains("eyes") || text.contains("emissive") || text.contains("additive") ? "emissive"
+            String blend = text.contains("additive_transparency") ? "additive"
+                    : text.contains("eyes") || text.contains("emissive") || text.contains("additive") ? "emissive"
                     : text.contains("translucent") ? "translucent" : "cutout";
             return parts.computeIfAbsent(new Key(texture.group(1), blend), key -> new Part());
         }

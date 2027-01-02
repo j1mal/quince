@@ -17,7 +17,7 @@ use crate::entity::non_living::{
     self, NonLivingEntity, PaintingShape, is_arrow, is_hurting_projectile, is_item_frame,
     is_wind_charge,
 };
-use crate::entity::recorded::{Blend, Cue, PosedQuad, Recording};
+use crate::entity::recorded::{Cue, PosedQuad, Recording};
 use crate::position::BlockPos;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
@@ -614,8 +614,12 @@ fn recorded(
         let (Some(stack), Some(at)) = (stack, at) else {
             continue;
         };
+        let display = match recording.holds_as_ground {
+            true => DisplayContext::Ground,
+            false => DisplayContext::hand(false, hand == 0),
+        };
         out.items
-            .extend(renderer.item_in_hand(stack, hand == 0, feet * at, light, outline));
+            .extend(renderer.item_on_mob(stack, display, feet * at, light, outline));
     }
 }
 
@@ -631,16 +635,13 @@ pub(super) fn push_recorded(
     if hurt {
         normal[3] = -127;
     }
-    let light = match quad.blend {
-        Blend::Emissive => LightLevels::FULL_BRIGHT,
-        Blend::Cutout | Blend::Translucent => light,
+    let light = match quad.blend.glows() {
+        true => LightLevels::FULL_BRIGHT,
+        false => light,
     };
     quads.push(CustomQuad {
         texture: CustomTexture::Recorded(quad.texture),
-        render: match quad.blend {
-            Blend::Cutout => CustomRender::CutoutNoCull,
-            Blend::Translucent | Blend::Emissive => CustomRender::Translucent,
-        },
+        render: quad.blend.render(),
         corners: quad.corners.map(|(at, uv, color)| CustomVertex {
             position: (relative + at).into(),
             uv: uv.into(),

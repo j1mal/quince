@@ -2466,19 +2466,18 @@ impl Renderer {
         })
     }
 
-    /// What a recorded mob holds in its hand at `pose`.
-    pub fn item_in_hand(
+    /// What a recorded mob holds at `pose`, displayed as in `context`.
+    pub fn item_on_mob(
         &mut self,
         stack: &pomme_item::ItemStackData,
-        right: bool,
+        display: DisplayContext,
         pose: glam::Mat4,
         light: LightLevels,
         outline_color: Option<u32>,
     ) -> Option<pipelines::item_entity::ItemRenderInfo> {
-        let display = DisplayContext::hand(false, right);
         let context = ItemContext::new(display, Some(ItemHolder::RIGHT_HANDED));
         let item = self.held_item(stack, &context, None)?;
-        let display = self.held_item_pipeline.third_person_display(&item, right);
+        let display = self.held_item_pipeline.context_display(&item, display);
         Some(pipelines::item_entity::ItemRenderInfo {
             item_name: item.model.into(),
             outline_color,

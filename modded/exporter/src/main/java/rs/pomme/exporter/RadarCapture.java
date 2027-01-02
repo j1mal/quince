@@ -114,7 +114,7 @@ final class RadarCapture {
                 int column = index % COLUMNS * SIDE;
                 int row = index / COLUMNS * SIDE;
                 for (int i = 0; i < SIDE * SIDE; i++) {
-                    image.setPixelRGBA(column + i % SIDE, row + i / SIDE, from.getPixelRGBA(x + i % SIDE, y + i / SIDE));
+                    image.setPixelRGBA(column + i % SIDE, row + SIDE - 1 - i / SIDE, from.getPixelRGBA(x + i % SIDE, y + i / SIDE));
                 }
                 places.addProperty(entry.getKey(), index++);
             }

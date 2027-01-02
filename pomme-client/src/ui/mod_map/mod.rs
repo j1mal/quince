@@ -503,7 +503,8 @@ impl Map {
 const PIXELS_PER_BLOCK: f32 = 1.5;
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const FRAME: [f32; 4] = [0.4, 0.4, 0.4, 1.0];
-const RED: [f32; 4] = [0.9, 0.1, 0.1, 1.0];
+const RED: [f32; 4] = [0.8, 0.1, 0.1, 1.0];
+const SHADOW: [f32; 4] = [0.0, 0.0, 0.0, 0.5];
 
 /// What to draw of the ground, and where.
 struct Ground {
@@ -594,13 +595,14 @@ fn text(x: f32, y: f32, line: String, unit: f32) -> MenuElement {
 /// The player's arrow, `yaw` degrees around from south.
 fn push_arrow(elements: &mut Vec<MenuElement>, (x, y): (f32, f32), yaw: f32, unit: f32) {
     let (sin, cos) = (yaw + 180.0).to_radians().sin_cos();
-    for (size, color) in [(1.25, BLACK), (1.0, RED)] {
+    // Its shadow lies a little lower on the screen.
+    for (lower, color) in [(unit * 0.5, SHADOW), (0.0, RED)] {
         let corner = |(cx, cy): (f32, f32)| {
-            let (cx, cy) = (cx * size * unit, cy * size * unit);
-            (x + cx * cos - cy * sin, y + cx * sin + cy * cos)
+            let (cx, cy) = (cx * unit, cy * unit);
+            (x + cx * cos - cy * sin, y + lower + cx * sin + cy * cos)
         };
         let [tip, right, notch, left] =
-            [(0.0, -7.0), (5.0, 6.0), (0.0, 3.0), (-5.0, 6.0)].map(corner);
+            [(0.0, -8.0), (5.0, 2.0), (0.0, -0.5), (-5.0, 2.0)].map(corner);
         for half in [[tip, right, notch], [tip, notch, left]] {
             push_triangle(elements, half, color);
         }

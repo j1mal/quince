@@ -40,6 +40,10 @@ fn runs(p: &PlayerPreview, limbs: &[Mat4; 6]) -> Vec<Run> {
     for gear in recorded_gear(&p.armor, &p.curios) {
         let mut shining = Vec::new();
         for quad in gear.worn.place(limbs, false, gear.dye) {
+            // TODO: blended as the rest here, where its black would show.
+            if quad.blend == Blend::Additive {
+                continue;
+            }
             let color = quad.corners[0].2;
             let same = |run: &Run| run.texture == Some(quad.texture) && run.color == color;
             if !runs.last().is_some_and(same) {
@@ -53,7 +57,7 @@ fn runs(p: &PlayerPreview, limbs: &[Mat4; 6]) -> Vec<Run> {
                 position: quad.corners[i].0.into(),
                 uv: quad.corners[i].1.into(),
             });
-            if gear.shines && quad.blend != Blend::Emissive {
+            if gear.shines && !quad.blend.glows() {
                 shining.extend(corners);
             }
             if let Some(run) = runs.last_mut() {

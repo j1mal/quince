@@ -91,10 +91,13 @@ pub enum CustomRender {
     Lightning,
     /// `RenderType.armorEntityGlint`, over what was just drawn in its place.
     ArmorGlint,
+    /// 1.20.1's `RenderType.eyes`: added to what is behind, without writing
+    /// depth.
+    Eyes,
 }
 
 impl CustomRender {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Solid,
         Self::Cutout,
         Self::CutoutNoCull,
@@ -105,6 +108,7 @@ impl CustomRender {
         Self::BeamTranslucent,
         Self::Lightning,
         Self::ArmorGlint,
+        Self::Eyes,
     ];
 
     fn is_portal(self) -> bool {
@@ -164,7 +168,7 @@ struct Run {
 
 pub struct CustomGeometryPipeline {
     /// By `CustomRender`.
-    pipelines: [rhi::backend::RenderPipeline; 10],
+    pipelines: [rhi::backend::RenderPipeline; CustomRender::ALL.len()],
     pipeline_layout: rhi::backend::PipelineLayout,
     /// The portals': both their textures, and `GameTime` pushed.
     portal_layout: rhi::backend::PipelineLayout,
@@ -709,12 +713,14 @@ fn create_pipelines(
     targets: rhi::backend::PipelineTargets,
     layout: rhi::backend::PipelineLayout,
     portal_layout: rhi::backend::PipelineLayout,
-) -> [rhi::backend::RenderPipeline; 10] {
+) -> [rhi::backend::RenderPipeline; CustomRender::ALL.len()] {
     CustomRender::ALL.map(|render| {
         if render == CustomRender::Lightning {
             create_lightning_pipeline(device, targets, layout)
         } else if render == CustomRender::ArmorGlint {
             create_glint_pipeline(device, targets, layout)
+        } else if render == CustomRender::Eyes {
+            create_eyes_pipeline(device, targets, layout)
         } else if render.is_portal() {
             create_portal_pipeline(device, targets, portal_layout, render)
         } else if render.is_beam() {
@@ -767,6 +773,30 @@ fn create_glint_pipeline(
                 "custom_glint",
                 shader::include_shader!("custom_geometry.vert"),
                 shader::include_shader!("custom_glint.frag"),
+                &[CustomVertex::BUFFER],
+            )
+        },
+    )
+}
+
+/// 1.20.1's `rendertype_eyes`.
+fn create_eyes_pipeline(
+    device: &rhi::backend::Device,
+    targets: rhi::backend::PipelineTargets,
+    layout: rhi::backend::PipelineLayout,
+) -> rhi::backend::RenderPipeline {
+    rhi::backend::create_render_pipeline(
+        device,
+        targets,
+        layout,
+        &rhi::RenderPipelineDesc {
+            depth: Some(rhi::DepthState::READ_ONLY),
+            blend: Some(super::entity_renderer::OLD_EYES_BLEND),
+            cull_mode: rhi::CullMode::None,
+            ..rhi::RenderPipelineDesc::new(
+                "custom_eyes",
+                shader::include_shader!("custom_geometry.vert"),
+                shader::include_shader!("custom_eyes.frag"),
                 &[CustomVertex::BUFFER],
             )
         },

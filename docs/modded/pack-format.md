@@ -257,8 +257,8 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `entities/entities.json`, by type: `width`, `height`, `category`, `living`,
   `eye_height`, and for one that draws something `file`, `idle_frames`,
   `idle_ticks`, `walk_frames`, `walk_length` and `parts`, each `{"texture",
-  "blend", "vertices", "offset"}` with `blend` one of `cutout`, `translucent` and
-  `emissive`. The file is little-endian. At a part's `offset` each vertex has its
+  "blend", "vertices", "offset"}` with `blend` one of `cutout`, `translucent`,
+  `emissive` (at full light) and `additive` (light added to what is behind, as glowing eyes). The file is little-endian. At a part's `offset` each vertex has its
   look, `u` and `v` as `f32` and four colour bytes; then every idle frame and
   every walking frame has each vertex's position as three `i16`, 512 to a block.
   Four vertices make a quad. The entity faces yaw 0. The idle frames spread over
@@ -282,7 +282,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   turn, and, if it has the game's armour layer, its `head`, `body`, `right_arm`, `left_arm`, `right_leg` and
   `left_leg`. Each is the place in the file of a quad nobody sees, with a position per frame like any other: the
   place's origin, then one block along its x, y and z. The exporter finds them by giving the mob a sword that draws
-  nothing. One whose arms stand differently then has a further look with `holds` and the `when` of the look it is for.
+  nothing, displayed as in a hand unless `held_as` says another display context. One whose arms stand differently then has a further look with `holds` and the `when` of the look it is for.
 - An entity's `actions` are what it does once when the server says so. Each has the keys of a
   look, with its frames in `idle_frames` spread over `idle_ticks`, the last at the end, and
   `kind` and `number`: `swing`, `death`, `animation` (its place in an `IAnimatedEntity`'s list),
