@@ -13,6 +13,7 @@
     "edge": 5
   },
   "bright_letters": true,
+  "trails": { "lava": "subtle_effects:smoke" },
   "geysers": [
     {
       "number": 1, "dimension": "minecraft:the_nether", "blocks": ["netherrack", "blackstone", "soul_soil"], "chance": 0.0005, "height": 5, "active": 300, "inactive": 500,

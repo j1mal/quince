@@ -3,10 +3,10 @@
 
 use glam::Vec3;
 
+use crate::game_random::GameRandom;
 use crate::renderer::pipelines::custom_geometry::{
     CustomQuad, CustomRender, CustomTexture, CustomVertex,
 };
-use crate::util::JavaRandom;
 
 const SEGMENT_COUNT: usize = 8;
 const LAYER_COUNT: i32 = 4;
@@ -65,7 +65,7 @@ impl Segment {
 }
 
 /// A sideways step of up to `reach` whole blocks either way.
-fn step(random: &mut JavaRandom, reach: i32) -> f32 {
+fn step(random: &mut GameRandom, reach: i32) -> f32 {
     (random.next_int(reach * 2 + 1) - reach) as f32
 }
 
@@ -73,7 +73,7 @@ pub fn push(quads: &mut Vec<CustomQuad>, origin: Vec3, seed: i64) {
     let mut x_offsets = [0.0f32; SEGMENT_COUNT];
     let mut z_offsets = [0.0f32; SEGMENT_COUNT];
     let (mut x_offset, mut z_offset) = (0.0f32, 0.0f32);
-    let mut random = JavaRandom::new(seed);
+    let mut random = GameRandom::new(seed);
     for segment in (0..SEGMENT_COUNT).rev() {
         x_offsets[segment] = x_offset;
         z_offsets[segment] = z_offset;
@@ -81,7 +81,7 @@ pub fn push(quads: &mut Vec<CustomQuad>, origin: Vec3, seed: i64) {
         z_offset += step(&mut random, TRUNK_STEP);
     }
     for layer in 0..LAYER_COUNT {
-        let mut random = JavaRandom::new(seed);
+        let mut random = GameRandom::new(seed);
         for branch in 0..BRANCH_COUNT {
             let is_trunk = branch == 0;
             let branch_start = SEGMENT_COUNT as i32 - 1 - branch;

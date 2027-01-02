@@ -50,6 +50,8 @@ pub enum Feature {
     EndFlashes,
     /// Pictures with a twin named `_e` glow where the twin is.
     GlowingTextures,
+    /// What the game fixes by a seed comes out otherwise.
+    FasterRandom,
 }
 
 impl Feature {
@@ -76,6 +78,7 @@ impl Feature {
             Self::Farsight => "farsight_view",
             Self::EndFlashes => "vanillabackport",
             Self::GlowingTextures => "continuity",
+            Self::FasterRandom => "faster_random",
         }
     }
 

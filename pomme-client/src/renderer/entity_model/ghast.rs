@@ -7,8 +7,8 @@
 use glam::Vec3;
 
 use super::{BakedEntityModel, PartAnim, bake_root_scaled, deformed, find_part, vbox, vpart};
+use crate::game_random::GameRandom;
 use crate::physics::movement::mth_sin;
-use crate::util::JavaRandom;
 
 /// `PartNames.tentacle(i)`.
 const TENTACLES: [&str; 9] = [
@@ -37,7 +37,7 @@ pub fn bake_ghast_model() -> BakedEntityModel {
         Vec3::new(0.0, 17.6, 0.0),
         vec![vbox((0, 0), (-8.0, -8.0, -8.0), (16.0, 16.0, 16.0))],
     )];
-    let mut random = JavaRandom::new(1660);
+    let mut random = GameRandom::new(1660);
     for (i, name) in (0..).zip(TENTACLES) {
         let xo = (((i % 3) as f32 - (i / 3 % 2) as f32 * 0.5 + 0.25) / 2.0 * 2.0 - 1.0) * 5.0;
         let yo = ((i / 3) as f32 / 2.0 * 2.0 - 1.0) * 5.0;

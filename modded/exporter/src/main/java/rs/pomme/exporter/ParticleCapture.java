@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,6 +50,8 @@ final class ParticleCapture {
     /** For one whose type comes with few different options. */
     private static final int RUNS_OF_FEW = 16;
     private static final int FEW = 8;
+    /** Lives tried for each that is kept: chosen by length, the few kept last as long as most do. */
+    private static final int TRIES = 9;
     /** The most ticks a particle is followed, and the most of them kept. */
     private static final int LIFE = 400;
     private static final int FRAMES = 50;
@@ -139,9 +143,16 @@ final class ParticleCapture {
                 ? RUNS_OF_FEW : RUNS_WITH_OPTIONS;
         for (int i = 0; i < most; i++) {
             double[] speed = kind.speeds.get(i % kind.speeds.size());
-            JsonObject run = run(row, kind.options, speed, sprites);
-            if (run != null) {
-                runs.add(run);
+            List<JsonObject> tried = new ArrayList<>();
+            for (int go = 0; go < TRIES; go++) {
+                JsonObject run = run(row, kind.options, speed, sprites);
+                if (run != null) {
+                    tried.add(run);
+                }
+            }
+            if (!tried.isEmpty()) {
+                tried.sort(Comparator.comparingInt(run -> run.get("life").getAsInt()));
+                runs.add(tried.get((int) (share(kind.speeds, i, most) * tried.size())));
             }
         }
         if (runs.isEmpty()) {
@@ -156,6 +167,34 @@ final class ParticleCapture {
             land(row, kind);
         }
         return row;
+    }
+
+    /**
+     * Where in the order of lengths life {@code i} of {@code most} is taken from, 0 to 1: spread evenly
+     * among those of its speed, and from speed to speed.
+     */
+    private static double share(List<double[]> speeds, int i, int most) {
+        List<double[]> different = new ArrayList<>();
+        int before = 0;
+        int alike = 0;
+        double[] own = speeds.get(i % speeds.size());
+        for (int j = 0; j < most; j++) {
+            double[] speed = speeds.get(j % speeds.size());
+            if (Arrays.equals(speed, own)) {
+                alike++;
+                before += j < i ? 1 : 0;
+            }
+            if (different.stream().noneMatch(known -> Arrays.equals(known, speed))) {
+                different.add(speed);
+            }
+        }
+        int group = 0;
+        while (!Arrays.equals(different.get(group), own)) {
+            group++;
+        }
+        // 1/2, 1/4, 3/4, 1/8...
+        double within = Integer.toUnsignedLong(Integer.reverse(group + 1)) / (double) (1L << 32);
+        return (before + within) / alike;
     }
 
     private Particle make(ParticleOptions options, double[] speed) throws ReflectiveOperationException {

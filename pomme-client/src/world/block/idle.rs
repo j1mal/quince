@@ -150,6 +150,10 @@ static IDLE: LazyLock<Idle> = LazyLock::new(|| {
 });
 
 fn states(block: &BlockStateData) -> Option<&'static States> {
+    // `fluid_ticks` does these, going by what is around them.
+    if matches!(block.id(), "water" | "lava") {
+        return None;
+    }
     let rows = IDLE.blocks.get(block.id())?;
     rows.iter().find(|row| row.fits(&block.properties))
 }

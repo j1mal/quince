@@ -18,6 +18,7 @@ mod cpu_bench;
 mod dirs;
 mod discord;
 mod entity;
+mod game_random;
 #[cfg(feature = "test-harness")]
 mod harness;
 mod headless;
