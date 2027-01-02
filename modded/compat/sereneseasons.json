@@ -6,6 +6,7 @@
     "unchanged": "sereneseasons:blacklisted_biomes",
     "lesser": "sereneseasons:lesser_color_change_biomes",
     "tropical": "sereneseasons:tropical_biomes",
+    "calendar": {"kind": "sereneseasons:seasontype", "time": "sereneseasons:time"},
     "ticks": 192000,
     "looks": [
       {"name": "early_spring", "grass": "778087", "grass_saturation": 0.85, "foliage": "6f818f", "foliage_saturation": 0.85, "birch": "869a68", "temperature": -0.25},

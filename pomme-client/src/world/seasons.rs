@@ -10,6 +10,7 @@ use pomme_protocol::codec::Reader;
 use serde::Deserialize;
 
 use super::block::render_assets::Tint;
+use super::calendar::{Kind, show};
 use crate::net::NetworkEvent;
 use crate::renderer::chunk::mesher::{
     BiomeClimate, Colormap, GrassColorModifier, SWAMP_GRASS, foliage_color, grass_color, int_to_rgb,
@@ -33,6 +34,8 @@ struct Year {
     unchanged: String,
     lesser: String,
     tropical: String,
+    /// The properties a calendar shows the year by.
+    calendar: Option<super::calendar::Names>,
     /// How long each of `looks` lasts.
     ticks: i32,
     looks: Vec<Look>,
@@ -101,6 +104,11 @@ pub fn birch_tint() -> Tint {
     } else {
         Tint::Constant(BIRCH)
     }
+}
+
+/// The names a calendar's pictures go by, if there is one.
+pub fn calendar() -> Option<&'static super::calendar::Names> {
+    YEAR.as_ref()?.calendar.as_ref()
 }
 
 #[derive(Debug, PartialEq)]
@@ -177,6 +185,23 @@ impl Seasons {
                 }
             }
         }
+    }
+
+    /// Has calendars show the year as it is in `biome`.
+    pub fn show_calendar(&self, dimension: &str, biome: impl FnOnce() -> u32) {
+        let Some(year) = YEAR.as_ref().filter(|year| year.calendar.is_some()) else {
+            return;
+        };
+        let kind = if !year.dimensions.iter().any(|known| known == dimension) {
+            Kind::None
+        } else if self.tropical.contains(&biome()) {
+            Kind::Tropical
+        } else {
+            Kind::Standard
+        };
+        let ticks = self.times.get(dimension).copied().unwrap_or(0).max(0);
+        let whole = f64::from(year.ticks) * year.looks.len() as f64;
+        show(kind, (f64::from(ticks) / whole) as f32);
     }
 
     /// The climates to show in `dimension`, when they changed.

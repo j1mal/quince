@@ -749,6 +749,10 @@ impl GameState {
 
     /// Shows the time of year, when it changed.
     pub fn update_season(&mut self) {
+        self.seasons.show_calendar(&self.dimension, || {
+            let at = self.player.position.floor().as_ivec3();
+            self.chunk_store.biome_id(at.x, at.y, at.z)
+        });
         let (grass, foliage, _) = self.mesh_dispatcher.colormaps();
         if let Some(climates) = self.seasons.update(&self.dimension, &grass, &foliage) {
             self.set_biome_climate(climates);

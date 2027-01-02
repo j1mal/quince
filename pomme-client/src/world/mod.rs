@@ -7,6 +7,7 @@ pub mod block_entity_anim;
 pub mod book_piles;
 pub mod border;
 pub mod bubbles;
+pub mod calendar;
 pub mod candle_skulls;
 pub mod cauldrons;
 pub mod ceiling_banners;
