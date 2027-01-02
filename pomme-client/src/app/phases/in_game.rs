@@ -6830,6 +6830,24 @@ pub fn update_game(
                     block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
                 );
             }
+            if crate::world::kinetics::is_machine(block)
+                && block_entity_shown(pos, crate::world::kinetics::VIEW_DISTANCE) == Some(true)
+            {
+                crate::world::kinetics::push(
+                    &mut custom_quads,
+                    gfx.renderer.render_assets(),
+                    gfx.renderer.uv_map(),
+                    (block_at(*pos), *pos, &be.nbt),
+                    (
+                        now.0 as f64 + f64::from(partial_tick),
+                        ticks as f32 + partial_tick,
+                    ),
+                    (
+                        (pos.corner() - anchor).as_vec3(),
+                        block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
+                    ),
+                );
+            }
             if let Some(surface) = crate::world::cauldrons::surface(block_at(*pos), &be.nbt)
                 && block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true)
             {

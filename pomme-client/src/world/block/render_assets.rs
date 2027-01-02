@@ -318,6 +318,11 @@ impl BlockRenderAssets {
         }
     }
 
+    /// One of [`crate::world::kinetics::models`], or another no block has.
+    pub fn get_loose_model(&self, id: &str) -> Option<&BakedModel> {
+        self.item_models.get(&model::loose_model_key(id))
+    }
+
     pub fn get_item_model(&self, name: &str) -> Option<Cow<'_, BakedModel>> {
         if let Some(model) = self.item_models.get(name) {
             return Some(Cow::Borrowed(model));
