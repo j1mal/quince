@@ -95,10 +95,9 @@ pub fn told(audio: &AudioEngine, game: &mut GameState, event: u8, param: f32, ca
         ),
         PUFFER_FISH_STING => ("entity.puffer_fish.sting", CATEGORY_NEUTRAL, feet, 1.0, 1.0),
         GUARDIAN_ELDER_EFFECT => {
-            if let Some(ghost) = ServerParticleKind::named("minecraft:elder_guardian") {
-                let store = &mut game.particle_store;
-                store.add_server_particle(ghost, false, feet.into(), DVec3::ZERO, camera);
-            }
+            let ghost = ServerParticleKind::ElderGhost;
+            let store = &mut game.particle_store;
+            store.add_server_particle(ghost, false, feet.into(), DVec3::ZERO, camera);
             if param.round() != 1.0 {
                 return;
             }

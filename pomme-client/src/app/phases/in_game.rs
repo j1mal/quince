@@ -6391,6 +6391,8 @@ pub fn update_game(
         let eye = gfx.renderer.camera_render_position();
         entity_renders.extend(spawner_renders(game, &world_light, partial_tick, eye));
         entity_renders.extend(caught_renders(game, &world_light, partial_tick, eye));
+        let ghosts = super::elder_ghost::renders(&game.particle_store, &gfx.renderer, partial_tick);
+        entity_renders.extend(ghosts);
     }
     item_renders.extend(non_living.items);
     moving_block_renders.extend(non_living.moving_blocks);
