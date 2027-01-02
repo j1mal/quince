@@ -7,10 +7,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -18,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
@@ -25,6 +28,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -35,10 +40,11 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What blocks give off by themselves: runs each state's own {@code animateTick} and its block
+ * What blocks give off by themselves: runs the level's own tick for each state and its block
  * entity's client tick in a level that holds nothing else, and keeps some of the particles and
  * sounds. The client plays a random one of them back. docs/modded/pack-format.md has the format.
  */
@@ -51,6 +57,9 @@ final class IdleCapture {
     private static final int KEPT = 32;
     private static final int KEPT_OF_MANY = 6;
     private static final int MOST = 32;
+    /** States of a block, and ticks of each, that show whether mods add something. */
+    private static final int TRIED = 8;
+    private static final int TRIED_TICKS = 100;
     private static final int MOST_RECORDINGS = 1500;
     private static final long BLOCK_NANOS = 6_000_000_000L;
 
@@ -58,6 +67,7 @@ final class IdleCapture {
     private final JsonArray recordings = new JsonArray();
     private final Map<String, Integer> known = new HashMap<>();
     private ParticleCapture kinds;
+    private boolean added;
 
     IdleCapture(Consumer<String> warn) {
         this.warn = warn;
@@ -89,10 +99,11 @@ final class IdleCapture {
     private JsonArray rows(Alone level, String name, Block block) {
         List<BlockState> states = block.getStateDefinition().getPossibleStates();
         int ticks = states.size() > MANY_STATES ? TICKS_OF_MANY : TICKS;
-        long end = System.nanoTime() + BLOCK_NANOS;
         int before = recordings.size();
         Map<BlockState, List<Integer>> found = new LinkedHashMap<>();
         boolean any = false;
+        added = added(level, name, states);
+        long end = System.nanoTime() + (added ? 4 : 1) * BLOCK_NANOS;
         for (BlockState state : states) {
             // Idle particles on the ground and in the air, then the block entity's.
             List<Integer> row = new ArrayList<>();
@@ -153,6 +164,45 @@ final class IdleCapture {
         return property.getName(state.getValue(property));
     }
 
+    /** The block's own random tick, or the level's whole one, which mods add to. */
+    private static void animate(Alone level, BlockState state, boolean whole) {
+        if (whole) {
+            level.doAnimateTick(AT.getX(), AT.getY(), AT.getZ(), 1, level.random, null, new BlockPos.MutableBlockPos());
+            return;
+        }
+        state.getBlock().animateTick(state, level, AT, level.random);
+        if (state.getBlock() instanceof LiquidBlock) {
+            state.getFluidState().animateTick(level, AT, level.random);
+        }
+    }
+
+    /**
+     * Whether the level's tick gives off something that the block's own doesn't, in some of its
+     * states. The level's takes too long to run it for every state there is.
+     */
+    private boolean added(Alone level, String name, List<BlockState> states) {
+        Set<String> own = new HashSet<>();
+        Set<String> whole = new HashSet<>();
+        try {
+            for (int i = 0; i < Math.min(TRIED, states.size()); i++) {
+                BlockState state = states.get((i * states.size() / TRIED + i) % states.size());
+                for (boolean all : new boolean[] {false, true}) {
+                    level.set(state, i % 2 == 0, null);
+                    for (int tick = 0; tick < TRIED_TICKS; tick++) {
+                        level.next(tick);
+                        animate(level, state, all);
+                        // Without the options, which may be random.
+                        level.given.forEach(row -> (all ? whole : own).add(row.getAsJsonArray().get(0).getAsString().split(" ", 2)[0]));
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            warn.accept(name + ": what mods add to it: " + e);
+        }
+        level.options.clear();
+        return !own.containsAll(whole);
+    }
+
     /** The recording's number, or null for a state that gives off nothing. */
     @SuppressWarnings("unchecked")
     private Integer record(Alone level, String name, BlockState state, boolean ground, boolean entity, int ticks) {
@@ -181,10 +231,7 @@ final class IdleCapture {
                 if (entity) {
                     ticker.tick(level, AT, state, level.entity);
                 } else {
-                    state.getBlock().animateTick(state, level, AT, level.random);
-                    if (state.getBlock() instanceof LiquidBlock) {
-                        state.getFluidState().animateTick(level, AT, level.random);
-                    }
+                    animate(level, state, added);
                 }
                 level.options.forEach((options, speed) -> kinds.seen(options, speed));
                 level.options.clear();
@@ -285,7 +332,15 @@ final class IdleCapture {
 
         @Override
         public FluidState getFluidState(BlockPos pos) {
-            return getBlockState(pos).getFluidState();
+            BlockState at = getBlockState(pos);
+            // The client gives off what water does in other blocks itself.
+            return at.getBlock() instanceof LiquidBlock ? at.getFluidState() : Fluids.EMPTY.defaultFluidState();
+        }
+
+        /** One without anything of its own in the air. */
+        @Override
+        public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
+            return registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.THE_VOID);
         }
 
         @Override

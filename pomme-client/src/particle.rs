@@ -27,6 +27,7 @@ use crate::world::chunk::ChunkStore;
 
 pub mod block_colors;
 pub mod bubbles;
+pub mod burning;
 mod fireworks;
 pub mod ghost;
 mod modded;
