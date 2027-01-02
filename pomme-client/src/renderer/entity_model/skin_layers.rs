@@ -303,6 +303,11 @@ pub fn bake_skull(pixels: &[u8]) -> Option<BakedEntityModel> {
     let mut vertices = Vec::new();
     generate_cube_vertices(&head, SHEET, SHEET, super::FACE_ALL, true, &mut vertices);
     vertices.extend(layer_of(&hat, pixels, &fit));
+    // Blocks' models keep vanilla's Y.
+    for vertex in &mut vertices {
+        vertex.position[1] *= -1.0;
+        vertex.normal[1] = -vertex.normal[1];
+    }
     model.part_ranges = vec![(0, vertices.len() as u32)];
     model.vertices = vertices;
     Some(model)
@@ -350,6 +355,25 @@ mod tests {
         layer.push_sides(Vec3::ZERO, &mut vertices);
         assert_eq!(vertices.len() % 3, 0);
         vertices.len() / 3
+    }
+
+    #[test]
+    fn a_skull_stands_where_the_flat_one_does() {
+        let model = bake_skull(&skin(&[(40, 8)])).unwrap();
+        let flat = bake_skull_model(SkullKind::Player);
+        let (raised, flat) = (&model.vertices, &flat.vertices);
+        assert!(raised.len() > flat.len());
+        for (raised, flat) in raised.iter().zip(&flat[..36]) {
+            assert_eq!(raised.position, flat.position);
+            assert_eq!(raised.normal, flat.normal);
+        }
+        // The hat's box is a little larger than the head.
+        let hat = raised[36..].iter().map(|vertex| vertex.position[1]);
+        let (low, high) = hat.fold((0.0_f32, 0.0_f32), |(low, high), y| {
+            (low.min(y), high.max(y))
+        });
+        assert!(low < -0.5 && low > -0.6, "{low}");
+        assert!((0.0..0.06).contains(&high), "{high}");
     }
 
     #[test]
