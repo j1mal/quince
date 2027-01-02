@@ -28,6 +28,7 @@ pub mod ravager;
 pub mod recorded;
 pub mod shadow;
 pub mod shulker;
+pub mod swimming;
 pub mod swirls;
 pub mod vehicle;
 pub mod villager;
@@ -765,6 +766,8 @@ pub fn is_ageable_mob(kind: EntityKind) -> bool {
 
 /// `Pose.CROUCHING`'s id.
 pub const POSE_CROUCHING: u32 = 5;
+const POSE_FALL_FLYING: u32 = 1;
+const POSE_SWIMMING: u32 = 3;
 
 /// `LivingEntity.getVoicePitch`: a baby's voice an octave-ish higher.
 pub fn voice_pitch(is_baby: bool) -> f32 {
@@ -954,6 +957,9 @@ pub struct LivingEntity {
     /// `LivingEntity.fallFlyTicks`.
     pub fall_fly_ticks: u32,
     pub elytra: elytra::ElytraAnimationState,
+    /// `LivingEntity.isVisuallySwimming`.
+    pub is_visually_swimming: bool,
+    pub swim: swimming::SwimAmount,
     pub is_on_fire: bool,
     /// Dye id, wolf/cat collars (vanilla default red).
     pub collar_color: u8,
@@ -1364,6 +1370,10 @@ pub(crate) fn living_entity_dimensions(entity: &LivingEntity) -> EntityDimension
         dims.height = 0.0;
         return dims;
     }
+    // `Avatar.POSES`.
+    if entity.is_lying() {
+        return EntityDimensions::scalable(0.6, 0.6);
+    }
     // `Sniffer.DIGGING_DIMENSIONS`, then the same age scale.
     if entity.entity_type == EntityKind::Sniffer && entity.sniffer_state == SnifferState::Digging {
         dims.height -= 0.4;
@@ -1539,6 +1549,8 @@ impl LivingEntity {
             is_glowing: false,
             swirls: Default::default(),
             is_fall_flying: false,
+            is_visually_swimming: false,
+            swim: Default::default(),
             fall_fly_ticks: 0,
             elytra: Default::default(),
             is_on_fire: false,
@@ -1824,6 +1836,7 @@ impl LivingEntity {
         }
         self.elytra
             .tick(self.is_fall_flying, self.is_crouching, self.velocity);
+        self.swim.tick(self.is_visually_swimming);
     }
 
     /// Arm-swing progress 0..1 for the current frame. `swing_time` counts down,
@@ -1836,10 +1849,11 @@ impl LivingEntity {
     }
 
     /// A player's `getEyeHeight` for its pose.
-    // TODO: swimming, gliding and sleeping eye heights need the synced pose,
-    // which pomme reads only as crouching.
+    // TODO: the sleeping eye height.
     pub fn player_eye_height(&self) -> f32 {
-        if self.is_crouching {
+        if self.is_lying() {
+            crate::player::SWIMMING_EYE_HEIGHT
+        } else if self.is_crouching {
             crate::player::CROUCH_EYE_HEIGHT
         } else {
             crate::player::STANDING_EYE_HEIGHT
@@ -1892,8 +1906,16 @@ impl LivingEntity {
         )
     }
 
-    /// `Avatar.POSES`' crouching height, for a crouching player.
-    pub fn crouched_height(&self) -> Option<f32> {
+    /// A player in the SWIMMING or FALL_FLYING pose, which are sized alike.
+    fn is_lying(&self) -> bool {
+        self.entity_type == EntityKind::Player && (self.is_visually_swimming || self.is_fall_flying)
+    }
+
+    /// `Avatar.POSES`' height of a player who doesn't stand.
+    pub fn lowered_height(&self) -> Option<f32> {
+        if self.is_lying() {
+            return Some(crate::player::SWIMMING_HEIGHT as f32);
+        }
         (self.entity_type == EntityKind::Player && self.is_crouching)
             .then_some(crate::player::CROUCH_HEIGHT as f32)
     }
@@ -1901,8 +1923,7 @@ impl LivingEntity {
     /// The height of its `NAME_TAG` attachment above its feet: the top of
     /// its current dimensions, or the sniffer's `nameTagOffset`, scaled with
     /// a baby and by the `scale` attribute unless the size is fixed.
-    // TODO: poses Pomme doesn't track for other entities (swimming, gliding,
-    // a goat's long jump), which change the dimensions too.
+    // TODO: a goat's long jump, which changes the dimensions too.
     pub fn name_tag_height(&self) -> f32 {
         let bounds = |baby| {
             crate::renderer::pipelines::entity_renderer::entity_bounds(self.entity_type, baby).1
@@ -1913,7 +1934,7 @@ impl LivingEntity {
         if self.sleeping_pos.is_some() || is_player && self.health <= 0.0 {
             return 0.2;
         }
-        let height = if let Some(height) = self.crouched_height() {
+        let height = if let Some(height) = self.lowered_height() {
             height
         } else if self.entity_type == EntityKind::Sniffer {
             2.05 * bounds(self.is_baby) / bounds(false)
@@ -3140,6 +3161,8 @@ impl EntityStore {
     pub fn set_pose(&mut self, id: i32, pose: u32) {
         if let Some(entity) = self.living.get_mut(&id) {
             entity.is_crouching = pose == POSE_CROUCHING;
+            entity.is_visually_swimming =
+                pose == POSE_SWIMMING || (pose == POSE_FALL_FLYING && !entity.is_fall_flying);
             match entity.entity_type {
                 EntityKind::Warden => entity.warden.set_pose(pose as i32, entity.age_in_ticks),
                 EntityKind::Breeze => entity.breeze.set_pose(pose, entity.age_in_ticks),
@@ -4173,6 +4196,9 @@ mod tests {
         assert_eq!(player.name_tag_height(), 1.8);
         player.is_crouching = true;
         assert_eq!(player.name_tag_height(), 1.5);
+        player.is_visually_swimming = true;
+        assert_eq!(player.name_tag_height(), 0.6);
+        assert_eq!(living_entity_dimensions(&player).height, 0.6);
         player.sleeping_pos = Some(BlockPos::new(0, 0, 0));
         assert_eq!(player.name_tag_height(), 0.2);
 

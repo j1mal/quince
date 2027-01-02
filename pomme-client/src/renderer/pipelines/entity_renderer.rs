@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::entity::components::Position;
 use crate::entity::minecart::MINECART_KINDS;
+use crate::entity::swimming::SwimPose;
 use crate::entity::{back_wings, dimensions};
 use crate::player::default_skin;
 use crate::renderer::camera::CameraUniform;
@@ -218,6 +219,8 @@ pub struct EntityRenderInfo {
     pub is_crouching: bool,
     /// Gliding on an elytra (`HumanoidRenderState.isFallFlying`).
     pub fall_flying: Option<FallFlyingPose>,
+    /// A player lying flat, or on the way there.
+    pub swimming: Option<SwimPose>,
     /// `HumanoidRenderState.elytraRotX`, `Y` and `Z`.
     pub elytra_rot: glam::Vec3,
     pub walk_anim_pos: f32,
@@ -414,6 +417,7 @@ impl Default for EntityRenderInfo {
             skin_parts: 0,
             is_crouching: false,
             fall_flying: None,
+            swimming: None,
             elytra_rot: glam::Vec3::ZERO,
             walk_anim_pos: 0.0,
             walk_anim_speed: 0.0,
@@ -3763,6 +3767,7 @@ impl EntityRenderer {
                         is_baby,
                         is_crouching: info.is_crouching,
                         is_passenger: info.is_passenger,
+                        swimming: info.swimming.filter(|_| info.fall_flying.is_none()),
                         arms: info.player_arms,
                     },
                 )
@@ -4257,6 +4262,8 @@ impl EntityRenderer {
             if let Some(y_rot) = glide.y_rot {
                 base *= glam::Mat4::from_rotation_y(y_rot);
             }
+        } else if let Some(swim) = info.swimming {
+            base *= swim.lean(info.head_x_rot_deg);
         }
         // body_transform sits before the parts (whose root transforms carry
         // the convention's X flip), matching vanilla's setupRotations order.

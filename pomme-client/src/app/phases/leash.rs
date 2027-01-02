@@ -280,9 +280,9 @@ fn remote_player_hold(view: &View, e: &LivingEntity, end: &End) -> PlayerHold {
         x_rot_deg: e.look_dir.x_rot_deg(),
         prev_x_rot_deg: e.prev_look_dir.x_rot_deg(),
         body_y_rot_deg: end.body_y_rot_deg,
-        height: e.crouched_height().unwrap_or(end.body.height),
+        height: e.lowered_height().unwrap_or(end.body.height),
         crouching: e.is_crouching,
-        visually_swimming: false,
+        visually_swimming: e.is_visually_swimming,
         gliding: e.is_fall_flying.then(|| {
             let look = |yaw, at: LookDirection| LookDirection::new(yaw, at.x_rot_deg());
             let prev = look(e.prev_head_y_rot_deg, e.prev_look_dir);
