@@ -2,6 +2,10 @@
 
 Newest first. Each says what was chosen and why; add to it rather than rewriting it.
 
+- **2027-01-02: carried light is added in the terrain's shader, not meshed in.** Sodium Dynamic Lights rebuilds the
+  chunks around every light that moved. Ours passes up to 32 lights to the shader, so walking with a torch builds
+  nothing, and the light follows between ticks. The cost: the falloff is worked out per pixel instead of per corner,
+  which looked the same side by side.
 - **2026-12-28: maps follow the season.** Supplementaries keeps the first colour it met for a block, biome and shade until the
   game closes, so the real client's maps show the season of the first look at them. Ours change with the biomes.
 - **2026-12-28: tooltips in a pack have 1.20.1's box, never a picture** (`ui/old_tooltip.rs`). Resource packs for several versions

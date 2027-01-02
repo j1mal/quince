@@ -15,6 +15,7 @@ use crate::singleplayer::World;
 use crate::ui::common;
 
 pub mod beacon_beam;
+mod belt_lantern;
 pub mod carried;
 pub mod connecting;
 pub mod display;
@@ -38,6 +39,7 @@ pub mod limb_poses;
 pub mod limb_state;
 pub mod maps;
 pub mod mod_blocks;
+mod moving_lights;
 mod non_living;
 mod pack_screens;
 pub mod recorded;

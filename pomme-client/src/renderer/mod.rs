@@ -8,6 +8,7 @@ pub mod entity_model;
 pub(crate) mod fog;
 pub mod glint;
 mod golem_statue_model;
+pub mod moving_lights;
 pub(crate) mod packing;
 pub mod pipelines;
 pub(crate) mod rhi;
@@ -378,6 +379,8 @@ pub struct Renderer {
     render_assets: Arc<BlockRenderAssets>,
 
     chunk_pipeline: ChunkPipeline,
+    /// This frame's, for the terrain.
+    pub moving_lights: Vec<moving_lights::MovingLight>,
     lightmap: Lightmap,
     hand_pipeline: HandPipeline,
     /// The local player's `PlayerModelPart` mask, for the first-person sleeve.
@@ -763,6 +766,7 @@ impl Renderer {
             render_assets,
             atlas,
             chunk_pipeline,
+            moving_lights: Vec::new(),
             lightmap,
             hand_pipeline,
             skin_parts: 0,
@@ -2742,7 +2746,8 @@ impl Renderer {
         {
             let (fog_distance, haze_scale) = self.distant_fog(render_distance, distant_terrain);
             let uniform =
-                CameraUniform::new(&self.camera, sky, fog_distance, eyes_in_water, haze_scale);
+                CameraUniform::new(&self.camera, sky, fog_distance, eyes_in_water, haze_scale)
+                    .with_moving_lights(&self.moving_lights, &self.camera);
             if let Some(distant) = &mut self.distant {
                 distant.pipeline.update_camera(frame, &uniform);
             }

@@ -19,6 +19,8 @@ pub enum Feature {
     Bars,
     /// The effects one has, as a list with their times.
     EffectList,
+    /// Things that carry light give it where they are.
+    MovingLights,
 }
 
 impl Feature {
@@ -30,6 +32,7 @@ impl Feature {
             Self::BlockInfo => "jade",
             Self::Bars => "overflowingbars",
             Self::EffectList => "stylisheffects",
+            Self::MovingLights => "sodium_dynamic_lights",
         }
     }
 

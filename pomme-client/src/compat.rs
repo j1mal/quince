@@ -175,6 +175,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/storagenetwork.json"),
     ),
     (
+        "sodium_dynamic_lights",
+        include_str!("../../modded/compat/sodium_dynamic_lights.json"),
+    ),
+    (
         "sodium_leaf_culling",
         include_str!("../../modded/compat/sodium_leaf_culling.json"),
     ),
@@ -333,6 +337,51 @@ pub fn item_key(item: ItemKind) -> Option<Action> {
     ITEM_KEYS
         .get(item.to_str())
         .and_then(|id| Action::from_id(id))
+}
+
+/// The light an item gives where it is carried or lies
+/// (`app/phases/moving_lights.rs`).
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub struct ItemLight {
+    #[serde(flatten)]
+    pub gives: ItemGives,
+    /// Not under water.
+    #[serde(default)]
+    pub dry_only: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemGives {
+    Light(u8),
+    /// What this block gives.
+    AsBlock(String),
+}
+
+/// By the item's id, without `minecraft:`.
+static ITEM_LIGHTS: LazyLock<HashMap<String, ItemLight>> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        item_lights: HashMap<String, ItemLight>,
+    }
+    let short = |id: &str| id.strip_prefix("minecraft:").unwrap_or(id).to_owned();
+    FILES
+        .iter()
+        .filter_map(|(_, json)| serde_json::from_str::<File>(json).ok())
+        .flat_map(|file| file.item_lights)
+        .map(|(item, mut light)| {
+            if let ItemGives::AsBlock(block) = &mut light.gives {
+                *block = short(block);
+            }
+            (short(&item), light)
+        })
+        .collect()
+});
+
+/// What a dynamic lights mod has for the item `name`, named as our blocks are.
+pub fn item_light(name: &str) -> Option<&'static ItemLight> {
+    ITEM_LIGHTS.get(name)
 }
 
 /// Where the server's configs have what our own screens want to know.
@@ -502,6 +551,19 @@ mod tests {
             let known = like.parse::<super::MenuKind>().is_ok();
             assert!(known || of(menu) == of(like), "{menu} {like}");
         }
+    }
+
+    #[test]
+    fn items_give_the_light_their_mods_say() {
+        use super::{ItemGives, item_light};
+        let torch = item_light("torch").unwrap();
+        assert_eq!(torch.gives, ItemGives::AsBlock("torch".to_owned()));
+        assert!(torch.dry_only);
+        let powder = item_light("blaze_powder").unwrap();
+        assert_eq!(powder.gives, ItemGives::Light(10));
+        assert!(!powder.dry_only);
+        assert!(item_light("supplementaries:candle_holder").is_some());
+        assert!(item_light("hybrid_aquatic:glowing_hook").is_some());
     }
 
     #[test]

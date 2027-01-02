@@ -269,6 +269,8 @@ impl FluidModel {
 /// classifies and textures every block) index this directly.
 pub(crate) struct BlockStateData {
     id: &'static str,
+    /// It is `Block.defaultBlockState`.
+    is_default: bool,
     properties: PropMap,
     /// Collision shape; see `block_shape::partial_shape` for the encoding.
     /// Generated vanilla shapes are deduplicated and shared across states.
@@ -549,12 +551,11 @@ struct BlockFile {
     blocks: Vec<BlockEntry>,
 }
 
-// The data files also carry a `default_id` per block; nothing client-side
-// consumes it yet, so serde skips it.
 #[derive(serde::Deserialize)]
 struct BlockEntry {
     name: String,
     first_id: u32,
+    default_id: Option<u32>,
     /// `(key, values)` in state-enumeration order; the last property varies
     /// fastest across consecutive state ids.
     #[serde(default)]
@@ -986,6 +987,7 @@ fn build_table_from(
             };
             let data = BlockStateData {
                 id: name,
+                is_default: block.default_id.unwrap_or(block.first_id) == block.first_id + offset,
                 properties,
                 shape,
                 outline,

@@ -39,7 +39,10 @@ float least_light(float lane, vec2 least) {
 // Vanilla `terrain.vsh`'s `Color * sample_lightmap(Sampler2, UV2)` for a
 // packed terrain vertex: block light in `light_tint.r`, sky light in the top
 // byte of `uv`.
+vec2 terrain_vertex_light(vec4 light_tint, uint uv) {
+    return vec2(round(light_tint.r * 255.0), float(uv >> 24));
+}
+
 vec3 terrain_vertex_color(vec4 light_tint, uint uv) {
-    vec2 light = vec2(round(light_tint.r * 255.0), float(uv >> 24));
-    return light_tint.gba * sample_lightmap(light).rgb;
+    return light_tint.gba * sample_lightmap(terrain_vertex_light(light_tint, uv)).rgb;
 }

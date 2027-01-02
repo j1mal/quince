@@ -72,6 +72,18 @@ impl BlockStateTable {
         map.get(name).copied()
     }
 
+    /// `Block.defaultBlockState`.
+    pub(crate) fn default_state_of(self, name: &str) -> Option<BlockState> {
+        let first = self.first_state_of(name)?;
+        self.table
+            .get(u32::from(first) as usize..)?
+            .iter()
+            .take_while(|data| data.id == name)
+            .position(|data| data.is_default)
+            .and_then(|offset| self.try_state(u32::from(first) + offset as u32))
+            .or(Some(first))
+    }
+
     /// How many block states the table holds (vanilla
     /// `Block.BLOCK_STATE_REGISTRY.size()`).
     pub(crate) fn state_count(self) -> usize {
@@ -178,6 +190,7 @@ impl BlockStateTable {
         static UNKNOWN: std::sync::LazyLock<BlockStateData> = std::sync::LazyLock::new(|| {
             BlockStateData {
                 id: "unknown",
+                is_default: false,
                 properties: PropMap::from_pairs(Vec::new()),
                 shape: None,
                 outline: None,

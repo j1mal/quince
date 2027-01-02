@@ -5834,15 +5834,19 @@ pub fn update_game(
         }
     };
 
-    let world_light = WorldLight {
-        chunks: &game.chunk_store,
-        table: game.block_registry.block_state_table(),
-    };
     let player_eye = game
         .player
         .prev_position
         .lerp(game.player.position, partial_tick as f64)
         + glam::dvec3(0.0, f64::from(game.player.target_eye_height()), 0.0);
+    let moving =
+        super::moving_lights::find(game, core.input.selected_slot(), *player_eye, partial_tick);
+    gfx.renderer.moving_lights.clone_from(&moving);
+    let world_light = WorldLight {
+        chunks: &game.chunk_store,
+        table: game.block_registry.block_state_table(),
+        moving: &moving,
+    };
     let player_light = entity_light(
         &world_light,
         EntityKind::Player,

@@ -20,7 +20,6 @@ use crate::renderer::pipelines::held_item::{
     HandRenderSelection, arm_to_item, first_person_item_matrix,
 };
 use crate::renderer::pipelines::item_entity::ItemRenderInfo;
-use crate::world::block::BlockStateTable;
 use crate::world::block::model::DisplayTransform;
 use crate::world::block::render_assets::BlockRenderView;
 
@@ -65,7 +64,7 @@ impl Rule {
     fn held(&self, view: BlockRenderView<'_>, stack: &ItemStackData) -> Option<(Form, BlockState)> {
         let name = item_resource_name(stack.kind);
         let table = view.block_state_table();
-        let state = default_state(table, &name)?;
+        let state = table.default_state_of(&name)?;
         let properties = table.block_state_data(state).properties();
         let hangs = ["hanging", "waterlogged"]
             .iter()
@@ -75,21 +74,9 @@ impl Rule {
         let shown = self
             .shown_as
             .get(&*name)
-            .and_then(|other| default_state(table, other));
+            .and_then(|other| table.default_state_of(other));
         Some((form, shown.unwrap_or(state)))
     }
-}
-
-/// `Block.defaultBlockState` of a torch or lantern, standing.
-// TODO: the way a copper lantern's `axis` goes.
-fn default_state(table: BlockStateTable, name: &str) -> Option<BlockState> {
-    let first = table.first_state_of(name)?;
-    let off = ["hanging", "waterlogged", "powered", "attached"].into_iter();
-    Some(off.fold(first, |state, property| {
-        table
-            .with_property(state, property, "false")
-            .unwrap_or(state)
-    }))
 }
 
 /// Raises the arms of the players among `entities` that hold something so.

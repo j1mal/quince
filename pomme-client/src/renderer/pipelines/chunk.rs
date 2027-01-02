@@ -37,7 +37,8 @@ impl ChunkPipeline {
         atlas: &TextureAtlas,
         lightmap: &Lightmap,
     ) -> Self {
-        let camera_layout = rhi::backend::create_bind_group_layout(device, util::VERTEX_UNIFORM);
+        let camera_layout =
+            rhi::backend::create_bind_group_layout(device, util::VERTEX_FRAGMENT_UNIFORM);
         let atlas_layout = rhi::backend::create_bind_group_layout(device, ATLAS_LAYOUT);
         let pipeline_layout = rhi::backend::create_pipeline_layout(
             device,
