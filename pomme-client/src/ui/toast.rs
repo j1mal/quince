@@ -144,12 +144,6 @@ struct AdvancementToast {
     header: Option<String>,
 }
 
-impl AdvancementToast {
-    fn header(&self) -> &str {
-        self.header.as_deref().unwrap_or(self.frame.header())
-    }
-}
-
 struct RecipeToast {
     entries: Vec<RecipeToastEntry>,
     last_changed: i64,
@@ -697,6 +691,18 @@ fn push_item(elements: &mut Vec<MenuElement>, item: Option<&String>, x: f32, y: 
     }
 }
 
+/// How wide a mod's notice writes, and how long it shows each of its lines
+/// (Waybound's `QuestNotifications.Completed`).
+const NOTICE_WIDTH: f32 = 123.0;
+const NOTICE_LINE_MS: i64 = 1700;
+
+/// As much of `text` as `fits`.
+fn cut_to(text: &str, fits: impl Fn(&str) -> bool) -> &str {
+    let ends = text.char_indices().map(|(at, _)| at).chain([text.len()]);
+    let last = ends.take_while(|end| fits(&text[..*end])).last();
+    &text[..last.unwrap_or(0)]
+}
+
 /// Vanilla `AdvancementToast.extractRenderState`.
 fn build_advancement(
     toast: &AdvancementToast,
@@ -716,17 +722,34 @@ fn build_advancement(
         gs,
     );
     let lines = toast.title_lines.get_or_init(|| {
-        wrap_spans(&toast.title, 125.0, &|spans| {
+        let most = toast.header.as_ref().map_or(125.0, |_| NOTICE_WIDTH);
+        wrap_spans(&toast.title, most, &|spans| {
             spans_width_fn(spans, FONT_SIZE)
         })
     });
     let x = ox + 30.0 * gs;
+    if let Some(header) = &toast.header {
+        let fits = |text: &str| {
+            let spans = [TextSpan::new(text.to_owned(), [1.0; 4])];
+            spans_width_fn(&spans, FONT_SIZE) <= NOTICE_WIDTH
+        };
+        let header = cut_to(header, fits);
+        let color = toast.frame.header_color();
+        push_text(elements, x, oy + 7.0 * gs, header, color, gs);
+        let turn = (fully_visible_for_ms.max(0) / NOTICE_LINE_MS) as usize;
+        if let Some(line) = lines.get(turn % lines.len().max(1)) {
+            push_spans(elements, x, oy + 18.0 * gs, line.clone(), gs);
+        }
+        let (at, size) = (5.0 * gs, 22.0 * gs);
+        push_item(elements, toast.icon_item.as_ref(), ox + at, oy + at, size);
+        return;
+    }
     if lines.len() == 1 {
         push_text(
             elements,
             x,
             oy + 7.0 * gs,
-            toast.header(),
+            toast.frame.header(),
             toast.frame.header_color(),
             gs,
         );
@@ -740,7 +763,7 @@ fn build_advancement(
                 elements,
                 x,
                 oy + 11.0 * gs,
-                toast.header(),
+                toast.frame.header(),
                 [c[0], c[1], c[2], alpha / 255.0],
                 gs,
             );
@@ -876,5 +899,19 @@ fn build_tutorial(
             corner_radius: 0.0,
             color,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notices_header_is_cut_where_it_ends() {
+        let fits = |text: &str| text.chars().count() <= 4;
+        assert_eq!(cut_to("Done", fits), "Done");
+        assert_eq!(cut_to("Fünf Äpfel", fits), "Fünf");
+        assert_eq!(cut_to("", fits), "");
+        assert_eq!(cut_to("x", |_| false), "");
     }
 }

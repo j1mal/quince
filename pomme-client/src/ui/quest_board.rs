@@ -1078,6 +1078,12 @@ fn picture(request: &Request) -> String {
 
 /// What the villager says, or anyone would.
 fn plea(request: &Request) -> String {
+    if request.kind == "counter" {
+        return t("job.new_progress", &[]);
+    }
+    if request.community {
+        return t("job.return", &[]);
+    }
     let profession = request.profession.replace("minecraft:", "");
     let (kind, count, target) = (&request.kind, request.count.to_string(), target(request));
     let with = [count.as_str(), target.as_str()];
