@@ -103,6 +103,15 @@ struct States {
 }
 
 impl States {
+    /// Whether the block's recording on the ground has the sound.
+    fn sounds(&self, name: &str) -> bool {
+        let recording = self.ground.and_then(|at| IDLE.recordings.get(at));
+        let given = recording.iter().flat_map(|it| it.ticks.iter().flatten());
+        given
+            .into_iter()
+            .any(|given| matches!(given, Given::Sound { event, .. } if *event == name))
+    }
+
     fn fits(&self, props: &PropMap) -> bool {
         self.when
             .iter()
@@ -249,7 +258,11 @@ impl Block for IdleBlock {
         level: &mut LevelContext<'_>,
         random: &mut fastrand::Rng,
     ) {
-        let Some(states) = states(level.block_data(pos)) else {
+        let block = level.block_data(pos);
+        let states = states(block);
+        let recorded = |sound: &str| states.is_some_and(|states| states.sounds(sound));
+        super::rare_sounds::play(block.id(), pos, recorded, level, random);
+        let Some(states) = states else {
             return;
         };
         let recording = if states.ground == states.air || on_ground(pos, level) {
