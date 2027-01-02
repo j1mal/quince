@@ -9,6 +9,9 @@ use crate::pack_features::Feature;
 use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::ui::hud;
 
+/// Waybound's `completion_volume` as Better MC sets it, over its 250.
+const QUEST_VOLUME: f32 = 60.0 / 250.0;
+
 /// The quest book or recipe viewer, over the game.
 pub(super) fn build_mod_screens(
     elements: &mut Vec<MenuElement>,
@@ -20,11 +23,13 @@ pub(super) fn build_mod_screens(
     typed: &[crate::ui::text_edit::TextInputEvent],
 ) {
     use crate::ui::mod_screens::{Action, Frame};
+    tell_of_requests(game);
     if !game.mod_screens.is_open() {
         return;
     }
     // A step smaller than other screens, for the room these need.
-    let small = gs > 2.0 && !game.mod_screens.recipes.is_open();
+    let full = game.mod_screens.recipes.is_open() || game.mod_screens.board.is_some();
+    let small = gs > 2.0 && !full;
     let mut size = (sw, sh, if small { gs - 1.0 } else { gs });
     if let Some(book) = &mut game.mod_screens.book {
         size.2 = gs;
@@ -71,6 +76,9 @@ pub(super) fn build_mod_screens(
     );
     game.quests = quests;
     game.mod_screens = screens;
+    if !game.mod_screens.is_open() {
+        core.apply_cursor_grab(&gfx.window, Some(game));
+    }
     if frame.pressed {
         core.audio.play_ui_click();
     }
@@ -87,6 +95,47 @@ pub(super) fn build_mod_screens(
         }
     }
     core.input.clear_just_pressed_actions();
+}
+
+/// Takes in what the server said about quests; true when a screen came or
+/// went with it.
+pub(crate) fn hear_quests(
+    message: crate::net::waybound::Message,
+    game: &mut GameState,
+    audio: &crate::audio::AudioEngine,
+) -> bool {
+    use crate::net::waybound::Heard;
+    let board = &mut game.mod_screens.board;
+    match game.quests.apply(message) {
+        Heard::Nothing => false,
+        Heard::Sound(sound) => {
+            audio.play_ui_sound(sound, QUEST_VOLUME, 1.1);
+            false
+        }
+        Heard::Opened(station) => {
+            match board {
+                Some(open) => {
+                    open.renew(*station);
+                }
+                // An answer that comes after the board was left.
+                None if station.refresh_of.is_some() => {}
+                None => *board = Some(crate::ui::quest_board::Board::new(*station)),
+            }
+            true
+        }
+        Heard::Closed(session) => board.take_if(|open| open.session() == session).is_some(),
+    }
+}
+
+/// Shows what there is to tell about requests.
+fn tell_of_requests(game: &mut GameState) {
+    let at_board = game.mod_screens.board.is_some();
+    let any_ready = (game.quests.requests.active.iter()).any(|request| request.ready);
+    let now = std::time::Instant::now();
+    for notice in game.quests.notices.due(now, at_board, any_ready) {
+        let (title, words, item) = crate::ui::quest_board::told(notice);
+        game.toasts.add_notice(title, &words, item);
+    }
 }
 
 /// What the pack's maps show besides the ground.

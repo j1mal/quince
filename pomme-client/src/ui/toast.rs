@@ -126,6 +126,7 @@ impl AdvancementStore {
                 title_lines: OnceCell::new(),
                 frame: display.frame,
                 icon_item: display.icon_item.clone(),
+                header: None,
             }));
         }
         toasts
@@ -139,6 +140,14 @@ struct AdvancementToast {
     title_lines: OnceCell<Vec<Vec<TextSpan>>>,
     frame: AdvancementFrame,
     icon_item: Option<String>,
+    /// What a mod's notice has over its words.
+    header: Option<String>,
+}
+
+impl AdvancementToast {
+    fn header(&self) -> &str {
+        self.header.as_deref().unwrap_or(self.frame.header())
+    }
 }
 
 struct RecipeToast {
@@ -421,6 +430,17 @@ impl ToastState {
                 displayed_index: 0,
             })),
         }
+    }
+
+    /// Queues a mod's notice: an advancement's toast with its own header.
+    pub fn add_notice(&mut self, header: String, words: &str, item: &str) {
+        self.queued.push(ToastKind::Advancement(AdvancementToast {
+            title: vec![TextSpan::new(words.to_owned(), [1.0; 4])],
+            title_lines: OnceCell::new(),
+            frame: AdvancementFrame::Task,
+            icon_item: Some(item.trim_start_matches("minecraft:").to_owned()),
+            header: Some(header),
+        }));
     }
 
     /// Queues a tutorial toast, returning a handle for progress/hide updates.
@@ -706,7 +726,7 @@ fn build_advancement(
             elements,
             x,
             oy + 7.0 * gs,
-            toast.frame.header(),
+            toast.header(),
             toast.frame.header_color(),
             gs,
         );
@@ -720,7 +740,7 @@ fn build_advancement(
                 elements,
                 x,
                 oy + 11.0 * gs,
-                toast.frame.header(),
+                toast.header(),
                 [c[0], c[1], c[2], alpha / 255.0],
                 gs,
             );

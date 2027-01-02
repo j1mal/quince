@@ -2999,7 +2999,11 @@ impl AppCore {
                     game.mod_screens.dialogue = Some(dialogue);
                     self.apply_cursor_grab(window, Some(game));
                 }
-                NetworkEvent::Waybound(message) => game.quests.apply(*message),
+                NetworkEvent::Waybound(message) => {
+                    if super::phases::pack_screens::hear_quests(*message, game, &self.audio) {
+                        self.apply_cursor_grab(window, Some(game));
+                    }
+                }
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
                 NetworkEvent::Globe(map) => game.globe = Some(map),
                 NetworkEvent::Contraption(id, blocks) => {
