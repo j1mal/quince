@@ -3,7 +3,7 @@
 //! mod's data file says how to ask. As its buttons do in the pack, they leave
 //! the hotbar alone and sort as the creative inventory's search does.
 // TODO: its other orders (with Shift, Ctrl and Alt held), its keys, hoppers,
-// horses and the chests of mods with screens of their own.
+// horses and the chest's side of mods' chests with screens of their own.
 
 use std::sync::LazyLock;
 
@@ -13,6 +13,7 @@ use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::{write_utf, write_varint};
 
 use super::{Image, place_of};
+use crate::player::inventory::MAIN_START;
 use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::resources::ResourceId;
 use crate::ui::container::{ContainerInput, Panel};
@@ -130,6 +131,35 @@ pub fn buttons(
         }
     }
     packets
+}
+
+impl super::View<'_> {
+    /// The one for the player's own slots, which every menu with them has.
+    pub(super) fn sort_button(&mut self, state: &mut super::State, slots: &[ItemStack]) {
+        let first = self.screen.slot_of_inventory(MAIN_START);
+        let recorded = state.shown(self.screen).slots.as_slice();
+        let main = first.and_then(|first| Some((first, recorded.get(first..first + MAIN_SLOTS)?)));
+        let Some((first, main)) = main else {
+            return;
+        };
+        let mut input = *self.input;
+        input.left_pressed &= !self.used;
+        let menu = Menu {
+            id: self.around.menu,
+            slots,
+            chest: None,
+            main: (
+                first,
+                main.iter().map(|slot| slot.y).fold(f32::MAX, f32::min),
+            ),
+        };
+        let packets = buttons(self.elements, self.panel, self.cursor, &mut input, &menu);
+        if !packets.is_empty() {
+            state.outbox.extend(packets);
+            state.pressed = true;
+            self.used = true;
+        }
+    }
 }
 
 impl Buttons {

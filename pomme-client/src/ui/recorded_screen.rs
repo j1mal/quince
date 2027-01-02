@@ -920,6 +920,7 @@ pub fn build(
         view.buttons(state, slots);
     }
     view.station(state, slots);
+    view.sort_button(state, slots);
     for (&[x, y], stack) in &state.ghosts {
         view.item(x as f32, y as f32, stack);
     }
