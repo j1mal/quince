@@ -29,6 +29,7 @@ pub(super) fn build_mod_screens(
     }
     // A step smaller than other screens, for the room these need.
     let own = game.mod_screens.board.is_some() || game.mod_screens.party.is_some();
+    let own = own || game.mod_screens.advancements.open;
     let full = game.mod_screens.recipes.is_open() || own;
     if let Some(party) = &mut game.mod_screens.party {
         let online = game.tab_list.players.keys();
@@ -253,6 +254,32 @@ pub(super) fn build_jade(
     );
 }
 
+fn mark_quests(
+    quests: &mut crate::ui::mod_map::quests::Quests,
+    game: &GameState,
+    eye: glam::DVec3,
+) {
+    use crate::ui::mod_map::quests::Mob;
+    let living = game.entity_store.living.iter();
+    let living = living
+        .filter(|(_, entity)| entity.health > 0.0)
+        .map(|(id, entity)| Mob {
+            id: *id as u64,
+            kind: entity.entity_type.to_str(),
+            at: *entity.position,
+        });
+    let others = game.non_living_store.entities().filter_map(|(id, entity)| {
+        let recording = entity.recording.filter(|recording| recording.living)?;
+        Some(Mob {
+            id: id as u64,
+            kind: recording.name(),
+            at: *entity.position,
+        })
+    });
+    let mobs = living.chain(others);
+    quests.look(&game.quests, game.tick_count, &game.dimension, eye, mobs);
+}
+
 /// The minimap, and the look at the world that both maps are made from.
 pub(super) fn build_minimap(
     elements: &mut Vec<MenuElement>,
@@ -277,6 +304,9 @@ pub(super) fn build_minimap(
         },
         || game.mesh_dispatcher.distant_colors(),
     );
+    if map.quests.is_due(game.tick_count) {
+        mark_quests(&mut map.quests, game, eye);
+    }
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
     if Feature::Minimap.is_on() && !game.hud_hidden() && !game.show_debug && !covered {
         let shown = map_shown(game);

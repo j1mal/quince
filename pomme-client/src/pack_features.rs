@@ -35,6 +35,8 @@ pub enum Feature {
     TraderBell,
     /// Tips on the pause and death screens.
     Tips,
+    /// The advancements in a window as large as the screen.
+    BetterAdvancements,
 }
 
 impl Feature {
@@ -51,6 +53,7 @@ impl Feature {
             Self::ChatHeads => "chat_heads",
             Self::ItemMarks => "highlighter",
             Self::Zoom => "justzoom",
+            Self::BetterAdvancements => "betteradvancements",
             Self::MouseTweaks => "mousetweaks",
             Self::TraderBell => "traderbell",
             Self::Tips => "immersivetips",

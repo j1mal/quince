@@ -144,8 +144,9 @@ impl Map {
             unit,
         );
 
+        self.points.quests = self.quests.on_world_map(zoom.into());
         self.points
-            .draw_on_map(frame.elements, unit, |at| Some(place(at.x, at.z)));
+            .draw_on_map(frame.elements, &brush, |at| Some(place(at.x, at.z)));
 
         let (x, z) = under(center, zoom);
         let (x, z) = (x.floor() as i32, z.floor() as i32);

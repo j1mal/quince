@@ -13,6 +13,7 @@ use pomme_registry::tags::entities::DEFLECTS_PROJECTILES;
 use crate::app::core::{AppCore, PlayerInputState, credits_key_mask};
 use crate::app::input::{Action, InputKey, KeyBindings};
 use crate::app::level_load::LevelLoadTracker;
+use crate::app::phases::game_mods::{block_over_view, thick_fog};
 use crate::app::phases::kept_mobs::{caught_renders, kept_mob, kept_mob_render};
 use crate::app::phases::pack_screens::{
     build_item_list, build_jade, build_minimap, build_mod_screens, send_map,
@@ -900,14 +901,6 @@ impl GameState {
         vanilla.or_else(|| self.steered_modded())
     }
 
-    /// The steered mount when it is a mod's.
-    pub fn steered_modded(&self) -> Option<i32> {
-        self.controlled_vehicle_id.filter(|&id| {
-            let mount = self.non_living_store.get(id).and_then(|e| e.mount.as_ref());
-            mount.is_some_and(crate::entity::modded_mount::ModdedMount::is_saddled)
-        })
-    }
-
     /// The ridden vehicle when it is living; the living-store lookup is
     /// vanilla's `instanceof LivingEntity` gate.
     fn riding_vehicle(&self) -> Option<&crate::entity::LivingEntity> {
@@ -1224,14 +1217,6 @@ impl GameState {
         (age < crate::ui::hud::ACTION_BAR_TICKS).then_some((spans.as_slice(), age))
     }
 
-    /// The quest book or recipe viewer is the top screen.
-    pub fn mod_screen_on_top(&self) -> bool {
-        self.mod_screens.is_open()
-            && self.server_dialog.is_none()
-            && self.pack_prompt.is_none()
-            && !self.chat.has_pending_modal_prompt()
-    }
-
     /// A server dialog, or the confirm screen one raised, is the top screen.
     /// Vanilla runs no key mapping while a screen is up, and the screens under
     /// it neither draw nor take input.
@@ -1240,48 +1225,6 @@ impl GameState {
             || self.pack_prompt.is_some()
             || self.mod_screens.is_open()
             || self.chat.has_pending_modal_prompt()
-    }
-
-    /// The open crafting grid's inventory slots and its width.
-    pub(super) fn crafting_bench(&self) -> Option<(std::ops::Range<usize>, usize)> {
-        match &self.open_container {
-            Some(open) if open.screen == ContainerScreen::CraftingTable => Some((10..46, 3)),
-            None if self.inventory_open => Some((9..45, 2)),
-            _ => None,
-        }
-    }
-
-    pub(super) fn bench(&self) -> Option<crate::player::recipe_fill::Bench<'_>> {
-        let (inventory, columns) = self.crafting_bench()?;
-        Some(crate::player::recipe_fill::Bench {
-            slots: self.menu_slots(),
-            inventory,
-            columns,
-        })
-    }
-
-    /// Opens the quest book, on a server that has one.
-    pub fn open_quests(&mut self, packet_tx: &crate::net::sender::PacketSender) {
-        if pomme_modpack::active().is_some() && !self.quests.sections().is_empty() {
-            packet_tx.send(crate::net::waybound::request("en_us"));
-            self.mod_screens.quests_open = true;
-        }
-    }
-
-    /// Opens the world map or the waypoints, in a pack that has them.
-    pub fn open_map(&mut self, action: Action) {
-        use crate::pack_features::Feature;
-        let map = &mut self.mod_screens.map;
-        let wanted = match action {
-            Action::NewWaypoint | Action::Waypoints => Feature::Minimap,
-            _ => Feature::WorldMap,
-        };
-        match action {
-            _ if !wanted.is_on() => {}
-            Action::NewWaypoint => map.open_new(*self.player.position),
-            Action::Waypoints => map.open_list(),
-            _ => map.open_world(),
-        }
     }
 
     /// The world, not a screen, chat or the pause menu, takes pointer input.
@@ -1466,18 +1409,6 @@ impl GameState {
     /// Set a slot of the currently open menu. Container slots backing the
     /// player inventory mirror into it, so the hotbar and a reopened
     /// inventory stay in sync.
-    /// A menu without a recording, or with several, gets its screen when its
-    /// slots are known.
-    pub fn lay_out_plain_menu(&mut self, slots: usize) {
-        if let Some(open) = &mut self.open_container
-            && let ContainerScreen::Recorded(screen) = &mut open.screen
-            && let Some(sized) = screen.sized_for(slots)
-        {
-            *screen = sized;
-            open.slots.resize(slots, pomme_item::ItemStack::Empty);
-        }
-    }
-
     pub fn set_menu_slot(&mut self, index: usize, item: pomme_item::ItemStack) {
         match &mut self.open_container {
             Some(c) => {
@@ -3374,28 +3305,7 @@ fn camera_target(game: &GameState) -> Option<HitResult> {
         .then_some(game.interaction.target)?
 }
 
-/// The picture of the block the player's head is in, if that is what they
-/// see.
-fn block_over_view(
-    game: &GameState,
-    gfx: &Gfx,
-) -> Option<crate::renderer::chunk::atlas::AtlasRegion> {
-    if !gfx.renderer.is_first_person()
-        || crate::player::is_spectator(game.player.game_mode)
-        || game.player.is_sleeping()
-    {
-        return None;
-    }
-    let width = crate::player::PLAYER_HALF_WIDTH * 2.0;
-    let pos = super::in_wall::block_over_view(*game.player.eye_pos(), width, |pos| {
-        block_state_data_at(game, pos)
-    })?;
-    let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
-    let registry = game.block_registry.render_view();
-    game.particle_store.block_picture(state, registry)
-}
-
-fn block_state_data_at(
+pub(super) fn block_state_data_at(
     game: &GameState,
     pos: crate::position::BlockPos,
 ) -> &crate::world::block::BlockStateData {
@@ -3430,20 +3340,6 @@ fn should_render_local_player(
     death_animation_finished: bool,
 ) -> bool {
     !benchmark_running && (!first_person || sleeping) && !death_animation_finished
-}
-
-/// Whether `sky`'s dimension has thick fog where the player is.
-fn thick_fog(game: &GameState, sky: &mod_sky::ModSky) -> bool {
-    if sky.thick_fog.is_empty() {
-        return false;
-    }
-    let at = game.player.position;
-    let block = at.floor().as_ivec3();
-    let biome = game.chunk_store.biome_id(block.x, block.y, block.z);
-    crate::net::connection::biome_registry(&game.registries)
-        .and_then(|registry| registry.map.get_index(biome as usize))
-        .and_then(|(name, _)| sky.thick_fog.get(&name.to_string()))
-        .is_some_and(|below| below.is_none_or(|height| at.y <= height))
 }
 
 /// `FogRenderer.computeFogColor`'s brightening of the fog.
@@ -6815,164 +6711,19 @@ pub fn update_game(
         }
     }
     if !benchmark_running {
-        let bells = game
-            .chunk_store
-            .block_entities
-            .near(eye, crate::world::bell::VIEW_DISTANCE);
-        for (pos, be) in bells.filter(|(_, be)| be.kind == BlockEntityKind::Bell) {
-            if block_entity_shown(pos, crate::world::bell::VIEW_DISTANCE) == Some(true) {
-                super::mod_blocks::push_bell(
-                    &mut custom_quads,
-                    gfx.renderer.uv_map(),
-                    crate::world::bell::faces(
-                        be.ring,
-                        game.sky_state.game_time as i64,
-                        partial_tick,
-                    ),
-                    (pos.corner() - anchor).as_vec3(),
-                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                );
-            }
-        }
-        let block_at = |pos: BlockPos| {
-            let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
-            game.block_registry.block_state_data(state)
-        };
-        for (pos, be) in game.chunk_store.block_entities.near(eye, 256.0) {
-            if let Some(piece) = crate::world::paintings::piece(block_at(*pos), &be.nbt)
-                && let Some(size) = gfx.renderer.painting_size(&piece.picture)
-                && block_entity_shown(pos, 256.0) == Some(true)
-            {
-                for (at, piece) in crate::world::paintings::hung(piece, *pos, size, block_at) {
-                    super::mod_blocks::push_painting(
-                        &mut custom_quads,
-                        &piece,
-                        size,
-                        (at.corner() - anchor).as_vec3(),
-                        block_lighter::light_coords(&world_light, [at.x, at.y, at.z]),
-                    );
-                }
-            }
-            if block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true) {
-                super::mod_blocks::push_stone(
-                    &mut custom_quads,
-                    block_at(*pos),
-                    (pos.corner() - anchor).as_vec3(),
-                    game.sky_state.game_time as i64,
-                );
-            }
-            super::mod_blocks::push_figures(
-                &mut custom_quads,
-                (block_at(*pos), *pos, be),
-                &super::mod_blocks::Surroundings {
-                    globe: game.globe.as_ref(),
-                    tags: game.recipe_book.item_tags(),
-                    time: game.sky_state.game_time as i64,
-                    partial_tick,
-                    clock: crate::world::clocks::Time::of(
-                        &game.dimension,
-                        game.sky_state.world_day_time as i64,
-                        (game.sky_state.game_time as i64, partial_tick),
-                    ),
-                    millis,
-                    caught: &caught_mobs,
-                    has_texture: &|texture| gfx.renderer.has_custom_texture(texture),
-                },
-                (pos.corner() - anchor).as_vec3(),
-                |at| block_lighter::light_coords(&world_light, at),
-                |far| block_entity_shown(pos, far) == Some(true),
-            );
-            let block = block_at(*pos).id();
-            let now = (game.sky_state.game_time as i64, partial_tick);
-            let ticks = now.0.saturating_sub(*be.since.get_or_init(|| now.0));
-            let far = match crate::world::hourglasses::is_hourglass(block) {
-                true => crate::world::hourglasses::VIEW_DISTANCE,
-                false => crate::world::jars::VIEW_DISTANCE,
-            };
-            if block_entity_shown(pos, far) == Some(true) {
-                super::mod_blocks::push_fillings(
-                    &mut custom_quads,
-                    gfx.renderer.uv_map(),
-                    (block_at(*pos), &be.nbt, ticks as f32 + partial_tick),
-                    ((pos.corner() - anchor).as_vec3(), (eye - anchor).as_vec3()),
-                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                );
-            }
-            if let Some(bubble) = crate::world::bubbles::bubble(block, *pos, now, ticks)
-                && block_entity_shown(pos, crate::world::bubbles::VIEW_DISTANCE) == Some(true)
-            {
-                super::mod_blocks::push_bubble(
-                    &mut custom_quads,
-                    gfx.renderer.uv_map(),
-                    &bubble,
-                    ((pos.corner() - anchor).as_vec3(), (eye - anchor).as_vec3()),
-                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                );
-            }
-            if crate::world::block::tag_models::is_drawn(block)
-                && block_entity_shown(pos, 256.0) == Some(true)
-            {
-                crate::world::block::tag_models::push(
-                    &mut custom_quads,
-                    gfx.renderer.render_assets(),
-                    gfx.renderer.uv_map(),
-                    (block, &be.nbt),
-                    (pos.corner() - anchor).as_vec3(),
-                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                );
-            }
-            if crate::world::kinetics::is_machine(block)
-                && block_entity_shown(pos, crate::world::kinetics::VIEW_DISTANCE) == Some(true)
-            {
-                crate::world::kinetics::push(
-                    &mut custom_quads,
-                    gfx.renderer.render_assets(),
-                    gfx.renderer.uv_map(),
-                    (block_at(*pos), *pos, &be.nbt),
-                    (
-                        now.0 as f64 + f64::from(partial_tick),
-                        ticks as f32 + partial_tick,
-                    ),
-                    (
-                        glam::Mat4::from_translation((pos.corner() - anchor).as_vec3()),
-                        block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                    ),
-                );
-            }
-            if let Some(surface) = crate::world::cauldrons::surface(block_at(*pos), &be.nbt)
-                && block_entity_shown(pos, super::mod_blocks::VIEW_DISTANCE) == Some(true)
-            {
-                super::mod_blocks::push_surface(
-                    &mut custom_quads,
-                    gfx.renderer.uv_map(),
-                    &surface,
-                    (pos.corner() - anchor).as_vec3(),
-                    block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
-                );
-            }
-        }
-        crate::world::contraptions::push(
-            &mut custom_quads,
-            &game.contraptions,
-            &game.non_living_store,
-            (game.block_registry.render_view(), gfx.renderer.uv_map()),
-            (eye, anchor),
-            |pos| game.chunk_store.get_block_state(pos.x, pos.y, pos.z),
-            |pos| game.chunk_store.block_entities.get(&pos),
-            |at| block_lighter::light_coords(&world_light, at),
-            (game.sky_state.game_time as i64, partial_tick),
-        );
-        super::mod_blocks::push_waystones(
-            &mut custom_quads,
-            game.waystones.places(game.dimension.as_str()),
-            |(x, y, z)| block_at(BlockPos::new(x, y, z)),
-            eye,
+        let frame = super::block_pass::Frame {
+            game,
+            renderer: &gfx.renderer,
+            input: &core.input,
+            light: &world_light,
             anchor,
-        );
-        if block_outline.is_some() {
-            let view = super::tool_grid::View::new(&gfx.renderer, partial_tick, anchor, eye);
-            super::tool_grid::draw(&mut custom_quads, game, &core.input, &view, millis);
-        }
+            partial_tick,
+            millis,
+            caught: &caught_mobs,
+            outlined: block_outline.is_some(),
+            shown: &block_entity_shown,
+        };
+        super::block_pass::push(&mut custom_quads, &frame);
     }
     let in_wall = block_over_view(game, gfx);
     if let Some(sprite) = in_wall {
@@ -7296,6 +7047,11 @@ pub fn update_game(
     match pause_action {
         PauseAction::Resume => {
             game.paused = false;
+            core.apply_cursor_grab(&gfx.window, Some(game));
+        }
+        PauseAction::Advancements => {
+            game.paused = false;
+            game.open_advancements();
             core.apply_cursor_grab(&gfx.window, Some(game));
         }
         PauseAction::Options => {

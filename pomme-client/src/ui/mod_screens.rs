@@ -1,10 +1,11 @@
-//! Screens Quince adds for a mod pack: the quest book and the recipe viewer.
+//! Screens Quince adds for a mod pack, such as the quest book.
 //! They lie over the game like a server dialog and share this drawing layer,
 //! which counts in GUI units.
 
 use pomme_item::ItemStackData;
 use pomme_registry::builtin::ItemKind;
 
+use super::advancements::Advancements;
 use super::common::{self, FONT_SIZE, LINE_HEIGHT, WHITE};
 use super::mod_map::Map;
 use super::mod_map::screen::Shown;
@@ -33,6 +34,7 @@ pub struct ModScreens {
     pub board: Option<Board>,
     /// Over the quest book.
     pub party: Option<Party>,
+    pub advancements: Advancements,
     pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,
     pub old_recipes: crate::net::old_recipes::Waiting,
@@ -59,6 +61,7 @@ impl ModScreens {
             || self.quests_open
             || self.board.is_some()
             || self.party.is_some()
+            || self.advancements.open
             || self.recipes.is_open()
             || self.dialogue.is_some()
             || self.waystones.is_some()
@@ -80,6 +83,8 @@ impl ModScreens {
             board.back();
         } else if let Some(party) = &mut self.party {
             party.back();
+        } else if self.advancements.open {
+            self.advancements.open = false;
         } else {
             self.quests_open = false;
         }
@@ -91,6 +96,7 @@ impl ModScreens {
         self.quests_open = false;
         self.board = None;
         self.party = None;
+        self.advancements.open = false;
         self.dialogue = None;
         self.waystones = None;
         self.book = None;
@@ -131,7 +137,12 @@ impl ModScreens {
             self.finish(frame);
             return actions;
         }
-        frame.elements.push(MenuElement::BlurBackground);
+        if self.advancements.open {
+            let (w, h) = (frame.w * frame.gs, frame.h * frame.gs);
+            super::container::push_transparent_background(frame.elements, w, h);
+        } else {
+            frame.elements.push(MenuElement::BlurBackground);
+        }
         if let Some(book) = &mut self.book {
             if !book.build(frame, &mut actions) {
                 self.book = None;
@@ -150,6 +161,8 @@ impl ModScreens {
             if !party.build(frame, journal, &mut actions) {
                 self.party = None;
             }
+        } else if self.advancements.open {
+            self.advancements.build(frame);
         } else if self.quests_open {
             self.quests.build(frame, journal, &mut actions);
             if std::mem::take(&mut self.quests.to_party) {

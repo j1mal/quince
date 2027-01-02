@@ -1,3 +1,4 @@
+pub mod advancements;
 pub mod anvil;
 pub mod book;
 pub mod boss_bar;

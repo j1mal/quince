@@ -307,12 +307,20 @@ impl Translation {
         _state: &mut SessionState,
     ) -> Option<Vec<u8>> {
         let ids = self.game_ids.as_ref()?;
+        let lifted = match ids.v765 {
+            Some(_) => Some(lift_update_advancements_765(
+                payload,
+                ids.v764.is_some(),
+                ids.v763.is_some(),
+            )?),
+            None => None,
+        };
 
         translate_update_advancements(
             id,
-            payload,
+            lifted.as_deref().unwrap_or(payload),
             ids.advancements,
-            self.item_grammar()?,
+            self.item_grammar(),
             self.to_native,
         )
     }
@@ -533,13 +541,8 @@ impl Translation {
         };
 
         let v767 = self.game_ids.as_ref().and_then(|g| g.v767.as_ref());
-        let v765 = self.game_ids.as_ref().and_then(|g| g.v765.as_ref());
         if v767.is_some_and(|v| v.drops.contains(&id)) {
             tracing::debug!("Dropping game packet {id} with no 1.21.1 equivalent layout");
-            return None;
-        }
-        if v765.is_some_and(|v| id == v.update_advancements_id) {
-            tracing::debug!("Dropping update_advancements with old-form icons");
             return None;
         }
         let v764 = self.game_ids.as_ref().and_then(|g| g.v764.as_ref());
