@@ -25,8 +25,11 @@
     }
   },
   "mimics": { "quark:cloud": { "shows": [] } },
+  "armor_stand_flags": 4,
   "attribute_icons": {
     "other": "[+]",
+    "better": "quark:attribute/upgrade",
+    "worse": "quark:attribute/downgrade",
     "icons": {
       "generic.max_health": {"texture": "quark:attribute/max_health", "shows": "difference"},
       "generic.knockback_resistance": {"texture": "quark:attribute/knockback_resistance", "shows": "percentage"},

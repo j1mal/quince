@@ -10,7 +10,7 @@ use crate::resources::pack_resources::{POMME_ICON, POMME_ICONS_FONT, POMME_UI_FO
 use crate::resources::{ResourceError, ResourceId, ResourceManager, resource_id};
 use crate::ui::font::{FontSources, GLYPH_ATLAS_SIZE, GlyphInfo, GlyphMap};
 use crate::ui::old_tooltip;
-use crate::ui::text::{InlineObject, PREFIX_CODE, TextSpan, font_spans};
+use crate::ui::text::{InlineObject, PREFIX_CODE, Picture, TextSpan, font_spans};
 use crate::world::block::item_model::ItemHolder;
 
 const ATLAS_SIZE: u32 = 512;
@@ -6030,13 +6030,16 @@ fn push_mc_text(
                 && let Some(object) = span.inline_object.as_ref()
                 && object_has_glyph(object)
             {
-                let (glyph_w, left) = match object {
-                    InlineObject::Picture(picture) => (9.0 * px_scale, f32::from(picture.left)),
-                    InlineObject::Face(_) => (8.0 * px_scale, -1.0),
-                    _ => (8.0 * px_scale, 0.0),
+                let (glyph_w, left, up) = match object {
+                    InlineObject::Picture(Picture { left, up, size, .. }) => {
+                        let [size, up] = [*size, *up].map(f32::from);
+                        (size * px_scale, f32::from(*left), up)
+                    }
+                    InlineObject::Face(_) => (8.0 * px_scale, -1.0, 1.0),
+                    _ => (8.0 * px_scale, 0.0, 1.0),
                 };
                 let sx = (cx - left * px_scale).round();
-                let sy = (cy - px_scale).round();
+                let sy = (cy - up * px_scale).round();
                 let key = object.atlas_key();
                 let fallback = match object.head() {
                     InlineObject::Player { uuid, name, .. } => SpriteId::DefaultHead(

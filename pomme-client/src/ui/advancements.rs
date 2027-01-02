@@ -633,6 +633,8 @@ fn tiles(frame: &mut Frame, texture: &str, at: (f32, f32), inside: [f32; 4]) {
     tile.inline_object = Some(InlineObject::Picture(Picture {
         texture,
         left: 0,
+        up: 1,
+        size: 9,
         advance: 9,
     }));
     // A picture in a line of text is nine units a side.

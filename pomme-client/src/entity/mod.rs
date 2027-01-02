@@ -148,10 +148,19 @@ pub struct ArmorStandState {
     pub last_hit: i64,
 }
 
+/// The flags of a new stand, which the server doesn't send while they are
+/// these: a mod may change them (Quark gives every stand arms).
+fn stand_flags() -> u8 {
+    static FLAGS: std::sync::LazyLock<u8> = std::sync::LazyLock::new(|| {
+        crate::ui::pack_tooltips::section("armor_stand_flags").unwrap_or_default()
+    });
+    *FLAGS
+}
+
 impl Default for ArmorStandState {
     fn default() -> Self {
         Self {
-            flags: 0,
+            flags: stand_flags(),
             // `DEFAULT_*_POSE`.
             poses: [
                 [0.0, 0.0, 0.0],

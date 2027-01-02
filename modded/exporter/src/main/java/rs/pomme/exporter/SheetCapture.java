@@ -170,10 +170,22 @@ final class SheetCapture {
                     continue;
                 }
                 for (Part part : sheet.parts) {
-                    files.put("minecraft/textures/gui/sprites/" + part.sprite + ".png", cut(image, sheet, part));
+                    String path = "textures/gui/sprites/" + part.sprite + ".png";
+                    files.put("minecraft/" + path, cut(image, sheet, part));
+                    keep(resources, path, files);
                 }
             } catch (IOException | RuntimeException e) {
                 warn.accept("sheet " + id + ": " + e);
+            }
+        }
+    }
+
+    /** A mod may draw the pack's own picture of that name, so it stays under ours. */
+    private static void keep(ResourceManager resources, String path, Map<String, byte[]> files) throws IOException {
+        Resource own = resources.getResource(new ResourceLocation(path)).orElse(null);
+        if (own != null) {
+            try (InputStream in = own.open()) {
+                files.put(ExporterMod.ID + "/" + path, in.readAllBytes());
             }
         }
     }
