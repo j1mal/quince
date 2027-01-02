@@ -1,3 +1,4 @@
+pub mod air_particles;
 pub mod bell;
 pub mod biome_zoom;
 pub mod blackboards;
@@ -20,6 +21,7 @@ pub mod end_flash;
 pub mod environment;
 pub mod flags;
 pub mod framed_items;
+pub mod geysers;
 pub mod globes;
 pub mod hourglasses;
 pub mod jars;
