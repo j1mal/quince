@@ -44,6 +44,22 @@ pub struct ModdedLevel {
     touching: Vec<BlockPos>,
 }
 
+/// How far one sees in the water here, of the usual distance: shorter in
+/// swamps, which 1.20.1 has a tag for.
+pub fn water_sight(game: &GameState) -> f32 {
+    let feet = game.player.position.floor().as_ivec3();
+    let biome = game.chunk_store.biome_id(feet.x, feet.y, feet.z);
+    let tag = game
+        .modded_level
+        .biome_tags
+        .get("minecraft:has_closer_water_fog");
+    if tag.is_some_and(|biomes| biomes.contains(&biome)) {
+        0.85
+    } else {
+        1.0
+    }
+}
+
 pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     tick_touch(game);
     tick_idle(game);
