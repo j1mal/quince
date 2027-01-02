@@ -15,6 +15,7 @@ use pomme_registry::{Identifier, Registry as _};
 use simdnbt::owned::{NbtCompound, NbtList, NbtTag};
 
 use super::components::json_to_nbt;
+use crate::world::trim_registry;
 
 /// Stacks within stacks, such as a bundle in a bundle.
 const MAX_DEPTH: usize = 4;
@@ -412,25 +413,36 @@ const TRIM_COLORS: [(&str, &str); 10] = [
 fn trim(trim: &NbtCompound) -> Option<NbtTag> {
     let part = |key: &str| Some(Identifier::new(trim.string(key)?.to_str()));
     let (material, pattern) = (part("material")?, part("pattern")?);
+    let known = trim_registry::of_material(&material);
+    let palette = known
+        .as_ref()
+        .map(|known| Identifier::new(&known.asset_name));
+    let picture = trim_registry::picture_of(&pattern).unwrap_or_else(|| pattern.clone());
     let named = |kind: &str, id: &Identifier| {
         let key = format!("{kind}.{}.{}", id.namespace(), id.path());
         // The name's colour is the material's own.
-        let color = TRIM_COLORS.iter().find(|(name, _)| *name == id.path());
-        let color = color.map_or("#AAAAAA", |(_, color)| color);
+        let own = TRIM_COLORS
+            .iter()
+            .find(|(name, _)| *name == material.path());
+        let told = known.as_ref().and_then(|known| known.color.as_deref());
+        let color = told.or(own.map(|(_, color)| *color)).unwrap_or("#AAAAAA");
         map([("translate", string(&key)), ("color", string(color))])
     };
     Some(map([
         (
             "material",
             map([
-                ("palette_id", string(material.to_string())),
+                (
+                    "palette_id",
+                    string(palette.as_ref().unwrap_or(&material).to_string()),
+                ),
                 ("description", named("trim_material", &material)),
             ]),
         ),
         (
             "pattern",
             map([
-                ("asset_id", string(pattern.to_string())),
+                ("asset_id", string(picture.to_string())),
                 ("description", named("trim_pattern", &pattern)),
             ]),
         ),

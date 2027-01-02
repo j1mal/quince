@@ -1,24 +1,11 @@
-//! 1.20.1 item models show a trim through `overrides` on `trim_type`; an item
-//! definition selects on the trim's material.
+//! 1.20.1 item models show a trim through `overrides` on `trim_type`, the
+//! number of its material (`world::trim_registry`); an item definition ranges
+//! over it.
 
 use serde_json::{Value, json};
 
-/// `ItemModelGenerators.GENERATED_TRIM_MODELS`: each material's
-/// `trim_type`.
-// TODO: a mod's own material, whose `item_model_index` the server sends;
-// those show the plain icon.
-const MATERIALS: [(&str, f64); 10] = [
-    ("quartz", 0.1),
-    ("iron", 0.2),
-    ("netherite", 0.3),
-    ("redstone", 0.4),
-    ("copper", 0.5),
-    ("gold", 0.6),
-    ("emerald", 0.7),
-    ("diamond", 0.8),
-    ("lapis", 0.9),
-    ("amethyst", 1.0),
-];
+/// The range property of our own that reads a stack's `trim_type`.
+pub const PROPERTY: &str = "quince:trim_type";
 
 /// Adds the trims that the model `definition` draws has overrides for.
 /// `read` gives a model's own JSON.
@@ -40,26 +27,25 @@ pub fn add(definition: &mut Value, read: impl FnOnce(&str) -> Option<Value>) {
     if overrides.is_empty() {
         return;
     }
-    // `ItemOverrides.resolve`: the last whose threshold is reached.
-    let cases: Vec<_> = MATERIALS
-        .iter()
-        .filter_map(|(material, value)| {
-            let reached = |(threshold, _): &&(f64, &str)| *value >= threshold - 1e-4;
-            let (_, model) = overrides.iter().rev().find(reached)?;
+    let mut steps: Vec<f64> = overrides.iter().map(|(threshold, _)| *threshold).collect();
+    steps.sort_by(f64::total_cmp);
+    steps.dedup();
+    // `ItemOverrides.resolve`: the last that is reached, in their own order.
+    let entries: Vec<_> = (steps.iter())
+        .filter_map(|step| {
+            let (_, model) = overrides.iter().rev().find(|(least, _)| step >= least)?;
             let mut drawn = plain.clone();
             drawn["model"] = json!(model);
-            Some(json!({"when": format!("minecraft:{material}"), "model": drawn}))
+            Some(json!({"threshold": step, "model": drawn}))
         })
         .collect();
-    if !cases.is_empty() {
-        let select = json!({
-            "type": "minecraft:select",
-            "property": "minecraft:trim_material",
-            "cases": cases,
-            "fallback": plain,
-        });
-        definition["model"] = select;
-    }
+    let range = json!({
+        "type": "minecraft:range_dispatch",
+        "property": PROPERTY,
+        "entries": entries,
+        "fallback": plain,
+    });
+    definition["model"] = range;
 }
 
 /// An override on the trim alone.
@@ -77,24 +63,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overrides_become_cases() {
+    fn overrides_become_steps() {
         let plain = json!({"type": "minecraft:model", "model": "a:item/hat"});
         let mut definition = json!({"model": plain});
         add(&mut definition, |name| {
             assert_eq!(name, "a:item/hat");
             Some(json!({"overrides": [
-                {"predicate": {"trim_type": 0.2}, "model": "a:item/hat_iron"},
                 {"predicate": {"minecraft:trim_type": 0.6}, "model": "a:item/hat_gold"},
+                {"predicate": {"trim_type": 0.2}, "model": "a:item/hat_iron"},
+                {"predicate": {"trim_type": 0.808}, "model": "a:item/hat_own"},
                 {"predicate": {"pull": 0.6}, "model": "a:item/no"},
             ]}))
         });
-        let select = &definition["model"];
-        assert_eq!(select["fallback"], plain);
-        let cases = select["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 9);
-        assert_eq!(cases[0]["when"], "minecraft:iron");
-        assert_eq!(cases[3]["model"]["model"], "a:item/hat_iron");
-        assert_eq!(cases[4]["model"]["model"], "a:item/hat_gold");
+        let range = &definition["model"];
+        assert_eq!(range["fallback"], plain);
+        let entries = range["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0]["threshold"], 0.2);
+        // A later entry that is reached too wins over the closer one.
+        assert_eq!(entries[1]["model"]["model"], "a:item/hat_iron");
+        assert_eq!(entries[2]["model"]["model"], "a:item/hat_own");
     }
 
     #[test]

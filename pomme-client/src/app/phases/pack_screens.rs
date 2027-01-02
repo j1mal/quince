@@ -105,6 +105,10 @@ pub(super) fn build_mod_screens(
             Action::Fill(grid) => fill_crafting_grid(&grid, game, connection, &core.audio),
             Action::Sound(sound) => core.audio.play_ui_sound(sound, 1.0, 1.0),
             Action::Waystones(change) => game.waystones.apply(change),
+            Action::Say(words) => {
+                let spans = vec![crate::ui::text::TextSpan::new(words, [1.0; 4])];
+                game.action_bar = Some((spans, game.tick_count));
+            }
             Action::CloseMenu => {
                 game.close_menu();
                 core.apply_cursor_grab(&gfx.window, Some(game));
@@ -409,6 +413,7 @@ pub(super) fn mark_villagers(
     gfx: &Gfx,
     game: &mut GameState,
 ) {
+    point_to_board(elements, screen, game);
     if game.quests.requests.active.is_empty() {
         return;
     }
@@ -441,6 +446,35 @@ pub(super) fn mark_villagers(
         });
     }
     game.mod_screens.ready = ready;
+}
+
+/// The line with the way to a Quest Board, and looking out for boards.
+fn point_to_board(elements: &mut Vec<MenuElement>, screen: (f32, f32, f32), game: &mut GameState) {
+    use crate::ui::quest_way::{draw, unpack};
+    // Only where there is no board any more, not where nothing is loaded.
+    let is_board = |at: glam::IVec3| {
+        let chunk = crate::position::ChunkPos::new(at.x >> 4, at.z >> 4);
+        game.chunk_store.get_chunk(&chunk)?;
+        let state = game.chunk_store.get_block_state(at.x, at.y, at.z);
+        let table = game.block_registry.block_state_table();
+        Some(table.block_state_data(state).id() == "waybound:quest_board")
+    };
+    let boards = &mut game.mod_screens.boards;
+    if game.tick_count.is_multiple_of(10) {
+        for board in game.quests.requests.boards.iter().map(|at| unpack(*at)) {
+            if is_board(board) == Some(true) {
+                boards.remember(&game.dimension, board);
+            }
+        }
+    }
+    let gone = |at| is_board(at) == Some(false);
+    let feet = *game.player.position;
+    let wanted = game.quests.guild.trial_ready;
+    if let Some(line) = boards.line(&game.dimension, feet, wanted, gone)
+        && !game.hud_hidden()
+    {
+        draw(elements, screen, line);
+    }
 }
 
 /// Hands the renderer what changed on the map.

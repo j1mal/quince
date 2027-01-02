@@ -5278,7 +5278,9 @@ impl AppCore {
         // `getHeldProjectile`: a crossbow also takes a rocket in the other
         // hand.
         let holds = |kind| hand_stacks.iter().flatten().any(|s| s.kind == kind);
-        let loads_rocket = holds(ItemKind::Crossbow) && holds(ItemKind::FireworkRocket);
+        let crossbow = |s: &&pomme_item::ItemStackData| pomme_item::modded::is_crossbow(s.kind);
+        let loads_rocket =
+            hand_stacks.iter().flatten().any(crossbow) && holds(ItemKind::FireworkRocket);
         // Only these search for ammo.
         let arrows = hand_stacks.iter().flatten().any(|s| {
             matches!(s.kind, ItemKind::Bow | ItemKind::Crossbow)

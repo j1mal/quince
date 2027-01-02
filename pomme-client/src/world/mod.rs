@@ -41,6 +41,7 @@ pub mod sign_looks;
 pub mod spawner;
 pub mod statues;
 pub mod tick_rate;
+pub mod trim_registry;
 pub mod waypoints;
 pub mod wind_vanes;
 

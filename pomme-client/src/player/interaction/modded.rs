@@ -1,6 +1,7 @@
 //! Holding a mod's item in use, as the pack export says it is held.
 
 use pomme_item::ItemStackData;
+use pomme_item::components::ItemUseAnimation;
 use pomme_item::modded::held_use;
 
 use super::{ActiveUse, InteractionHand, InteractionState, UseResult};
@@ -20,7 +21,8 @@ pub(super) fn hold(
     stack: &ItemStackData,
     has_ammo: bool,
 ) -> Option<UseResult> {
-    let held = held_use(stack.kind)?;
+    // Crossbows are held like the game's own.
+    let held = held_use(stack.kind).filter(|held| held.animation != ItemUseAnimation::Crossbow)?;
     if held.needs_ammo && !has_ammo {
         return Some(UseResult::Fail);
     }

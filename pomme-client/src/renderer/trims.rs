@@ -49,7 +49,25 @@ impl Palettes {
                 });
             }
         }
+        // Structure Gel names its mods' so in code, which no atlas tells.
+        let files = resources.list_resources("textures/trims/color_palettes", &|id| {
+            id.path().ends_with(".png")
+        });
+        for (id, resource) in files.unwrap_or_default() {
+            let name = id.path().rsplit('/').next().unwrap_or_default();
+            let name = format!("{}-{}", id.namespace(), name.trim_end_matches(".png"));
+            if let Some((colors, ..)) = util::load_resource_png(resource.content()) {
+                found.insert(name, colors);
+            }
+        }
         found
+    }
+
+    /// Adds a material, unless there is one of the name already.
+    fn insert(&mut self, name: String, colors: Vec<u8>) {
+        if colors.len() == self.key.len() && self.materials.len() < MAX_PALETTES {
+            self.materials.entry(name).or_insert(colors);
+        }
     }
 
     fn add(&mut self, atlas: &serde_json::Value, palette: &dyn Fn(&str) -> Option<Vec<u8>>) {
@@ -116,7 +134,7 @@ fn palette_ids(palette: &str) -> Vec<ResourceId> {
 }
 
 /// The trim of a worn piece: its pattern, and its material's name.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WornTrim {
     pattern: String,
     material: String,
@@ -139,11 +157,30 @@ impl WornTrim {
 }
 
 /// A trim on armour of one material, on the legs or elsewhere.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct Key {
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Key {
     trim: WornTrim,
     armor: String,
     leggings: bool,
+}
+
+impl Key {
+    /// The trim on the armour item `item`, which is named for its material.
+    // TODO: a mod's own `override_armor_materials`, if it names a palette
+    // other than `<material>_darker`.
+    pub fn on_item(trim: &WornTrim, item: &str, leggings: bool) -> Self {
+        let item = Identifier::new(item);
+        let (material, _) = item.path().rsplit_once('_').unwrap_or((item.path(), ""));
+        let armor = match material {
+            "golden" => "gold",
+            other => other,
+        };
+        Self {
+            trim: trim.clone(),
+            armor: armor.to_owned(),
+            leggings,
+        }
+    }
 }
 
 struct Uploaded {
@@ -189,11 +226,16 @@ impl WornTrims {
             armor: Identifier::new(armor).path().to_owned(),
             leggings,
         };
-        match self.uploaded.get(&key) {
+        self.texture(&key)
+    }
+
+    /// [`Self::get`] by its key.
+    pub fn texture(&self, key: &Key) -> Option<rhi::backend::BindGroup> {
+        match self.uploaded.get(key) {
             Some(uploaded) => uploaded.as_ref().map(|uploaded| uploaded.set),
             None => {
                 let mut wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
-                wanted.insert(key);
+                wanted.insert(key.clone());
                 None
             }
         }

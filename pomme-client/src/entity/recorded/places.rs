@@ -13,8 +13,9 @@ use super::follow::{self, Follow};
 use super::{
     Blend, Look, MAX_FRAMES, Moment, POSITION_SIZE, Part, Recording, STEPS, Walk, is_hidden,
 };
-use crate::entity::worn::{self, Worn};
+use crate::entity::worn;
 use crate::renderer::pipelines::entity_renderer::equipment_render_info;
+use crate::renderer::trims;
 
 /// The marks, hands first and then as [`worn::LIMBS`].
 const NAMES: [&str; 8] = [
@@ -144,6 +145,7 @@ struct Piece {
     slot: EquipmentSlot,
     name: Arc<str>,
     dye: Option<u32>,
+    trim: Option<Arc<trims::Key>>,
     shines: bool,
 }
 
@@ -175,11 +177,17 @@ impl Gear {
         self.hands.iter().all(Option::is_none) && self.worn.is_empty()
     }
 
-    /// What it wears that was recorded: the item, its dye and whether the
-    /// glint slides over it.
-    pub fn worn(&self) -> impl Iterator<Item = (&'static Worn, Option<u32>, bool)> + '_ {
+    /// What it wears that was recorded.
+    pub fn worn(&self) -> impl Iterator<Item = worn::Gear> + '_ {
         let pieces = self.worn.iter();
-        pieces.filter_map(|piece| Some((worn::armor(&piece.name)?, piece.dye, piece.shines)))
+        pieces.filter_map(|piece| {
+            Some(worn::Gear {
+                worn: worn::armor(&piece.name)?,
+                dye: piece.dye,
+                trim: piece.trim.clone(),
+                shines: piece.shines,
+            })
+        })
     }
 }
 
@@ -189,6 +197,9 @@ impl Piece {
         Self {
             slot,
             name: item.kind().to_str().into(),
+            trim: info.as_ref().and_then(|info| {
+                worn::trim_of(info, item.kind().to_str(), slot == EquipmentSlot::Legs)
+            }),
             dye: info.as_ref().and_then(|info| info.dyed_color),
             shines: info.is_some_and(|info| info.foil),
         }
