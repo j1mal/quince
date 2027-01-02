@@ -43,6 +43,9 @@ pub enum Feature {
     HotbarChanger,
     /// Clouds end nearer, with the render distance, and are seen under water.
     NearClouds,
+    /// Chunks stay after the server takes them back, and it has no say in how
+    /// far one sees.
+    Farsight,
 }
 
 impl Feature {
@@ -66,6 +69,7 @@ impl Feature {
             Self::Crawl => "crawlondemand",
             Self::HotbarChanger => "quark",
             Self::NearClouds => "embeddium",
+            Self::Farsight => "farsight",
         }
     }
 

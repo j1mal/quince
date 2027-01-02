@@ -21,6 +21,7 @@ pub mod framed_items;
 pub mod globes;
 pub mod hourglasses;
 pub mod jars;
+pub mod kept_chunks;
 pub mod kinetics;
 pub mod level;
 pub mod light;
