@@ -77,7 +77,11 @@ final class IdleCapture {
         Alone level = new Alone(game);
         kinds = new ParticleCapture(game, level, warn);
         JsonObject blocks = new JsonObject();
+        int done = 0;
         for (Block block : BuiltInRegistries.BLOCK) {
+            if (done++ % 500 == 0) {
+                System.out.println("[pomme] idle particles: block " + done + " of " + BuiltInRegistries.BLOCK.size());
+            }
             String name = Export.name(BuiltInRegistries.BLOCK.getKey(block));
             try {
                 JsonArray rows = rows(level, name, block);
@@ -193,13 +197,14 @@ final class IdleCapture {
                         animate(level, state, all);
                         // Without the options, which may be random.
                         level.given.forEach(row -> (all ? whole : own).add(row.getAsJsonArray().get(0).getAsString().split(" ", 2)[0]));
+                        // Each tick, as a map that once grew large is slow to clear ever after.
+                        level.options.clear();
                     }
                 }
             }
         } catch (Throwable e) {
             warn.accept(name + ": what mods add to it: " + e);
         }
-        level.options.clear();
         return !own.containsAll(whole);
     }
 
@@ -263,6 +268,7 @@ final class IdleCapture {
         private BlockState state = Blocks.AIR.defaultBlockState();
         private boolean ground;
         private BlockEntity entity;
+        private final Holder<Biome> nowhere;
         JsonArray given = new JsonArray();
         /** The kinds of particle given off, each at one of its speeds. */
         final Map<ParticleOptions, double[]> options = new LinkedHashMap<>();
@@ -270,6 +276,7 @@ final class IdleCapture {
         Alone(Minecraft game) {
             super(game.getConnection(), new ClientLevelData(Difficulty.NORMAL, false, false), Level.OVERWORLD,
                     game.level.dimensionTypeRegistration(), 2, 2, game::getProfiler, game.levelRenderer, false, 0);
+            nowhere = registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.THE_VOID);
         }
 
         void set(BlockState state, boolean ground, BlockEntity entity) {
@@ -340,7 +347,7 @@ final class IdleCapture {
         /** One without anything of its own in the air. */
         @Override
         public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-            return registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.THE_VOID);
+            return nowhere;
         }
 
         @Override
