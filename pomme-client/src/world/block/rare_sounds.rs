@@ -36,8 +36,8 @@ struct Rare {
 }
 
 static RARE: LazyLock<HashMap<String, Vec<Rare>>> = LazyLock::new(|| {
-    let sections = crate::ui::pack_tooltips::sections("rare_sounds");
-    sections.flat_map(HashMap::into_iter).collect()
+    let sections = crate::ui::pack_tooltips::sections::<HashMap<String, Vec<Rare>>>("rare_sounds");
+    sections.flatten().collect()
 });
 
 impl Rare {
