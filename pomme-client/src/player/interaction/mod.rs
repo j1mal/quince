@@ -1093,6 +1093,7 @@ impl InteractionState {
                     held.place_block,
                     held.stack,
                     entity_use.item_tags,
+                    creative || food < 20,
                     suppress_block_use,
                     blocking_intent(hand, hands[1].stack, sneaking),
                     player_pos,
@@ -1136,6 +1137,7 @@ impl InteractionState {
         place_block: Option<BlockState>,
         held: Option<&ItemStackData>,
         item_tags: &ItemTags,
+        hungry: bool,
         suppress_block_use: bool,
         blocking_intent: bool,
         player_pos: DVec3,
@@ -1227,6 +1229,10 @@ impl InteractionState {
             let item = held.map_or(String::new(), |stack| item_resource_name(stack.kind));
             if let Some(given) = buckets::give(audio, hit.block_pos, data, &item) {
                 return given;
+            }
+            let book = held.is_some_and(|it| item_tags.is_tagged("bookshelf_books", it.kind));
+            if let Some(used) = buckets::struck(data, hit, (&item, book), hungry) {
+                return used;
             }
         }
         // Vanilla `performUseItemOn`: an item on cooldown passes before
@@ -3554,6 +3560,7 @@ mod tests {
             None,
             held.map(|kind| ItemStackData::new(kind, 1)).as_ref(),
             &ItemTags::default(),
+            true,
             sneaking,
             false,
             dvec3(1.5, 64.0, -0.5),
