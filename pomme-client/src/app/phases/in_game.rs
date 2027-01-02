@@ -3431,6 +3431,17 @@ fn thick_fog(game: &GameState, sky: &mod_sky::ModSky) -> bool {
         .is_some_and(|below| below.is_none_or(|height| at.y <= height))
 }
 
+/// `FogRenderer.computeFogColor`'s brightening of the fog.
+fn brighten(player: &LocalPlayer, partial_tick: f32) -> f32 {
+    if player.eyes_in_water {
+        player.water_vision()
+    } else if player.effects.duration("darkness").is_some() {
+        0.0
+    } else {
+        player.effects.night_vision_scale(partial_tick)
+    }
+}
+
 fn eye_lightmap_brightness(game: &GameState) -> f32 {
     let eye = game.player.eye_pos();
     let sky_darken = if old_light::applies() {
@@ -3623,6 +3634,7 @@ fn run_ticks(
             game.player.tick_hurt();
             game.player.effects.tick();
             game.player.tick_sleep();
+            game.player.tick_water_vision();
         }
         game.item_entity_store
             .tick(&game.chunk_store, game.block_registry.block_state_table());
@@ -6246,6 +6258,7 @@ pub fn update_game(
             min_y,
             game.flat,
         ),
+        brighten: brighten(&game.player, partial_tick),
         // `Entity.getEyePosition(partialTicks)`: the position between ticks,
         // the eye height as of now.
         dark_disc: game

@@ -1992,14 +1992,10 @@ impl Renderer {
         self.hand_maps.place_blocks(&mut held_items, &mut use_anim);
         let item_entities = &*self.with_mob_layers(block_render, item_entities, entities);
         let entity_preview = entity_preview.map(|preview| self.with_preview_hands(preview));
-        sky.fog_color = fog::fog_color(&sky, self.camera.forward(), render_distance);
+        sky.fog_color = fog::fog_color(&sky, self.camera.forward(), render_distance, eyes_in_water);
         // Vanilla clears to the fog colour, which shows below the sky disc's
-        // rim; underwater, the water fog colour.
-        let [r, g, b] = if eyes_in_water {
-            sky.attributes.water_fog_color.to_array()
-        } else {
-            sky.fog_color.to_array()
-        };
+        // rim.
+        let [r, g, b] = sky.fog_color.to_array();
         self.render_frame(
             window,
             hide_cursor,

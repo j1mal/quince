@@ -356,6 +356,9 @@ pub struct LocalPlayer {
     pub lava_height: f64,
     pub fast_lava: bool,
     pub eyes_in_water: bool,
+    /// `LocalPlayer.waterVisionTime`: how used to the water the eyes are, in
+    /// ticks.
+    water_vision_time: i32,
     pub eyes_in_mod_fluid: Option<ModFluid>,
     /// Vanilla `LocalPlayer.wasUnderwater`, a tick behind eye contact.
     pub under_water: bool,
@@ -534,6 +537,7 @@ impl LocalPlayer {
             lava_height: 0.0,
             fast_lava: false,
             eyes_in_water: false,
+            water_vision_time: 0,
             under_water: false,
             swimming: false,
             glowing: false,
@@ -642,6 +646,7 @@ impl LocalPlayer {
         self.fluid_height = 0.0;
         self.lava_height = 0.0;
         self.eyes_in_water = false;
+        self.water_vision_time = 0;
         self.under_water = false;
         self.swimming = false;
         self.swimming_pose = false;
@@ -1096,6 +1101,28 @@ impl LocalPlayer {
     pub fn reset_sleep_for_level_teardown(&mut self) {
         self.sleeping_pos = None;
         self.sleep_counter = 0;
+    }
+
+    /// `LocalPlayer.tick`'s `waterVisionTime`.
+    pub fn tick_water_vision(&mut self) {
+        let change = match self.eyes_in_water {
+            true if is_spectator(self.game_mode) => 10,
+            true => 1,
+            false => -10,
+        };
+        self.water_vision_time = (self.water_vision_time + change).clamp(0, 600);
+    }
+
+    /// `LocalPlayer.getWaterVision`: 0 out of water, to 1 after half a minute
+    /// in it.
+    pub fn water_vision(&self) -> f32 {
+        if !self.eyes_in_water {
+            return 0.0;
+        }
+        let time = self.water_vision_time as f32;
+        let quick = (time / 100.0).clamp(0.0, 1.0);
+        let slow = ((time - 100.0) / 500.0).clamp(0.0, 1.0);
+        quick * 0.6 + slow * 0.4
     }
 
     /// Vanilla Player.tick sleep-counter branch: ramps to 100 while sleeping,

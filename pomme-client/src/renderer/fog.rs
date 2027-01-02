@@ -1,19 +1,32 @@
 //! Vanilla `FogRenderer.computeFogColor` for the atmosphere: the colour the
 //! world fogs to, the sky disc fades into at its rim, and the screen clears
 //! to. Colours are vanilla's sRGB values.
-//! TODO: boss darkening and night vision.
+//! TODO: boss darkening.
 
 use glam::{FloatExt, Vec3};
 
 use super::pipelines::sky::SkyState;
 
 /// The fog colour for a camera looking along `forward`, `render_distance`
-/// chunks out.
-pub fn fog_color(sky: &SkyState, forward: Vec3, render_distance: u32) -> Vec3 {
-    if let Some(fog) = sky.fluid_fog {
-        return fog.color.into();
+/// chunks out, or in water.
+pub fn fog_color(sky: &SkyState, forward: Vec3, render_distance: u32, in_water: bool) -> Vec3 {
+    let color = if in_water {
+        sky.attributes.water_fog_color
+    } else if let Some(fog) = sky.fluid_fog {
+        return brightened(fog.color.into(), sky.brighten);
+    } else {
+        base_color(sky, forward, render_distance)
+    };
+    brightened(color * (1.0 - sky.void_darkness).powi(2), sky.brighten)
+}
+
+/// `color` as eyes used to the water, or with night vision, see it: `by` 1 it
+/// is as bright as its tone allows.
+fn brightened(color: Vec3, by: f32) -> Vec3 {
+    if color.min_element() <= 0.0 {
+        return color;
     }
-    base_color(sky, forward, render_distance) * (1.0 - sky.void_darkness).powi(2)
+    color.lerp(color / color.max_element(), by)
 }
 
 /// `AtmosphericFogEnvironment.getBaseColor`: the fog colour, tinted toward the
@@ -77,7 +90,7 @@ mod tests {
     #[test]
     fn short_render_distances_pull_the_fog_toward_the_sky() {
         let sky = noon();
-        let fog = |rd| fog_color(&sky, Vec3::Z, rd);
+        let fog = |rd| fog_color(&sky, Vec3::Z, rd, false);
         assert_eq!(fog(32), rgb_hex(0xC0D8FF));
         let pull = |rd: f32| 1.0 - 0.25.lerp(1.0, rd / 32.0).powf(0.25);
         let expected = |rd| rgb_hex(0xC0D8FF).lerp(rgb_hex(0x78A7FF), pull(rd));
@@ -91,10 +104,23 @@ mod tests {
         // Past noon the sun is on the -X side.
         sky.attributes.sun_angle = 80.0;
         sky.attributes.sunrise_sunset_color = rgb_hex(0xFFDA63).extend(0.5);
-        let toward = fog_color(&sky, Vec3::NEG_X, 32);
-        let away = fog_color(&sky, Vec3::X, 32);
+        let toward = fog_color(&sky, Vec3::NEG_X, 32, false);
+        let away = fog_color(&sky, Vec3::X, 32, false);
         assert_eq!(away, rgb_hex(0xC0D8FF));
         assert_eq!(toward, rgb_hex(0xC0D8FF).lerp(rgb_hex(0xFFDA63), 0.5));
+    }
+
+    #[test]
+    fn water_is_bright_once_the_eyes_are_used_to_it() {
+        let mut sky = noon();
+        sky.attributes.water_fog_color = rgb_hex(0x050533);
+        let fog = |sky: &SkyState| fog_color(sky, Vec3::Z, 12, true);
+        assert_eq!(fog(&sky), rgb_hex(0x050533));
+        sky.brighten = 1.0;
+        assert!((fog(&sky) - rgb_hex(0x1919FF)).abs().max_element() < 1e-3);
+        // A colour that lacks one of the three stays.
+        sky.attributes.water_fog_color = rgb_hex(0x000533);
+        assert_eq!(fog(&sky), rgb_hex(0x000533));
     }
 
     #[test]
