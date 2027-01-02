@@ -1,4 +1,7 @@
 {
+  "recorded_screens": {
+    "twilightforest:uncrafting": { "colors": { "Uncrafting is disabled via config": 11141120 } }
+  },
   "tints": [
     {"color": {"noise": {"octaves": 2, "scale": 128, "above": 128, "times": 1500, "low": 370, "high": 670, "hue": [0, 1000], "saturation": [1000, 0], "brightness": [1000, 0]}}, "blocks": ["aurora_block"]},
     {"color": {"noise": {"octaves": 2, "scale": 128, "above": 128, "times": 1500, "low": 370, "high": 670, "hue": [0, 1000], "saturation": [500, 0], "brightness": [900, 0]}}, "blocks": ["aurora_pillar", "aurora_slab", "auroralized_glass"]},
