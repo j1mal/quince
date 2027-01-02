@@ -11,6 +11,7 @@ use super::mod_map::Map;
 use super::mod_map::screen::Shown;
 use super::quest_board::Board;
 use super::quest_book::QuestBook;
+use super::quest_guild;
 use super::quest_party::Party;
 use super::recipe_viewer::RecipeViewer;
 use super::text::{TextSpan, legacy_format_spans};
@@ -34,6 +35,8 @@ pub struct ModScreens {
     pub board: Option<Board>,
     /// Over the quest book.
     pub party: Option<Party>,
+    /// Over the board or the party it was opened from.
+    pub guild: Option<quest_guild::Window>,
     pub ready: super::quest_ready::Ready,
     pub advancements: Advancements,
     pub inventory_buttons: super::recorded_screen::links::State,
@@ -62,6 +65,7 @@ impl ModScreens {
             || self.quests_open
             || self.board.is_some()
             || self.party.is_some()
+            || self.guild.is_some()
             || self.advancements.open
             || self.recipes.is_open()
             || self.dialogue.is_some()
@@ -80,6 +84,8 @@ impl ModScreens {
             dialogue.leaving = true;
         } else if let Some(waystones) = &mut self.waystones {
             waystones.leaving = true;
+        } else if let Some(guild) = &mut self.guild {
+            guild.back();
         } else if let Some(board) = &mut self.board {
             board.back();
         } else if let Some(party) = &mut self.party {
@@ -97,6 +103,7 @@ impl ModScreens {
         self.quests_open = false;
         self.board = None;
         self.party = None;
+        self.guild = None;
         self.advancements.open = false;
         self.dialogue = None;
         self.waystones = None;
@@ -110,6 +117,12 @@ impl ModScreens {
         }
         if self.recipes.is_open() {
             return self.recipes.typing();
+        }
+        if self.dialogue.is_none()
+            && self.waystones.is_none()
+            && let Some(guild) = &self.guild
+        {
+            return self.map.wants_text() || guild.wants_text();
         }
         if self.dialogue.is_none() && self.waystones.is_none() && self.board.is_none() {
             return self.map.wants_text() || self.party.as_ref().is_some_and(Party::wants_text);
@@ -154,13 +167,21 @@ impl ModScreens {
             }
         } else if let Some(waystones) = &mut self.waystones {
             waystones.build(frame, here, &mut actions);
+        } else if let Some(guild) = &mut self.guild {
+            if !guild.build(frame, journal, &mut actions) {
+                self.guild = None;
+            }
         } else if let Some(board) = &mut self.board {
             if !board.build(frame, journal, &mut actions) {
                 self.board = None;
+            } else if std::mem::take(&mut board.to_guild) {
+                self.guild = Some(quest_guild::Window::new(Some(board.position())));
             }
         } else if let Some(party) = &mut self.party {
             if !party.build(frame, journal, &mut actions) {
                 self.party = None;
+            } else if std::mem::take(&mut party.to_guild) {
+                self.guild = Some(quest_guild::Window::new(None));
             }
         } else if self.advancements.open {
             self.advancements.build(frame);
