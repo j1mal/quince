@@ -29,6 +29,8 @@ pub enum Feature {
     ItemMarks,
     /// The view drawn closer with a key, and its way with a spyglass.
     Zoom,
+    /// Items moved by dragging over slots, and with the wheel.
+    MouseTweaks,
 }
 
 impl Feature {
@@ -45,6 +47,7 @@ impl Feature {
             Self::ChatHeads => "chat_heads",
             Self::ItemMarks => "highlighter",
             Self::Zoom => "justzoom",
+            Self::MouseTweaks => "mousetweaks",
         }
     }
 

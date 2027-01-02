@@ -351,6 +351,11 @@ impl PartialEq for RecordedScreen {
 impl Eq for RecordedScreen {}
 
 impl RecordedScreen {
+    /// Whether turning the wheel does something here.
+    pub fn uses_wheel(&self) -> bool {
+        self.scroll.is_some() || self.choices.is_some()
+    }
+
     pub fn slot_x(&self, num: usize) -> Option<f32> {
         self.slots.get(num).map(|slot| slot.x)
     }

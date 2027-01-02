@@ -41,6 +41,7 @@ pub struct ContainerResult {
 }
 
 /// Input for a container screen this frame.
+#[derive(Clone, Copy, Default)]
 pub struct ContainerInput {
     pub left_pressed: bool,
     pub right_pressed: bool,

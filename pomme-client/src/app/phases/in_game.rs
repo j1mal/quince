@@ -309,6 +309,7 @@ pub struct GameState {
     /// Which container menu was open last frame (0 = survival inventory), to
     /// detect the close transition and send a container-close packet.
     pub container_was_open: Option<i32>,
+    pub mouse_tweaks: crate::player::mouse_tweaks::MouseTweaks,
     /// Active survival click-drag (button + slots covered), if any.
     pub inv_drag: Option<(crate::player::click::QuickCraftKind, Vec<u16>)>,
     /// Last survival left click (slot, time) for double-click detection.
@@ -761,6 +762,7 @@ impl GameState {
             cursor_item: pomme_item::ItemStack::Empty,
             open_container: None,
             container_was_open: None,
+            mouse_tweaks: Default::default(),
             inv_drag: None,
             inv_last_click: None,
             screen_pointer: false,
@@ -5541,6 +5543,11 @@ pub fn update_game(
                 );
             }
         }
+        let mut ops = ops;
+        let turn = if bundle_scrolls { 0.0 } else { menu_scroll.1 };
+        ops.extend(crate::player::mouse_tweaks::clicks(
+            game, &input, hovered, turn,
+        ));
         send_container_clicks(game, connection, &core.audio, ops);
 
         let bundle_tooltip = bundle_slot_hover(

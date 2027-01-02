@@ -289,6 +289,25 @@ impl ContainerKind<'_> {
         s == CRAFT_OUTPUT && self.crafting_grid().is_some()
     }
 
+    /// Whether slot `s` is one of the results Mouse Tweaks knows: a crafting
+    /// table's, a furnace's or a trader's.
+    pub(crate) fn is_taken_whole(self, s: usize) -> bool {
+        match self {
+            Self::Furnace => s == 2,
+            Self::Merchant => s == MERCHANT_RESULT_SLOT,
+            _ => self.is_crafted_result(s),
+        }
+    }
+
+    /// Whether slot `s` shows the player's inventory.
+    pub(crate) fn is_players(self, s: usize) -> bool {
+        match self {
+            Self::Player => s >= ARMOR_START,
+            Self::Recorded(screen) => screen.inventory_of(s).is_some(),
+            _ => (self.inv_start()..self.inv_end()).contains(&s),
+        }
+    }
+
     /// Menu slot holding hotbar index `i` (0-8), the SWAP click target.
     pub fn hotbar_menu_slot(self, i: u8) -> u16 {
         match self {
@@ -328,7 +347,7 @@ impl ContainerKind<'_> {
     /// `Slot.getMaxStackSize(stack)`): the item's own maximum, but one in
     /// the player's armor slots, the enchanting item slot and the brewing
     /// stand's bottle slots.
-    fn max_stack_size(self, s: usize, item: &ItemStackData) -> i32 {
+    pub(crate) fn max_stack_size(self, s: usize, item: &ItemStackData) -> i32 {
         match (self, s) {
             (Self::Player, ARMOR_START..ARMOR_END)
             | (Self::Enchantment, 0)
@@ -350,7 +369,7 @@ impl ContainerKind<'_> {
     /// stand's by [`brewing_may_place`], disabled crafter slots nothing,
     /// everything else yes. The furnace fuel slot accepts anything here: fuel
     /// values live server-side, so the server reconciles bad placements.
-    fn may_place(self, s: usize, item: &ItemStackData) -> bool {
+    pub(crate) fn may_place(self, s: usize, item: &ItemStackData) -> bool {
         match (self, s) {
             (Self::Player | Self::CraftingTable, 0) => false,
             (Self::Furnace | Self::Anvil, 2) => false,
@@ -1403,7 +1422,7 @@ fn shrink_slot(menu: &mut Menu, s: usize, n: i32) {
     }
 }
 
-fn same_item(a: &ItemStack, b: &ItemStack) -> bool {
+pub(crate) fn same_item(a: &ItemStack, b: &ItemStack) -> bool {
     match (a, b) {
         (ItemStack::Present(x), ItemStack::Present(y)) => x.is_same_item_and_components(y),
         _ => false,
