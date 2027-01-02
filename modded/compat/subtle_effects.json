@@ -9,5 +9,11 @@
     ],
     "within": 1.732,
     "alpha": 0.2
+  },
+  "bubbles": {
+    "pop": "minecraft:bubble_pop",
+    "breaths": 3,
+    "lasts": 3,
+    "mobs": ["villager", "wandering_trader", "witch", "pillager", "vindicator", "evoker", "illusioner"]
   }
 }

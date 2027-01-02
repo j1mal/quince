@@ -7,11 +7,41 @@ use pomme_registry::builtin::EntityKind;
 use crate::app::phases::in_game::GameState;
 use crate::entity::wither::{self, WitherSim};
 use crate::entity::{LivingEntity, living_entity_dimensions};
-use crate::particle::{ServerParticleKind, next_gaussian};
+use crate::particle::{ServerParticleKind, bubbles, next_gaussian};
 use crate::physics::movement::{mth_cos, mth_sin};
+use crate::player::is_spectator;
+use crate::world::block::FluidKind;
+
+/// Who breathes out bubbles (Subtle Effects).
+// TODO: only while it has air left, which isn't kept for others.
+fn breathe(game: &mut GameState, camera_pos: DVec3) {
+    let (chunks, table) = (&game.chunk_store, game.block_registry.block_state_table());
+    let others = game
+        .entity_store
+        .living
+        .values()
+        .filter(|e| bubbles::breathes(e.entity_type.to_str()) && !game.tab_list.is_spectator(e))
+        .map(|e| (*e.eye_position(1.0), e.look_dir))
+        .filter(|&(eye, _)| {
+            let at = eye.floor().as_ivec3();
+            let fluid = table
+                .block_state_data(chunks.get_block_state(at.x, at.y, at.z))
+                .fluid();
+            let top = || crate::player::water_height(chunks, table, at.x, at.y, at.z, fluid);
+            fluid.kind == FluidKind::Water && eye.y - f64::from(at.y) <= top()
+        });
+    let player = &game.player;
+    let own = (player.eyes_in_water && player.air_supply > 0 && !is_spectator(player.game_mode))
+        .then(|| (*player.eye_pos(), player.look_dir));
+    for (eye, look) in others.chain(own) {
+        game.particle_store
+            .breathe_under_water(eye, look, camera_pos);
+    }
+}
 
 /// Runs after the living entities tick.
 pub(super) fn tick(game: &mut GameState, camera_pos: DVec3) {
+    breathe(game, camera_pos);
     for (&id, e) in &game.entity_store.living {
         let mut give = |kind: Option<ServerParticleKind>, at: DVec3, speed: DVec3| {
             if let Some(kind) = kind {
