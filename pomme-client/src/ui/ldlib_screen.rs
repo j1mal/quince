@@ -280,7 +280,14 @@ impl Picture {
             return None;
         }
         let sprite = || super::recorded_screen::texture(row.get("imageLocation")?.as_str()?);
-        let part = |name: &str| Some(Box::new(Self::at(raw, row.get(name)?, depth + 1)?));
+        let part = |name: &str| Self::at(raw, row.get(name)?, depth + 1);
+        // LDLib scales an image once if it draws a part of it.
+        let once = |mut picture: Self| {
+            if let Self::Image { scale, .. } = &mut picture {
+                *scale = scale.sqrt();
+            }
+            Box::new(picture)
+        };
         Some(match row.get("class")?.as_str()? {
             "ResourceTexture" => Self::Image {
                 sprite: sprite()?,
@@ -291,7 +298,9 @@ impl Picture {
                     number(row, "imageHeight").unwrap_or(1.0),
                 ],
                 color: color(row, "color"),
-                scale: number(row, "scale").unwrap_or(1.0),
+                // `drawInternal` goes through `drawSubArea`, which scales
+                // again.
+                scale: number(row, "scale").unwrap_or(1.0).powi(2),
             },
             "ResourceBorderTexture" => {
                 let border: [f32; 2] = numbers(row, "borderSize")?;
@@ -313,8 +322,8 @@ impl Picture {
             }
             "ProgressTexture" => Self::Progress {
                 fills: Fills::new(row.get("fillDirection")),
-                empty: part("emptyBarArea"),
-                full: part("filledBarArea"),
+                empty: part("emptyBarArea").map(Box::new),
+                full: part("filledBarArea").map(once),
             },
             "ItemStackTexture" => Self::Item {
                 stack: stack(row.get("items")?.as_array()?.first()?)?,
