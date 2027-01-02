@@ -122,7 +122,7 @@ impl MobEffectInfo {
 /// Vanilla `MobEffectInstance.INFINITE_DURATION`.
 pub const INFINITE_DURATION: i32 = -1;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct MobEffectInstance {
     pub effect_id: u32,
     /// Zero-based vanilla effect level (`0` = level I).
@@ -171,8 +171,9 @@ fn cmp_vanilla(a: &MobEffectInstance, b: &MobEffectInstance) -> std::cmp::Orderi
     }
 }
 
-/// The local player's active effects (vanilla `LivingEntity.activeEffects`).
-#[derive(Default)]
+/// The active effects of the local player or its mount (vanilla
+/// `LivingEntity.activeEffects`).
+#[derive(Clone, Debug, Default)]
 pub struct ActiveMobEffects(Vec<MobEffectInstance>);
 
 impl ActiveMobEffects {
@@ -213,6 +214,12 @@ impl ActiveMobEffects {
         self.0
             .iter()
             .any(|e| info(e.effect_id).is_some_and(|i| i.name == name))
+    }
+
+    /// `LivingEntity.getJumpBoostPower`.
+    pub fn jump_boost_power(&self) -> f32 {
+        self.amplifier(JUMP_BOOST)
+            .map_or(0.0, |amplifier| 0.1 * (amplifier as f32 + 1.0))
     }
 
     /// The remaining ticks of the effect named `name`, `-1` if infinite.

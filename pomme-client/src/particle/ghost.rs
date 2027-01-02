@@ -6,8 +6,11 @@ use std::f32::consts::PI;
 use glam::{DVec3, Mat4, Vec3};
 
 const LIFETIME: u32 = 30;
-/// A particle's box before it sets its own (`Particle.bbWidth`, `bbHeight`).
-const BOX: DVec3 = DVec3::new(0.3, 1.8, 0.3);
+/// The most at once: each is drawn as a whole mob, and a server may send any
+/// number of them.
+pub(super) const MOST: usize = 16;
+/// The box every particle begins with (`Particle.setSize`), half as wide.
+const BOX: DVec3 = DVec3::new(0.1, 0.2, 0.1);
 
 pub struct Ghost {
     pos: DVec3,
@@ -25,7 +28,8 @@ impl Ghost {
         self.age <= LIFETIME
     }
 
-    /// Forge doesn't draw a particle while this is out of view.
+    /// Forge doesn't draw a particle while this is out of view. The server puts
+    /// it at the player's feet, so only one who looks down sees the ghost.
     pub fn bounds(&self) -> (DVec3, DVec3) {
         let side = DVec3::new(BOX.x, 0.0, BOX.z);
         (self.pos - side, self.pos + BOX)
@@ -42,7 +46,8 @@ impl Ghost {
         // Its model is moved down by 1.101, where others are by the 1.501
         // that our parts have in them, and 1.5 away.
         let away = Mat4::from_translation(Vec3::new(0.0, -0.4, 1.5));
-        (alpha, camera * turned * away)
+        // And our parts look the other way: its eye is turned to the player.
+        (alpha, camera * turned * away * Mat4::from_rotation_y(PI))
     }
 }
 

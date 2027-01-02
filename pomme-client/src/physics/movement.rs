@@ -559,7 +559,7 @@ fn jump_from_ground(
     // `LivingEntity.getJumpPower`.
     let jump_power = player.attribute(AttributeKind::JumpStrength) as f32
         * block_jump_factor(player, world, tags)
-        + jump_boost_power(player);
+        + player.effects.jump_boost_power();
     if jump_power <= 1.0e-5 {
         return;
     }
@@ -569,14 +569,6 @@ fn jump_from_ground(
         player.velocity.x += f64::from(-sin_y_rot) * SPRINT_JUMP_BOOST;
         player.velocity.z += f64::from(cos_y_rot) * SPRINT_JUMP_BOOST;
     }
-}
-
-/// `LivingEntity.getJumpBoostPower`.
-fn jump_boost_power(player: &LocalPlayer) -> f32 {
-    player
-        .effects
-        .amplifier(JUMP_BOOST)
-        .map_or(0.0, |amplifier| 0.1 * (amplifier as f32 + 1.0))
 }
 
 pub(crate) fn is_climbable_state(block_state_data: &BlockStateData, tags: &BlockTags) -> bool {

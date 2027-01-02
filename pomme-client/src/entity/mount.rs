@@ -9,6 +9,7 @@ use super::dimensions::{EntityDimensions, attachment_point};
 use super::flying_mount::{Flown, Flying};
 use super::{EquipmentSlot, LivingEntity, is_equine, living_entity_dimensions};
 use crate::attribute::AttributeKind;
+use crate::mob_effect::{ActiveMobEffects, LEVITATION};
 use crate::physics::aabb::Aabb;
 use crate::physics::block_shape::CollisionContext;
 use crate::physics::collision::{CollisionWorld, no_collision, resolve_collision};
@@ -27,6 +28,8 @@ const STABLE_LAVA: f64 = 0.5;
 /// What a mount keeps between ticks for the rider that steers it.
 #[derive(Clone, Debug, Default)]
 pub struct MountSim {
+    /// Its effects, which a server tells only its riders.
+    pub effects: ActiveMobEffects,
     /// `AbstractHorse.playerJumpPendingScale`.
     jump: f32,
     /// `AbstractHorse.allowStandSliding`.
@@ -216,8 +219,8 @@ fn ridden_input(mount: &LivingEntity, rider: &Rider) -> [f32; 2] {
 
 /// One tick of the mount the local player steers, before its own.
 /// `colliders` are the boxes of the entities it bumps into.
-// TODO: a mount's effects (a jump boost, slow falling, levitation), blocks
-// that hold it back (cobwebs, powder snow) or bounce it (slime underfoot).
+// TODO: blocks that hold it back (cobwebs, powder snow) or bounce it (slime
+// underfoot).
 pub fn tick_steered(
     mount: &mut LivingEntity,
     rider: Rider,
@@ -314,7 +317,8 @@ pub(super) fn tick_modded(
     let in_lava = feel_fluids(mount, world, tags);
     turn(mount, look);
     if let Some(strength) = ride.jump {
-        mount.velocity.y = strength * f64::from(jump_factor(mount, world, tags));
+        let boost = f64::from(mount.mount.effects.jump_boost_power());
+        mount.velocity.y = strength * f64::from(jump_factor(mount, world, tags)) + boost;
     }
     let world = world.with_extra_boxes(colliders);
     let speeds = [ride.speed, ride.air];
@@ -337,7 +341,9 @@ pub(super) fn tick_flier(
     let in_lava = feel_fluids(mount, world, tags);
     mount.look_dir = flown.look;
     if let Some(strength) = ride.jump {
-        mount.velocity.y = strength * f64::from(jump_factor(mount, world, tags));
+        // It lifts off with a mob's own jump, made so many times stronger.
+        let boost = f64::from(mount.mount.effects.jump_boost_power()) / 0.42;
+        mount.velocity.y = strength * (f64::from(jump_factor(mount, world, tags)) + boost);
     }
     let world = world.with_extra_boxes(colliders);
     let Some(push) = flown.push else {
@@ -393,17 +399,19 @@ fn jump(
     let position = *mount.position;
     let factor = jump_factor(mount, world, tags);
     let strength = attribute(mount, AttributeKind::JumpStrength) * f64::from(factor);
+    let boost = f64::from(mount.mount.effects.jump_boost_power());
     let yaw = mount.look_dir.y_rot_deg() * DEG_TO_RAD;
     let ahead = dvec3(f64::from(-mth_sin(yaw)), 0.0, f64::from(mth_cos(yaw)));
     if mount.entity_type == EntityKind::Camel {
         let speed = attribute(mount, AttributeKind::MovementSpeed);
         let slowed = entity_block_speed_factor(position, mount.mount.support, world, tags);
         let dash = f64::from(22.2222 * charge) * speed * f64::from(slowed);
-        mount.velocity += ahead * dash + DVec3::Y * (f64::from(1.4285 * charge) * strength);
+        mount.velocity +=
+            ahead * dash + DVec3::Y * (f64::from(1.4285 * charge) * (strength + boost));
         mount.camel.dash();
         return;
     }
-    mount.velocity.y = strength * f64::from(charge);
+    mount.velocity.y = strength * f64::from(charge) + boost;
     if forward {
         mount.velocity += ahead * f64::from(0.4 * charge);
     }
@@ -423,8 +431,11 @@ fn travel(
         let (x, z) = movement_delta(forward, strafe, speed, mth_sin(yaw), mth_cos(yaw));
         mount.velocity += dvec3(x, 0.0, z);
     };
-    let gravity = attribute(mount, AttributeKind::Gravity);
+    let mut gravity = attribute(mount, AttributeKind::Gravity);
     let falling = mount.velocity.y <= 0.0;
+    if falling && mount.mount.effects.has("slow_falling") {
+        gravity = gravity.min(0.01);
+    }
     let old_y = mount.position.y;
     let walks_on_lava = mount.entity_type == EntityKind::Strider;
     if mount.is_in_water {
@@ -467,7 +478,13 @@ fn travel(
         }
         move_mount(mount, world, tags);
         climb(mount, world, tags);
-        mount.velocity.y = (mount.velocity.y - gravity) * f64::from(0.98_f32);
+        if let Some(amplifier) = mount.mount.effects.amplifier(LEVITATION) {
+            let rise = 0.05 * (f64::from(amplifier) + 1.0);
+            mount.velocity.y += (rise - mount.velocity.y) * 0.2;
+        } else {
+            mount.velocity.y -= gravity;
+        }
+        mount.velocity.y *= f64::from(0.98_f32);
         mount.velocity.x *= f64::from(drag);
         mount.velocity.z *= f64::from(drag);
     }
@@ -595,6 +612,7 @@ mod tests {
     use super::*;
     use crate::entity::MetaValue;
     use crate::entity::components::Position;
+    use crate::mob_effect::{JUMP_BOOST, MobEffectInstance, info};
     use crate::world::block::BlockStateTable;
     use crate::world::chunk::ChunkStore;
 
@@ -641,6 +659,52 @@ mod tests {
             let world = CollisionWorld::new(store, *table);
             tick_steered(mount, rider, &[], world, &BlockTags::default());
         }
+    }
+
+    fn affected(kind: EntityKind, y: f64, effect_id: u32) -> LivingEntity {
+        let mut mount = mount_at(kind, y);
+        mount.mount.effects.update(MobEffectInstance {
+            effect_id,
+            amplifier: 1,
+            duration: 600,
+            ambient: false,
+            show_icon: true,
+        });
+        mount
+    }
+
+    #[test]
+    fn a_boosted_horse_jumps_faster_by_a_tenth_a_level() {
+        let (store, table) = ground(&[]);
+        let world = CollisionWorld::new(&store, table);
+        let speed = |mut horse: LivingEntity| {
+            jump(&mut horse, 1.0, false, world, &BlockTags::default());
+            horse.velocity.y
+        };
+        let plain = speed(mount_at(EntityKind::Horse, 60.0));
+        let boosted = speed(affected(EntityKind::Horse, 60.0, JUMP_BOOST));
+        assert!((boosted - plain - 0.2).abs() < 1.0e-6, "{plain} {boosted}");
+        let plain = speed(mount_at(EntityKind::Camel, 60.0));
+        let boosted = speed(affected(EntityKind::Camel, 60.0, JUMP_BOOST));
+        let more = boosted - plain;
+        assert!((more - 0.2857).abs() < 1.0e-6, "{plain} {boosted}");
+    }
+
+    #[test]
+    fn a_mounts_effects_hold_it_up() {
+        let world = ground(&[]);
+        let slow_falling = (0..).find(|&id| info(id).is_some_and(|i| i.name == "slow_falling"));
+        let slow_falling = slow_falling.expect("vanilla has it");
+        let after = |mut horse: LivingEntity| {
+            ride(&mut horse, &world, 0.0, 20);
+            horse.position.y
+        };
+        let plain = after(mount_at(EntityKind::Horse, 80.0));
+        let slow = after(affected(EntityKind::Horse, 80.0, slow_falling));
+        let lifted = after(affected(EntityKind::Horse, 80.0, LEVITATION));
+        assert!(plain < 72.0, "{plain}");
+        assert!((77.0..79.5).contains(&slow), "{slow}");
+        assert!(lifted > 81.0, "{lifted}");
     }
 
     #[test]

@@ -3098,6 +3098,8 @@ impl AppCore {
                 NetworkEvent::UpdateMobEffect { entity_id, effect } => {
                     if entity_id == game.player.entity_id {
                         game.player.effects.update(effect);
+                    } else if let Some(effects) = super::mount::effects(game, entity_id) {
+                        effects.update(effect);
                     }
                 }
                 NetworkEvent::RemoveMobEffect {
@@ -3106,6 +3108,8 @@ impl AppCore {
                 } => {
                     if entity_id == game.player.entity_id {
                         game.player.effects.remove(effect_id);
+                    } else if let Some(effects) = super::mount::effects(game, entity_id) {
+                        effects.remove(effect_id);
                     }
                 }
                 NetworkEvent::ClearMobEffects => {
