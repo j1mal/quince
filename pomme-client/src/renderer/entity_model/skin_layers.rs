@@ -8,11 +8,15 @@ use super::{
     BakedEntityModel, EntityVertex, ModelCube, PLAYER_OVERLAY_PARTS, bake_player_model,
     cube_face_normal, cube_face_positions, generate_cube_vertices,
 };
+use crate::renderer::block_entity_model::{SkullKind, bake_skull_model};
 use crate::renderer::chunk::mesher::pack_uv;
 
 /// How near to the camera a player has to be for it, in blocks
 /// (`renderDistanceLOD`).
 pub const WITHIN: f64 = 14.0;
+
+/// A player's head on its own, as a block.
+const SKULL: &str = "skull";
 
 /// A skin's sheet; no other size gets the layer.
 const SHEET: u32 = 64;
@@ -38,8 +42,8 @@ impl Fit {
             "left_pants" | "right_pants" => (Vec3::new(0.0, -0.2, 0.0), limb),
             // Scaled about the middle of the head and raised a little; its box
             // starts 0.6 pixels lower than the head's.
-            "hat" => {
-                let scale = 1.18;
+            "hat" | SKULL => {
+                let scale = if part == SKULL { 1.1 } else { 1.18 };
                 let up = 0.6 + 4.0 - 0.64 - 4.0 / scale;
                 (Vec3::new(0.0, up, 0.0), Vec3::splat(scale))
             }
@@ -248,10 +252,10 @@ fn bake_layer(layer: &Layer, cube: &ModelCube, fit: &Fit) -> Vec<EntityVertex> {
     vertices
 }
 
-fn layer_of(model: &BakedEntityModel, part: usize, pixels: &[u8], fit: &Fit) -> Vec<EntityVertex> {
+fn layer_of(cube: &ModelCube, pixels: &[u8], fit: &Fit) -> Vec<EntityVertex> {
     let cube = ModelCube {
         deformation: 0.0,
-        ..model.parts[part].cubes[0]
+        ..*cube
     };
     let layer = Layer {
         size: cube.size.as_ivec3(),
@@ -278,7 +282,7 @@ pub fn bake(pixels: &[u8], width: u32, height: u32, slim: bool) -> BakedEntityMo
         let name = model.parts[part].name.as_str();
         let is_layer = PLAYER_OVERLAY_PARTS.iter().any(|layer| layer.name == name);
         let baked = match Fit::of(name, slim, false).filter(|_| is_layer) {
-            Some(fit) => layer_of(&model, part, pixels, &fit),
+            Some(fit) => layer_of(&model.parts[part].cubes[0], pixels, &fit),
             None => model.vertices[start as usize..(start + count) as usize].to_vec(),
         };
         ranges.push((vertices.len() as u32, baked.len() as u32));
@@ -287,6 +291,21 @@ pub fn bake(pixels: &[u8], width: u32, height: u32, slim: bool) -> BakedEntityMo
     model.vertices = vertices;
     model.part_ranges = ranges;
     model
+}
+
+/// A player's head as a block: its model with the skin's raised layer.
+pub fn bake_skull(pixels: &[u8]) -> Option<BakedEntityModel> {
+    let mut model = bake_skull_model(SkullKind::Player);
+    let fit = Fit::of(SKULL, false, false).filter(|_| has_layers(pixels, SHEET, SHEET))?;
+    let [head, hat] = model.parts.first()?.cubes[..] else {
+        return None;
+    };
+    let mut vertices = Vec::new();
+    generate_cube_vertices(&head, SHEET, SHEET, super::FACE_ALL, true, &mut vertices);
+    vertices.extend(layer_of(&hat, pixels, &fit));
+    model.part_ranges = vec![(0, vertices.len() as u32)];
+    model.vertices = vertices;
+    Some(model)
 }
 
 /// The raised sleeve of the arm before the eyes, with Y up; empty for a skin
@@ -303,7 +322,7 @@ pub fn bake_sleeve(
     let part = model.parts.iter().position(|part| part.name == name);
     match (part, Fit::of(name, slim, true)) {
         (Some(part), Some(fit)) if has_layers(pixels, width, height) => {
-            layer_of(&model, part, pixels, &fit)
+            layer_of(&model.parts[part].cubes[0], pixels, &fit)
         }
         _ => Vec::new(),
     }

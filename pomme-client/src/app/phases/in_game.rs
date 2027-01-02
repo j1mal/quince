@@ -6676,6 +6676,8 @@ pub fn update_game(
                             .and(be.skull)
                             .map(|animation| animation.value(partial_tick)),
                         head_skin,
+                        raised: pos.corner().distance(eye - glam::DVec3::splat(0.5))
+                            < crate::renderer::entity_model::skin_layers::WITHIN,
                     },
                 ))
             })
