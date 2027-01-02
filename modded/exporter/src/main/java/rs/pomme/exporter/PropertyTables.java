@@ -23,12 +23,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.RecordItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.TieredItem;
+import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -54,7 +54,7 @@ final class PropertyTables {
      */
     private static final Map<UseAnim, String> HELD = Map.of(UseAnim.BLOCK, "block", UseAnim.BOW, "bow",
             UseAnim.SPEAR, "trident", UseAnim.SPYGLASS, "spyglass", UseAnim.TOOT_HORN, "toot_horn",
-            UseAnim.BRUSH, "brush");
+            UseAnim.BRUSH, "brush", UseAnim.CROSSBOW, "crossbow");
 
     private record Mining(ToolAction action, Block sample, String tag) {}
 
@@ -228,7 +228,7 @@ final class PropertyTables {
                 JsonObject hold = new JsonObject();
                 hold.addProperty("ticks", stack.getUseDuration());
                 hold.addProperty("animation", HELD.get(animation));
-                hold.addProperty("needs_ammo", item instanceof BowItem);
+                hold.addProperty("needs_ammo", item instanceof ProjectileWeaponItem);
                 r.add("hold", hold);
             }
         });

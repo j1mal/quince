@@ -4,6 +4,7 @@
 use glam::DVec3;
 use pomme_item::ItemStackData;
 use pomme_item::components::{Damage, ItemUseAnimation, MaxDamage};
+use pomme_item::modded::is_crossbow;
 use pomme_registry::builtin::ItemKind;
 
 use super::{
@@ -43,7 +44,13 @@ pub(super) fn hold(
     audio: &AudioEngine,
     at: DVec3,
 ) -> Option<UseResult> {
-    let (animation, ticks) = match stack.kind {
+    // A mod's crossbow is loaded like the game's own.
+    let kind = if is_crossbow(stack.kind) {
+        ItemKind::Crossbow
+    } else {
+        stack.kind
+    };
+    let (animation, ticks) = match kind {
         // Loaded, it shoots.
         ItemKind::Crossbow if is_charged_crossbow(stack) => {
             return Some(UseResult::Success { swing: false });

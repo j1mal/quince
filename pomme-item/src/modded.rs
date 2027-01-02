@@ -120,6 +120,12 @@ pub fn held_use(item: ItemKind) -> Option<&'static HeldUse> {
         .get(item.to_str())
 }
 
+/// Whether `item` is the crossbow or a mod's.
+pub fn is_crossbow(item: ItemKind) -> bool {
+    item == ItemKind::Crossbow
+        || held_use(item).is_some_and(|held| held.animation == ItemUseAnimation::Crossbow)
+}
+
 /// Whether a block takes the click of one who sneaks with `item`, as
 /// Forge's `doesSneakBypassUse` says of mods' tools.
 pub fn clicks_sneaking(item: ItemKind) -> bool {

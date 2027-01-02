@@ -53,13 +53,16 @@ fn throw(look: DVec3, level: i32) -> DVec3 {
 
 /// What `stack`'s enchantments make of holding it in use.
 pub fn held(game: &GameState, stack: &ItemStackData) -> Enchanted {
-    let level = |kind, name| match stack.kind == kind {
+    let level = |right: bool, name| match right {
         true => level(game, stack, name),
         false => 0,
     };
     Enchanted {
-        quick_charge: level(ItemKind::Crossbow, "minecraft:quick_charge"),
-        dry_riptide: level(ItemKind::Trident, "minecraft:riptide") > 0 && !wet(game),
+        quick_charge: level(
+            pomme_item::modded::is_crossbow(stack.kind),
+            "minecraft:quick_charge",
+        ),
+        dry_riptide: level(stack.kind == ItemKind::Trident, "minecraft:riptide") > 0 && !wet(game),
     }
 }
 

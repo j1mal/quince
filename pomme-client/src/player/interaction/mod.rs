@@ -2589,6 +2589,9 @@ fn hand_render_selection(
         return HandRenderSelection::NONE;
     }
     let holds = |kind| [main, off].iter().flatten().any(|s| s.kind == kind);
+    // Mods' crossbows don't count here.
+    let own_charged =
+        |stack: &ItemStackData| stack.kind == ItemKind::Crossbow && is_charged_crossbow(stack);
     if !holds(ItemKind::Bow) && !holds(ItemKind::Crossbow) {
         return HandRenderSelection::BOTH;
     }
@@ -2599,13 +2602,13 @@ fn hand_render_selection(
                 InteractionHand::OffHand => HandRenderSelection::OFF_ONLY,
             };
         }
-        return if hand == InteractionHand::MainHand && off.is_some_and(is_charged_crossbow) {
+        return if hand == InteractionHand::MainHand && off.is_some_and(own_charged) {
             HandRenderSelection::MAIN_ONLY
         } else {
             HandRenderSelection::BOTH
         };
     }
-    if main.is_some_and(is_charged_crossbow) {
+    if main.is_some_and(own_charged) {
         return HandRenderSelection::MAIN_ONLY;
     }
     HandRenderSelection::BOTH
@@ -2613,7 +2616,7 @@ fn hand_render_selection(
 
 /// Vanilla `ItemInHandRenderer.isChargedCrossbow` / `CrossbowItem.isCharged`.
 pub(crate) fn is_charged_crossbow(stack: &ItemStackData) -> bool {
-    stack.kind == ItemKind::Crossbow
+    pomme_item::modded::is_crossbow(stack.kind)
         && stack
             .component::<ChargedProjectiles>()
             .is_some_and(|c| !c.items.is_empty())
