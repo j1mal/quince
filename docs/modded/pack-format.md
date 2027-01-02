@@ -278,6 +278,11 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   and every entry of the registry a value is from. A text that is unset gets the
   names in the mod's own registries. Then it tries the field with the most images
   together with each other one. At most 160 looks are kept.
+- `marks` of an entity or a look: where its `right_hand` and `left_hand` are before a held item's own display
+  turn, and, if it has the game's armour layer, its `head`, `body`, `right_arm`, `left_arm`, `right_leg` and
+  `left_leg`. Each is the place in the file of a quad nobody sees, with a position per frame like any other: the
+  place's origin, then one block along its x, y and z. The exporter finds them by giving the mob a sword that draws
+  nothing. One whose arms stand differently then has a further look with `holds` and the `when` of the look it is for.
 - An entity's `actions` are what it does once when the server says so. Each has the keys of a
   look, with its frames in `idle_frames` spread over `idle_ticks`, the last at the end, and
   `kind` and `number`: `swing`, `death`, `animation` (its place in an `IAnimatedEntity`'s list),
@@ -295,6 +300,7 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   on a wide player standing straight, four colour bytes, the limb it follows (head,
   body, right arm, left arm, right leg, left leg) and three unused bytes. The limb
   is found by moving each in turn. `dye` is the colour when undyed.
+  The game's own armour is there too, as `minecraft:iron_helmet`, only for mobs that are recordings.
 - Items a renderer draws, and those with another model in the hand than in the
   inventory, become `forge:obj` meshes in `models/item/pomme_export/` and an item
   definition that selects by `minecraft:display_context`. They don't move.

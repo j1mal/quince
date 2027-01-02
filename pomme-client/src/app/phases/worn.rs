@@ -1,8 +1,8 @@
 //! Draws what a recording has for modded gear on its wearer.
 
-use glam::DVec3;
+use glam::{DVec3, Mat4};
 
-use crate::entity::recorded::Blend;
+use crate::entity::recorded::{self, Blend};
 use crate::entity::worn::{PlacedQuad, recorded_gear};
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::entity_model::pack_normal;
@@ -34,16 +34,35 @@ pub fn push(
     let mirrored = info.gui_pose.is_some();
     for gear in recorded {
         let placed = gear.worn.place(&frames, info.is_baby, gear.dye);
-        quads.extend(
-            placed
-                .iter()
-                .map(|quad| custom_quad(quad, info.light, mirrored)),
-        );
-        if gear.shines {
-            let offset = glint::offset_tint();
-            let solid = placed.iter().filter(|quad| quad.blend != Blend::Emissive);
-            quads.extend(solid.map(|quad| shimmer(quad, [offset[0], offset[1]])));
-        }
+        push_placed(quads, &placed, info.light, mirrored, gear.shines);
+    }
+}
+
+/// Adds what a recorded mob wears, its limbs being at `frames`.
+pub fn push_on_mob(
+    quads: &mut Vec<CustomQuad>,
+    gear: &recorded::Gear,
+    frames: &[Mat4; 6],
+    light: LightLevels,
+) {
+    for (worn, dye, shines) in gear.worn() {
+        let placed = worn.place(frames, false, dye);
+        push_placed(quads, &placed, light, false, shines);
+    }
+}
+
+fn push_placed(
+    quads: &mut Vec<CustomQuad>,
+    placed: &[PlacedQuad],
+    light: LightLevels,
+    mirrored: bool,
+    shines: bool,
+) {
+    quads.extend(placed.iter().map(|quad| custom_quad(quad, light, mirrored)));
+    if shines {
+        let offset = glint::offset_tint();
+        let solid = placed.iter().filter(|quad| quad.blend != Blend::Emissive);
+        quads.extend(solid.map(|quad| shimmer(quad, [offset[0], offset[1]])));
     }
 }
 

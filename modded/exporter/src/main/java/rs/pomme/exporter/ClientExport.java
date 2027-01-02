@@ -233,6 +233,8 @@ final class ClientExport {
             if ("mobs".equals(System.getProperty("pomme.export.only"))) {
                 new EntityCapture(out.resolve("entities"), warnings::add, vanilla)
                         .run(game, Pattern.compile(System.getProperty("pomme.export.mobs", "")));
+                new WornCapture(game, warnings::add, new EntityCapture(out, warnings::add, vanilla), vanilla)
+                        .run(out.resolve("worn.json"), out.resolve("worn.bin"));
                 Map<String, byte[]> textures = new TreeMap<>();
                 for (ResourceLocation texture : vanilla.used) {
                     try (InputStream in = game.getResourceManager().open(texture)) {
@@ -240,7 +242,8 @@ final class ClientExport {
                     }
                 }
                 writeAssets(textures);
-                ExporterMod.LOG.info("Client export written to {}, vanilla's mobs only", out);
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, mobs and worn items only", out);
                 game.stop();
                 return;
             }

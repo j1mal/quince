@@ -3044,6 +3044,10 @@ impl AppCore {
                         for (slot, item) in slots {
                             e.set_equipment(slot, item);
                         }
+                    } else if let Some(e) = game.non_living_store.get_mut(entity_id) {
+                        slots
+                            .iter()
+                            .for_each(|(slot, item)| e.gear.set(*slot, item));
                     }
                 }
                 NetworkEvent::PlayerExperience { progress, level } => {

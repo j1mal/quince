@@ -288,6 +288,8 @@ pub struct NonLivingEntity {
     pub walk: super::recorded::Walk,
     /// What of its recorded actions it is doing, and its age when it began.
     pub action: Option<(usize, u32)>,
+    /// What a recorded one holds and wears.
+    pub gear: super::recorded::Gear,
     /// `LivingEntity.hurtTime`, for a recorded one.
     pub hurt_time: u8,
     /// Its health, if it is a recorded mob.
@@ -377,6 +379,7 @@ impl NonLivingEntity {
             paint: Default::default(),
             walk: super::recorded::Walk::default(),
             action: None,
+            gear: Default::default(),
             hurt_time: 0,
             health: None,
             attributes: AttributeMap::default(),

@@ -4,6 +4,6 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": ["TextFieldWidgetMixin", "TextTextureMixin"],
   "client": ["BufferUploaderMixin", "DrawableAnimatedMixin", "DrawableNineSliceMixin",
-    "InputConstantsMixin", "RenderSystemMixin",
+    "HumanoidArmorLayerMixin", "InputConstantsMixin", "ItemRendererMixin", "RenderSystemMixin",
     "ScreenMixin"]
 }

@@ -101,23 +101,71 @@ pub(super) fn follow(
     }
 
     let times = [0, frames / 3, frames * 2 / 3];
-    let anchors: Vec<_> = found
+    let anchors = Anchors::new(look, &found, times);
+    let rows = look.iter().zip(&found).map(|(part, row)| {
+        let row = row.iter().enumerate();
+        row.map(|(quad, to)| {
+            to.map(|(part, quad)| Follow::Same(part, quad))
+                .or_else(|| anchors.of(part, quad))
+        })
+        .collect()
+    });
+    rows.collect()
+}
+
+/// Whom quads that only `look` has follow, the others going by `rows`: each of
+/// `parts` is one quad, and the one it is fixed to is found by these frames.
+pub(super) fn fixed(
+    look: &[Part],
+    rows: &[Vec<Follow>],
+    parts: &[Option<&Part>],
+    times: [usize; 3],
+) -> Vec<Option<Follow>> {
+    let shared = |follow: &Follow| match *follow {
+        Follow::Same(part, quad) => Some((part, quad)),
+        Follow::With(..) | Follow::Hidden => None,
+    };
+    let found: Vec<Vec<_>> = rows
         .iter()
-        .enumerate()
-        .flat_map(|(part, row)| {
-            let row = row.iter().enumerate();
-            row.filter_map(move |(quad, to)| Some(((part, quad), (*to)?)))
-        })
-        .filter_map(|((part, quad), to)| {
-            let axes = times.map(|time| Axes::of(look[part].quad((time, time, 0.0), quad)));
-            let [Some(a), Some(b), Some(c)] = axes else {
-                return None;
-            };
-            Some(((part, quad), to, [a, b, c]))
-        })
+        .map(|row| row.iter().map(shared).collect())
         .collect();
-    let step = anchors.len().div_ceil(CANDIDATES).max(1);
-    let fixed_to = |part: &Part, quad: usize| {
+    let anchors = Anchors::new(look, &found, times);
+    parts.iter().map(|part| anchors.of((*part)?, 0)).collect()
+}
+
+/// A quad's place in a look or an action, by part.
+type At = (usize, usize);
+
+/// The quads of a look that an action has too, which others may be fixed to.
+struct Anchors {
+    times: [usize; 3],
+    all: Vec<(At, At, [Axes; 3])>,
+}
+
+impl Anchors {
+    fn new(look: &[Part], found: &[Vec<Option<At>>], times: [usize; 3]) -> Self {
+        let all = found
+            .iter()
+            .enumerate()
+            .flat_map(|(part, row)| {
+                let row = row.iter().enumerate();
+                row.filter_map(move |(quad, to)| Some(((part, quad), (*to)?)))
+            })
+            .filter_map(|((part, quad), to)| {
+                let axes = times.map(|time| Axes::of(look[part].quad((time, time, 0.0), quad)));
+                let [Some(a), Some(b), Some(c)] = axes else {
+                    return None;
+                };
+                Some(((part, quad), to, [a, b, c]))
+            })
+            .collect();
+        Self { times, all }
+    }
+
+    /// The one a quad of `part` keeps its place beside best.
+    fn of(&self, part: &Part, quad: usize) -> Option<Follow> {
+        let Self { times, all } = self;
+        let step = all.len().div_ceil(CANDIDATES).max(1);
         let at = times.map(|time| part.quad((time, time, 0.0), quad));
         let score = |axes: &[Axes; 3]| {
             let first = at[0].map(|corner| axes[0].inside(corner));
@@ -128,22 +176,12 @@ pub(super) fn follow(
             let far = first.iter().map(|corner| corner.length()).sum::<f32>() / 4.0;
             ((moved(1).max(moved(2)) / STILL).floor(), far)
         };
-        anchors
-            .iter()
+        all.iter()
             .step_by(step)
             .map(|(anchor, to, axes)| (score(axes), *anchor, *to))
             .min_by(|(a, ..), (b, ..)| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
             .map(|(_, anchor, to)| Follow::With(anchor, to))
-    };
-    let rows = look.iter().zip(&found).map(|(part, row)| {
-        let row = row.iter().enumerate();
-        row.map(|(quad, to)| {
-            to.map(|(part, quad)| Follow::Same(part, quad))
-                .or_else(|| fixed_to(part, quad))
-        })
-        .collect()
-    });
-    rows.collect()
+    }
 }
 
 /// A quad's own directions, and where it is.
