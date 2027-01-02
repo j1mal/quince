@@ -1562,16 +1562,7 @@ fn clip_blocks(
     to: DVec3,
     ctx: &CollisionContext,
 ) -> Option<DVec3> {
-    let collision = world.collision();
-    crate::physics::collision::traverse_blocks(from, to, |pos| {
-        // World-space boxes, as local ones at no offset.
-        let boxes: Vec<_> = collision
-            .block_boxes(pos, ctx)
-            .iter()
-            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-            .collect();
-        crate::player::interaction::clip_shape(from, to, DVec3::ZERO, &boxes).map(|(hit, _)| hit)
-    })
+    world.collision().clip_with(from, to, ctx)
 }
 
 /// Whether `pos` lies inside a collision box of the block it's in

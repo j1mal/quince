@@ -34,6 +34,7 @@ pub struct ModScreens {
     pub board: Option<Board>,
     /// Over the quest book.
     pub party: Option<Party>,
+    pub ready: super::quest_ready::Ready,
     pub advancements: Advancements,
     pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,

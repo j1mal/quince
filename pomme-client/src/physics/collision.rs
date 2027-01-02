@@ -149,6 +149,23 @@ impl CollisionWorld<'_> {
         false
     }
 
+    pub fn clip(&self, from: DVec3, to: DVec3) -> Option<DVec3> {
+        self.clip_with(from, to, &CollisionContext::EMPTY)
+    }
+
+    /// `Level.clip` with `ClipContext.Block.COLLIDER`: where the segment first
+    /// enters a block's collision shape, or the start if it's already inside.
+    pub fn clip_with(&self, from: DVec3, to: DVec3, ctx: &CollisionContext) -> Option<DVec3> {
+        traverse_blocks(from, to, |pos| {
+            // World-space boxes, as local ones at no offset.
+            let boxes: Vec<_> = (self.block_boxes(pos, ctx).iter())
+                .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                .collect();
+            crate::player::interaction::clip_shape(from, to, DVec3::ZERO, &boxes)
+                .map(|(hit, _)| hit)
+        })
+    }
+
     /// `BlockState.getCollisionShape` at `pos`, as boxes in the world.
     pub fn block_boxes(&self, pos: BlockPos, ctx: &CollisionContext) -> Vec<Aabb> {
         let state = self.chunks.get_block_state(pos.x, pos.y, pos.z);
