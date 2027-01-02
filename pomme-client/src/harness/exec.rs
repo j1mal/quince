@@ -104,8 +104,11 @@ pub fn run(command: &Command, core: &mut AppCore, phase: &mut AppPhase) -> Outco
             if game.gui_open() || game.options_from_game {
                 core.input.on_menu_scroll_xy(0.0, *y);
                 Ok(Value::Null)
+            } else if game.zoom.active() {
+                game.zoom.scroll(*y);
+                Ok(Value::Null)
             } else {
-                Err("scroll needs a screen open".into())
+                Err("scroll needs a screen open or a zoom".into())
             }
         }
         Command::LookAt { at } => {

@@ -267,6 +267,8 @@ pub enum NetworkEvent {
     /// A quest journal message.
     Waybound(Box<waybound::Message>),
     Waystones(waystones::Message),
+    /// Whether the server lets a key zoom the view.
+    ZoomAllowed(bool),
     /// The map on this world's globes.
     Globe(crate::world::globes::Map),
     /// The blocks of the entity about to spawn.

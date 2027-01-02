@@ -114,7 +114,7 @@ fn horn(stack: &ItemStackData) -> Option<usize> {
     HORNS.iter().position(|horn| *horn == name)
 }
 
-fn play(audio: &AudioEngine, event: &str, at: DVec3, volume: f32) {
+pub fn play(audio: &AudioEngine, event: &str, at: DVec3, volume: f32) {
     audio.play_world_sound(
         &SoundRef::event(event),
         CATEGORY_PLAYERS,

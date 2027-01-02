@@ -3004,6 +3004,7 @@ impl AppCore {
                         self.apply_cursor_grab(window, Some(game));
                     }
                 }
+                NetworkEvent::ZoomAllowed(allowed) => game.zoom.set_allowed(allowed),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
                 NetworkEvent::Globe(map) => game.globe = Some(map),
                 NetworkEvent::Contraption(id, blocks) => {
@@ -4948,7 +4949,9 @@ impl AppCore {
         interaction: &crate::player::interaction::InteractionState,
         effect_scale: f32,
     ) {
-        let scoping = interaction.scoping() && renderer.is_first_person();
+        let scoping = interaction.scoping()
+            && renderer.is_first_person()
+            && !crate::pack_features::Feature::Zoom.is_on();
         renderer.set_scoping(scoping);
         if scoping {
             renderer.update_fov_mod(0.1);

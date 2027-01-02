@@ -23,6 +23,8 @@ pub enum Feature {
     MovingLights,
     /// The outer layer of players' skins stands out.
     SkinLayers,
+    /// The view drawn closer with a key, and its way with a spyglass.
+    Zoom,
 }
 
 impl Feature {
@@ -36,6 +38,7 @@ impl Feature {
             Self::EffectList => "stylisheffects",
             Self::MovingLights => "sodium_dynamic_lights",
             Self::SkinLayers => "skinlayers3d",
+            Self::Zoom => "justzoom",
         }
     }
 

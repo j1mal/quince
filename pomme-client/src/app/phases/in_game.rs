@@ -398,6 +398,7 @@ pub struct GameState {
     pub show_chunk_borders: bool,
     /// F1 (vanilla `hideGui`): the HUD, chat, and overlays don't render.
     pub hide_gui: bool,
+    pub zoom: crate::app::zoom::Zoom,
     /// A chord fired while F3 was held, so releasing F3 must not toggle the
     /// overlay (vanilla `usedDebugKeyAsModifier`).
     pub f3_chord_consumed: bool,
@@ -814,6 +815,7 @@ impl GameState {
             show_debug: false,
             show_chunk_borders: false,
             hide_gui: false,
+            zoom: Default::default(),
             f3_chord_consumed: false,
             debug_overlay_pending: false,
             pending_chunk_reload: false,
@@ -1736,6 +1738,11 @@ impl GameState {
     }
 
     /// No menu (pause, inventory, chat) is capturing input.
+    /// With F1, or while zoomed.
+    pub fn hud_hidden(&self) -> bool {
+        self.hide_gui || self.zoom.active()
+    }
+
     pub fn input_live(&self) -> bool {
         !self.paused
             && !self.full_screen_open()
@@ -3277,7 +3284,7 @@ fn pack_world(game: &mut GameState) -> PackWorld {
 pub(crate) fn renders_first_person_hand(game: &GameState) -> bool {
     hand_visible(
         game.player.is_sleeping(),
-        game.hide_gui,
+        game.hud_hidden(),
         game.player.game_mode,
     )
 }
@@ -3891,6 +3898,8 @@ pub fn update_game(
         core.time_tick_accumulator -= TICK_RATE;
     }
 
+    let zoom_key = core.input.action_held(Action::Zoom);
+    crate::app::zoom::frame(game, &mut gfx.renderer, &core.audio, zoom_key, dt);
     if game.input_live() && game.chunk_load_bench.is_none() {
         gfx.renderer.update_camera(
             &mut core.input,
@@ -4246,7 +4255,10 @@ pub fn update_game(
             game.player.look_dir.x_rot_deg(),
         );
     }
-    if !benchmark_running && !game.hide_gui {
+    if game.zoom.active() && !game.hide_gui && gfx.renderer.is_first_person() {
+        super::views::push_zoomed_scope(&mut elements, game, (sw, sh));
+    }
+    if !benchmark_running && !game.hud_hidden() {
         // Vanilla Hud.extractCameraOverlays: vignette, pumpkin, and portal
         // draw under everything else in the HUD.
         let portal_intensity = super::views::portal(game, partial_tick);
@@ -4465,13 +4477,13 @@ pub fn update_game(
     }
 
     // Before chat so chat draws over it (vanilla extract order).
-    if !benchmark_running && !game.hide_gui {
+    if !benchmark_running && !game.hud_hidden() {
         game.title.build(&mut elements, sw, sh, gs, partial_tick);
     }
 
     // F1 hides the closed-chat overlay; an open chat is a screen and renders
     // regardless (vanilla Hud.extractChat vs ChatScreen).
-    if !game.hide_gui || game.chat.is_focused() {
+    if !game.hud_hidden() || game.chat.is_focused() {
         let dialog_open = game.dialog_open();
         let command_tree = game.command_tree.clone();
         // Vanilla `ChatScreen.mouseClicked` offers the click to the chat's own
@@ -4520,7 +4532,7 @@ pub fn update_game(
     }
 
     if core.input.performing_action(input::Action::ViewPlayerList)
-        && !game.hide_gui
+        && !game.hud_hidden()
         && !game.paused
         && !game.gui_open()
         && !game.chat.is_open()
@@ -4549,7 +4561,7 @@ pub fn update_game(
     }
     let in_game_ui = game.in_game_ui() && !game.dialog_open();
     let mut subtitles = Vec::new();
-    if core.menu.show_subtitles && !benchmark_running && (!game.hide_gui || in_game_ui) {
+    if core.menu.show_subtitles && !benchmark_running && (!game.hud_hidden() || in_game_ui) {
         let (yaw_deg, pitch_deg) = gfx.renderer.camera_effective_look_deg();
         game.subtitles.build(
             &mut subtitles,
@@ -5785,7 +5797,7 @@ pub fn update_game(
     // Vanilla `DebugScreenOverlay`: above toasts, shown with the GUI hidden
     // (F1) only while a screen is open, and never over Debug Options.
     if !benchmark_running
-        && (!game.hide_gui || !game.input_live())
+        && (!game.hud_hidden() || !game.input_live())
         && !(game.options_from_game && core.menu.is_debug_options())
     {
         debug_entries::push_debug_columns(&mut elements, &debug, sw, gs, &|t, s| {
