@@ -46,6 +46,8 @@ struct Worn {
 /// What is in a slot, as far as it matters outside its menu.
 #[derive(Clone, Debug, Default)]
 pub struct Item {
+    /// Its id, without `minecraft:`; empty for none.
+    name: String,
     look: Option<ArmorRenderInfo>,
     /// An elytra that isn't about to break.
     glides: bool,
@@ -167,6 +169,19 @@ impl Wearers {
             .collect()
     }
 
+    /// Everything `entity` has in its slots, shown or not, named as our blocks
+    /// are.
+    pub fn worn(&self, entity: i32) -> impl Iterator<Item = &str> {
+        let slots = self
+            .gear
+            .get(&entity)
+            .into_iter()
+            .flat_map(|gear| gear.worn.values());
+        slots
+            .map(|worn| worn.item.name.as_str())
+            .filter(|name| !name.is_empty())
+    }
+
     /// Whether `entity` can glide on what is in its slots, shown or not.
     pub fn glides(&self, entity: i32) -> bool {
         let gear = self.gear.get(&entity);
@@ -263,13 +278,17 @@ fn with_namespace(name: &str) -> Cow<'_, str> {
 /// The item `name` in a slot, with its 1.20.1 `tag`: how it shows when worn,
 /// with its dye, and whether it is an elytra to glide on.
 fn read_item(name: &str, tag: Option<&NbtCompound>) -> Item {
+    let short = name.strip_prefix("minecraft:").unwrap_or(name);
     let is_elytra = back_wings::is_elytra(name);
     let asset_id = if worn::curio(name).is_some() {
         name.into()
     } else if is_elytra {
         back_wings::asset(name).into()
     } else {
-        return Item::default();
+        return Item {
+            name: short.to_owned(),
+            ..Default::default()
+        };
     };
     let color = tag.and_then(|tag| tag.compound("display")?.int("color"));
     let enchanted = tag.and_then(|tag| tag.list("Enchantments")?.compounds());
@@ -281,6 +300,7 @@ fn read_item(name: &str, tag: Option<&NbtCompound>) -> Item {
     };
     let damage = tag.and_then(|tag| tag.int("Damage")).unwrap_or(0);
     Item {
+        name: short.to_owned(),
         look: Some(look),
         glides: is_elytra && holds(damage, max_damage(name)),
     }
@@ -417,6 +437,7 @@ mod tests {
                 ..Default::default()
             }),
             glides: false,
+            ..Default::default()
         }
     }
 

@@ -100,5 +100,28 @@
         } }
       ]
     }
-  ]
+  ],
+  "item_lights": {
+    "supplementaries:candle_holder": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_black": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_blue": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_brown": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_cupric": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_cyan": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_ender": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_gray": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_green": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_light_blue": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_light_gray": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_lime": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_magenta": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_orange": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_pink": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_purple": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_red": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_soul": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_spectacle": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_white": { "light": 8, "dry_only": true },
+    "supplementaries:candle_holder_yellow": { "light": 8, "dry_only": true }
+  }
 }

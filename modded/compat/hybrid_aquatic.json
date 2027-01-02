@@ -8,5 +8,22 @@
     "hybrid_aquatic:glowing_hook": "hybrid_aquatic:textures/entity/bobber/glowing_bobber.png",
     "hybrid_aquatic:magnetic_hook": "hybrid_aquatic:textures/entity/bobber/magnetic_bobber.png",
     "hybrid_aquatic:ominous_hook": "hybrid_aquatic:textures/entity/bobber/ominous_bobber.png"
+  },
+  "item_lights": {
+    "hybrid_aquatic:anglerfish": { "light": 6 },
+    "hybrid_aquatic:barreleye": { "light": 6 },
+    "hybrid_aquatic:buoy": { "as_block": "hybrid_aquatic:buoy" },
+    "hybrid_aquatic:dragonfish": { "light": 6 },
+    "hybrid_aquatic:flashlight_fish": { "light": 6 },
+    "hybrid_aquatic:glowing_diving_boots": { "light": 10 },
+    "hybrid_aquatic:glowing_diving_helmet": { "light": 10 },
+    "hybrid_aquatic:glowing_diving_leggings": { "light": 10 },
+    "hybrid_aquatic:glowing_diving_suit": { "light": 10 },
+    "hybrid_aquatic:glowing_hook": { "light": 8 },
+    "hybrid_aquatic:glowslime": { "light": 8 },
+    "hybrid_aquatic:glowslime_block": { "as_block": "hybrid_aquatic:glowslime_block" },
+    "hybrid_aquatic:glowstick": { "as_block": "hybrid_aquatic:glowstick" },
+    "hybrid_aquatic:manglerfish_fin": { "light": 8 },
+    "hybrid_aquatic:manglerfish_lure": { "light": 10 }
   }
 }

@@ -3,6 +3,7 @@
 //! (`prepareQuadFlat`), with `LightCoordsUtil`'s blending.
 
 use crate::physics::block_shape::is_collision_shape_full_block;
+use crate::renderer::moving_lights::{self, MovingLight};
 use crate::world::block::model::{Direction, quad_bounds};
 use crate::world::block::{BlockStateData, BlockStateTable};
 use crate::world::chunk::ChunkStore;
@@ -12,6 +13,14 @@ pub(crate) trait LightSource {
     fn state_data(&self, at: [i32; 3]) -> &BlockStateData;
     /// The light engine's sky and block levels at a position.
     fn levels(&self, at: [i32; 3]) -> LightLevels;
+    /// The block light that things carry there (`moving_lights`).
+    fn moving(&self, _at: [i32; 3]) -> u8 {
+        0
+    }
+    /// What something with its eye at `eye` gives itself.
+    fn carried(&self, _eye: glam::DVec3) -> u8 {
+        0
+    }
 }
 
 /// `at` moved by `by`.
@@ -23,6 +32,7 @@ pub(super) fn offset(at: [i32; 3], by: [i32; 3]) -> [i32; 3] {
 pub(crate) struct WorldLight<'a> {
     pub chunks: &'a ChunkStore,
     pub table: BlockStateTable,
+    pub moving: &'a [MovingLight],
 }
 
 impl LightSource for WorldLight<'_> {
@@ -36,6 +46,14 @@ impl LightSource for WorldLight<'_> {
             self.chunks.get_sky_light(x, y, z),
             self.chunks.get_block_light(x, y, z),
         )
+    }
+
+    fn moving(&self, at: [i32; 3]) -> u8 {
+        moving_lights::in_block(self.moving, at.into())
+    }
+
+    fn carried(&self, eye: glam::DVec3) -> u8 {
+        moving_lights::carried(self.moving, eye)
     }
 }
 
@@ -148,12 +166,13 @@ pub(super) fn light_coords_of(
         return LightLevels::FULL_BRIGHT;
     }
     let levels = world.levels(at);
-    let emission = data.light_props().emission;
-    if levels.block() < emission {
-        LightLevels::new(levels.sky(), emission)
+    let moving = if is_solid_render(data) {
+        0
     } else {
-        levels
-    }
+        world.moving(at)
+    };
+    let least = data.light_props().emission.max(moving);
+    LightLevels::new(levels.sky(), levels.block().max(least))
 }
 
 /// Vanilla `isSolidRender`: an occluding state whose shape fills the cell.

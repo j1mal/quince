@@ -1858,6 +1858,7 @@ mod tests {
         let world = WorldLight {
             chunks: &chunks,
             table: BlockStateTable::native(),
+            moving: &[],
         };
         let region = AtlasRegion::UNIT;
         let terrain = Particle::terrain(DVec3::new(0.5, 64.0, 0.5), DVec3::ZERO, region, [1.0; 3]);
@@ -1930,6 +1931,7 @@ mod tests {
         let world = WorldLight {
             chunks: &chunks,
             table: BlockStateTable::native(),
+            moving: &[],
         };
         let sprites = sprites();
         let mut flame = Particle::flame(DVec3::new(0.5, 64.0, 0.5), DVec3::ZERO, &sprites.flame);
@@ -1961,6 +1963,7 @@ mod tests {
         let world = WorldLight {
             chunks: &chunks,
             table: BlockStateTable::native(),
+            moving: &[],
         };
         let sprites = sprites();
         let (end, offset) = (DVec3::new(0.5, 64.0, 0.5), DVec3::new(2.0, -1.0, 0.0));

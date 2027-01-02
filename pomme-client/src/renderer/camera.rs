@@ -700,6 +700,10 @@ pub struct CameraUniform {
     /// lanes above. Appended last so shaders that don't fog can keep their
     /// shorter prefix declarations.
     fog_env: [f32; 4],
+    /// x: how many of `moving_lights` there are; they are relative to the
+    /// anchor, with their level in w.
+    moving_count: [i32; 4],
+    moving_lights: [[f32; 4]; super::moving_lights::MOST],
 }
 
 // Vanilla FogType.WATER defaults (EnvironmentAttributes): color 0xFF050533,
@@ -770,8 +774,20 @@ impl CameraUniform {
                 f32::from(crate::world::old_light::applies()),
                 super::chunk::old_mips::alpha_cutoff(),
             ],
+            moving_count: [0; 4],
+            moving_lights: [[0.0; 4]; super::moving_lights::MOST],
         }
         .with_cardinal_light(sky.cardinal_light)
+    }
+
+    pub fn with_moving_lights(
+        mut self,
+        lights: &[super::moving_lights::MovingLight],
+        camera: &Camera,
+    ) -> Self {
+        (self.moving_lights, self.moving_count[0]) =
+            super::moving_lights::for_shaders(lights, camera);
+        self
     }
 
     /// Lights directional shading (`light.glsl`) as `cardinal_light` does.
@@ -796,6 +812,8 @@ impl CameraUniform {
             fog_color: [0.0, 0.0, 0.0, f32::MAX],
             camera_block: [0; 4],
             fog_env: [f32::MAX, f32::MAX, 0.0, 0.5],
+            moving_count: [0; 4],
+            moving_lights: [[0.0; 4]; super::moving_lights::MOST],
         }
     }
 }

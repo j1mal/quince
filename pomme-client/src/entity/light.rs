@@ -18,13 +18,16 @@ pub fn entity_light(
     on_fire: bool,
     dark_ticks: i32,
 ) -> LightLevels {
-    let levels = world.levels(eye.floor().as_ivec3().to_array());
+    let at = eye.floor().as_ivec3().to_array();
+    let levels = world.levels(at);
     let block = if is_on_fire(kind, on_fire) {
         15
     } else {
         levels.block()
     };
-    LightLevels::new(levels.sky(), block_light_level(kind, block, dark_ticks))
+    let block = block_light_level(kind, block, dark_ticks);
+    let moving = world.moving(at).max(world.carried(*eye));
+    LightLevels::new(levels.sky(), block.max(moving))
 }
 
 /// The client's `Entity.isOnFire`: the shared fire flag, on a kind that

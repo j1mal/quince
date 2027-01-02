@@ -32,8 +32,8 @@ pub struct LightmapInfo {
 
 /// The lightmap's texture and sampler, for the stages that sample it.
 pub const SAMPLED_LAYOUT: &[rhi::BindGroupLayoutEntry] = &[
-    rhi::BindGroupLayoutEntry::texture(rhi::ShaderStages::VERTEX),
-    rhi::BindGroupLayoutEntry::sampler(rhi::ShaderStages::VERTEX),
+    rhi::BindGroupLayoutEntry::texture(rhi::ShaderStages::VERTEX_FRAGMENT),
+    rhi::BindGroupLayoutEntry::sampler(rhi::ShaderStages::VERTEX_FRAGMENT),
 ];
 
 pub struct Lightmap {

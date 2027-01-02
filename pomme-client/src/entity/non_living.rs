@@ -446,6 +446,15 @@ impl NonLivingEntity {
         self.arrow_flags & FLAG_NO_PHYSICS != 0
     }
 
+    /// Its eye when it is at `position`.
+    pub fn eye_at(&self, position: Position) -> Position {
+        let eyes = match self.recording {
+            Some(recording) => recording.eye_height(self.look),
+            None => EntityDimensions::eye_height(self.kind),
+        };
+        position + DVec3::Y * f64::from(eyes)
+    }
+
     pub fn lerped_position(&self, partial: f32) -> Position {
         self.prev_position.lerp(self.position, partial as f64)
     }

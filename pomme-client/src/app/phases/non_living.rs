@@ -179,12 +179,13 @@ fn push_entity(
     };
     let light = || {
         let lit_at = if live { position } else { e.position };
-        let eyes = match e.recording {
-            Some(recording) => recording.eye_height(e.look),
-            None => EntityDimensions::eye_height(e.kind),
-        };
-        let eye = lit_at + DVec3::Y * f64::from(eyes);
-        entity_light(frame.world_light, e.kind, eye, e.is_on_fire(), 0)
+        entity_light(
+            frame.world_light,
+            e.kind,
+            e.eye_at(lit_at),
+            e.is_on_fire(),
+            0,
+        )
     };
     // `EntityRenderDispatcher.submit` draws the model and its flame at the
     // renderer's `getRenderOffset`, which only a minecart moves here.
