@@ -46,7 +46,7 @@ pub fn preview(
     let one = std::slice::from_mut(&mut info);
     held_blocks::raise_arms(view, one);
     limb_poses::hold(states, maps, ticks, renderer, &mut quads, DVec3::ZERO, one);
-    held_blocks::in_third_person(renderer, view, &mut blocks, DVec3::ZERO, one);
+    held_blocks::in_third_person(renderer, view, &mut blocks, &mut quads, DVec3::ZERO, one);
     belt_lantern::draw(lanterns, renderer, view, &mut blocks, DVec3::ZERO, one);
     worn::push(&mut quads, renderer, &info, DVec3::ZERO);
     EntityPreview {

@@ -6400,6 +6400,7 @@ pub fn update_game(
         &mut gfx.renderer,
         game.block_registry.render_view(),
         &mut item_renders,
+        &mut held_maps,
         anchor,
         &mut entity_renders,
     );
@@ -7106,8 +7107,11 @@ pub fn update_game(
         &mut hand_maps,
         held_items.each_ref().map(Option::as_ref),
         shown_hands,
-        swing_progress,
-        core.menu.main_hand_right(),
+        (swing_progress, core.menu.main_hand_right()),
+        super::held_blocks::Moment {
+            ticks: (game.tick_count % 20) as f32 + partial_tick,
+            wet: game.player.in_water,
+        },
     );
     gfx.renderer.set_hand_maps(hand_maps);
     let use_anim = super::carried::act(game, use_anim, !core.menu.main_hand_right(), partial_tick);

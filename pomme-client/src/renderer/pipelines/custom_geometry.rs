@@ -47,6 +47,8 @@ pub enum CustomTexture {
     GuardianBeam,
     /// A white texel, for geometry with no texture.
     White,
+    /// The flame particle's picture.
+    Flame,
     /// A mod's entity's, by its index in `entity::recorded::textures`.
     Recorded(u16),
     /// A record on a jukebox, by its texture (`world::records`).
@@ -347,6 +349,8 @@ impl CustomGeometryPipeline {
             Err(error) => tracing::warn!("Failed to list painting textures: {error}"),
         }
         sources.extend(crate::world::records::textures(resources));
+        let flame = ResourceId::from_parts("minecraft", "textures/particle/flame.png");
+        sources.extend(flame.ok().map(|id| (CustomTexture::Flame, vec![id])));
         let recorded = crate::entity::recorded::textures().iter().enumerate();
         sources.extend(recorded.filter_map(|(index, id)| {
             let index = u16::try_from(index).ok()?;

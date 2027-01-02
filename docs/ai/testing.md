@@ -76,7 +76,7 @@ Next to this checkout, in `testete/pommetest/`. All of it can be recreated.
 The owner allows PrismLauncher for this when a question can't be settled otherwise. Use only the instance
 `Quince-BoP-reference` (Forge 47.4.10, Biomes O' Plenty, TerraBlender, the test mod); leave their others alone.
 
-Its Brightness is Bright and its field of view 110: give Quince `option brightness=1.0` before comparing light.
+`Quince-BMC4-reference` has Brightness on Bright and a field of view of 110: give Quince `option brightness=1.0` before comparing light.
 
 1. `prismlauncher -l Quince-BoP-reference -o RefClient`, then join from Direct Connection. Joining with `-s` starts
    before the game has loaded and times out.

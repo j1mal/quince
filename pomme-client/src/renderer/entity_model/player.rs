@@ -32,9 +32,10 @@ pub enum PlayerArmPose {
     Spyglass,
     TootHorn,
     Brush,
-    /// Amendments' own two, for what it draws as a block.
+    /// Amendments' own, for what it draws as a block.
     HoldsTorch,
     HoldsLantern,
+    HoldsCandle,
 }
 
 impl PlayerArmPose {
@@ -353,6 +354,7 @@ fn pose_arm(m: &mut ModelPose, p: &Parts, s: &PlayerState, right: bool) {
         }
         PlayerArmPose::HoldsTorch => m.rot[arm].x = follow_head(head.x - 1.4, -0.2),
         PlayerArmPose::HoldsLantern => m.rot[arm].x = follow_head(head.x - 1.2, -0.5),
+        PlayerArmPose::HoldsCandle => m.rot[arm].x = -40.0_f32.to_radians(),
         PlayerArmPose::CrossbowHold => animate_crossbow_hold(m, p.arms(), p.head, right),
         PlayerArmPose::Spyglass => {
             let crouch = if s.is_crouching { 0.2617994 } else { 0.0 };
