@@ -152,36 +152,34 @@ fn tell_of_requests(game: &mut GameState) {
 
 /// What the pack's maps show besides the ground.
 pub(super) fn map_shown(game: &GameState) -> crate::ui::mod_map::screen::Shown {
-    use crate::ui::mod_map::{Dot, DotKind, day_steps};
+    use crate::ui::mod_map::day_steps;
+    use crate::ui::mod_map::icons::Mark;
     let eye = game.player.position.y;
-    let mut dots: Vec<Dot> = game
-        .item_entity_store
-        .positions()
-        .map(|at| Dot::new(at, eye, DotKind::Item))
+    let items = game.item_entity_store.items();
+    let mut dots: Vec<Mark> = items
+        .filter_map(|(_, item)| Mark::item(*item.position, eye, item.stack.as_ref()))
         .collect();
-    let others = game.non_living_store.positions();
-    dots.extend(others.map(|(at, living)| {
-        let kind = if living {
-            DotKind::Living
-        } else {
-            DotKind::Other
-        };
-        Dot::new(at, eye, kind)
+    dots.extend(game.non_living_store.entities().filter_map(|(_, e)| {
+        match e.recording.filter(|recording| recording.living) {
+            Some(_) if e.is_invisible() => None,
+            Some(recording) => Mark::mob(*e.position, eye, recording.name()),
+            None => Mark::other(*e.position, eye),
+        }
     }));
-    let living = game
-        .entity_store
-        .living
-        .values()
-        .filter(|entity| !entity.is_invisible);
-    dots.extend(living.map(|entity| {
-        let kind = match entity.player_uuid {
-            Some(_) => DotKind::Player,
-            None => DotKind::Living,
-        };
-        Dot::new(*entity.position, eye, kind)
+    let living = game.entity_store.living.values();
+    let living = living.filter(|entity| !entity.is_invisible);
+    dots.extend(living.filter_map(|entity| {
+        let at = *entity.position;
+        if let Some(uuid) = entity.player_uuid {
+            return Mark::player(at, eye, uuid, entity.profile_name.clone());
+        }
+        if entity.entity_type == pomme_registry::builtin::EntityKind::ArmorStand {
+            return Mark::other(at, eye);
+        }
+        let name = entity.entity_type.to_str();
+        Mark::mob(at, eye, name.strip_prefix("minecraft:").unwrap_or(name))
     }));
     // Players last, over the rest.
-    dots.retain(|dot| dot.color[3] > 0.0);
     dots.sort_by_key(|dot| dot.kind);
     crate::ui::mod_map::screen::Shown {
         at: *game.player.position,
@@ -305,6 +303,7 @@ pub(super) fn build_minimap(
                 biome: &biome,
                 shown: &shown,
                 camera: &camera,
+                width: &|text, size| gfx.renderer.menu_text_width(text, size),
             },
         );
     }

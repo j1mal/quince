@@ -722,6 +722,7 @@ fn screens() -> &'static Screens {
                 let own = own.chain(super::ldlib_screen::textures());
                 let own = own.chain(super::recipe_viewer::textures());
                 let own = own.chain(crate::recipe_table::textures());
+                let own = own.chain(super::mod_map::icons::texture());
                 let own = own
                     .chain(stations::textures())
                     .chain(super::book::textures());

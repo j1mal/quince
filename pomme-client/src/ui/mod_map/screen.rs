@@ -1,11 +1,13 @@
 //! The world map: all that was seen of the dimension, to drag and zoom.
 
+use super::icons::{Brush, Mark};
 use super::points::Naming;
-use super::{Dot, Ground, Map, Screen, push_arrow, push_dot, rect, text};
+use super::{Ground, Map, Screen, push_arrow, rect, text};
 use crate::renderer::pipelines::map_patch::{MAP_SIDE, TILE_SIDE};
 use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::ui::common::WHITE;
 use crate::ui::mod_screens::Frame;
+use crate::ui::text::TextSpan;
 
 /// The coarsest ground drawn, each texel `1 << MAX_LEVEL` blocks.
 pub const MAX_LEVEL: u32 = 2;
@@ -40,7 +42,7 @@ pub struct Shown {
     pub at: glam::DVec3,
     pub yaw: f32,
     pub day: u8,
-    pub dots: Vec<Dot>,
+    pub dots: Vec<Mark>,
 }
 
 impl Map {
@@ -126,8 +128,14 @@ impl Map {
             )
         };
         let unit = gs.max(1.0);
+        let spans_width = frame.spans_width;
+        let brush = Brush {
+            unit,
+            cave: false,
+            width: &|text, size| spans_width(&[TextSpan::new(text.to_owned(), WHITE)], size),
+        };
         for dot in &shown.dots {
-            push_dot(frame.elements, place(dot.at.x, dot.at.z), unit, dot.color);
+            dot.draw(frame.elements, place(dot.at.x, dot.at.z), &brush);
         }
         push_arrow(
             frame.elements,

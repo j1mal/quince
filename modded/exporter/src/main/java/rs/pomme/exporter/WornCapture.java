@@ -127,7 +127,7 @@ final class WornCapture {
             } catch (Throwable e) {
                 warn.accept("curio " + id + ": " + e);
             }
-            if (row.size() > 0 && !(own && row.getAsJsonArray("worn").isEmpty())) {
+            if (row.size() > 0 && !(own && (!row.has("worn") || row.getAsJsonArray("worn").isEmpty()))) {
                 rows.put(id.toString(), row);
             }
         }

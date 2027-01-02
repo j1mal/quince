@@ -6,6 +6,7 @@
 //! that come in.
 
 mod ground;
+pub mod icons;
 mod points;
 pub mod screen;
 mod store;
@@ -17,6 +18,7 @@ use std::sync::Arc;
 use glam::DVec3;
 
 use self::ground::{NOTHING, Painter, Tile, lit, shade};
+use self::icons::Brush;
 use self::points::{Naming, Points};
 use self::store::Store;
 use super::common::{FONT_SIZE, WHITE};
@@ -441,14 +443,26 @@ impl Map {
             },
         );
         let middle = (x + side / 2.0, y + side / 2.0);
-        let reach = side / 2.0 - unit;
+        let reach = side / 2.0;
+        let brush = Brush {
+            unit,
+            cave: self.in_cave,
+            width: hud.width,
+        };
+        elements.push(MenuElement::ScissorPush {
+            x,
+            y,
+            w: side,
+            h: side,
+        });
         for dot in &shown.dots {
             let dx = (dot.at.x - shown.at.x) as f32 * texel;
             let dz = (dot.at.z - shown.at.z) as f32 * texel;
             if dx.abs() < reach && dz.abs() < reach {
-                push_dot(elements, (middle.0 + dx, middle.1 + dz), unit, dot.color);
+                dot.draw(elements, (middle.0 + dx, middle.1 + dz), &brush);
             }
         }
+        elements.push(MenuElement::ScissorPop);
         // Those too far for it wait at its edge.
         let edge = side / 2.0 - unit * 5.0;
         self.points.draw_on_map(elements, unit, |at| {
@@ -505,41 +519,6 @@ struct Ground {
     uploads: usize,
 }
 
-/// What a dot stands for, those drawn over others last.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum DotKind {
-    Other,
-    Item,
-    Living,
-    Player,
-}
-
-/// A thing on the map.
-pub struct Dot {
-    pub at: DVec3,
-    pub kind: DotKind,
-    pub color: [f32; 4],
-}
-
-impl Dot {
-    /// Xaero's colours; what is far over or under `eye` fades away.
-    pub fn new(at: DVec3, eye: f64, kind: DotKind) -> Self {
-        let (reach, [r, g, b]) = match kind {
-            DotKind::Other => (20.0, [0.67, 0.0, 0.67]),
-            DotKind::Item => (20.0, [1.0, 0.33, 0.33]),
-            DotKind::Living => (20.0, [1.0, 1.0, 0.33]),
-            DotKind::Player => (2050.0, [1.0, 1.0, 1.0]),
-        };
-        let away = ((at.y - eye).abs() / reach) as f32;
-        let alpha = if away < 1.0 { 1.0 - away * 0.7 } else { 0.0 };
-        Self {
-            at,
-            kind,
-            color: [r, g, b, alpha],
-        }
-    }
-}
-
 pub struct Hud<'a> {
     pub screen: (f32, f32),
     pub gs: f32,
@@ -548,6 +527,8 @@ pub struct Hud<'a> {
     pub biome: &'a str,
     pub shown: &'a screen::Shown,
     pub camera: &'a WaypointCamera,
+    /// How wide a text is at a font size.
+    pub width: &'a dyn Fn(&str, f32) -> f32,
 }
 
 /// A biome's name in the player's language.
@@ -608,15 +589,6 @@ fn text(x: f32, y: f32, line: String, unit: f32) -> MenuElement {
         scale: FONT_SIZE * unit,
         centered: true,
     }
-}
-
-fn push_dot(elements: &mut Vec<MenuElement>, (x, y): (f32, f32), unit: f32, color: [f32; 4]) {
-    let [x, y] = [x, y].map(f32::round);
-    elements.push(rect(
-        [x - unit * 1.5, y - unit * 1.5, unit * 3.0, unit * 3.0],
-        [0.0, 0.0, 0.0, color[3]],
-    ));
-    elements.push(rect([x - unit, y - unit, unit * 2.0, unit * 2.0], color));
 }
 
 /// The player's arrow, `yaw` degrees around from south.
