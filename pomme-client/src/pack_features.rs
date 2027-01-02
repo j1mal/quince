@@ -25,6 +25,8 @@ pub enum Feature {
     SkinLayers,
     /// Who wrote a chat line, by their face.
     ChatHeads,
+    /// Newly picked up items are marked.
+    ItemMarks,
 }
 
 impl Feature {
@@ -39,6 +41,7 @@ impl Feature {
             Self::MovingLights => "sodium_dynamic_lights",
             Self::SkinLayers => "skinlayers3d",
             Self::ChatHeads => "chat_heads",
+            Self::ItemMarks => "highlighter",
         }
     }
 

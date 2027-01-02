@@ -41,7 +41,7 @@ pub fn textures() -> Vec<ResourceId> {
         ResourceId::from_parts(namespace, path).ok()
     };
     let sheets = TEXTURES.into_iter().chain(worn);
-    let sheets = sheets.chain([super::shulker_tooltip::TEXTURE]);
+    let sheets = sheets.chain([super::shulker_tooltip::TEXTURE, super::item_marks::TEXTURE]);
     sheets.filter_map(parse).collect()
 }
 

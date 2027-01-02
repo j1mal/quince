@@ -4393,6 +4393,7 @@ pub fn update_game(
                 &|t, s| gfx.renderer.menu_text_width(t, s),
             );
         }
+        crate::ui::item_marks::look(game.inventory_open, core.input.selected_slot());
         hud::build_hud(
             &mut elements,
             sw,

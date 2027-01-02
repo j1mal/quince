@@ -2636,6 +2636,11 @@ impl ItemEntityStore {
         }
     }
 
+    /// The stack lying there as the item entity `id`.
+    pub fn stack(&self, id: i32) -> Option<&pomme_item::ItemStackData> {
+        self.items.get(&id)?.stack.as_ref()
+    }
+
     /// `handleTakeItemEntity` for an item entity: the pre-shrink cluster flies
     /// to the collector when the client has one, then the stack shrinks by
     /// `amount` and goes once empty. Returns where it was, for the sound, or

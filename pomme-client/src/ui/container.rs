@@ -14,6 +14,7 @@ use crate::player::click::{
     ClickOperation, CloneClick, PickupAllClick, PickupClick, QuickCraftClick, QuickCraftKind,
     QuickCraftStatus, QuickMoveClick, SwapClick, ThrowClick,
 };
+use crate::player::inventory::{HOTBAR_START, MAIN_START};
 use crate::player::menu_click::{self, ContainerKind};
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
 use crate::world::block::item_model::ItemHolder;
@@ -317,6 +318,14 @@ impl<'e> SlotCtx<'e> {
         self.slot_with_owner(x, y, item, empty, num, Some(ItemHolder::RIGHT_HANDED));
     }
 
+    /// [`Self::slot`] for the player's own slot `place` of the inventory menu.
+    pub fn player_slot(&mut self, x: f32, y: f32, item: &ItemStack, num: u16, place: usize) {
+        self.slot(x, y, item, None, num);
+        let (px, py, hovered) = self.place(x, y, num);
+        let at = [px, py];
+        super::item_marks::push_in_screen(self.elements, place, item, hovered, at, self.scale);
+    }
+
     /// Vanilla's `fakeItem` path: the icon has no LivingEntity owner, so
     /// `minecraft:team` tint sources use their configured default.
     pub fn fake_slot(
@@ -435,19 +444,26 @@ impl<'e> SlotCtx<'e> {
             for col in 0..9u16 {
                 let num = main_base + row * 9 + col;
                 let item = slots.get(num as usize).unwrap_or(&ItemStack::Empty);
-                self.slot(
+                self.player_slot(
                     x + col as f32 * SLOT_STRIDE,
                     main_y + row as f32 * SLOT_STRIDE,
                     item,
-                    None,
                     num,
+                    MAIN_START + usize::from(row * 9 + col),
                 );
             }
         }
         for col in 0..9u16 {
             let num = hotbar_base + col;
             let item = slots.get(num as usize).unwrap_or(&ItemStack::Empty);
-            self.slot(x + col as f32 * SLOT_STRIDE, main_y + 58.0, item, None, num);
+            let place = HOTBAR_START + usize::from(col);
+            self.player_slot(
+                x + col as f32 * SLOT_STRIDE,
+                main_y + 58.0,
+                item,
+                num,
+                place,
+            );
         }
     }
 

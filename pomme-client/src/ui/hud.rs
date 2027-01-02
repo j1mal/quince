@@ -777,6 +777,8 @@ pub fn build_hud(
                 };
                 let owner = player(using, selected);
                 push_item_icon_with_owner(elements, ix, item_y, item_size, gs, data, owner);
+                let place = crate::player::inventory::HOTBAR_START + i;
+                super::item_marks::push(elements, place, ix, item_y, gs);
             }
         }
 

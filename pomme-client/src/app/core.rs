@@ -4454,6 +4454,13 @@ impl AppCore {
                         &game.entity_store,
                         collector_id,
                     );
+                    if collector_id == game.player.entity_id
+                        && game.player.game_mode != 1
+                        && let Some(stack) = game.item_entity_store.stack(item_id)
+                    {
+                        let selected = self.input.selected_slot();
+                        crate::ui::item_marks::picked_up(&game.player.inventory, selected, stack);
+                    }
                     // An orb or arrow here, else an item entity.
                     let orb = game
                         .non_living_store
@@ -4498,6 +4505,7 @@ impl AppCore {
                     online_mode,
                 } => {
                     connection.packet_tx.chat_login(online_mode);
+                    crate::ui::item_marks::clear();
                     game.recipe_book_ui
                         .reset_for_closed_screen(&mut game.recipe_book);
                     game.recipe_book.reset_for_login();
