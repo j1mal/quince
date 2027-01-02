@@ -146,8 +146,6 @@ pub struct State {
     /// What pages show that another took the place of. The server says it only
     /// once.
     pub(super) aside: HashMap<usize, Vec<Shows>>,
-    /// Where the mouse was that is dragged over the field that is typed in.
-    pub(super) dragged: Option<f32>,
     /// The side button that is folded out.
     pub(super) open: Option<usize>,
     /// How far each scrolled group is, by its place.
@@ -206,7 +204,6 @@ impl State {
             filter_seen: false,
             before: Vec::new(),
             aside: HashMap::new(),
-            dragged: None,
             open: None,
             scrolled: HashMap::new(),
             typing: None,
@@ -670,11 +667,25 @@ mod tests {
         assert_eq!(screen.widgets[2].turn, Some(1));
         assert_eq!(screen.widgets[3].turn, None);
         // All but the last is beside the window.
-        let outside = screen.outside(376.0, 166.0);
+        let outside = screen.outside(376.0, 166.0, false);
         assert_eq!(
             outside,
             [[20.0, 0.0, 300.0, 150.0], [20.0, 0.0, 20.0, 20.0]]
         );
+    }
+
+    #[test]
+    fn the_icons_beside_the_window_take_as_much_room_as_show() {
+        let screen = screen(
+            r#"{"class": "WidgetGroup", "rect": [0, 0, 176, 166], "children": [
+                {"class": "TooltipsPanel", "rect": [174, 2, 20, 0], "notes": [
+                    {"tips": []}, {"tips": [], "hidden": true},
+                    {"tips": [], "hidden": true, "waits": "logic"}]}]}"#,
+        );
+        for (waits, high) in [(false, 22.0), (true, 44.0)] {
+            let outside = screen.outside(376.0, 166.0, waits);
+            assert_eq!(outside, [[274.0, 2.0, 20.0, high]]);
+        }
     }
 
     #[test]

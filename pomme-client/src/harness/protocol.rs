@@ -239,6 +239,10 @@ pub struct Hover {
 pub struct Modifiers {
     #[serde(default)]
     pub shift: bool,
+    #[serde(default)]
+    pub ctrl: bool,
+    #[serde(default)]
+    pub alt: bool,
 }
 
 /// Sets inventory slot `slot` to a copy of slot `from`'s stack, as the

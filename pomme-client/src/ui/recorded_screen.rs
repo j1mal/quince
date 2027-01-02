@@ -808,6 +808,7 @@ pub struct Around<'a> {
     pub tags: &'a crate::recipe::ItemTags,
     pub advanced: bool,
     pub control: bool,
+    pub alt: bool,
     pub wheel: f32,
     pub typed: &'a [TextInputEvent],
     pub width: &'a dyn Fn(&str, f32) -> f32,

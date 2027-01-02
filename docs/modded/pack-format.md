@@ -20,6 +20,7 @@ water.json         optional: blocks always full of water
 uses.json          optional: blocks that take a click
 culls_same.json    optional: blocks that hide their sides against their own kind
 widgets.json       optional: the screens of LDLib's machines
+fluids.json        optional: how fluids look in LDLib's tanks
 tints.json         client: each block's tint colours
 biome_colours.json client: biome colours of mods' own
 synced.json        optional: what LDLib's block entities send of themselves
@@ -155,6 +156,8 @@ nothing). One that doesn't parse is logged and treated as missing.
   (`{name: {tint index: colour}}`, a new machine's that aren't white), `pipes` (`{name: {"kind", "tool", "blocks",
   "joined_icon", "free_icon", "shape": index into pipe_shapes}}`, `blocks` if a side can be shut), `pipe_shapes` (the boxes
   of a pipe's `middle` and of its arm to each side), `tools` (`{item: [kind of tool]}`) and `cover_items`.
+- `fluids.json`, by fluid: its `name` (a text component), `texture`, `color` and, with GregTech, `tips`: what a tank says
+  below the name.
 - `widgets.json`, only with GregTech: the screens LDLib builds in Java on both sides, of which the server only sends what
   changes, by a widget's place in the tree. Made on the server alone, from a new machine of each kind.
   - `blocks`: `{name: index into screens}`. `screens`: `[{"width", "height", "root": widget}]`.
@@ -174,7 +177,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `with`, on a screen: the same one with each filter that can go into it. `filter` marks the slot the filter goes in,
     `filled` the group its controls come into.
   - `shows`, on an `EnumSelectorWidget`, has a row for each value of its button: `tips`, and the widgets to `show` and
-    `hide`, by their path from the screen's root. `limits` are the fields that take other numbers then: `[{"field": path,
+    `hide`, by their path from the screen's root: those that differ between the values, or from how the screen is made. `limits` are the fields that take other numbers then: `[{"field": path,
     "hover": the field's words for them}]`. A field's `hover` is also where the client has its range from.
   - `beside_pipe`, on an `EnumSelectorWidget`: it only shows if there is one of the table's `item_pipes` where the cover puts
     items, or at the cover's own block while the switch at this path is on. `tips_on` are a switch's words while it is on.
@@ -183,7 +186,7 @@ nothing). One that doesn't parse is logged and treated as missing.
   - `looks` on a `CycleButtonWidget` is the picture of each value, and `lines` on a `TextBoxWidget` what it says.
   - `by`: the picture and name go by a field of the cover. `{"field": its number, "names": [each value's], "looks": [the
     picture of each, and last the one for none]}`.
-  - A prospector's map has `resources`, `{name: {"name", "color", "icon"}}` of each ore, and `modes`. An ender link's list
+  - A prospector's map has `resources`, `{name: {"name", "color", "icon", "bedrock_icon"}}` of each ore, and `modes`. An ender link's list
     has `clear`, the picture of the button that takes a channel's description away, `slot`, the one behind what is in a
     channel, and `identifier`, what a channel's
     whole name has before its colour.

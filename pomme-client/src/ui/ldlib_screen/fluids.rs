@@ -15,10 +15,14 @@ struct Row {
     name: Value,
     texture: Option<String>,
     color: Option<i64>,
+    /// What a tank says of it below its name and amount.
+    #[serde(default)]
+    tips: Vec<Value>,
 }
 
 pub(super) struct Look {
     pub name: Spans,
+    pub tips: Vec<Spans>,
     pub sprite: Option<SpriteId>,
     pub color: [f32; 4],
     /// How much of the image its first frame is; the rest is animation.
@@ -48,6 +52,7 @@ pub(super) fn look(name: &str) -> Option<&'static Look> {
             let file = row.texture.as_deref().and_then(file);
             let look = Look {
                 name: spans(&row.name, WHITE),
+                tips: row.tips.iter().map(|tip| spans(tip, WHITE)).collect(),
                 frame: file.as_deref().map_or(1.0, first_frame),
                 sprite: file.and_then(|file| crate::ui::recorded_screen::texture(&file)),
                 color: row.color.map_or(WHITE, |color| argb32(color as u32)),
