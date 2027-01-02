@@ -304,6 +304,7 @@ impl InputState {
                         Action::OpenMenu,
                         Action::ToggleInventory,
                         Action::Quests,
+                        Action::Advancements,
                         Action::WorldMap,
                         Action::Waypoints,
                     ] {
@@ -314,6 +315,11 @@ impl InputState {
                     }
                 } else if self.recent_actions.remove(&Action::Quests).is_some() && self.gameplay() {
                     game.open_quests(&connection.packet_tx);
+                    should_apply_cursor_grab = true;
+                } else if self.recent_actions.remove(&Action::Advancements).is_some()
+                    && self.gameplay()
+                {
+                    game.open_advancements();
                     should_apply_cursor_grab = true;
                 } else if self.gameplay()
                     && let Some(action) = [Action::WorldMap, Action::NewWaypoint, Action::Waypoints]
@@ -1030,6 +1036,7 @@ impl InputState {
                     self.recent_actions.insert(action, true);
                 }
                 Action::Quests
+                | Action::Advancements
                 | Action::WorldMap
                 | Action::NewWaypoint
                 | Action::Waypoints

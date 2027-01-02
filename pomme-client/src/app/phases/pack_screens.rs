@@ -29,6 +29,7 @@ pub(super) fn build_mod_screens(
     }
     // A step smaller than other screens, for the room these need.
     let own = game.mod_screens.board.is_some() || game.mod_screens.party.is_some();
+    let own = own || game.mod_screens.advancements.open;
     let full = game.mod_screens.recipes.is_open() || own;
     if let Some(party) = &mut game.mod_screens.party {
         let online = game.tab_list.players.keys();

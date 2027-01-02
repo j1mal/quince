@@ -47,4 +47,4 @@ to be activated before anything reads a table.
   item predicts as stacking to 64 until the server corrects it.
 - **Arguments with properties.** The network doesn't say how long a mod's are,
   so a command tree with one is dropped, losing completion but not commands.
-- **Recipes and advancements** are dropped for every server this old.
+- **Recipes** are dropped for every server this old. Advancements are lifted.

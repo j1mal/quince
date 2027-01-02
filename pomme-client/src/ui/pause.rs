@@ -25,6 +25,7 @@ pub enum PauseAction {
     Resume,
     Disconnect,
     Options,
+    Advancements,
     ReportBugs,
     OpenBenchmark,
     StartFpsBenchmark,
@@ -157,7 +158,7 @@ fn build_main(
         action = PauseAction::Resume;
     }
 
-    common::push_button(
+    if common::push_button(
         elements,
         cursor,
         col1_x,
@@ -167,8 +168,11 @@ fn build_main(
         gs,
         fs,
         "Advancements",
-        false,
-    );
+        crate::pack_features::Feature::BetterAdvancements.is_on(),
+    ) && clicked
+    {
+        action = PauseAction::Advancements;
+    }
     common::push_button(
         elements,
         cursor,

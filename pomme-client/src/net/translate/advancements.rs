@@ -12,17 +12,77 @@ pub(super) struct AdvancementLayout {
     pub append_show: bool,
 }
 
+/// `update_advancements` of 1.20.4 and before in the layout of 1.20.5: icons
+/// as stacks of components, and with `json_text` (through 1.20.2) their words
+/// as NBT; 1.20.1, whose NBT roots are named, also lists the criteria before
+/// the requirements. A display with an empty icon goes: no later version can
+/// send one.
+pub(super) fn lift_update_advancements_765(
+    payload: &[u8],
+    json_text: bool,
+    is_1_20_1: bool,
+) -> Option<Vec<u8>> {
+    let mut cur = Cursor::new(payload);
+    let mut out = Vec::with_capacity(payload.len());
+    copy_bytes(&mut cur, &mut out, 1)?; // reset
+    for _ in 0..copy_varint(&mut cur, &mut out)? {
+        copy_utf(&mut cur, &mut out)?; // id
+        copy_optional(&mut cur, &mut out, copy_utf)?; // parent
+        if read_u8(&mut cur)? != 0 {
+            let mut display = Vec::new();
+            for _ in 0..2 {
+                // title, description
+                if json_text {
+                    transcode_component(&mut cur, &mut display)?;
+                } else {
+                    copy_nbt(&mut cur, &mut display)?;
+                }
+            }
+            let icon_at = display.len();
+            translate_item_765(&mut cur, &mut display, is_1_20_1)?;
+            let shown = display[icon_at..] != [0];
+            copy_varint(&mut cur, &mut display)?; // type
+            let flags = read_i32(&mut cur)?;
+            display.extend_from_slice(&flags.to_be_bytes());
+            if flags & 1 != 0 {
+                copy_utf(&mut cur, &mut display)?; // background
+            }
+            copy_bytes(&mut cur, &mut display, 8)?; // x, y
+            out.push(u8::from(shown));
+            if shown {
+                out.append(&mut display);
+            }
+        } else {
+            out.push(0);
+        }
+        if is_1_20_1 {
+            for _ in 0..var_u32(&mut cur)? {
+                skip_utf(&mut cur)?; // criterion
+            }
+        }
+        for _ in 0..copy_varint(&mut cur, &mut out)? {
+            for _ in 0..copy_varint(&mut cur, &mut out)? {
+                copy_utf(&mut cur, &mut out)?; // requirement
+            }
+        }
+        copy_bytes(&mut cur, &mut out, 1)?; // sends telemetry
+    }
+    out.extend_from_slice(&payload[cur.position() as usize..]);
+    Some(out)
+}
+
 /// Rewrites `update_advancements` into the native layout: each display's
 /// icon becomes an `ItemStackTemplate` (item, count, patch) in native ids,
 /// its screen position (two floats) moves out of `DisplayInfo` to after the
 /// entry, where 26.3 sends one even without a display, and the rest follows
 /// `layout`. An icon whose item the native version lacks takes its display
-/// with it, so that advancement is tracked but not shown.
+/// with it, so that advancement is tracked but not shown. Without `items` the
+/// icons' components are native already.
 pub(super) fn translate_update_advancements(
     id: u32,
     payload: &[u8],
     layout: AdvancementLayout,
-    items: Items<'_>,
+    items: Option<Items<'_>>,
     remaps: &RegistryRemaps,
 ) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
@@ -88,12 +148,19 @@ fn translate_icon(
     cur: &mut Cursor<&[u8]>,
     out: &mut Vec<u8>,
     layout: AdvancementLayout,
-    items: Items<'_>,
+    items: Option<Items<'_>>,
     remaps: &RegistryRemaps,
 ) -> Option<bool> {
     let (item, count) = read_item_and_count(cur, layout.icon_count_first)?;
     let mut patch = Vec::new();
-    items.patch(cur, &mut patch)?;
+    match items {
+        Some(items) => items.patch(cur, &mut patch)?,
+        None => {
+            let at = cur.position() as usize;
+            Items::read(cur, |r| ItemCodec::native().read_patch(r, 0))?;
+            patch.extend_from_slice(&cur.get_ref()[at..cur.position() as usize]);
+        }
+    }
     let Some(item) = remaps.remap(ClientRegistry::Item, item) else {
         return Some(false);
     };
