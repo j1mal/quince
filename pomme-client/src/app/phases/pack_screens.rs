@@ -204,7 +204,7 @@ pub(super) fn build_jade(
     use crate::ui::jade;
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
     if covered
-        || game.hide_gui
+        || game.hud_hidden()
         || game.show_debug
         || !game.position_set
         || !Feature::BlockInfo.is_on()
@@ -280,7 +280,7 @@ pub(super) fn build_minimap(
         || game.mesh_dispatcher.distant_colors(),
     );
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
-    if Feature::Minimap.is_on() && !game.hide_gui && !game.show_debug && !covered {
+    if Feature::Minimap.is_on() && !game.hud_hidden() && !game.show_debug && !covered {
         let shown = map_shown(game);
         let at = eye.floor().as_ivec3();
         let biome = game.chunk_store.biome_id(at.x, at.y, at.z);

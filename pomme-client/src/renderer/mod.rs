@@ -375,6 +375,8 @@ pub struct Renderer {
     ctx: rhi::backend::Context,
     swapchain: rhi::backend::Swapchain,
     camera: Camera,
+    /// A zoom took the camera from behind the player.
+    zoomed_from_behind: bool,
 
     render_assets: Arc<BlockRenderAssets>,
 
@@ -762,6 +764,7 @@ impl Renderer {
         Ok(Self {
             ctx,
             swapchain: swapchain_state,
+            zoomed_from_behind: false,
             camera,
             render_assets,
             atlas,
@@ -1531,6 +1534,26 @@ impl Renderer {
     /// A raised spyglass slows the mouse.
     pub fn set_scoping(&mut self, scoping: bool) {
         self.camera.scoping = scoping;
+    }
+
+    /// What a mod enlarges the view by. `closer` also takes the camera from
+    /// behind the player to their eyes, until it is over.
+    pub fn set_zoom(&mut self, zoom: f32, closer: bool) {
+        use camera::CameraMode::{FirstPerson, ThirdPersonBack};
+        self.camera.zoom = zoom;
+        if closer && self.camera.mode == ThirdPersonBack {
+            self.camera.mode = FirstPerson;
+            self.zoomed_from_behind = true;
+        } else if !closer
+            && std::mem::take(&mut self.zoomed_from_behind)
+            && self.camera.mode == FirstPerson
+        {
+            self.camera.mode = ThirdPersonBack;
+        }
+    }
+
+    pub fn unzoomed_fov_degrees(&self) -> f32 {
+        self.camera.unzoomed_fov_degrees()
     }
 
     pub fn update_fov_mod(&mut self, modifier: f32) {

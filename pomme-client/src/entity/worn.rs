@@ -223,15 +223,34 @@ pub fn curio(name: &str) -> Option<&'static Worn> {
     curio.or_else(|| armor(name).filter(|_| super::back_wings::is_armor(name)))
 }
 
-/// The recordings of what is worn, with their dyes.
+/// A recording of something worn.
+pub struct Gear {
+    pub worn: &'static Worn,
+    pub dye: Option<u32>,
+    /// Whether the glint slides over it; not over Curios items, which are left
+    /// to their mods.
+    pub shines: bool,
+}
+
+/// The recordings of what is worn.
 pub fn recorded_gear(
     armor: &[Option<ArmorRenderInfo>; 4],
     curios: &[ArmorRenderInfo],
-) -> Vec<(&'static Worn, Option<u32>)> {
-    let armor = armor.iter().flatten();
-    let armor = armor.filter_map(|info| Some((self::armor(&info.asset_id)?, info.dyed_color)));
-    let curios = curios.iter();
-    let curios = curios.filter_map(|info| Some((curio(&info.asset_id)?, info.dyed_color)));
+) -> Vec<Gear> {
+    let armor = armor.iter().flatten().filter_map(|info| {
+        Some(Gear {
+            worn: self::armor(&info.asset_id)?,
+            dye: info.dyed_color,
+            shines: info.foil,
+        })
+    });
+    let curios = curios.iter().filter_map(|info| {
+        Some(Gear {
+            worn: curio(&info.asset_id)?,
+            dye: info.dyed_color,
+            shines: false,
+        })
+    });
     armor.chain(curios).collect()
 }
 

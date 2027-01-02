@@ -154,6 +154,13 @@ pub fn push(
     }
 }
 
+/// A raised spyglass' tube while a zoom mod hides the rest of the HUD.
+pub fn push_zoomed_scope(elements: &mut Vec<MenuElement>, game: &GameState, (w, h): (f32, f32)) {
+    if game.interaction.scoping() {
+        push_scope(elements, w, h, game.zoom.scope_scale());
+    }
+}
+
 /// `Gui.renderSpyglassOverlay`: the tube, and black around it.
 fn push_scope(elements: &mut Vec<MenuElement>, w: f32, h: f32, scale: f32) {
     let size = (w.min(h) * scale).floor();

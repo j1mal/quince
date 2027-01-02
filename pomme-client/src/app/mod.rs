@@ -23,6 +23,7 @@ mod splashes;
 pub mod state_slot;
 mod warden;
 mod world_events;
+pub mod zoom;
 
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
@@ -1247,6 +1248,9 @@ impl ApplicationHandler for App {
                     // or the backlog, with Shift's slower multiplier.
                     AppPhase::InGame { game, .. } if game.chat.is_open() => {
                         self.core.input.on_menu_scroll_xy(0.0, scroll);
+                    }
+                    AppPhase::InGame { game, .. } if game.input_live() && game.zoom.active() => {
+                        game.zoom.scroll(scroll);
                     }
                     // Vanilla MouseHandler: a spectator's wheel moves the menu
                     // selection (sign-inverted) while it is open, and adjusts

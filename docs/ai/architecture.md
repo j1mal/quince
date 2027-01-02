@@ -82,6 +82,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Trading post | `net/translate/trading_post.rs` joins its villagers' offers into one `merchant_offers`; `ui/trading_post.rs` adds the search and the seller to `ui/merchant.rs` | the same |
 | Waystones | `net/waystones.rs`, `ui/waystones.rs`; the data a mod's menu opens with is `NetworkEvent::MenuData` | the same |
 | Jade | `net/jade.rs` (questions and answers), `ui/jade.rs`; health of a mod's mob comes as entity data `HEALTH_INDEX` | `build_jade` in `in_game.rs`; names, attributes and health kept in `non_living.rs` |
+| Zoom (Just Zoom) | `app/zoom.rs`: the key, the wheel, a spyglass' zoom and the server's rule; on with the mod in the pack (`Feature::Zoom`) | `Camera::zoom` in `renderer/camera.rs`, `GameState::hud_hidden`, the wheel in `app/mod.rs` |
 | Bars and effects | `ui/pack_hud.rs`; its images are appended to the recorded screens' | `build_hud` in `hud.rs`, `effects_in_inventory.rs`; mods' effects have ids after vanilla's (`mob_effect.rs`); client-only mods are looked up with `pack_tooltips::client_has_mod`, `pack.json` lacks them |
 | Locator bar | `net/locator.rs` turns VanillaBackport's message into Pomme's own waypoint event | One claim in `net/handler.rs` |
 | The old game's looks | `resources/pack_resources/old_game.rs`: a layer under the mod pack's assets with 1.20.1's own block models and block, item and mob textures | `PhysicalPack::ModPack` in `registered.rs` |
