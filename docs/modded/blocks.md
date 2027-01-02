@@ -7,7 +7,7 @@ not in the export, so it lives in `modded/compat/<mod>.json`, read by
 
 | Section | Meaning |
 |---|---|
-| `tints` | `color` is `grass`, `foliage`, `{constant}`, `{hue_wave}`, `{ripple}` (from one colour to another and back along the axes, each channel with its steps per block) or `{noise}` (hue, saturation and brightness by folded simplex noise, in thousandths); `blocks` and `items` are listed apart because mods register them apart; `from_index` skips lower tint indexes |
+| `tints` | `color` is `grass`, `foliage`, `{constant}`, `{hue_wave}`, `{ripple}` (from one colour to another and back along the axes, each channel with its steps per block), `{noise}` (hue, saturation and brightness by folded simplex noise, in thousandths), `{cycle}` (four colours one after another along x + y + z, or along y from a start of each column's own if `scattered`) or `{stages}` (from one colour to another by the block's `color` number); `blocks` and `items` are listed apart because mods register them apart; `from_index` skips lower tint indexes |
 | `biome_tints` | by biome, what the mod does with its `grass` and `foliage`: `climate` (a place of the colour map, mixed evenly with a colour), `patches` and `blend` (by the biomes' noise) or `rings`. Read by `place_colours.rs` |
 | `emissive` | drawn at full brightness (the block's `emissiveRendering`, which the export doesn't say). Corners beside such a block get only its share of the light, as Embeddium does it. Not for Blue Skies: its glow depends on how the chunk is built, and beside Embeddium it comes and goes |
 | `step_speed` | horizontal speed kept each tick when walking on the block |

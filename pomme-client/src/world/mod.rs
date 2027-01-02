@@ -15,6 +15,7 @@ pub mod clock;
 pub mod clocks;
 pub mod conduit;
 pub mod contraptions;
+pub mod end_flash;
 pub mod environment;
 pub mod flags;
 pub mod framed_items;

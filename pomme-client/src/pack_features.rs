@@ -46,6 +46,8 @@ pub enum Feature {
     /// Chunks stay after the server takes them back, and it has no say in how
     /// far one sees.
     Farsight,
+    /// Flashes in the End's sky.
+    EndFlashes,
 }
 
 impl Feature {
@@ -69,7 +71,8 @@ impl Feature {
             Self::Crawl => "crawlondemand",
             Self::HotbarChanger => "quark",
             Self::NearClouds => "embeddium",
-            Self::Farsight => "farsight",
+            Self::Farsight => "farsight_view",
+            Self::EndFlashes => "vanillabackport",
         }
     }
 
