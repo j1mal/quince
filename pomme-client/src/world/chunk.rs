@@ -486,6 +486,8 @@ pub struct ChunkStore {
     grid: ChunkGrid,
     height: u32,
     min_y: i32,
+    /// What the borders of the biomes go by.
+    pub biome_seed: i64,
     pub light_data: std::collections::HashMap<(i32, i32), Arc<ChunkLightData>>,
     pub block_entities: BlockEntities,
 }
@@ -508,6 +510,7 @@ impl ChunkStore {
             grid: ChunkGrid::new(view_distance.max(MAX_VIEW_DISTANCE)),
             height,
             min_y,
+            biome_seed: 0,
             light_data: std::collections::HashMap::new(),
             block_entities: BlockEntities::default(),
         }
@@ -715,12 +718,19 @@ impl ChunkStore {
     /// Registry id of the biome at a block position (matches the mesher's biome
     /// lookup). Returns 0 when the chunk is missing.
     pub fn biome_id(&self, x: i32, y: i32, z: i32) -> u32 {
-        let chunk_pos = ChunkPos::new(x.div_euclid(16), z.div_euclid(16));
-        let Some(chunk_lock) = self.get_chunk(&chunk_pos) else {
-            return 0;
-        };
-        let chunk = chunk_lock.read();
-        chunk.biome(x, y, z, self.min_y).unwrap_or_default()
+        super::biome_zoom::biome(self.biome_seed, [x, y, z], |[x, y, z]| {
+            let (x, z) = (x.wrapping_mul(4), z.wrapping_mul(4));
+            let y = self.within(y.wrapping_mul(4));
+            let chunk_pos = ChunkPos::new(x.div_euclid(16), z.div_euclid(16));
+            self.get_chunk(&chunk_pos)
+                .and_then(|chunk| chunk.read().biome(x, y, z, self.min_y))
+                .unwrap_or_default()
+        })
+    }
+
+    /// The nearest height a biome is kept for.
+    fn within(&self, y: i32) -> i32 {
+        y.clamp(self.min_y, self.min_y + self.height.max(1) as i32 - 1)
     }
 }
 

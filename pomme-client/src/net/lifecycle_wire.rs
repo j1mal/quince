@@ -226,10 +226,7 @@ fn spawn_events(
         spawn.dimension_type,
     ) {
         Some((_, dim)) => {
-            send_ordered(
-                event_tx,
-                dimension_info(dim, &spawn.dimension, spawn.is_flat, registry_holder),
-            );
+            send_ordered(event_tx, dimension_info(dim, spawn, registry_holder));
         }
         None => tracing::error!("Unknown dimension_type {}", spawn.dimension_type),
     }
@@ -257,8 +254,7 @@ fn spawn_events(
 /// defaults to true; missing `cardinal_light` defaults to vanilla's `default`.
 fn dimension_info(
     dim: &NbtCompound,
-    dimension: &str,
-    flat: bool,
+    spawn: &SpawnInfo,
     registries: &RegistryHolder,
 ) -> NetworkEvent {
     let string = |key: &str| {
@@ -270,8 +266,9 @@ fn dimension_info(
     let has_skylight = flag("has_skylight").unwrap_or(true);
     crate::world::needles::enter(flag("natural"));
     // Vanilla `Level.canHaveWeather`, which names the end.
-    let has_weather =
-        has_skylight && !flag("has_ceiling").unwrap_or(false) && dimension != "minecraft:the_end";
+    let has_weather = has_skylight
+        && !flag("has_ceiling").unwrap_or(false)
+        && spawn.dimension != "minecraft:the_end";
     NetworkEvent::DimensionInfo(DimensionInfo {
         height: dim.int("height").unwrap_or_default() as u32,
         min_y: dim.int("min_y").unwrap_or_default(),
@@ -288,7 +285,8 @@ fn dimension_info(
             super::legacy_environment::applies(dim)
                 .then(|| super::legacy_environment::CLOCK.to_owned())
         }),
-        flat,
+        flat: spawn.is_flat,
+        biome_seed: spawn.seed,
         environment: Box::new(super::environment_wire::environment(
             dim,
             registries,
@@ -354,6 +352,21 @@ mod tests {
         );
     }
 
+    fn overworld() -> SpawnInfo {
+        SpawnInfo {
+            dimension_type: 0,
+            dimension: "minecraft:overworld".to_owned(),
+            seed: 0,
+            game_type: 0,
+            previous_game_type: None,
+            is_debug: false,
+            is_flat: false,
+            last_death: None,
+            portal_cooldown: 0,
+            sea_level: 63,
+        }
+    }
+
     #[test]
     fn dimension_info_reads_vanilla_extras() {
         let NetworkEvent::DimensionInfo(DimensionInfo {
@@ -378,8 +391,7 @@ mod tests {
                     NbtTag::String("minecraft:overworld".into()),
                 ),
             ]),
-            "minecraft:overworld",
-            false,
+            &overworld(),
             &RegistryHolder::default(),
         )
         else {
@@ -399,12 +411,7 @@ mod tests {
             ambient_light,
             default_clock,
             ..
-        }) = dimension_info(
-            &dimension(&[]),
-            "minecraft:overworld",
-            false,
-            &RegistryHolder::default(),
-        )
+        }) = dimension_info(&dimension(&[]), &overworld(), &RegistryHolder::default())
         else {
             panic!("dimension_info returned the wrong event variant");
         };

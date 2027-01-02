@@ -785,6 +785,7 @@ impl GameState {
             ambient_light,
             default_clock,
             flat,
+            biome_seed,
             environment,
         } = dim;
         tracing::info!(
@@ -807,6 +808,7 @@ impl GameState {
         // still names it until `DimensionName`.
         self.keep_edited_columns();
         self.chunk_store = ChunkStore::new_with_dimension(render_distance, height, min_y);
+        self.chunk_store.biome_seed = biome_seed;
         self.respawn_light(has_skylight);
         // The old level's block entities, moving blocks among them.
         self.block_entity_anim = Default::default();
