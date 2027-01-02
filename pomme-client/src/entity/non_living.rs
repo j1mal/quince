@@ -288,6 +288,8 @@ pub struct NonLivingEntity {
     pub walk: super::recorded::Walk,
     /// What of its recorded actions it is doing, and its age when it began.
     pub action: Option<(usize, u32)>,
+    /// What a recorded one holds and wears.
+    pub gear: super::recorded::Gear,
     /// `LivingEntity.hurtTime`, for a recorded one.
     pub hurt_time: u8,
     /// Its health, if it is a recorded mob.
@@ -377,6 +379,7 @@ impl NonLivingEntity {
             paint: Default::default(),
             walk: super::recorded::Walk::default(),
             action: None,
+            gear: Default::default(),
             hurt_time: 0,
             health: None,
             attributes: AttributeMap::default(),
@@ -944,14 +947,6 @@ impl EntityParticle {
 }
 
 impl NonLivingStore {
-    /// Where each is, and whether it is a living thing.
-    pub fn positions(&self) -> impl Iterator<Item = (DVec3, bool)> + '_ {
-        self.entities.values().map(|entity| {
-            let living = entity.recording.is_some_and(|recording| recording.living);
-            (*entity.position, living)
-        })
-    }
-
     pub fn set_experimental_minecarts(&mut self, enabled: bool) {
         self.experimental_minecarts = enabled;
     }

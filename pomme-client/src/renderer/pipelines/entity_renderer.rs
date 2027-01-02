@@ -1,5 +1,6 @@
 mod mount_gear;
 mod old_mobs;
+pub use old_mobs::EYES_BLEND as OLD_EYES_BLEND;
 mod sorted;
 
 use std::collections::HashMap;

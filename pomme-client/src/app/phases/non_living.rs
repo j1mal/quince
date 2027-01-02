@@ -17,7 +17,7 @@ use crate::entity::non_living::{
     self, NonLivingEntity, PaintingShape, is_arrow, is_hurting_projectile, is_item_frame,
     is_wind_charge,
 };
-use crate::entity::recorded::{Blend, Cue, PosedQuad, Recording};
+use crate::entity::recorded::{Cue, PosedQuad, Recording};
 use crate::position::BlockPos;
 use crate::renderer::Renderer;
 use crate::renderer::chunk::block_lighter::{self, LightLevels, WorldLight};
@@ -284,7 +284,16 @@ fn push_entity(
             item_frame(out, renderer, frame.maps, e, relative, light(), outline)
         }
         _ if let Some(recording) = e.recording => {
-            recorded(&mut out.quads, recording, e, relative, partial, light());
+            recorded(
+                out,
+                renderer,
+                recording,
+                e,
+                relative,
+                partial,
+                light(),
+                outline,
+            );
             if recording.living {
                 push_shadow(
                     out,
@@ -548,17 +557,21 @@ fn dragon_fireball(relative: Vec3, orientation: Mat3, light: LightLevels) -> Cus
 }
 
 /// A mod's entity, in the pose its recording has for this frame.
+#[allow(clippy::too_many_arguments)]
 fn recorded(
-    quads: &mut Vec<CustomQuad>,
+    out: &mut NonLivingRenders,
+    renderer: &mut Renderer,
     recording: &Recording,
     e: &NonLivingEntity,
     relative: Vec3,
     partial: f32,
     light: LightLevels,
+    outline: Option<u32>,
 ) {
     if e.is_invisible() {
         return;
     }
+    let quads = &mut out.quads;
     let age = e.tick_count as f32 + partial;
     let y_rot = e.lerped_y_rot(partial);
     let action = e
@@ -570,7 +583,11 @@ fn recorded(
         });
     let red = e.hurt_time > 0 || recording.is_dying(action);
     let grown = e.grown();
-    for mut quad in recording.pose(e.look, age, &e.walk, partial, y_rot, action) {
+    let look = match e.gear.hands[0] {
+        Some(_) => recording.holding(e.look),
+        None => e.look,
+    };
+    for mut quad in recording.pose(look, age, &e.walk, partial, y_rot, action) {
         recording.paint(&mut quad, &e.paint);
         if grown != 1.0 {
             quad.corners.iter_mut().for_each(|(at, ..)| *at *= grown);
@@ -583,6 +600,26 @@ fn recorded(
         for quad in recording.pose_piece(index, y_rot, x_rot) {
             push_recorded(quads, &quad, relative, light, red);
         }
+    }
+    if e.gear.is_empty() {
+        return;
+    }
+    let places = recording.places(look, age, &e.walk, partial, y_rot, action);
+    let feet = Mat4::from_translation(relative) * Mat4::from_scale(Vec3::splat(grown));
+    if let Some(limbs) = places.limbs {
+        super::worn::push_on_mob(quads, &e.gear, &limbs.map(|limb| feet * limb), light);
+    }
+    // TODO: left-handed mobs.
+    for (hand, (stack, at)) in e.gear.hands.iter().zip(places.hands).enumerate() {
+        let (Some(stack), Some(at)) = (stack, at) else {
+            continue;
+        };
+        let display = match recording.holds_as_ground {
+            true => DisplayContext::Ground,
+            false => DisplayContext::hand(false, hand == 0),
+        };
+        out.items
+            .extend(renderer.item_on_mob(stack, display, feet * at, light, outline));
     }
 }
 
@@ -598,16 +635,13 @@ pub(super) fn push_recorded(
     if hurt {
         normal[3] = -127;
     }
-    let light = match quad.blend {
-        Blend::Emissive => LightLevels::FULL_BRIGHT,
-        Blend::Cutout | Blend::Translucent => light,
+    let light = match quad.blend.glows() {
+        true => LightLevels::FULL_BRIGHT,
+        false => light,
     };
     quads.push(CustomQuad {
         texture: CustomTexture::Recorded(quad.texture),
-        render: match quad.blend {
-            Blend::Cutout => CustomRender::CutoutNoCull,
-            Blend::Translucent | Blend::Emissive => CustomRender::Translucent,
-        },
+        render: quad.blend.render(),
         corners: quad.corners.map(|(at, uv, color)| CustomVertex {
             position: (relative + at).into(),
             uv: uv.into(),

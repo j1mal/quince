@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
@@ -39,6 +40,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.entity.PartEntity;
 
@@ -71,6 +73,8 @@ final class EntityCapture {
     private final Path out;
     private final Consumer<String> warn;
     private final VanillaTextures vanilla;
+    /** Hands and limbs are to be marked. */
+    private boolean marking;
     private final Sprites sprites = new Sprites(Minecraft.getInstance());
 
     EntityCapture(Path out, Consumer<String> warn, VanillaTextures vanilla) {
@@ -123,6 +127,11 @@ final class EntityCapture {
             write(row, plain, data);
         }
         JsonArray looks = new JsonArray();
+        JsonObject armed = plain.vertices() > 0 ? armed(game, name, entity, plain, row, data) : null;
+        if (armed != null) {
+            armed.add("when", new JsonObject());
+            looks.add(armed);
+        }
         try {
             looks(game, type, name, data, looks);
         } catch (Throwable e) {
@@ -224,6 +233,18 @@ final class EntityCapture {
         int vertices() {
             return first.values().stream().mapToInt(Part::count).sum();
         }
+
+        Frames only(Predicate<Key> wanted) {
+            return new Frames(only(idle, wanted), only(walk, wanted), only(List.of(first), wanted).get(0));
+        }
+
+        private static List<Map<Key, Part>> only(List<Map<Key, Part>> frames, Predicate<Key> wanted) {
+            return frames.stream().map(frame -> {
+                Map<Key, Part> kept = new LinkedHashMap<>(frame);
+                kept.keySet().removeIf(key -> !wanted.test(key));
+                return kept;
+            }).toList();
+        }
     }
 
     private Frames frames(Minecraft game, String name, Entity entity) {
@@ -241,6 +262,102 @@ final class EntityCapture {
         }
         // A frame drawing other quads than the first can't be blended with it.
         return new Frames(steady(name + " idle", idle, first), steady(name + " walk", walk, first), first);
+    }
+
+    /**
+     * Gives {@code row}, the entity with empty hands as in {@code bare}, the marks of its hands and limbs.
+     * One that stands another way with something in its main hand gets a row for that, which is returned.
+     */
+    private JsonObject armed(Minecraft game, String name, Entity entity, Frames bare, JsonObject row, Blobs data) {
+        if (!(entity instanceof LivingEntity living)) {
+            return null;
+        }
+        try {
+            Map<String, Frames> marks = new LinkedHashMap<>();
+            Marks.oddContext = null;
+            Frames right = holding(game, name, living, EquipmentSlot.MAINHAND, marks);
+            if (marks.isEmpty()) {
+                return null;
+            }
+            if (Marks.oddContext != null) {
+                row.addProperty("held_as", Marks.oddContext);
+            }
+            holding(game, name, living, EquipmentSlot.OFFHAND, marks);
+            writeMarks(row, marks, data);
+            if (!marks.containsKey("right_hand") || same(bare, right) || data.out.size() > MAX_FILE) {
+                return null;
+            }
+            JsonObject armed = new JsonObject();
+            armed.addProperty("holds", true);
+            armed.addProperty("width", entity.getBbWidth());
+            armed.addProperty("height", entity.getBbHeight());
+            write(armed, right, data);
+            writeMarks(armed, marks, data);
+            return armed;
+        } catch (Throwable e) {
+            warn.accept("hands of " + name + ": " + e);
+            return null;
+        }
+    }
+
+    /** The entity's movement with something in {@code slot}, its marks taken out into {@code marks}. */
+    private Frames holding(Minecraft game, String name, LivingEntity entity, EquipmentSlot slot, Map<String, Frames> marks) {
+        entity.setItemSlot(slot, Marks.item());
+        marking = true;
+        Frames all;
+        try {
+            all = frames(game, name + " holding", entity);
+        } finally {
+            marking = false;
+            entity.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        }
+        for (Key key : all.first.keySet()) {
+            if (key.texture.startsWith(Marks.PREFIX)) {
+                String mark = key.texture.substring(Marks.PREFIX.length());
+                mark = !mark.equals("hand") ? mark : slot == EquipmentSlot.MAINHAND ? "right_hand" : "left_hand";
+                marks.putIfAbsent(mark, all.only(part -> part.equals(key)));
+            }
+        }
+        return all.only(key -> !key.texture.startsWith(Marks.PREFIX));
+    }
+
+    private void writeMarks(JsonObject row, Map<String, Frames> marks, Blobs data) {
+        JsonObject rows = new JsonObject();
+        marks.forEach((name, frames) -> {
+            Key key = frames.first.keySet().iterator().next();
+            ByteBuffer positions = buffer(4 * 6 * (frames.idle.size() + frames.walk.size()));
+            for (List<Map<Key, Part>> moves : List.of(frames.idle, frames.walk)) {
+                moves.forEach(frame -> frame.get(key).writePositions(positions));
+            }
+            rows.addProperty(name, data.put(positions));
+        });
+        row.add("marks", rows);
+    }
+
+    /** Whether two recordings show the same but for what nobody would see. */
+    private static boolean same(Frames a, Frames b) {
+        if (!a.first.keySet().equals(b.first.keySet())) {
+            return false;
+        }
+        for (List<List<Map<Key, Part>>> moves : List.of(List.of(a.idle, b.idle), List.of(a.walk, b.walk))) {
+            for (int frame = 0; frame < moves.get(0).size(); frame++) {
+                for (Key key : a.first.keySet()) {
+                    List<float[]> from = moves.get(0).get(frame).get(key).corners();
+                    List<float[]> to = moves.get(1).get(frame).get(key).corners();
+                    if (from.size() != to.size()) {
+                        return false;
+                    }
+                    for (int i = 0; i < from.size(); i++) {
+                        for (int axis = 0; axis < 3; axis++) {
+                            if (Math.abs(from.get(i)[axis] - to.get(i)[axis]) > 1 / 64F) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** The file, where what was written before is pointed at instead of written again. */
@@ -397,7 +514,12 @@ final class EntityCapture {
             row.addProperty("width", entity.getBbWidth());
             row.addProperty("height", entity.getBbHeight());
             write(row, frames, data);
+            JsonObject armed = armed(game, name, entity, frames, row, data);
             rows.add(row);
+            if (armed != null) {
+                armed.add("when", when);
+                rows.add(armed);
+            }
         } catch (Throwable e) {
             warn.accept("a look of " + name + ": " + e + " at " + List.of(e.getStackTrace()).stream().limit(6).toList());
         }
@@ -462,10 +584,15 @@ final class EntityCapture {
         RenderBuffers buffers = Minecraft.getInstance().renderBuffers();
         MultiBufferSource.BufferSource own = buffers.bufferSource();
         setBuffers(buffers, own, capture);
+        if (marking) {
+            Marks.begin();
+        }
+        Map<Key, Part> marks;
         try {
             draw.accept(capture);
         } finally {
             setBuffers(buffers, capture, own);
+            marks = marking ? Marks.end() : Map.of();
         }
         Map<Key, Part> parts = new LinkedHashMap<>();
         capture.parts.forEach((key, part) -> {
@@ -476,6 +603,7 @@ final class EntityCapture {
             }
         });
         parts.values().removeIf(part -> part.count() < 4);
+        parts.putAll(marks);
         return parts;
     }
 
@@ -530,7 +658,8 @@ final class EntityCapture {
                     || text.contains("glint") || text.contains("shadow") || text.startsWith("RenderType[text")) {
                 return new Part();
             }
-            String blend = text.contains("eyes") || text.contains("emissive") || text.contains("additive") ? "emissive"
+            String blend = text.contains("additive_transparency") ? "additive"
+                    : text.contains("eyes") || text.contains("emissive") || text.contains("additive") ? "emissive"
                     : text.contains("translucent") ? "translucent" : "cutout";
             return parts.computeIfAbsent(new Key(texture.group(1), blend), key -> new Part());
         }

@@ -59,6 +59,8 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Faces in chat (Chat Heads) | The sender's face before their name, and before players in the command suggestions; both matched the real client (2027-01-02), as did the indent of wrapped lines, which 1.20.1 has. Our guess: players out of sight keep their hat (the mod leaves it off). The mod's settings are the pack's, in our code |
 | New items (Highlighter) | A star on slots that items were picked up into, in the hotbar and every screen, until one points at or holds them or closes the inventory. Matched the real client in the hotbar and inventory (2027-01-02); other screens only in code. An item that joins the offhand's stack gets none |
 | Zoom (Just Zoom) | Z held enlarges as much as in the real client, with the key alone and after two steps of the wheel (2027-01-02). The spyglass zooms the same way; that, and the view from behind, were only seen in ours. No options screen, the chosen level isn't saved. In the real pack Z also lies the player down (Crawl on Demand) and opens Quark's hotbar changer; we have neither |
+| Moving items (Mouse Tweaks) | Dragging with either button and the wheel move items in containers, not in the creative inventory (2027-01-02, seen in ours only). The wheel does nothing on screens that use it themselves. No options |
+| News and tips | Trader Bell: bell, box and blue outline for a wandering trader nearby. Immersive Tips: on the pause and death screens, not while loading. Their boxes compared with the real client (2027-01-02); the bell wasn't heard |
 | Quests | The quest book (Waybound), opened with J or by using the item, shows chapters, progress, tasks and rewards; claiming, choice rewards and checkmarks work. No parties |
 | Quest Boards (Waybound) | Taking on, cancelling, rerolling, tracking and delivering requests work, seen beside the real client (2027-01-02). Parties work between two of our clients (2027-01-02), not yet beside the real client. Guild and Community screens, "Deliver All" and the HUD's tracked request are missing. Right button pictures need an export newer than 2027-01-02 |
 | Creative menu | The pack's 86 tabs on Forge's nine pages, with their icons, titles and contents in order, from the export; the search follows JEI's rules, as in the real client of this pack (`@mod`, `-not`, `a \| b`; tested in code, not seen in game yet), or vanilla's without ModernFix; tab names in the tooltips; taking potions, tomes, pouches and other items with data. The pick key works on mods' blocks and mobs, in survival too |
@@ -188,7 +190,8 @@ Known problems:
 - A shield's icon differs with patterns: Fabrication draws the banner's own full-size pictures on it in the real client.
 - A pack's animated ender chest shows its first picture only.
 - Swamps have their two greens, the tropics a dry and a wet month, and biomes the server changes show at once (all three compared with the real client).
-- The minimap marks mobs with dots, not heads, and shows no player names. It makes no waypoints of Waystones. Its slopes and
+- The minimap shows mobs' heads, players' heads and names, and dropped items beside the real client (2027-01-02). Heads need a new
+  export (`radar.json`); mobs are dots without. Each kind of mob has one picture, so a brown cow's may be a white one's. It makes no waypoints of Waystones. Its slopes and
   water are close to Xaero's, not equal. How it decides that you're in a cave is a guess.
 - A brand-new player's first reward claim can end as "pending review": the pack's Fast Async World Save writes their file late.
   The server decides this, not the client. The two claims it hit stayed stuck.
@@ -202,7 +205,9 @@ Smaller differences still there:
 
 - Vanilla's mobs beside the real client: the drowned lacks its outer layer there (some mod's doing, not traced), the wandering trader has an outline and quest givers have markers, magma cubes keep the newer texture.
   Quark's rare bees and the sparkle of its rare animals are missing, and so are blazes' flames; blazes don't light themselves less as they are hurt.
-- Recorded mobs don't show what they hold or wear. Dragons flap only with a new export.
+- Mods' mobs show what they hold and wear, which needs a new export; 15 kinds seen beside the real client (2027-01-02). Not: left-handed ones,
+  an arm lifted by a torch, drawn bows and other fighting poses, a loyal zombie's green armour. Young ones in armour weren't looked at.
+  Their glowing eyes need the export too: with an older one a black eye picture covers the face. Dragons flap only with a new export.
 - Code-drawn items don't move. A code-drawn shield doesn't change its angle in first person when raised.
 - A mob's looks are capped at 160, and a value the exporter didn't try shows the usual look.
 - Blue Skies' shadow armour and two trinkets draw nothing. Llama carpets aren't shown.

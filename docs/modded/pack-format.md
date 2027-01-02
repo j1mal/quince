@@ -26,6 +26,7 @@ biome_colours.json client: biome colours of mods' own
 synced.json        optional: what LDLib's block entities send of themselves
 entities/          client: recordings of the modded entities
 entity_data.json   client: the synced values mods add to vanilla's entities
+radar.json          client: mobs' heads on the minimap
 worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
 tooltips.json      client: what mods write under an item's name
@@ -257,8 +258,8 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `entities/entities.json`, by type: `width`, `height`, `category`, `living`,
   `eye_height`, and for one that draws something `file`, `idle_frames`,
   `idle_ticks`, `walk_frames`, `walk_length` and `parts`, each `{"texture",
-  "blend", "vertices", "offset"}` with `blend` one of `cutout`, `translucent` and
-  `emissive`. The file is little-endian. At a part's `offset` each vertex has its
+  "blend", "vertices", "offset"}` with `blend` one of `cutout`, `translucent`,
+  `emissive` (at full light) and `additive` (light added to what is behind, as glowing eyes). The file is little-endian. At a part's `offset` each vertex has its
   look, `u` and `v` as `f32` and four colour bytes; then every idle frame and
   every walking frame has each vertex's position as three `i16`, 512 to a block.
   Four vertices make a quad. The entity faces yaw 0. The idle frames spread over
@@ -278,6 +279,11 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   and every entry of the registry a value is from. A text that is unset gets the
   names in the mod's own registries. Then it tries the field with the most images
   together with each other one. At most 160 looks are kept.
+- `marks` of an entity or a look: where its `right_hand` and `left_hand` are before a held item's own display
+  turn, and, if it has the game's armour layer, its `head`, `body`, `right_arm`, `left_arm`, `right_leg` and
+  `left_leg`. Each is the place in the file of a quad nobody sees, with a position per frame like any other: the
+  place's origin, then one block along its x, y and z. The exporter finds them by giving the mob a sword that draws
+  nothing, displayed as in a hand unless `held_as` says another display context. One whose arms stand differently then has a further look with `holds` and the `when` of the look it is for.
 - An entity's `actions` are what it does once when the server says so. Each has the keys of a
   look, with its frames in `idle_frames` spread over `idle_ticks`, the last at the end, and
   `kind` and `number`: `swing`, `death`, `animation` (its place in an `IAnimatedEntity`'s list),
@@ -289,12 +295,15 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `entity_data.json`: `{type: [indices]}` of the synced values mods add to vanilla's
   classes. One added to `LivingEntity` moves up every later value of every mob, so
   the client takes these out first.
+- `radar.json`: the head of each living thing on Xaero's minimap. `icons` has each type's place, counted by rows, in
+  `assets/pommeexport/textures/radar.png`, which has `columns` by `rows` squares of `side` pixels.
 - `worn.json`: by item, `worn` (in its armour `slot`) and `curio` (drawn by a Curios
   renderer), lists of `{"texture", "blend", "vertices", "offset", "dye"}`. At
   `offset` in `worn.bin` each vertex has `x y z u v` as `f32`, in blocks with Y down
   on a wide player standing straight, four colour bytes, the limb it follows (head,
   body, right arm, left arm, right leg, left leg) and three unused bytes. The limb
   is found by moving each in turn. `dye` is the colour when undyed.
+  The game's own armour is there too, as `minecraft:iron_helmet`, only for mobs that are recordings.
 - Items a renderer draws, and those with another model in the hand than in the
   inventory, become `forge:obj` meshes in `models/item/pomme_export/` and an item
   definition that selects by `minecraft:display_context`. They don't move.

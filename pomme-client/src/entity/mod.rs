@@ -2515,10 +2515,6 @@ impl ItemEntityStore {
         items.map(|(&id, item)| (id, *item.position, item.velocity))
     }
 
-    pub fn positions(&self) -> impl Iterator<Item = DVec3> + '_ {
-        self.items.values().map(|item| *item.position)
-    }
-
     pub fn items(&self) -> impl Iterator<Item = (i32, &ItemEntity)> {
         self.items.iter().map(|(id, item)| (*id, item))
     }

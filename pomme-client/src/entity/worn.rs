@@ -239,7 +239,9 @@ pub fn recorded_gear(
 ) -> Vec<Gear> {
     let armor = armor.iter().flatten().filter_map(|info| {
         Some(Gear {
-            worn: self::armor(&info.asset_id)?,
+            // The game's own are recorded for mobs that are recordings.
+            worn: self::armor(&info.asset_id)
+                .filter(|_| !info.asset_id.starts_with("minecraft:"))?,
             dye: info.dyed_color,
             shines: info.foil,
         })

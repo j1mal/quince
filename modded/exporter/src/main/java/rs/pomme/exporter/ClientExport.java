@@ -124,6 +124,7 @@ final class ClientExport {
         }
         // These need no menu opened, only JEI.
         toured |= List.of("recipes", "creative").contains(System.getProperty("pomme.export.only", "")) && RecipeCapture.runtime() != null;
+        toured |= "mobs".equals(System.getProperty("pomme.export.only"));
         // Without a tour the server says nothing.
         if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
             return;
@@ -176,6 +177,18 @@ final class ClientExport {
             try (InputStream in = game.getResourceManager().open(texture)) {
                 Files.write(file, in.readAllBytes());
             }
+        }
+    }
+
+    private void writeRadar(Minecraft game, Map<String, byte[]> files) {
+        try {
+            RadarCapture.Sheet sheet = new RadarCapture(warnings::add).run(game);
+            if (sheet != null) {
+                Files.writeString(out.resolve("radar.json"), JSON.toJson(sheet.json()));
+                files.put("pommeexport/textures/radar.png", sheet.image());
+            }
+        } catch (Throwable e) {
+            warnings.add("radar: " + e);
         }
     }
 
@@ -233,14 +246,18 @@ final class ClientExport {
             if ("mobs".equals(System.getProperty("pomme.export.only"))) {
                 new EntityCapture(out.resolve("entities"), warnings::add, vanilla)
                         .run(game, Pattern.compile(System.getProperty("pomme.export.mobs", "")));
+                new WornCapture(game, warnings::add, new EntityCapture(out, warnings::add, vanilla), vanilla)
+                        .run(out.resolve("worn.json"), out.resolve("worn.bin"));
                 Map<String, byte[]> textures = new TreeMap<>();
                 for (ResourceLocation texture : vanilla.used) {
                     try (InputStream in = game.getResourceManager().open(texture)) {
                         textures.put(VanillaTextures.NAMESPACE + "/" + texture.getPath(), in.readAllBytes());
                     }
                 }
+                writeRadar(game, textures);
                 writeAssets(textures);
-                ExporterMod.LOG.info("Client export written to {}, vanilla's mobs only", out);
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, mobs and worn items only", out);
                 game.stop();
                 return;
             }
@@ -270,6 +287,7 @@ final class ClientExport {
                 warnings.add("worn items: " + e);
             }
             entities.run(game, null);
+            writeRadar(game, blocks.files);
             SheetCapture.run(game.getResourceManager(), warnings::add, blocks.files);
             LangCapture.run(game, warnings::add, blocks.files);
             new PictureCapture(warnings::add, blocks.files).write(game.getResourceManager(), out.resolve("item_pictures.json"));

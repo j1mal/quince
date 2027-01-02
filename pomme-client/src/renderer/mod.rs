@@ -2466,6 +2466,28 @@ impl Renderer {
         })
     }
 
+    /// What a recorded mob holds at `pose`, displayed as in `context`.
+    pub fn item_on_mob(
+        &mut self,
+        stack: &pomme_item::ItemStackData,
+        display: DisplayContext,
+        pose: glam::Mat4,
+        light: LightLevels,
+        outline_color: Option<u32>,
+    ) -> Option<pipelines::item_entity::ItemRenderInfo> {
+        let context = ItemContext::new(display, Some(ItemHolder::RIGHT_HANDED));
+        let item = self.held_item(stack, &context, None)?;
+        let display = self.held_item_pipeline.context_display(&item, display);
+        Some(pipelines::item_entity::ItemRenderInfo {
+            item_name: item.model.into(),
+            outline_color,
+            tints: item.item_tints.into(),
+            model_matrix: pose * display.to_matrix(),
+            light,
+            overlay: pipelines::entity_renderer::NO_OVERLAY,
+        })
+    }
+
     /// `item_entities` plus the items `entities` hold (vanilla
     /// `ItemInHandLayer`) and their block layers, which draw with them.
     // TODO: the holder's team colour for `team` tints.

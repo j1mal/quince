@@ -5,6 +5,7 @@
 
 mod follow;
 pub mod painted;
+mod places;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek, SeekFrom};
@@ -14,7 +15,9 @@ use std::sync::{LazyLock, OnceLock};
 use glam::{Mat3, Vec2, Vec3};
 
 use self::follow::Follow;
+pub use self::places::Gear;
 use super::worn::AllWorn;
+use crate::renderer::pipelines::custom_geometry::CustomRender;
 use crate::resources::ResourceId;
 
 /// Positions are 16-bit, in this many steps a block.
@@ -34,6 +37,8 @@ struct Row {
     eye_height: Option<f32>,
     #[serde(default)]
     living: bool,
+    /// The display context of what it holds, if it isn't the one of a hand.
+    held_as: Option<String>,
     file: Option<String>,
     #[serde(flatten)]
     motion: Motion,
@@ -88,6 +93,9 @@ struct RowLook {
     /// By entity data index, the values in hexadecimal as a server writes
     /// them.
     when: BTreeMap<u8, Vec<String>>,
+    /// It is the one with `when`, having something in its main hand.
+    #[serde(default)]
+    holds: bool,
     width: f32,
     height: f32,
     #[serde(flatten)]
@@ -106,6 +114,8 @@ struct Motion {
     walk_length: f32,
     #[serde(default)]
     parts: Vec<RowPart>,
+    #[serde(default)]
+    marks: places::Marks,
 }
 
 #[derive(serde::Deserialize)]
@@ -125,6 +135,25 @@ pub enum Blend {
     Translucent,
     /// Drawn at full light.
     Emissive,
+    /// Its light is added to what is behind, as vanilla's `RenderType.eyes`:
+    /// black shows nothing.
+    Additive,
+}
+
+impl Blend {
+    /// Whether it is at full light.
+    pub fn glows(self) -> bool {
+        matches!(self, Self::Emissive | Self::Additive)
+    }
+
+    /// The render type it is drawn with.
+    pub fn render(self) -> CustomRender {
+        match self {
+            Self::Cutout => CustomRender::CutoutNoCull,
+            Self::Translucent | Self::Emissive => CustomRender::Translucent,
+            Self::Additive => CustomRender::Eyes,
+        }
+    }
 }
 
 /// One texture's quads, four vertices each.
@@ -141,6 +170,8 @@ pub struct Recording {
     name: String,
     painted: Vec<painted::Layer>,
     pub living: bool,
+    /// It holds things as they lie on the ground, like a fish in its mouth.
+    pub holds_as_ground: bool,
     /// In the plain look.
     eye_height: Option<f32>,
     file: Option<String>,
@@ -206,6 +237,11 @@ struct Look {
     textures: Vec<u16>,
     /// Read when the first such entity is drawn.
     parts: OnceLock<Vec<Part>>,
+    marks: OnceLock<Vec<Option<Part>>>,
+    /// The one it has with something in its main hand, if that differs.
+    armed: Option<usize>,
+    /// It is such a one, which no entity data gives.
+    holds: bool,
 }
 
 impl Look {
@@ -225,7 +261,15 @@ impl Look {
                 .collect::<Option<_>>()?,
             motion,
             parts: OnceLock::new(),
+            marks: OnceLock::new(),
+            armed: None,
+            holds: false,
         })
+    }
+
+    /// Where its hands and limbs are, once its parts are read.
+    fn marks(&self) -> &[Option<Part>] {
+        self.marks.get().map_or(&[], Vec::as_slice)
     }
 }
 
@@ -272,6 +316,8 @@ impl Walk {
 struct Follows {
     /// Whom each of its quads follows, part by part.
     rows: Vec<Vec<Follow>>,
+    /// And each of its marks.
+    marks: Vec<Option<Follow>>,
     /// Its size beside the plain look the action was recorded in.
     scale: f32,
 }
@@ -299,11 +345,25 @@ impl Acting<'_> {
         part: usize,
         quad: usize,
     ) -> Option<[Vec3; 4]> {
-        let acted = match *self.follows?.rows.get(part)?.get(quad)? {
+        let follow = *self.follows?.rows.get(part)?.get(quad)?;
+        self.moved(follow, parts, idle, &parts[part], quad)
+    }
+
+    /// Where a quad of `part` is in it, going as `follow` says with the look's
+    /// `parts`.
+    fn moved(
+        &self,
+        follow: Follow,
+        parts: &[Part],
+        idle: (usize, usize, f32),
+        part: &Part,
+        quad: usize,
+    ) -> Option<[Vec3; 4]> {
+        let acted = match follow {
             Follow::Hidden => return None,
             Follow::Same(part, quad) => self.quad(part, quad),
             Follow::With((anchor, at), (to, place)) => follow::carried(
-                parts[part].quad(idle, quad),
+                part.quad(idle, quad),
                 parts[anchor].quad(idle, at),
                 self.quad(to, place),
             )?,
@@ -330,6 +390,52 @@ impl Part {
     fn quad(&self, (first, second, between): (usize, usize, f32), quad: usize) -> [Vec3; 4] {
         let at = |frame| [0, 1, 2, 3].map(|corner| self.place(frame, quad * 4 + corner));
         blend(at(first), at(second), between)
+    }
+}
+
+/// How far a look is through its standing and walking.
+struct Moment {
+    idle: (usize, usize, f32),
+    walking: (usize, usize, f32),
+    speed: f32,
+}
+
+impl Moment {
+    fn new(look: &Look, age: f32, walk: &Walk, partial: f32) -> Self {
+        let motion = &look.motion;
+        let (position, speed) = walk.at(partial);
+        let walking = frames(position, motion.walk_length, motion.walk_frames);
+        let base = motion.idle_frames.max(1);
+        Self {
+            idle: frames(age, motion.idle_ticks, motion.idle_frames),
+            walking: (base + walking.0, base + walking.1, walking.2),
+            speed: if motion.walk_frames == 0 { 0.0 } else { speed },
+        }
+    }
+
+    /// Where a quad is now: `acted` is where an action has it, if one is going
+    /// on, and `None` inside that if it isn't drawn.
+    fn quad(
+        &self,
+        part: &Part,
+        quad: usize,
+        acted: Option<Option<[Vec3; 4]>>,
+    ) -> Option<[Vec3; 4]> {
+        let standing = part.quad(self.idle, quad);
+        let mut at = standing;
+        if self.speed > 0.0 {
+            at = blend(at, part.quad(self.walking, quad), self.speed);
+        }
+        let Some(acted) = acted else {
+            return Some(at);
+        };
+        // What walking adds goes on top of the action.
+        let acted = acted?;
+        Some(if is_hidden(&at) || is_hidden(&standing) {
+            acted
+        } else {
+            std::array::from_fn(|i| acted[i] + at[i] - standing[i])
+        })
     }
 }
 
@@ -387,7 +493,7 @@ impl Recording {
         };
         let looks = self.looks.iter().enumerate();
         looks
-            .filter(|(_, look)| matches(look))
+            .filter(|(_, look)| !look.holds && matches(look))
             .max_by_key(|(index, look)| (look.when.len(), std::cmp::Reverse(*index)))
             .map_or(0, |(index, _)| index)
     }
@@ -453,8 +559,20 @@ impl Recording {
         action: Option<(usize, f32)>,
     ) -> Vec<PosedQuad> {
         let index = if look < self.looks.len() { look } else { 0 };
+        self.pose_look(
+            &self.looks[index],
+            age,
+            walk,
+            partial,
+            y_rot,
+            self.acting(index, action),
+        )
+    }
+
+    /// An action as the look `index` shows it.
+    fn acting(&self, index: usize, action: Option<(usize, f32)>) -> Option<Acting<'_>> {
         let look = &self.looks[index];
-        let action = action.and_then(|(action, at)| {
+        action.and_then(|(action, at)| {
             let action = self.actions.get(action)?;
             let at = action.frames(at)?;
             let acting = self.parts(&action.look);
@@ -462,16 +580,18 @@ impl Recording {
                 let frames = look.motion.idle_frames.max(1);
                 let (parts, plain) = (self.parts(look), self.parts(&self.looks[0]));
                 let rows = follow::follow(parts, plain, acting, frames)?;
-                let scale = follow::scale(parts, acting, &rows);
-                Some(Follows { rows, scale })
+                Some(Follows {
+                    marks: places::follow(look, parts, &rows),
+                    scale: follow::scale(parts, acting, &rows),
+                    rows,
+                })
             });
             Some(Acting {
                 parts: acting,
                 follows: follows.as_ref(),
                 at,
             })
-        });
-        self.pose_look(look, age, walk, partial, y_rot, action)
+        })
     }
 
     /// The quads of its `index`th piece, around that piece's feet.
@@ -491,14 +611,8 @@ impl Recording {
         y_rot: f32,
         action: Option<Acting<'_>>,
     ) -> Vec<PosedQuad> {
-        let motion = &look.motion;
         let turn = Mat3::from_rotation_y(-y_rot.to_radians());
-        let idle = frames(age, motion.idle_ticks, motion.idle_frames);
-        let (position, speed) = walk.at(partial);
-        let walking = frames(position, motion.walk_length, motion.walk_frames);
-        let blend_walk = if motion.walk_frames == 0 { 0.0 } else { speed };
-        let walk_base = motion.idle_frames.max(1);
-        let walking = (walk_base + walking.0, walk_base + walking.1, walking.2);
+        let moment = Moment::new(look, age, walk, partial);
         let parts = self.parts(look);
         // One with too little in common with the look shows as it was recorded.
         let alone = action.as_ref().filter(|action| action.follows.is_none());
@@ -509,25 +623,13 @@ impl Recording {
                 let at = if let Some(action) = alone {
                     action.quad(index, quad)
                 } else {
-                    let standing = part.quad(idle, quad);
-                    let mut at = standing;
-                    if blend_walk > 0.0 {
-                        at = blend(at, part.quad(walking, quad), blend_walk);
-                    }
-                    match &action {
-                        Some(action) => {
-                            let Some(acted) = action.follow(parts, idle, index, quad) else {
-                                continue;
-                            };
-                            // What walking adds goes on top of the action.
-                            if is_hidden(&at) || is_hidden(&standing) {
-                                acted
-                            } else {
-                                std::array::from_fn(|i| acted[i] + at[i] - standing[i])
-                            }
-                        }
-                        None => at,
-                    }
+                    let acted = action
+                        .as_ref()
+                        .map(|action| action.follow(parts, moment.idle, index, quad));
+                    let Some(at) = moment.quad(part, quad, acted) else {
+                        continue;
+                    };
+                    at
                 };
                 if is_hidden(&at) {
                     continue;
@@ -564,8 +666,13 @@ impl Recording {
                         file.read_exact(&mut data).ok()?;
                         Some(data)
                     };
-                    look.read_parts(&mut read)
-                        .ok_or_else(|| "cut short".to_owned())
+                    let motion = &look.motion;
+                    let frames = motion.idle_frames.max(1).saturating_add(motion.walk_frames);
+                    let parts = look.read_parts(&mut read);
+                    let _ = look
+                        .marks
+                        .set(places::read(&motion.marks, frames, &mut read));
+                    parts.ok_or_else(|| "cut short".to_owned())
                 });
             parts.unwrap_or_else(|error| {
                 tracing::warn!("Recording of {}: {error}", self.name);
@@ -699,8 +806,18 @@ impl Recordings {
                     .map(|(index, list)| Some((index, values(list)?)))
                     .collect::<Option<Vec<_>>>()?;
                 let size = (look.width, look.height);
-                Look::new(when, size, look.motion, &mut all.textures)
+                let mut read = Look::new(when, size, look.motion, &mut all.textures)?;
+                read.holds = look.holds;
+                Some(read)
             }));
+            for armed in 0..looks.len() {
+                let twin = |bare: &Look| !bare.holds && bare.when == looks[armed].when;
+                if looks[armed].holds
+                    && let Some(bare) = looks.iter().position(twin)
+                {
+                    looks[bare].armed = Some(armed);
+                }
+            }
             let body = row
                 .body
                 .into_iter()
@@ -722,6 +839,7 @@ impl Recordings {
                     painted: painted::layers(&name, &mut all.textures),
                     name,
                     living: row.living,
+                    holds_as_ground: row.held_as.as_deref() == Some("ground"),
                     eye_height: row.eye_height,
                     file: row.file,
                     looks,

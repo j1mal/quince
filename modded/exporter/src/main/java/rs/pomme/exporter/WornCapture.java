@@ -107,9 +107,8 @@ final class WornCapture {
         Map<String, JsonObject> rows = new TreeMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-            if (id.getNamespace().equals("minecraft")) {
-                continue;
-            }
+            // The game's own are for mobs that only have a recording; Quince draws them on anyone else.
+            boolean own = id.getNamespace().equals("minecraft");
             JsonObject row = new JsonObject();
             try {
                 EquipmentSlot slot = LivingEntity.getEquipmentSlotForItem(new ItemStack(item));
@@ -121,14 +120,14 @@ final class WornCapture {
                 warn.accept("worn " + id + ": " + e);
             }
             try {
-                Object renderer = curios.isPresent() ? curios.get().renderer(item) : null;
+                Object renderer = curios.isPresent() && !own ? curios.get().renderer(item) : null;
                 if (renderer != null) {
                     add(row, "curio", item, stack -> source -> curios.get().draw(renderer, stack, wearer, this.renderer, source));
                 }
             } catch (Throwable e) {
                 warn.accept("curio " + id + ": " + e);
             }
-            if (row.size() > 0) {
+            if (row.size() > 0 && !(own && (!row.has("worn") || row.getAsJsonArray("worn").isEmpty()))) {
                 rows.put(id.toString(), row);
             }
         }
