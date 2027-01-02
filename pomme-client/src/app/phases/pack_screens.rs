@@ -29,13 +29,22 @@ pub(super) fn build_mod_screens(
     }
     // A step smaller than other screens, for the room these need.
     let own = game.mod_screens.board.is_some() || game.mod_screens.party.is_some();
-    let own = own || game.mod_screens.guild.is_some() || game.mod_screens.advancements.open;
+    let own = own || game.mod_screens.guild.is_some() || game.mod_screens.jobs.is_some();
+    let own = own || game.mod_screens.advancements.open;
     let full = game.mod_screens.recipes.is_open() || own;
     let screens = &mut game.mod_screens;
     let inner = screens.guild.as_mut().and_then(|guild| guild.party());
     if let Some(party) = inner.or(screens.party.as_mut()) {
         let online = game.tab_list.players.keys();
         party.see(online.map(|id| id.to_string()).collect());
+    }
+    if let Some(jobs) = &mut game.mod_screens.jobs {
+        let slots = game.player.inventory.slots().iter();
+        jobs.see(|| {
+            slots
+                .filter_map(|slot| slot.as_present().cloned())
+                .collect()
+        });
     }
     let small = gs > 2.0 && !full;
     let mut size = (sw, sh, if small { gs - 1.0 } else { gs });
@@ -114,14 +123,34 @@ pub(crate) fn hear_quests(
     quests_key: &str,
 ) -> bool {
     use crate::net::waybound::Heard;
-    let board = &mut game.mod_screens.board;
+    use crate::ui::quest_jobs::Told;
+    let screens = &mut game.mod_screens;
+    let board = &mut screens.board;
     match game.quests.apply(message) {
         Heard::Nothing => false,
         Heard::Sound(sound) => {
             audio.play_ui_sound(sound, QUEST_VOLUME, 1.1);
             false
         }
+        Heard::Jobs(jobs) => {
+            let told = (screens.jobs.as_mut()).map(|open| open.hear(*jobs));
+            let over = told == Some(Told::Over);
+            if over {
+                (screens.jobs, screens.board) = (None, None);
+                say_over(game);
+            }
+            over
+        }
         Heard::Opened(station) => {
+            if let Some(from) = station.community_back {
+                // Only the window that asked goes back.
+                if (screens.jobs.as_ref()).is_none_or(|open| open.session() != from) {
+                    return false;
+                }
+                screens.jobs = None;
+            } else if station.refresh_of.is_none() {
+                screens.jobs = None;
+            }
             match board {
                 Some(open) => {
                     open.renew(*station);
@@ -147,8 +176,23 @@ pub(crate) fn hear_quests(
             }
             false
         }
-        Heard::Closed(session) => board.take_if(|open| open.session() == session).is_some(),
+        Heard::Closed(session) => {
+            let jobs = screens.jobs.take_if(|open| open.session() == session);
+            if jobs.is_some() {
+                *board = None;
+                say_over(game);
+                return true;
+            }
+            board.take_if(|open| open.session() == session).is_some()
+        }
     }
+}
+
+/// Tells that the visit to a board ended.
+fn say_over(game: &mut GameState) {
+    let words = crate::ui::quest_board::t("job.expired_session", &[]);
+    let spans = vec![crate::ui::text::TextSpan::new(words, [1.0; 4])];
+    game.action_bar = Some((spans, game.tick_count));
 }
 
 /// Shows what there is to tell about requests.

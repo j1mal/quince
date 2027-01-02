@@ -238,17 +238,29 @@ enum Change {
 
 /// Always has the keyboard, as it is the only field there is.
 pub fn field(frame: &mut Frame, rect: [f32; 4], state: &mut TextFieldState, hint: &str) {
+    field_of(frame, rect, state, hint, true);
+}
+
+/// A field that may be one of several; `focused` has the keyboard.
+pub fn field_of(
+    frame: &mut Frame,
+    rect: [f32; 4],
+    state: &mut TextFieldState,
+    hint: &str,
+    focused: bool,
+) {
     let [x, y, w, h] = rect;
     let width_of = frame.spans_width;
     let width = |text: &str| {
         let span = super::text::TextSpan::new(text.to_owned(), TITLE);
         width_of(&[span], super::common::FONT_SIZE)
     };
-    for event in frame.typed {
+    let typed = if focused { frame.typed } else { &[] };
+    for event in typed {
         state.handle(event, &mut SystemClipboard, w - 8.0, &width);
     }
     frame.panel(rect, [0.0, 0.0, 0.0, 1.0], GRAY);
-    let info = state.render_info(w - 8.0, true, &width);
+    let info = state.render_info(w - 8.0, focused, &width);
     let shown = &state.value()[info.display_start..info.display_end];
     let text_y = y + ((h - 8.0) / 2.0).floor();
     if shown.is_empty() && !hint.is_empty() {

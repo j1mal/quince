@@ -51,6 +51,8 @@ pub struct Board {
     pub leaving: bool,
     /// The guild's window was asked for.
     pub to_guild: bool,
+    /// So was the community's.
+    pub to_jobs: bool,
 }
 
 /// One line of the list.
@@ -163,6 +165,7 @@ impl Board {
             help: None,
             leaving: false,
             to_guild: false,
+            to_jobs: false,
         }
     }
 
@@ -363,10 +366,12 @@ impl Board {
             // Words only where all of them fit.
             let fits = width(frame, &label) + 33.0 <= most;
             let most = if fits { most } else { 22.0 };
-            // The other screens aren't made yet.
+            // The pack's own quests can't be listed here yet.
             let guild = matches!(picture, Face::CenteredItem(_));
-            let (next, clicked) = link(frame, (right, y), most, &label, picture, guild);
-            self.to_guild |= clicked;
+            let jobs = matches!(picture, Face::Item("minecraft:writable_book"));
+            let (next, clicked) = link(frame, (right, y), most, &label, picture, guild || jobs);
+            self.to_guild |= clicked && guild;
+            self.to_jobs |= clicked && jobs;
             right = next;
         }
         let (x, y) = (layout.start(), y + 6.0);
@@ -948,7 +953,7 @@ fn clock(ticks: i64) -> String {
 }
 
 /// Waybound's own words, with what belongs in them.
-pub(super) fn t(key: &str, with: &[&str]) -> String {
+pub(crate) fn t(key: &str, with: &[&str]) -> String {
     known(key, with).unwrap_or_else(|| format!("waybound.{key}"))
 }
 
