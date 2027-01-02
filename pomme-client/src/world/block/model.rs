@@ -1238,6 +1238,11 @@ pub fn bake_item_models(
             let contents = read_json(bundle, &id, || inputs.models.get(&id))?;
             serde_json::from_str(&contents).ok()
         });
+        crate::world::calendar::add(&mut json, |model| {
+            let id = AssetId::parse(model).resource_id("models", ".json").ok()?;
+            let contents = read_json(bundle, &id, || inputs.models.get(&id))?;
+            serde_json::from_str(&contents).ok()
+        });
         crate::world::needles::add(&mut json, item_name, |model| {
             let id = AssetId::parse(model).resource_id("models", ".json").ok()?;
             let contents = read_json(bundle, &id, || inputs.models.get(&id))?;

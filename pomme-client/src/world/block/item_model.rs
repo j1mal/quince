@@ -19,7 +19,7 @@ use super::model::{
     MISSING_ITEM, MISSING_MODEL, ModelPart, node_property, node_type, parse_item_transformation,
     strip_mc_prefix,
 };
-use crate::world::needles;
+use crate::world::{calendar, needles};
 
 /// The most leaf combinations one definition bakes; a tree reaching more
 /// draws its default for the rest.
@@ -197,6 +197,7 @@ enum Range {
     Compass(needles::Target),
     /// [`super::trim_models::PROPERTY`].
     TrimType,
+    Calendar(calendar::Hand),
     Unsupported,
 }
 
@@ -941,6 +942,9 @@ impl Range {
         if node["property"] == super::trim_models::PROPERTY {
             return Ok(Self::TrimType);
         }
+        if let Some(hand) = calendar::Hand::parse(node) {
+            return Ok(Self::Calendar(hand));
+        }
         Ok(match property(node, Self::KNOWN)? {
             "use_duration" => Self::UseDuration {
                 remaining: flag(node, "remaining", false)?,
@@ -990,6 +994,7 @@ impl Range {
                 }
             }),
             // TODO: other players', whose Quick Charge isn't looked at.
+            Self::Calendar(hand) => hand.get(),
             Self::TrimType => crate::world::trim_registry::trim_type(stack),
             Self::CrossbowPull => using.map_or(0.0, |u| {
                 let elapsed = (u.duration - u.remaining) as f32;
