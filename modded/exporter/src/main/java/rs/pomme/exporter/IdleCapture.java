@@ -170,7 +170,8 @@ final class IdleCapture {
 
     /** The block's own random tick, or the level's whole one, which mods add to. */
     private static void animate(Alone level, BlockState state, boolean whole) {
-        if (whole) {
+        // Not with water in it: the client gives off what water does itself.
+        if (whole && (state.getBlock() instanceof LiquidBlock || state.getFluidState().isEmpty())) {
             level.doAnimateTick(AT.getX(), AT.getY(), AT.getZ(), 1, level.random, null, new BlockPos.MutableBlockPos());
             return;
         }
