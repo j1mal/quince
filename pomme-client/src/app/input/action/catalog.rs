@@ -309,6 +309,24 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyZ)],
     },
+    /// Held to lie down, in a pack with Crawl on Demand.
+    Crawl => {
+        id: "key.quince.crawl",
+        translation_id: None,
+        fallback: "Crawl (Hold)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyZ)],
+    },
+    /// Lies down or gets up, in the same packs.
+    ToggleCrawl => {
+        id: "key.quince.toggle_crawl",
+        translation_id: None,
+        fallback: "Crawl (Toggle)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::AltLeft)],
+    },
     /// Held to take a flying mount down (Dragon Mounts).
     FlyDown => {
         id: "key.quince.fly_down",
