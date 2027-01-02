@@ -26,6 +26,7 @@ biome_colours.json client: biome colours of mods' own
 synced.json        optional: what LDLib's block entities send of themselves
 entities/          client: recordings of the modded entities
 entity_data.json   client: the synced values mods add to vanilla's entities
+radar.json          client: mobs' heads on the minimap
 worn.json, .bin    client: modded armour and Curios items as worn
 screens.json       client: recordings of the modded container screens
 tooltips.json      client: what mods write under an item's name
@@ -294,6 +295,8 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
 - `entity_data.json`: `{type: [indices]}` of the synced values mods add to vanilla's
   classes. One added to `LivingEntity` moves up every later value of every mob, so
   the client takes these out first.
+- `radar.json`: the head of each living thing on Xaero's minimap. `icons` has each type's place, counted by rows, in
+  `assets/pommeexport/textures/radar.png`, which has `columns` by `rows` squares of `side` pixels.
 - `worn.json`: by item, `worn` (in its armour `slot`) and `curio` (drawn by a Curios
   renderer), lists of `{"texture", "blend", "vertices", "offset", "dye"}`. At
   `offset` in `worn.bin` each vertex has `x y z u v` as `f32`, in blocks with Y down
