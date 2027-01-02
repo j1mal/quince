@@ -260,8 +260,13 @@ A pipe as an item (two ends) is a guess.
 
 ## Other mods, tried alone
 
-Only a row of placed blocks was looked at (`look.toml`), before the client export existed: Create (spinning parts and
-contraptions don't draw), Farmer's Delight, Macaw's Furniture, Supplementaries, Chipped (textures don't connect),
+**Create** (2027-01-02, seen in game on a flat test server, not next to the real client): what turns now turns. Shafts, cogwheels, gearboxes,
+clutches, gearshifts, encased parts, chain drives, fans, flywheels, crushing wheels, water wheels, drills, millstones, turntables and saws; belts lying,
+going up and down, with their pulleys; the dials of both gauges; press, mixer and deployers at rest. Not seen: a press or mixer at work, a clutch or
+gearshift with a signal, sideways and standing belts, pumps, windmill and clockwork bearings. Guessed: how long a mixer's head stays down. Missing:
+contraptions, items on belts, dyed belts, mechanical arms, crafters, a deployer's moving arm.
+
+Only a row of placed blocks was looked at (`look.toml`), before the client export existed: Farmer's Delight, Macaw's Furniture, Supplementaries, Chipped (textures don't connect),
 Sophisticated Storage (barrels only).
 
 ## Next
