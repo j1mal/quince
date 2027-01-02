@@ -144,6 +144,7 @@ impl Map {
             unit,
         );
 
+        self.points.quests = self.quests.on_world_map(zoom.into());
         self.points
             .draw_on_map(frame.elements, unit, |at| Some(place(at.x, at.z)));
 

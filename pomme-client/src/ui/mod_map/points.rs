@@ -50,6 +50,9 @@ pub struct Point {
     pub death: bool,
     #[serde(default)]
     pub hidden: bool,
+    /// One of `quests.rs`, which are never saved.
+    #[serde(skip)]
+    pub quest: bool,
 }
 
 impl Point {
@@ -63,6 +66,9 @@ impl Point {
     }
 
     fn letter(&self) -> String {
+        if self.quest {
+            return "!".to_owned();
+        }
         let first = self.name.chars().next();
         first.map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
     }
@@ -78,6 +84,8 @@ pub struct Points {
     dimension: String,
     all: BTreeMap<String, Vec<Point>>,
     was_dead: bool,
+    /// Where quests lead.
+    pub quests: Vec<Point>,
 }
 
 impl Points {
@@ -108,6 +116,11 @@ impl Points {
 
     fn here(&self) -> &[Point] {
         self.all.get(&self.dimension).map_or(&[], Vec::as_slice)
+    }
+
+    fn shown(&self) -> impl Iterator<Item = &Point> {
+        let own = self.here().iter().filter(|point| !point.hidden);
+        own.chain(&self.quests)
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Vec<Point>)) {
@@ -150,6 +163,7 @@ impl Points {
                     color: 0,
                     death: true,
                     hidden: false,
+                    quest: false,
                 });
             });
         }
@@ -168,7 +182,7 @@ impl Points {
         unit: f32,
         place: impl Fn(DVec3) -> Option<(f32, f32)>,
     ) {
-        for point in self.here().iter().filter(|point| !point.hidden) {
+        for point in self.shown() {
             if let Some(at) = place(point.middle()) {
                 push_mark(elements, at, unit, point);
             }
@@ -183,7 +197,7 @@ impl Points {
         unit: f32,
         camera: &WaypointCamera,
     ) {
-        for point in self.here().iter().filter(|point| !point.hidden) {
+        for point in self.shown() {
             let middle = point.middle();
             let on_screen = project_point_to_screen(camera, middle);
             let ahead = (middle - camera.position).as_vec3().extend(1.0);
@@ -337,6 +351,7 @@ impl Naming {
                 color: self.color,
                 death: false,
                 hidden: false,
+                quest: false,
             });
             return false;
         }

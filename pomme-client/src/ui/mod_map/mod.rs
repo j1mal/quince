@@ -8,6 +8,7 @@
 mod ground;
 pub mod icons;
 mod points;
+pub mod quests;
 pub mod screen;
 mod store;
 
@@ -86,6 +87,7 @@ pub enum Screen {
 pub struct Map {
     pub screen: Option<Screen>,
     points: Points,
+    pub quests: quests::Quests,
     store: Store,
     painter: Option<Painter>,
     dimension: String,
@@ -420,6 +422,11 @@ impl Map {
         let shown = hud.shown;
         let side = (hud.screen.1 * 0.242 / 2.0).round() * 2.0;
         let unit = (hud.gs * 2.0 / 3.0).round().max(1.0);
+        let texel = PIXELS_PER_BLOCK * side / 174.0;
+        // In the pixels of a map at Xaero's usual size.
+        let pixel = f64::from(unit) / 2.0;
+        let (zoom, wide) = (f64::from(texel) / pixel, f64::from(side) / pixel);
+        self.points.quests = self.quests.on_minimap(shown.at, zoom, wide);
         self.points
             .draw_in_world(elements, hud.screen, unit, hud.camera);
         let frame = unit * 3.0;
@@ -429,7 +436,6 @@ impl Map {
             let size = side + out * 2.0;
             elements.push(rect([x - out, y - out, size, size], color));
         }
-        let texel = PIXELS_PER_BLOCK * side / 174.0;
         self.draw(
             elements,
             &Ground {
