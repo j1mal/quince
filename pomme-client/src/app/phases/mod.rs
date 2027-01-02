@@ -16,6 +16,7 @@ use crate::ui::common;
 
 pub mod beacon_beam;
 mod belt_lantern;
+mod block_pass;
 pub mod carried;
 pub mod connecting;
 pub mod display;
@@ -26,6 +27,7 @@ pub mod figure;
 pub mod fishing;
 mod flame;
 pub mod framed;
+mod game_mods;
 pub mod guardian_beam;
 pub mod held_blocks;
 pub mod in_game;
