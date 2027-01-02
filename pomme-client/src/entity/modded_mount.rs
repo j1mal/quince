@@ -17,6 +17,7 @@ use super::flying_mount::{Flight, Flying};
 use super::mount::{MountSim, Ride, Rider, tick_flier, tick_modded};
 use super::non_living::NonLivingEntity;
 use crate::attribute::AttributeKind;
+use crate::mob_effect::ActiveMobEffects;
 use crate::physics::aabb::Aabb;
 use crate::physics::collision::CollisionWorld;
 use crate::position::BlockPos;
@@ -402,6 +403,11 @@ pub fn health(entity: &NonLivingEntity) -> Option<(f32, f32)> {
     let health = entity.health?;
     let most = entity.attributes.value(AttributeKind::MaxHealth);
     Some((health, most.map_or(health, |most| most as f32)))
+}
+
+/// The effects of a recorded mob one can steer.
+pub fn effects(entity: &mut NonLivingEntity) -> Option<&mut ActiveMobEffects> {
+    Some(&mut entity.mount.as_mut()?.sim.effects)
 }
 
 /// Where a rider sits on a recorded mob, from its feet.

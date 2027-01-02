@@ -8,6 +8,7 @@ use crate::entity::components::LookDirection;
 use crate::entity::flying_mount::Flight;
 use crate::entity::modded_mount::{self, Keys};
 use crate::entity::mount::{Rider, tick_steered};
+use crate::mob_effect::ActiveMobEffects;
 use crate::net::connection::ConnectionHandle;
 use crate::physics::collision::CollisionWorld;
 use crate::renderer::Renderer;
@@ -29,6 +30,14 @@ pub(super) fn tick(game: &mut GameState) {
         &game.block_entity_anim,
     );
     tick_steered(mount, rider, &colliders, world, game.block_registry.tags());
+}
+
+/// The effects of the mob with that id, if it is one the player can steer.
+pub(super) fn effects(game: &mut GameState, id: i32) -> Option<&mut ActiveMobEffects> {
+    if let Some(mob) = game.entity_store.living.get_mut(&id) {
+        return Some(&mut mob.mount.effects);
+    }
+    modded_mount::effects(game.non_living_store.get_mut(id)?)
 }
 
 fn rider(game: &GameState) -> Rider {
