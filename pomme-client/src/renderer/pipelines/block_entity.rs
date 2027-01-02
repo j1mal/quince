@@ -7,7 +7,9 @@ use crate::renderer::block_entity_model::SkullKind;
 use crate::renderer::camera::CameraUniform;
 use crate::renderer::chunk::atlas::{MAX_MIP_LEVEL, MippedSprite, SpritePlayback};
 use crate::renderer::chunk::block_lighter::LightLevels;
-use crate::renderer::entity_model::{BakedEntityModel, EntityVertex, ModelConvention, PartAnim};
+use crate::renderer::entity_model::{
+    BakedEntityModel, EntityVertex, ModelConvention, PartAnim, skin_layers,
+};
 use crate::renderer::pipelines::block_overlay;
 use crate::renderer::pipelines::entity_renderer::{
     BlendMode, ENTITY_ALPHA_CUTOFF, ModelInput, WHITE_TINT, create_pipeline, fallback_texture,
@@ -41,6 +43,8 @@ pub struct BlockEntityRenderInfo {
     pub skull_animation: Option<f32>,
     /// The key of the owner's skin a player head draws with.
     pub head_skin: Option<String>,
+    /// Near enough for that skin's outer layer to be raised.
+    pub raised: bool,
     pub conduit: Option<ConduitRender>,
     pub pot: Option<PotRender>,
     /// The book over an enchanting table or on a lectern.
@@ -235,6 +239,12 @@ impl SpriteSlots {
     fn shown(&self) -> &TextureSlot {
         &self.frames[self.playback.slot()]
     }
+}
+
+/// A player's skin, and the head with its outer layer raised.
+struct HeadSkin {
+    slot: TextureSlot,
+    raised: Option<(rhi::backend::Buffer, u32)>,
 }
 
 struct KindEntry {
@@ -787,7 +797,7 @@ pub struct BlockEntityPipeline {
     /// Banner pattern textures by `asset_id`.
     banner_patterns: HashMap<String, TextureSlot>,
     /// Player heads' skins by head key, drawn in place of the default skin.
-    head_skins: HashMap<String, TextureSlot>,
+    head_skins: HashMap<String, HeadSkin>,
     /// The decorated pot's side textures by `asset_id`.
     pot_sides: HashMap<String, TextureSlot>,
 }
@@ -924,13 +934,32 @@ impl BlockEntityPipeline {
                 texture.handle(),
                 self.texture_sampler,
             );
-            TextureSlot { texture, set }
+            let raised = crate::pack_features::Feature::SkinLayers
+                .is_on()
+                .then(|| skin_layers::bake_skull(pixels))
+                .flatten()
+                .map(|model| {
+                    let buffer = rhi::backend::Buffer::with_data(
+                        device,
+                        "raised_head_vertices",
+                        bytemuck::cast_slice(&model.vertices),
+                        rhi::BufferUsages::VERTEX,
+                    );
+                    (buffer, model.vertices.len() as u32)
+                });
+            HeadSkin {
+                slot: TextureSlot { texture, set },
+                raised,
+            }
         });
         if !dropped.is_empty() {
             device.wait_idle();
         }
-        for mut slot in dropped {
-            slot.destroy(device);
+        for mut skin in dropped {
+            skin.slot.destroy(device);
+            if let Some((buffer, _)) = skin.raised {
+                buffer.destroy(device);
+            }
         }
     }
 
@@ -987,11 +1016,8 @@ impl BlockEntityPipeline {
                 continue;
             }
             let variant_idx = texture_pool::index(info.variant, entry.textures.len());
-            let slot = info
-                .head_skin
-                .as_ref()
-                .and_then(|key| self.head_skins.get(key))
-                .unwrap_or(&entry.textures[variant_idx]);
+            let skin = (info.head_skin.as_ref()).and_then(|key| self.head_skins.get(key));
+            let slot = skin.map_or(&entry.textures[variant_idx], |skin| &skin.slot);
             if bound_set != slot.set {
                 self.bind_texture(pass, frame, slot.set);
                 bound_set = slot.set;
@@ -1000,6 +1026,14 @@ impl BlockEntityPipeline {
             let model = placed_model(entry, info);
             let model_mat = model_matrix(info, model, anchor);
             let part_transforms = model.compute_part_transforms(&part_anim(info, model));
+            let raised = skin.filter(|_| info.raised);
+            if let Some((buffer, count)) = raised.and_then(|skin| skin.raised.as_ref()) {
+                pass.set_vertex_buffer(0, buffer.handle());
+                bound_entry = std::ptr::null();
+                push_part(pass, model_mat * part_transforms[0], WHITE_TINT, info.light);
+                pass.draw(*count, 1, 0, 0);
+                continue;
+            }
             let drawn = base_part_count(info, model);
             for (i, &(start, count)) in model.part_ranges.iter().enumerate().take(drawn) {
                 if count > 0 {

@@ -45,6 +45,9 @@ final class ParticleCapture {
     private static final int RUNS = 8;
     /** For kinds with options: there are many that only differ in colour. */
     private static final int RUNS_WITH_OPTIONS = 3;
+    /** For one whose type comes with few different options. */
+    private static final int RUNS_OF_FEW = 16;
+    private static final int FEW = 8;
     /** The most ticks a particle is followed, and the most of them kept. */
     private static final int LIFE = 400;
     private static final int FRAMES = 50;
@@ -93,7 +96,7 @@ final class ParticleCapture {
             kinds.put(name, kind);
             waiting.add(name);
         }
-        if (kind.speeds.size() < RUNS) {
+        if (kind.speeds.size() < RUNS_OF_FEW) {
             kind.speeds.add(speed);
         }
     }
@@ -131,7 +134,9 @@ final class ParticleCapture {
         List<String> sprites = new ArrayList<>();
         JsonArray runs = new JsonArray();
         JsonObject row = new JsonObject();
-        int most = kind.options instanceof SimpleParticleType ? RUNS : RUNS_WITH_OPTIONS;
+        int most = kind.options instanceof SimpleParticleType ? RUNS
+                : kinds.values().stream().filter(other -> other.options.getType() == kind.options.getType()).count() <= FEW
+                ? RUNS_OF_FEW : RUNS_WITH_OPTIONS;
         for (int i = 0; i < most; i++) {
             double[] speed = kind.speeds.get(i % kind.speeds.size());
             JsonObject run = run(row, kind.options, speed, sprites);

@@ -1,7 +1,7 @@
 //! The player's third-person pose (vanilla `HumanoidModel.setupAnim` with the
 //! arm poses `AvatarRenderer.getArmPose` picks): held items, using them and
 //! the attack swing.
-// TODO: `setupSwimAnimation`, the `SPEAR` pose and the `STAB` swing.
+// TODO: the `SPEAR` pose and the `STAB` swing.
 
 // Vanilla's radian literals are kept verbatim, not swapped for `consts`.
 #![allow(clippy::approx_constant)]
@@ -16,6 +16,7 @@ use super::animation_utils::{animate_crossbow_charge, animate_crossbow_hold, bob
 use super::limb_poses::{Body, Doing};
 use super::piglin::{Parts, humanoid_attack};
 use super::{BakedEntityModel, HumanoidArmPose, ModelPose, PartAnim};
+use crate::entity::swimming::SwimPose;
 use crate::physics::movement::mth_cos;
 
 /// Vanilla `HumanoidModel.ArmPose`.
@@ -177,6 +178,7 @@ pub struct PlayerState {
     pub is_baby: bool,
     pub is_crouching: bool,
     pub is_passenger: bool,
+    pub swimming: Option<SwimPose>,
     pub arms: PlayerArms,
 }
 
@@ -186,7 +188,8 @@ pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAni
     let Some(p) = Parts::find(model) else {
         return m.emit(model);
     };
-    m.rot[p.head].x = s.head_x_rot_deg.to_radians();
+    let head = s.head_x_rot_deg.to_radians();
+    m.rot[p.head].x = s.swimming.map_or(head, |swim| swim.head_x_rot(head));
     m.rot[p.head].y = s.local_head_y_rot_deg.to_radians();
     let (pos, speed) = (s.walk_pos * 0.6662, s.walk_speed);
     m.rot[p.right_arm].x = mth_cos(pos + PI) * speed;
@@ -233,6 +236,18 @@ pub fn compute_player_anim(model: &BakedEntityModel, s: &PlayerState) -> PartAni
             m.rot[arm] = held[i];
         }
     }
+    if let Some(swim) = s.swimming {
+        for (right, arm, leg) in [
+            (true, p.right_arm, p.right_leg),
+            (false, p.left_arm, p.left_leg),
+        ] {
+            if s.arms.ticks_using_item <= 0.0 {
+                let swings = s.swing > 0.0 && right == main_right;
+                m.rot[arm] = swim.arm(m.rot[arm], right, s.walk_pos, swings);
+            }
+            m.rot[leg].x = swim.leg(m.rot[leg].x, right, s.walk_pos);
+        }
+    }
     move_limbs(&mut m, &p, s);
     if let Some(reach) = s.arms.carrying {
         let reach = reach + if s.is_crouching { 0.2 } else { 0.0 };
@@ -264,10 +279,24 @@ fn move_limbs(m: &mut ModelPose, p: &Parts, s: &PlayerState) {
     {
         m.rot[p.head].y += shake;
     }
+    // Its `SwimAnimation` comes first and leaves all to the game, its
+    // `CrawlingAnimation` late.
+    let (swims, crawls) = match s.swimming.filter(|swim| swim.visually_swimming) {
+        Some(swim) if swim.in_water => (true, None),
+        lies => (false, lies),
+    };
     for (right, arm, leg) in [
         (true, p.right_arm, p.right_leg),
         (false, p.left_arm, p.left_leg),
     ] {
+        if swims {
+            break;
+        }
+        if let Some(swim) = crawls {
+            m.rot[leg] = swim.crawling_leg(m.rot[leg], right, s.walk_pos);
+            doing.maps = [false; 2];
+            doing.held_up = [false; 2];
+        }
         if let Some(turn) = doing.arm(right, &body) {
             m.rot[arm] = turn;
         }
@@ -388,6 +417,7 @@ mod tests {
             is_baby: false,
             is_crouching: false,
             is_passenger: false,
+            swimming: None,
             arms,
         }
     }

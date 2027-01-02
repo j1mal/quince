@@ -124,7 +124,7 @@ final class ClientExport {
         }
         // These need no menu opened, only JEI.
         toured |= List.of("recipes", "creative").contains(System.getProperty("pomme.export.only", "")) && RecipeCapture.runtime() != null;
-        toured |= "mobs".equals(System.getProperty("pomme.export.only"));
+        toured |= List.of("mobs", "particles").contains(System.getProperty("pomme.export.only", ""));
         // Without a tour the server says nothing.
         if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
             return;
@@ -233,6 +233,12 @@ final class ClientExport {
                 new IdleCapture(warnings::add).write(game, out.resolve("idle.json"), out.resolve("particles.json"));
             } catch (Throwable e) {
                 warnings.add("idle particles: " + e);
+            }
+            if ("particles".equals(System.getProperty("pomme.export.only"))) {
+                Files.write(out.resolve("client-warnings.txt"), warnings);
+                ExporterMod.LOG.info("Client export written to {}, particles only", out);
+                game.stop();
+                return;
             }
             if ("models".equals(System.getProperty("pomme.export.only"))) {
                 BlockCapture blocks = new BlockCapture(warnings::add, new EntityCapture(out.resolve("entities"), warnings::add, vanilla), vanilla);

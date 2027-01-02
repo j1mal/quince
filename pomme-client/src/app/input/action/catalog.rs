@@ -309,6 +309,33 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyZ)],
     },
+    /// Held to lie down, in a pack with Crawl on Demand.
+    Crawl => {
+        id: "key.quince.crawl",
+        translation_id: None,
+        fallback: "Crawl (Hold)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyZ)],
+    },
+    /// Lies down or gets up, in the same packs.
+    ToggleCrawl => {
+        id: "key.quince.toggle_crawl",
+        translation_id: None,
+        fallback: "Crawl (Toggle)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::AltLeft)],
+    },
+    /// Shows the inventory's rows over the hotbar, in a pack with Quark.
+    HotbarChanger => {
+        id: "key.quince.hotbar_changer",
+        translation_id: None,
+        fallback: "Change Hotbar",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyZ)],
+    },
     /// Held to take a flying mount down (Dragon Mounts).
     FlyDown => {
         id: "key.quince.fly_down",

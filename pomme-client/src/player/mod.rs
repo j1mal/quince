@@ -1,4 +1,5 @@
 pub mod click;
+pub mod crawl;
 pub mod default_skin;
 pub mod entity_interact;
 pub mod held_keys;
@@ -375,11 +376,14 @@ pub struct LocalPlayer {
     pub invisible: bool,
     /// The physical SWIMMING pose, chosen by `Player.updatePlayerPose`.
     pub swimming_pose: bool,
+    /// Lying down because a mod's key says so.
+    pub crawling: bool,
     /// The shared fall-flying flag: gliding on an elytra.
     pub fall_flying: bool,
     /// `LivingEntity.fallFlyTicks`.
     pub fall_fly_ticks: u32,
     pub elytra: crate::entity::elytra::ElytraAnimationState,
+    pub swim: crate::entity::swimming::SwimAmount,
     /// `ClientAvatarState.deltaMovementOnPreviousTick`.
     pub prev_velocity: Velocity,
     /// The physical FALL_FLYING pose, chosen by `Player.updatePlayerPose`.
@@ -546,9 +550,11 @@ impl LocalPlayer {
             frozen_ticks: 0,
             invisible: false,
             swimming_pose: false,
+            crawling: false,
             fall_flying: false,
             fall_fly_ticks: 0,
             elytra: Default::default(),
+            swim: Default::default(),
             prev_velocity: Velocity::new(0.0, 0.0, 0.0),
             fall_flying_pose: false,
             start_fall_flying: false,
@@ -651,9 +657,11 @@ impl LocalPlayer {
         self.under_water = false;
         self.swimming = false;
         self.swimming_pose = false;
+        self.crawling = false;
         self.fall_flying = false;
         self.fall_fly_ticks = 0;
         self.elytra = Default::default();
+        self.swim = Default::default();
         self.fall_flying_pose = false;
         self.start_fall_flying = false;
         self.was_fall_flying = false;

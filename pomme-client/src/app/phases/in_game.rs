@@ -16,7 +16,7 @@ use crate::app::level_load::LevelLoadTracker;
 use crate::app::phases::game_mods::{block_over_view, thick_fog};
 use crate::app::phases::kept_mobs::{caught_renders, kept_mob, kept_mob_render};
 use crate::app::phases::pack_screens::{
-    build_item_list, build_jade, build_minimap, build_mod_screens, send_map,
+    build_item_list, build_jade, build_minimap, build_mod_screens, mark_villagers, send_map,
 };
 use crate::app::phases::{Gfx, spawner};
 use crate::app::{TICK_RATE, input};
@@ -401,6 +401,8 @@ pub struct GameState {
     /// F1 (vanilla `hideGui`): the HUD, chat, and overlays don't render.
     pub hide_gui: bool,
     pub zoom: crate::app::zoom::Zoom,
+    pub hotbar_changer: crate::ui::hotbar_changer::HotbarChanger,
+    pub crawl: crate::player::crawl::Hold,
     pub trader_bell: crate::app::trader_bell::TraderBell,
     pub tips: crate::ui::messages::Tips,
     /// A chord fired while F3 was held, so releasing F3 must not toggle the
@@ -821,6 +823,8 @@ impl GameState {
             show_chunk_borders: false,
             hide_gui: false,
             zoom: Default::default(),
+            hotbar_changer: Default::default(),
+            crawl: Default::default(),
             trader_bell: Default::default(),
             tips: Default::default(),
             f3_chord_consumed: false,
@@ -951,7 +955,7 @@ impl GameState {
                 *v.position,
                 v.entity_type,
                 v.look_dir.y_rot_deg(),
-                v.crouched_height().unwrap_or(v.type_size().height),
+                v.lowered_height().unwrap_or(v.type_size().height),
             ),
             (None, Some(v)) => (*v.position, v.kind, 0.0, 0.0),
             _ if vehicle_id == self.player.entity_id => (
@@ -3800,6 +3804,7 @@ pub fn update_game(
         core.time_tick_accumulator -= TICK_RATE;
     }
 
+    crate::ui::hotbar_changer::keys(game, &connection.packet_tx, &mut core.input);
     let zoom_key = core.input.action_held(Action::Zoom);
     crate::app::zoom::frame(game, &mut gfx.renderer, &core.audio, zoom_key, dt);
     if game.input_live() && game.chunk_load_bench.is_none() {
@@ -4308,6 +4313,14 @@ pub fn update_game(
             );
         }
         crate::ui::item_marks::look(game.inventory_open, core.input.selected_slot());
+        game.hotbar_changer.draw(
+            &mut elements,
+            (sw, sh, gs),
+            partial_tick,
+            game.player.inventory.main_slots(),
+            crate::ui::hotbar_changer::labels(&core.input),
+            &|spans| gfx.renderer.menu_spans_width(spans, common::FONT_SIZE),
+        );
         hud::build_hud(
             &mut elements,
             sw,
@@ -4344,6 +4357,7 @@ pub fn update_game(
             gfx.renderer.is_first_person(),
             gs,
             &attack,
+            game.hotbar_changer.lift(partial_tick),
             &|t, s| gfx.renderer.menu_text_width(t, s),
         );
         if core.input.touch().seen() && game.world_has_pointer() {
@@ -4361,6 +4375,7 @@ pub fn update_game(
     }
 
     if !benchmark_running {
+        mark_villagers(&mut elements, (sw, sh, gs), gfx, game);
         build_minimap(&mut elements, (sw, sh, gs), gfx, game);
         if let Some(message) = game.trader_bell.message(dt)
             && !game.hide_gui
@@ -5898,6 +5913,12 @@ pub fn update_game(
                         && !game.tab_list.is_spectator(e))
                     .then(|| crate::entity::living_entity_dimensions(e)),
                     elytra_rot: e.elytra.rot(partial_tick),
+                    swimming: (e.entity_type == EntityKind::Player)
+                        .then(|| {
+                            e.swim
+                                .pose(partial_tick, e.is_visually_swimming, e.is_in_water)
+                        })
+                        .flatten(),
                     fall_flying: e.is_fall_flying.then(|| {
                         // `LivingEntity.getViewYRot` looks along the head.
                         FallFlyingPose::new(
@@ -6099,6 +6120,11 @@ pub fn update_game(
             is_passenger: game.riding_vehicle_id.is_some(),
             is_crouching: game.player.crouching && (!game.dead || game.player.death_time > 0),
             elytra_rot: game.player.elytra.rot(partial_tick),
+            swimming: game.player.swim.pose(
+                partial_tick,
+                game.player.is_visually_swimming(),
+                game.player.in_water,
+            ),
             fall_flying: game.player.fall_flying.then(|| {
                 FallFlyingPose::new(
                     game.player.fall_fly_ticks,
@@ -6662,6 +6688,8 @@ pub fn update_game(
                             .and(be.skull)
                             .map(|animation| animation.value(partial_tick)),
                         head_skin,
+                        raised: pos.corner().distance(eye - glam::DVec3::splat(0.5))
+                            < crate::renderer::entity_model::skin_layers::WITHIN,
                     },
                 ))
             })

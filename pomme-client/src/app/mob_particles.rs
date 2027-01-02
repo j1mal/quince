@@ -5,8 +5,12 @@ use glam::DVec3;
 use pomme_registry::builtin::EntityKind;
 
 use crate::app::phases::in_game::GameState;
+use crate::audio::{AudioEngine, CATEGORY_NEUTRAL, SoundRef};
+use crate::entity::dimensions::EntityDimensions;
+use crate::entity::light::is_on_fire;
 use crate::entity::wither::{self, WitherSim};
 use crate::entity::{LivingEntity, living_entity_dimensions};
+use crate::particle::burning::{self, Burning};
 use crate::particle::{ServerParticleKind, bubbles, next_gaussian};
 use crate::physics::movement::{mth_cos, mth_sin};
 use crate::player::is_spectator;
@@ -39,9 +43,61 @@ fn breathe(game: &mut GameState, camera_pos: DVec3) {
     }
 }
 
+/// Who burns gives off sparks, smoke and flames (Subtle Effects).
+fn burn(game: &mut GameState, audio: &AudioEngine, camera_pos: DVec3) {
+    if !burning::in_pack() {
+        return;
+    }
+    let living = game.entity_store.living.values().filter_map(|e| {
+        let blaze = e.entity_type == EntityKind::Blaze;
+        let size = living_entity_dimensions(e);
+        (blaze || is_on_fire(e.entity_type, e.on_fire_flag())).then_some(Burning {
+            feet: *e.position,
+            size: (size.width, size.height),
+            blaze,
+        })
+    });
+    let others = game.non_living_store.all().filter_map(|(_, e)| {
+        let size = match e.recording {
+            Some(_) => e.interaction_size,
+            None => {
+                let size = EntityDimensions::of(e.kind);
+                (size.width, size.height)
+            }
+        };
+        is_on_fire(e.kind, e.is_on_fire()).then_some(Burning {
+            feet: *e.position,
+            size,
+            blaze: false,
+        })
+    });
+    let player = &game.player;
+    let bounds = player.bounding_box();
+    let size = (bounds.max - bounds.min).as_vec3();
+    let own = player.on_fire.then_some(Burning {
+        feet: *player.position,
+        size: (size.x, size.y),
+        blaze: false,
+    });
+    for who in living.chain(others).chain(own) {
+        game.particle_store.burn(&who, camera_pos);
+        if let Some(sound) = burning::sound() {
+            audio.play_world_sound(
+                &SoundRef::event(&sound.name),
+                CATEGORY_NEUTRAL,
+                who.feet.into(),
+                sound.volume,
+                1.0,
+                fastrand::u64(..),
+            );
+        }
+    }
+}
+
 /// Runs after the living entities tick.
-pub(super) fn tick(game: &mut GameState, camera_pos: DVec3) {
+pub(super) fn tick(game: &mut GameState, audio: &AudioEngine, camera_pos: DVec3) {
     breathe(game, camera_pos);
+    burn(game, audio, camera_pos);
     for (&id, e) in &game.entity_store.living {
         let mut give = |kind: Option<ServerParticleKind>, at: DVec3, speed: DVec3| {
             if let Some(kind) = kind {

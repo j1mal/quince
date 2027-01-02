@@ -339,11 +339,13 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   an empty level. A recording has the share of ticks on which something came of it and some of those ticks, each a list of
   particles `[options as in a command, x, y, z, vx, vy, vz]` and sounds `[id, source, x, y, z, volume, pitch]`, from the
   block's corner. A block's `states` are `when` (the properties that matter) and numbers of recordings: `ground` and `air`
-  for its random `animateTick` with a full block below and without, `entity_ground` and `entity_air` for its block
+  for the level's own random tick of it (`ClientLevel.doAnimateTick`, which mods add to; in the void's biome, by day)
+  with a full block below and without, `entity_ground` and `entity_air` for its block
   entity's tick, run every tick.
 - `particles.json`, by the particle's name with its options: `sprites`, `always` (seen from any distance), `translucent`,
-  `physics` (blocks stop it), `gone_on_ground`, `lands` (what it leaves there) and `runs`, up to eight recorded lives. A run
+  `physics` (blocks stop it), `gone_on_ground`, `lands` (what it leaves there) and `runs`, up to sixteen recorded lives. A run
   has the `speed` it set out with, its `life` in ticks and, for every `step`th tick or once if it never changes, `x y z`
   from where it began, `size`, `roll`, `r g b a`, its own block `light` and the number of its `sprite`; `part` is the piece
   of the sprite it shows, `leaves` the particles and sounds it gives off, each with its tick first. The client plays the
-  run whose speed is nearest.
+  run whose speed is nearest. `-Dpomme.export.only=particles` records `idle.json` and `particles.json`, besides the tooltips and the
+  creative inventory.

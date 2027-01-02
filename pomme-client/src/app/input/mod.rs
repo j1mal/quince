@@ -1054,6 +1054,8 @@ impl InputState {
                 | Action::DropItem
                 | Action::SwapOffhand
                 | Action::ToggleSpectatorShaderEffects
+                | Action::ToggleCrawl
+                | Action::HotbarChanger
                     if gameplay =>
                 {
                     self.click(action);

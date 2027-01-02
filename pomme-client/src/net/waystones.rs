@@ -50,8 +50,11 @@ pub struct Known(Vec<Waystone>);
 impl Known {
     /// Where those of `dimension` stand.
     pub fn places<'a>(&'a self, dimension: &'a str) -> impl Iterator<Item = (i32, i32, i32)> + 'a {
-        let here = self.0.iter().filter(move |w| w.dimension == dimension);
-        here.map(|waystone| waystone.at)
+        self.of(dimension).map(|waystone| waystone.at)
+    }
+
+    pub fn of<'a>(&'a self, dimension: &'a str) -> impl Iterator<Item = &'a Waystone> + 'a {
+        self.0.iter().filter(move |w| w.dimension == dimension)
     }
 
     pub fn apply(&mut self, message: Message) {

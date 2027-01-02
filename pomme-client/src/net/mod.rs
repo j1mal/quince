@@ -269,6 +269,8 @@ pub enum NetworkEvent {
     Waystones(waystones::Message),
     /// Whether the server lets a key zoom the view.
     ZoomAllowed(bool),
+    /// The server's word on whether the player crawls.
+    Crawling(bool),
     /// The map on this world's globes.
     Globe(crate::world::globes::Map),
     /// The blocks of the entity about to spawn.

@@ -37,6 +37,10 @@ pub enum Feature {
     Tips,
     /// The advancements in a window as large as the screen.
     BetterAdvancements,
+    /// Lying down with a key.
+    Crawl,
+    /// A key that swaps the hotbar with a row of the inventory.
+    HotbarChanger,
 }
 
 impl Feature {
@@ -57,6 +61,8 @@ impl Feature {
             Self::MouseTweaks => "mousetweaks",
             Self::TraderBell => "traderbell",
             Self::Tips => "immersivetips",
+            Self::Crawl => "crawlondemand",
+            Self::HotbarChanger => "quark",
         }
     }
 
