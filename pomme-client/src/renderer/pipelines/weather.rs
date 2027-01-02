@@ -316,7 +316,7 @@ impl WeatherPipeline {
 }
 
 /// Java LCG random with `nextGaussian`, used to reproduce vanilla's per-column
-/// rain speed / snow drift exactly.
+/// snow drift exactly.
 struct JavaRandom {
     seed: u64,
     next_gaussian: Option<f64>,
@@ -333,10 +333,6 @@ impl JavaRandom {
     fn next(&mut self, bits: u32) -> i32 {
         self.seed = (self.seed.wrapping_mul(0x5DEECE66D).wrapping_add(0xB)) & 0xFFFF_FFFF_FFFF;
         (self.seed >> (48 - bits)) as i32
-    }
-
-    fn next_float(&mut self) -> f32 {
-        self.next(24) as f32 / (1u32 << 24) as f32
     }
 
     fn next_double(&mut self) -> f64 {
@@ -390,7 +386,7 @@ fn column_tick_offset(x: i32, z: i32) -> i32 {
 fn rain_uv(game_time: u64, partial: f32, x: i32, z: i32) -> (f32, f32) {
     let wrapped = (game_time & 0x1FFFF) as f32;
     let tick_offset = column_tick_offset(x, z) as f32;
-    let mut rng = JavaRandom::new(column_seed(x, z));
+    let mut rng = crate::game_random::GameRandom::new(column_seed(x, z));
     let speed = 3.0 + rng.next_float();
     let texture_offset = -((wrapped + tick_offset) + partial) / 32.0 * speed;
     (0.0, texture_offset % 32.0)
@@ -398,6 +394,7 @@ fn rain_uv(game_time: u64, partial: f32, x: i32, z: i32) -> (f32, f32) {
 
 /// Vanilla `createSnowColumnInstance`: gentle gaussian drift plus a slow
 /// scroll.
+// TODO: Faster Random's drift, which needs its `nextGaussian`.
 fn snow_uv(game_time: u64, partial: f32, x: i32, z: i32) -> (f32, f32) {
     let mut rng = JavaRandom::new(column_seed(x, z));
     let wrapped = (game_time & 0x1FFFF) as f32;

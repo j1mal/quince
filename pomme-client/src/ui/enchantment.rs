@@ -16,6 +16,7 @@ use super::container::{
 };
 use super::reroll::{Purse, Reroll};
 use super::text::TextSpan;
+use crate::game_random::GameRandom;
 use crate::net::registry_holder::RegistryHolder;
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::BookPreview;
@@ -274,7 +275,7 @@ pub fn build_enchantment(
         35.0,
         47.0,
         item(SLOT_LAPIS),
-        Some(SpriteId::EmptyLapisLazuli),
+        super::recorded_screen::new_hint(SpriteId::EmptyLapisLazuli),
         SLOT_LAPIS,
     );
     let (hovered, shown_cursor) = ctx.finish(cursor_item);
@@ -401,7 +402,7 @@ fn push_option_rows(
     let s = panel.scale;
     // Vanilla reseeds the shared name RNG every frame; rows with no cost
     // don't draw a name and leave the sequence untouched.
-    let mut rng = JavaRandom::new(data[DATA_SEED] as i64);
+    let mut rng = GameRandom::new(data[DATA_SEED] as i64);
 
     for i in 0..3usize {
         let row_y = 14.0 + 19.0 * i as f32;
@@ -471,7 +472,7 @@ fn push_option_rows(
 /// Vanilla `EnchantmentNames.getRandomName`: 3-4 random words, truncated
 /// head-by-width (in the SGA font) to `max_width` GUI units.
 fn random_gibberish(
-    rng: &mut JavaRandom,
+    rng: &mut GameRandom,
     max_width: f32,
     sga_width_fn: &dyn Fn(&str, f32) -> f32,
 ) -> String {

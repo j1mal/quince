@@ -4,6 +4,16 @@
     { "particle": "subtle_effects:pollen", "biomes": ["minecraft:flower_forest", "minecraft:sunflower_plains"], "probability": 0.0075, "highest": 10 },
     { "particle": "subtle_effects:sculk_dust", "biomes": ["minecraft:deep_dark"], "probability": 0.0025, "highest": 15 }
   ],
+  "lava_sparks": {
+    "particles": [
+      "subtle_effects:floating_spark {\"color\":16738816,\"type\":\"subtle_effects:constant\"}",
+      "subtle_effects:floating_spark {\"color\":16766976,\"type\":\"subtle_effects:constant\"}"
+    ],
+    "inside": 1,
+    "edge": 5
+  },
+  "bright_letters": true,
+  "trails": { "lava": "subtle_effects:smoke" },
   "geysers": [
     {
       "number": 1, "dimension": "minecraft:the_nether", "blocks": ["netherrack", "blackstone", "soul_soil"], "chance": 0.0005, "height": 5, "active": 300, "inactive": 500,

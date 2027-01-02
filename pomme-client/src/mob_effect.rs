@@ -104,6 +104,15 @@ pub fn all() -> impl Iterator<Item = &'static MobEffectInfo> {
     MOB_EFFECTS.iter().chain(modded())
 }
 
+/// How many effects 1.20.1 itself has, which a menu counts from 1.
+const OLD_EFFECTS: usize = 33;
+
+/// The number 1.20.1's menus have for a mod's effect.
+pub fn modded_menu_id(name: &str) -> Option<i16> {
+    let place = modded().iter().position(|info| info.name == name)?;
+    i16::try_from(OLD_EFFECTS + 1 + place).ok()
+}
+
 /// The id of a mod's effect.
 pub fn modded_id(name: &str) -> Option<u32> {
     let place = modded().iter().position(|info| info.name == name)?;

@@ -249,7 +249,8 @@ pub fn scene(
     }
     Some(EntityPreview {
         rect: state.scene.rect?,
-        info: None,
+        lit_from_below: false,
+        infos: Vec::new(),
         blocks: Vec::new(),
         quads,
     })

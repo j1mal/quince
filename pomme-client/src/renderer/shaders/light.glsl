@@ -1,6 +1,7 @@
 // The camera's `light_mode` (`camera_block.w`): 0 vanilla's in the world, 1 the
 // nether, 2 an entity in a GUI box, 3 a pack's that is as on blocks
-// (`entity_light.rs`).
+// (`entity_light.rs`), 4 a GUI entity that a mod draws mirrored, by which 1.20.1
+// turns its normals around: it is lit from below.
 
 // Vanilla `include/light.glsl` under `Lighting.Entry.LEVEL`: two world-space
 // lights, the second flipped below the horizon in the nether. Mode 3's, with
@@ -18,7 +19,8 @@ vec2 level_light(vec3 normal, int light_mode) {
 
 // `Lighting.Entry.ENTITY_IN_UI`: two GUI view-space lights (y down, z toward
 // the viewer) for an entity drawn in a GUI box.
-vec2 entity_in_ui_light(vec3 normal) {
+vec2 entity_in_ui_light(vec3 normal, int light_mode) {
+    if (light_mode == 4) normal = -normal;
     vec3 light0 = normalize(vec3(0.2, -1.0, 1.0));
     vec3 light1 = normalize(vec3(-0.2, -1.0, 0.0));
     return vec2(dot(light0, normal), dot(light1, normal));
@@ -35,8 +37,8 @@ float mix_light(vec2 light, int light_mode) {
 // back's. An entity in a GUI box is posed in its view space, which looks down
 // -z.
 vec2 face_diffuse(vec3 world_normal, int light_mode) {
-    vec2 light = light_mode == 2
-        ? entity_in_ui_light(world_normal)
+    vec2 light = light_mode == 2 || light_mode == 4
+        ? entity_in_ui_light(world_normal, light_mode)
         : level_light(world_normal, light_mode);
     return vec2(mix_light(light, light_mode), mix_light(-light, light_mode));
 }
@@ -48,6 +50,6 @@ float entity_diffuse(float lane, mat4 model, vec3 normal, vec3 rel, int light_mo
     if (lane < 0.0 || lane >= NO_CARDINAL_LIGHTING) return 1.0;
     vec3 world_normal = normalize(transpose(inverse(mat3(model))) * normal);
     vec2 faces = face_diffuse(world_normal, light_mode);
-    bool front = light_mode == 2 ? world_normal.z >= 0.0 : dot(world_normal, rel) <= 0.0;
+    bool front = light_mode == 2 || light_mode == 4 ? world_normal.z >= 0.0 : dot(world_normal, rel) <= 0.0;
     return front ? faces.x : faces.y;
 }

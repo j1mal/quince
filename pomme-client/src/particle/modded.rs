@@ -71,6 +71,22 @@ pub struct Definition {
     pub(super) always_show: bool,
 }
 
+/// What a mod has particles leave behind in place of their usual, by the
+/// particle's name: `trails` in `modded/compat/<mod>.json`.
+static TRAILS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    let mut trails: HashMap<String, String> =
+        crate::ui::pack_tooltips::section("trails").unwrap_or_default();
+    trails.retain(|_, trail| by_options(trail).is_some());
+    trails
+});
+
+impl Definition {
+    fn trail(&self) -> Option<&str> {
+        let usual = self.trail.as_ref()?;
+        Some(TRAILS.get(&self.name).unwrap_or(usual))
+    }
+}
+
 fn white() -> [f32; 3] {
     [1.0; 3]
 }
@@ -276,7 +292,7 @@ impl ParticleStore {
     pub(super) fn finish_modded(&mut self, left: Vec<Left>) {
         for Left { next, sound } in left {
             if let Some((name, pos, vel)) = next
-                && let Some(kind) = by_name(name)
+                && let Some(kind) = by_options(name)
             {
                 self.add_server_particle(kind, false, pos, vel, self.modded.camera_pos);
             }
@@ -477,7 +493,7 @@ impl Particle {
         let definition = motion.definition;
         if alive {
             let faded = self.age as f32 / self.lifetime as f32;
-            let trail = definition.trail.as_deref();
+            let trail = definition.trail();
             let next = trail.filter(|_| fastrand::f32() > faded)?;
             return Some(Left {
                 next: Some((next, self.pos, self.vel)),

@@ -5019,6 +5019,7 @@ pub fn update_game(
             let mut input = input;
             let mut buttons = super::recorded::chest_buttons(
                 container,
+                main_x_offset,
                 (sw, sh, gs),
                 cursor,
                 &mut input,
@@ -6406,6 +6407,11 @@ pub fn update_game(
         );
         entity_preview = Some(figure);
     }
+    let mobs = &game.mod_screens.recipes.mobs;
+    if game.mod_screens.recipes.is_open() && !mobs.is_empty() {
+        player_preview = None;
+        entity_preview = super::recipe_mobs::preview(game, mobs, (sw, sh, gs));
+    }
     if !benchmark_running {
         let eye = gfx.renderer.camera_render_position();
         entity_renders.extend(spawner_renders(game, &world_light, partial_tick, eye));
@@ -7437,8 +7443,8 @@ fn emit_item_cluster(
     light: LightLevels,
     outline_color: Option<u32>,
 ) {
+    use crate::game_random::GameRandom;
     use crate::renderer::pipelines::item_entity::ItemRenderInfo;
-    use crate::util::JavaRandom;
 
     let copies = stack_render_count(item.count);
     // Dropped item entities are not LivingEntity owners in vanilla, so a
@@ -7459,7 +7465,7 @@ fn emit_item_cluster(
     };
 
     // ItemClusterRenderState.getSeedForItemStack: registry id + damage value.
-    let mut rng = JavaRandom::new(item_stack_seed(item.id, item.damage));
+    let mut rng = GameRandom::new(item_stack_seed(item.id, item.damage));
     let mut jitter = |spread: f32| (rng.next_float() * 2.0 - 1.0) * spread;
 
     if z_size > 0.0625 {

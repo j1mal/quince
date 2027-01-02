@@ -17,9 +17,13 @@ const GAP: f32 = 4.0;
 const MAX_COLUMNS: usize = 2;
 /// The buttons beside a recipe, with what is before them.
 const SIDE: f32 = BUTTON + 2.0;
-/// JEI's buttons for sorting, lower left. TODO: ours has none, but the room
-/// is theirs.
+/// The buttons for the order of recipes, lower left.
 const OPTIONS: f32 = 44.0;
+
+/// Where those go beside the window's `area`.
+pub fn options([x, y, _, h]: Rect) -> Rect {
+    [x - 22.0, y + h - OPTIONS, 28.0, OPTIONS]
+}
 
 pub struct Window {
     pub area: Rect,
@@ -83,9 +87,17 @@ impl Window {
         ]
     }
 
-    /// The button beside that box, the lowest one.
-    pub fn beside([x, y, w, h]: Rect) -> Rect {
-        [x + w + 2.0, y + h - BUTTON, BUTTON, BUTTON]
+    /// A button beside that box, from the lowest up, then in the next column.
+    pub fn beside([x, y, w, h]: Rect, button: usize) -> Rect {
+        let step = BUTTON + 2.0;
+        let rows = (((h + 2.0) / step) as usize).max(1);
+        let (column, row) = ((button / rows) as f32, (button % rows) as f32);
+        [
+            x + w + 2.0 + column * step,
+            y + h - BUTTON - row * step,
+            BUTTON,
+            BUTTON,
+        ]
     }
 
     /// The buttons back and on, of the categories (0) or the pages (1).
@@ -143,7 +155,10 @@ mod tests {
         assert_eq!(window.per_page(), 2);
         assert_eq!(window.recipe(0), [151.0, 85.0, 124.0, 62.0]);
         assert_eq!(window.recipe(1), [151.0, 153.0, 124.0, 62.0]);
-        assert_eq!(Window::beside(window.recipe(0)), [277.0, 134.0, 13.0, 13.0]);
+        assert_eq!(
+            Window::beside(window.recipe(0), 0),
+            [277.0, 134.0, 13.0, 13.0]
+        );
         assert_eq!(
             window.turn(0),
             [[120.0, 49.0, 13.0, 13.0], [293.0, 49.0, 13.0, 13.0]]

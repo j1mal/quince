@@ -12,9 +12,9 @@ use super::block::particles::LevelParticle;
 use super::block::{BlockStateData, FluidKind, position_seed};
 use super::level::{LevelContext, sample_animation_blocks};
 use crate::audio::SoundCategory;
+use crate::game_random::GameRandom;
 use crate::particle::{self, ParticleSound, ServerParticleKind};
 use crate::position::BlockPos;
-use crate::util::JavaRandom;
 
 /// How many blow at once at most.
 const MOST: usize = 256;
@@ -76,17 +76,11 @@ struct Geyser {
 #[derive(Default)]
 pub struct Geysers(Vec<Geyser>);
 
-/// `RandomSource.nextDouble`.
-fn next_double(random: &mut JavaRandom) -> f64 {
-    let (high, low) = (random.next_bits(26), random.next_bits(27));
-    ((i64::from(high) << 27) + i64::from(low)) as f64 / (1u64 << 53) as f64
-}
-
 impl Kind {
     /// Whether the block at `pos` is one of those that may have one.
     fn may_be_at(&self, pos: BlockPos) -> bool {
         let seed = position_seed(pos.x, pos.y, pos.z).wrapping_mul(self.number);
-        next_double(&mut JavaRandom::new(seed)) < self.chance
+        GameRandom::new(seed).next_double() < self.chance
     }
 
     /// `GeyserTicker.checkLocation`.
@@ -224,17 +218,6 @@ mod tests {
             let found: Vec<_> = places().filter(|&pos| kind.may_be_at(pos)).collect();
             assert!((50..200).contains(&found.len()), "{}", found.len());
             assert!(found.iter().all(|&pos| kind.may_be_at(pos)));
-        }
-    }
-
-    #[test]
-    fn nextdouble_is_javas() {
-        // `new java.util.Random(seed).nextDouble()` on the JVM.
-        for (seed, java) in [
-            (42, 0.727_563_680_032_868_1),
-            (-987_654_321, 0.693_881_118_539_670_3),
-        ] {
-            assert!((next_double(&mut JavaRandom::new(seed)) - java).abs() < 1.0e-15);
         }
     }
 

@@ -1,4 +1,5 @@
 {
+  "empty_slots": {"farmersdelight:cooking_pot": {"7": ["farmersdelight:item/empty_container_slot_bowl"]}},
   "recorded_screens": {
     "farmersdelight:cooking_pot": {
       "signs": [

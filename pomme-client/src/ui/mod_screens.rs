@@ -271,6 +271,8 @@ pub struct Pointer {
     /// The keys for an item's recipes and its uses.
     pub recipes: bool,
     pub uses: bool,
+    /// The key that keeps an item or a recipe.
+    pub marks: bool,
 }
 
 /// One frame's drawing, in GUI units.
@@ -289,6 +291,8 @@ pub struct Frame<'a> {
     pub pressed: bool,
     /// The item whose recipes, or uses, were asked for.
     show: Option<(ItemKind, bool)>,
+    /// The item the key for bookmarks was pressed on.
+    mark: Option<ItemStackData>,
     /// What is drawn is cut to this; so is the pointer's reach.
     clip: Option<[f32; 4]>,
     tooltip: Option<Vec<TooltipLine>>,
@@ -317,6 +321,7 @@ impl<'a> Frame<'a> {
             typed: &[],
             pressed: false,
             show: None,
+            mark: None,
             clip: None,
             tooltip: None,
         }
@@ -496,8 +501,16 @@ impl<'a> Frame<'a> {
                 self.show = Some((stack.kind, false));
             }
             self.pressed |= self.show.is_some();
+            if self.pointer.marks {
+                self.mark = Some(stack.clone());
+            }
         }
         self.clicks(rect);
+    }
+
+    /// The item to keep, for the first that asks.
+    pub fn take_mark(&mut self) -> Option<ItemStackData> {
+        self.mark.take()
     }
 
     /// More lines for the tooltip there is.

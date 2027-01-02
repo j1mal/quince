@@ -812,10 +812,11 @@ impl CameraUniform {
         self
     }
 
-    /// Lights directional shading (`light.glsl`) as an entity in a GUI box;
+    /// Lights directional shading (`light.glsl`) as an entity in a GUI box,
+    /// or as 1.20.1 does one drawn mirrored;
     /// only the world-lit item shader reads it.
-    pub fn with_entity_in_ui_light(mut self) -> Self {
-        self.camera_block[3] = 2;
+    pub fn with_entity_in_ui_light(mut self, from_below: bool) -> Self {
+        self.camera_block[3] = if from_below { 4 } else { 2 };
         self
     }
 

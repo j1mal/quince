@@ -64,14 +64,20 @@ pub fn build_brewing_stand(
     let mut ctx = SlotCtx::new(elements, &panel, cursor, kind, slots, cursor_item, drag);
     let item = |num: u16| slots.get(num as usize).unwrap_or(&ItemStack::Empty);
     for (num, (x, y)) in (0..).zip(BOTTLES) {
-        ctx.slot(x, y, item(num), Some(SpriteId::EmptyPotion), num);
+        ctx.slot(
+            x,
+            y,
+            item(num),
+            super::recorded_screen::new_hint(SpriteId::EmptyPotion),
+            num,
+        );
     }
     ctx.slot(79.0, 17.0, item(SLOT_INGREDIENT), None, SLOT_INGREDIENT);
     ctx.slot(
         17.0,
         17.0,
         item(SLOT_FUEL),
-        Some(SpriteId::EmptyBrewingFuel),
+        super::recorded_screen::new_hint(SpriteId::EmptyBrewingFuel),
         SLOT_FUEL,
     );
     ctx.player_rows(slots, SLOT_MAIN_BASE, SLOT_HOTBAR_BASE, 84.0);

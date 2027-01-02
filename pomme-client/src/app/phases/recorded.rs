@@ -30,6 +30,8 @@ const REACH: f64 = 32.0;
 /// last used.
 pub fn opened(game: &GameState, menu: &str, data: &[u8]) -> State {
     let mut state = State::default();
+    let yaw = game.player.look_dir.y_rot_deg();
+    state.facing = ((yaw + 45.0).rem_euclid(360.0) / 90.0) as usize % 4;
     state.list = stock::of_menu(menu);
     state.tools = ChoiceTools::of_menu(menu);
     state.eyes = SlotEyes::of_menu(menu);
@@ -180,7 +182,7 @@ pub fn inventory_buttons(
     let menu = sorting::Menu {
         id: 0,
         slots: game.player.inventory.slots(),
-        chest: None,
+        chest: sorting::Chest::Other,
         main: (crate::player::inventory::MAIN_START, 84.0),
     };
     let packets = sorting::buttons(elements, panel, cursor, input, &menu);
@@ -200,9 +202,11 @@ pub fn inventory_buttons(
     pointed.tooltip.filter(|_| game.cursor_item.is_empty())
 }
 
-/// The mods' buttons beside a chest, as [`inventory_buttons`].
+/// The mods' buttons beside the game's own menus, as [`inventory_buttons`].
+/// A recipe book moves the window by `moved`.
 pub fn chest_buttons(
     container: &OpenContainer,
+    moved: f32,
     (sw, sh, gs): (f32, f32, f32),
     cursor: (f32, f32),
     input: &mut ContainerInput,
@@ -210,22 +214,38 @@ pub fn chest_buttons(
     audio: &AudioEngine,
 ) -> Vec<MenuElement> {
     let mut elements = Vec::new();
-    let (rows, height, main_y) = match container.screen {
+    use sorting::Chest::{Hopper, Other, Slots};
+    let plain = |own| (Other, own, [176.0, 166.0], 84.0);
+    let (chest, own, [width, height], main_y) = match container.screen {
         ContainerScreen::Chest { rows } => {
-            let rows_h = f32::from(rows) * SLOT_STRIDE;
-            (rows, 114.0 + rows_h, rows_h + 31.0)
+            let (own, rows_h) = (usize::from(rows) * 9, f32::from(rows) * SLOT_STRIDE);
+            (
+                Slots(own, 18.0),
+                own,
+                [176.0, 114.0 + rows_h],
+                rows_h + 31.0,
+            )
         }
-        ContainerScreen::ShulkerBox => (3, 167.0, 84.0),
-        _ => return elements,
+        ContainerScreen::ShulkerBox => (Slots(27, 18.0), 27, [176.0, 167.0], 84.0),
+        ContainerScreen::Hopper => (Hopper(5, 20.0), 5, [176.0, 133.0], 51.0),
+        ContainerScreen::Merchant => (Other, 3, [276.0, 166.0], 84.0),
+        ContainerScreen::CraftingTable => plain(10),
+        ContainerScreen::Furnace(_) | ContainerScreen::Anvil => plain(3),
+        ContainerScreen::Enchantment | ContainerScreen::Stonecutter => plain(2),
+        ContainerScreen::Dispenser => plain(9),
+        ContainerScreen::BrewingStand => plain(5),
+        ContainerScreen::Smithing => plain(4),
+        ContainerScreen::Crafter | ContainerScreen::Recorded(_) | ContainerScreen::Ldlib(_) => {
+            return elements;
+        }
     };
-    let slots = usize::from(rows) * 9;
     let menu = sorting::Menu {
         id: container.id,
         slots: &container.slots,
-        chest: Some((slots, 18.0)),
-        main: (slots, main_y),
+        chest,
+        main: (own, main_y),
     };
-    let panel = panel_at(sw, sh, gs, 176.0, height, 0.0);
+    let panel = panel_at(sw, sh, gs, width, height, moved);
     let packets = sorting::buttons(&mut elements, &panel, cursor, input, &menu);
     press_sort(packets, sender, audio);
     elements

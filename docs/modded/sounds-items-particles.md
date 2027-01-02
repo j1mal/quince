@@ -43,10 +43,20 @@ before those moved to other registries gets.
 - What drifts in a biome's air comes from the biome's synced `effects`
   (`world/air_particles.rs`); `air_particles` adds a mod's own, in dry weather near
   the ground. `geysers` are Subtle Effects' (`world/geysers.rs`): a block's place
-  decides whether it has one. Its bubble geysers never show, as the mod's loop
+  decides whether it has one, drawn from `GameRandom`. Its bubble geysers never show, as the mod's loop
   ends at the first kind meant for the Nether.
+- Fluids tick beside their blocks (`world/fluid_ticks.rs`): flowing water's sound,
+  motes in still water, drops under a ceiling, and a mod's `lava_sparks`;
+  plain water and lava skip their own recordings in `idle.json`, which would do it
+  all twice. `trails` swaps what a described particle leaves behind. An
+  enchanting table's letters are in `world/block/enchanting_table.rs`; Easy Magic's
+  `enchanting_tables` and Subtle Effects' `bright_letters` change them.
 - Block entities' own ticks (`idle.json`'s `entity_*`) run in every chunk up to 16 away.
   `world/block/idle.rs` finds them by the chunks' palettes, a few chunks a tick.
+
+- `game_random.rs` is `RandomSource.create(seed)`, for what the game fixes by a seed:
+  stars, ghasts' tentacles, lightning, dropped stacks, rain, enchanting names, geysers.
+  In a pack with Faster Random it is Java's `L64X128MixRandom`, so all of those differ.
 
 ## Biome sounds and records
 

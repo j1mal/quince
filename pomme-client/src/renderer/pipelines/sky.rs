@@ -695,7 +695,7 @@ fn build_horizon(verts: &mut Vec<SkyVertex>, render_distance: u32) {
 }
 
 fn build_stars(verts: &mut Vec<SkyVertex>) {
-    let mut rng = JavaRandom::new(10842);
+    let mut rng = crate::game_random::GameRandom::new(10842);
     let uv = [0.0, 0.0];
 
     for _ in 0..STAR_COUNT {

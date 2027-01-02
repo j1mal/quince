@@ -289,7 +289,7 @@ impl HeldItemPipeline {
         blocks: &[ItemRenderInfo],
         meshes: &ItemEntityPipeline,
     ) {
-        let uniform = CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light();
+        let uniform = CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light(false);
         self.preview.update_camera(frame, &uniform);
         let held_tints = hands.iter().map(|hand| hand.item.item_tints.len());
         let tint_count = held_tints

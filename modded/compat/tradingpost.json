@@ -1,4 +1,5 @@
 {
+  "search_icon": "tradingpost:item/magnifying_glass",
   "menus": { "tradingpost:trading_post": "minecraft:merchant" },
   "shown_items": [
     {

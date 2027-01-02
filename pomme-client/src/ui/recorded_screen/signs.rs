@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use super::{Fact, Image, RowImage, State, View};
+use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::ui::common;
 use crate::ui::text::TextSpan;
 
@@ -25,6 +26,18 @@ impl Row {
     pub fn rect(&self) -> [f32; 4] {
         self.image.rect
     }
+}
+
+/// A number of the menu beside an item for what it counts.
+#[derive(serde::Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Count {
+    item: String,
+    at: [f32; 2],
+    number: usize,
+    color: u32,
+    /// Of a 0.
+    none: u32,
 }
 
 pub(super) struct Sign {
@@ -55,6 +68,29 @@ impl Sign {
 }
 
 impl View<'_> {
+    pub(super) fn counts(&mut self) {
+        for count in &self.screen.counts {
+            let [x, y] = count.at;
+            if let Some(stack) = crate::ui::mod_screens::stack(&count.item, 1) {
+                self.item(x, y, &pomme_item::ItemStack::Present(stack));
+            }
+            let number = self.numbers.get(count.number).copied().unwrap_or(0).max(0);
+            let color = if number > 0 { count.color } else { count.none };
+            let text = number.to_string();
+            let scale = common::FONT_SIZE * self.panel.scale;
+            let width = (self.around.width)(&text, scale);
+            let [x, y, ..] = self.panel.rect([x + 17.0, y + 9.0, 0.0, 0.0]);
+            self.elements.push(MenuElement::Text {
+                x: x - width,
+                y,
+                text,
+                scale,
+                color: common::rgb(color),
+                centered: false,
+            });
+        }
+    }
+
     pub(super) fn signs(&mut self, state: &State) {
         for sign in &self.screen.signs {
             let value = state.said.get(&sign.fact).map_or("", String::as_str);
