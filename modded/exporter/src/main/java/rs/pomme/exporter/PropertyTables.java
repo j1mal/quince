@@ -23,12 +23,13 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.RecordItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.TieredItem;
-import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -228,7 +229,7 @@ final class PropertyTables {
                 JsonObject hold = new JsonObject();
                 hold.addProperty("ticks", stack.getUseDuration());
                 hold.addProperty("animation", HELD.get(animation));
-                hold.addProperty("needs_ammo", item instanceof ProjectileWeaponItem);
+                hold.addProperty("needs_ammo", item instanceof BowItem || item instanceof CrossbowItem);
                 r.add("hold", hold);
             }
         });
