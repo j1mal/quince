@@ -192,7 +192,7 @@ Known problems:
 - A pack's animated ender chest shows its first picture only.
 - Swamps have their two greens, the tropics a dry and a wet month, and biomes the server changes show at once (all three compared with the real client).
 - The minimap shows mobs' heads, players' heads and names, and dropped items beside the real client (2027-01-02). Heads need a new
-  export (`radar.json`); mobs are dots without. Each kind of mob has one picture, so a brown cow's may be a white one's. It makes no waypoints of Waystones. Its slopes and
+  export (`radar.json`); mobs are dots without. Each kind of mob has one picture, so a brown cow's may be a white one's. Known waystones are marked; sharestones, portstones and those of others are not. Its slopes and
   water are close to Xaero's, not equal. How it decides that you're in a cave is a guess.
 - A brand-new player's first reward claim can end as "pending review": the pack's Fast Async World Save writes their file late.
   The server decides this, not the client. The two claims it hit stayed stuck.

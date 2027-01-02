@@ -306,6 +306,8 @@ pub(super) fn build_minimap(
     );
     if map.quests.is_due(game.tick_count) {
         mark_quests(&mut map.quests, game, eye);
+        map.points.waystones =
+            crate::ui::mod_map::waystones::marks(&game.waystones, &game.dimension);
     }
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
     if Feature::Minimap.is_on() && !game.hud_hidden() && !game.show_debug && !covered {

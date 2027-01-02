@@ -46,6 +46,13 @@ const SKULL: [u8; 7] = [
     0b0111110, 0b1111111, 0b1001001, 0b1001001, 0b1110111, 0b0111110, 0b0101010,
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub rgb: [f32; 3],
+    /// In place of its name's first letter.
+    pub letter: Option<&'static str>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub at: [i32; 3],
@@ -56,9 +63,9 @@ pub struct Point {
     pub death: bool,
     #[serde(default)]
     pub hidden: bool,
-    /// One of `quests.rs`, which are never saved.
+    /// How one that isn't the player's own looks. Those are never saved.
     #[serde(skip)]
-    pub quest: bool,
+    pub look: Option<Look>,
 }
 
 impl Point {
@@ -66,14 +73,14 @@ impl Point {
         let [r, g, b] = if self.death {
             [0.0; 3]
         } else {
-            COLORS[self.color % COLORS.len()]
+            (self.look).map_or(COLORS[self.color % COLORS.len()], |look| look.rgb)
         };
         [r, g, b, opacity]
     }
 
     fn letter(&self) -> String {
-        if self.quest {
-            return "!".to_owned();
+        if let Some(letter) = self.look.and_then(|look| look.letter) {
+            return letter.to_owned();
         }
         let first = self.name.chars().next();
         first.map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
@@ -92,6 +99,7 @@ pub struct Points {
     was_dead: bool,
     /// Where quests lead.
     pub quests: Vec<Point>,
+    pub waystones: Vec<Point>,
 }
 
 impl Points {
@@ -126,7 +134,7 @@ impl Points {
 
     fn shown(&self) -> impl Iterator<Item = &Point> {
         let own = self.here().iter().filter(|point| !point.hidden);
-        own.chain(&self.quests)
+        own.chain(&self.waystones).chain(&self.quests)
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Vec<Point>)) {
@@ -169,7 +177,7 @@ impl Points {
                     color: 0,
                     death: true,
                     hidden: false,
-                    quest: false,
+                    look: None,
                 });
             });
         }
@@ -377,7 +385,7 @@ impl Naming {
                 color: self.color,
                 death: false,
                 hidden: false,
-                quest: false,
+                look: None,
             });
             return false;
         }
