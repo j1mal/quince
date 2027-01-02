@@ -6,13 +6,17 @@ use pomme_item::ItemStackData;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
 use crate::ui::common::{FONT_SIZE, WHITE};
 use crate::ui::mod_screens::Frame;
-use crate::ui::text::TextSpan;
+use crate::ui::text::{TextSpan, legacy_format_spans};
 
 pub type Rect = [f32; 4];
 
 /// Measured beside the real client with Better MC's look.
 pub const INK: [f32; 4] = [0.988, 0.988, 0.988, 1.0];
 pub const RULE: [f32; 4] = [0.647, 0.667, 0.682, 1.0];
+/// What a window is filled with.
+const PAPER: [f32; 4] = [0.412, 0.443, 0.471, 1.0];
+/// The words on the button for rewards.
+const REWARD: [f32; 4] = [0.988, 0.816, 0.384, 1.0];
 const DANGER: [f32; 4] = [0.494, 0.125, 0.18, 1.0];
 const DANGER_OVER: [f32; 4] = [0.62, 0.165, 0.227, 1.0];
 pub const GREEN: [f32; 4] = [0.502, 0.859, 0.408, 1.0];
@@ -39,6 +43,15 @@ pub enum Sign {
     Next,
     /// [`Self::Accept`] without its colour.
     Check,
+    /// The same for a tile's corner.
+    Done,
+    Menu,
+    List,
+    People,
+    Find,
+    Settings,
+    Book,
+    Gift,
 }
 
 impl Sign {
@@ -145,6 +158,118 @@ impl Sign {
                 " ###          ",
                 "##            ",
             ],
+            Self::Done => &[
+                "          ",
+                "        ##",
+                "       ## ",
+                "      ##  ",
+                "##   ##   ",
+                "### ##    ",
+                " ####     ",
+                "  ##      ",
+                "          ",
+                "          ",
+            ],
+            Self::Menu => &[
+                "###########",
+                "###########",
+                "           ",
+                "           ",
+                "###########",
+                "###########",
+                "           ",
+                "           ",
+                "###########",
+                "###########",
+            ],
+            Self::List => &[
+                "##  #######",
+                "##  #######",
+                "           ",
+                "           ",
+                "##  #######",
+                "##  #######",
+                "           ",
+                "           ",
+                "##  #######",
+                "##  #######",
+            ],
+            Self::People => &[
+                "     ###       ",
+                "    #####  ##  ",
+                "    ##### #### ",
+                "    ##### #### ",
+                "     ###   ##  ",
+                "               ",
+                "   #######  ## ",
+                "  ######### ###",
+                " ########## ###",
+                " ########## ###",
+                " ########## ###",
+                " ########## ###",
+            ],
+            Self::Find => &[
+                "   ####       ",
+                "  #    #      ",
+                " #      #     ",
+                "#        #    ",
+                "#        #    ",
+                "#        #    ",
+                "#        #    ",
+                " #      #     ",
+                "  #    ##     ",
+                "   #### ##    ",
+                "         ##   ",
+                "          ##  ",
+                "           ## ",
+                "            ##",
+            ],
+            Self::Settings => &[
+                "      ####      ",
+                "      ####      ",
+                "  ## ###### ##  ",
+                "  ############  ",
+                "   ###    ###   ",
+                "   ##      ##   ",
+                "####        ####",
+                "####        ####",
+                "####        ####",
+                "####        ####",
+                "   ##      ##   ",
+                "   ###    ###   ",
+                "  ############  ",
+                "  ## ###### ##  ",
+                "      ####      ",
+                "      ####      ",
+            ],
+            Self::Book => &[
+                "            ",
+                " ####  #### ",
+                " #   ##   # ",
+                " #   ##   # ",
+                " #   ##   # ",
+                " #   ##   # ",
+                " #   ##   # ",
+                " #   ##   # ",
+                " #   ##   # ",
+                " ###  # ### ",
+                "    ####    ",
+                "            ",
+            ],
+            Self::Gift => &[
+                "   ##  ##   ",
+                "  #  ##  #  ",
+                "   ##  ##   ",
+                " ##########",
+                " ##########",
+                "            ",
+                "  ###  ###  ",
+                "  ###  ###  ",
+                "  ###  ###  ",
+                "  ###  ###  ",
+                "  ###  ###  ",
+                "            ",
+            ],
             Self::Later => &[
                 "#    ", " #   ", "  #  ", "   # ", "    #", "   # ", "  #  ", " #   ", "#    ",
             ],
@@ -165,12 +290,22 @@ impl Sign {
     }
 
     pub fn draw(self, frame: &mut Frame, x: f32, y: f32, color: [f32; 4]) {
+        self.drawn(frame, (x, y), 1.0, color);
+    }
+
+    /// As high as `side`.
+    pub fn scaled(self, frame: &mut Frame, at: (f32, f32), side: f32, color: [f32; 4]) {
+        self.drawn(frame, at, side / self.size().1, color);
+    }
+
+    fn drawn(self, frame: &mut Frame, (x, y): (f32, f32), scale: f32, color: [f32; 4]) {
         for (row, line) in self.shape().iter().enumerate() {
             let mut from = 0;
             for run in line.split_inclusive(' ') {
-                let long = run.trim_end().len();
-                if long > 0 {
-                    frame.rect([x + from as f32, y + row as f32, long as f32, 1.0], color);
+                let long = run.trim_end().len() as f32;
+                if long > 0.0 {
+                    let at = (x + from as f32 * scale, y + row as f32 * scale);
+                    frame.rect([at.0, at.1, long * scale, scale], color);
                 }
                 from += run.len();
             }
@@ -193,6 +328,92 @@ pub enum Face<'a> {
     PlainDanger,
     /// The same on the tab that is open, which looks as if pointed at.
     Chosen,
+    /// A button as wide as its words, as the journal has them.
+    Fitted,
+    /// Words of gold on one that looks pointed at: rewards wait.
+    Gold,
+}
+
+/// `0xAARRGGBB`.
+pub fn hex(color: u32) -> [f32; 4] {
+    let part = |shift: u32| (color >> shift & 0xFF) as f32 / 255.0;
+    [part(16), part(8), part(0), part(24)]
+}
+
+/// How bright a colour is to the eye, `ReadableContrast.luminance`.
+pub fn luminance([r, g, b, _]: [f32; 4]) -> f32 {
+    let linear = |part: f32| match part {
+        part if part <= 0.04045 => part / 12.92,
+        part => ((part + 0.055) / 1.055).powf(2.4),
+    };
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// A colour a writer chose, as light as it takes to be read on a window.
+pub fn readable(color: [f32; 4]) -> [f32; 4] {
+    let lighter = |step: u8| {
+        let part = f32::from(step) / 16.0;
+        let mix = |own: f32| own * (1.0 - part) + part;
+        [mix(color[0]), mix(color[1]), mix(color[2]), color[3]]
+    };
+    let mut steps = (0..=16).map(lighter);
+    let found = steps.find(|color| contrast(*color, PAPER) >= 4.5);
+    found.unwrap_or(WHITE)
+}
+
+/// Text with its `§` codes, in `color` where it has none of its own.
+pub fn spans(text: &str, color: [f32; 4]) -> Vec<TextSpan> {
+    legacy_format_spans(&[TextSpan::new(text.to_owned(), color)], true)
+}
+
+/// The same with every colour [`readable`].
+pub fn clear(text: &str) -> Vec<TextSpan> {
+    let mut spans = spans(text, INK);
+    for span in spans.iter_mut().filter(|span| span.color != INK) {
+        span.color = readable(span.color);
+    }
+    spans
+}
+
+pub fn spans_width(frame: &Frame, spans: &[TextSpan]) -> f32 {
+    (frame.spans_width)(spans, FONT_SIZE).ceil()
+}
+
+/// Draws spans without a shadow.
+pub fn styled(frame: &mut Frame, (x, y): (f32, f32), spans: Vec<TextSpan>, scale: f32) {
+    let gs = frame.gs;
+    frame.elements.push(MenuElement::McText {
+        x: x * gs,
+        y: y * gs,
+        spans,
+        scale: FONT_SIZE * gs * scale,
+        centered: false,
+        shadow: false,
+    });
+}
+
+/// The same, cut off with dots at `most`.
+pub fn cut(frame: &mut Frame, at: (f32, f32), most: f32, mut spans: Vec<TextSpan>) {
+    if spans_width(frame, &spans) > most {
+        let room = most - width(frame, "...");
+        while let Some(last) = spans.last_mut() {
+            if last.text.pop().is_none() {
+                spans.pop();
+            } else if spans_width(frame, &spans) <= room {
+                break;
+            }
+        }
+        match spans.last_mut() {
+            Some(last) => last.text.push_str("..."),
+            None => return,
+        }
+    }
+    styled(frame, at, spans, 1.0);
 }
 
 pub fn width(frame: &Frame, text: &str) -> f32 {
@@ -242,7 +463,16 @@ pub fn colored(
 
 /// `NativeMenu.panel`: the edges of the inventory's picture, the rest in the
 /// colour beside its slots.
-pub fn panel(frame: &mut Frame, [x, y, w, h]: Rect) {
+pub fn panel(frame: &mut Frame, rect: Rect) {
+    pieces(frame, rect, true);
+}
+
+/// Only the edges of [`panel`], over what reaches into them.
+pub fn edges(frame: &mut Frame, rect: Rect) {
+    pieces(frame, rect, false);
+}
+
+fn pieces(frame: &mut Frame, [x, y, w, h]: Rect, filled: bool) {
     const EDGE: f32 = 6.0;
     let (right, bottom) = (170.0, 160.0);
     let columns = [
@@ -257,7 +487,11 @@ pub fn panel(frame: &mut Frame, [x, y, w, h]: Rect) {
     ];
     for (row, [top, tall, v, rows]) in rows.into_iter().enumerate() {
         for (column, [left, wide, u, columns]) in columns.into_iter().enumerate() {
-            let v = if (row, column) == (1, 1) { 5.0 } else { v };
+            let inside = (row, column) == (1, 1);
+            if inside && !filled {
+                continue;
+            }
+            let v = if inside { 5.0 } else { v };
             let part = [
                 u / 176.0,
                 v / 166.0,
@@ -322,8 +556,13 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
     #[cfg(feature = "test-harness")]
     crate::harness::buttons::note(label, rect.map(|side| side * frame.gs));
     let over = enabled && frame.hovers(rect);
-    sprite(frame, rect, enabled, over || matches!(look, Face::Chosen));
-    let ink = if enabled { WHITE } else { OFF };
+    let lit = matches!(look, Face::Chosen | Face::Gold);
+    sprite(frame, rect, enabled, over || lit);
+    let ink = match look {
+        _ if !enabled => OFF,
+        Face::Gold => REWARD,
+        _ => WHITE,
+    };
     let wide = w >= WITH_WORDS;
     let item_y = y + ((h - 16.0) / 2.0).floor();
     let mut words = (x + 28.0, w - 33.0);
@@ -365,14 +604,16 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
             )
         }
         Face::Plain | Face::PlainDanger | Face::Chosen => words = (x + 7.0, w - 12.0),
+        Face::Fitted | Face::Gold => words = (x + 6.0, w - 12.0),
     }
     let only_words = matches!(
         look,
-        Face::Words | Face::Plain | Face::PlainDanger | Face::Chosen
+        Face::Words | Face::Plain | Face::PlainDanger | Face::Chosen | Face::Fitted | Face::Gold
     );
+    let shadow = !matches!(look, Face::Gold);
     if (wide || only_words) && words.1 > 0.0 {
         let at = (words.0, words_y(y, h));
-        colored(frame, at, words.1 + 1.0, label, (ink, 1.0, true));
+        colored(frame, at, words.1 + 1.0, label, (ink, 1.0, shadow));
     } else if frame.hovers(rect) {
         frame.tooltip(&[(label, WHITE)]);
     }
@@ -393,7 +634,7 @@ pub fn link(
         frame,
         label,
         most,
-        !matches!(look, Face::Plain | Face::PlainDanger),
+        !matches!(look, Face::Plain | Face::PlainDanger | Face::Fitted),
     );
     let rect = [right - long, y, long, 20.0];
     let clicked = button(frame, rect, label, look, enabled);
