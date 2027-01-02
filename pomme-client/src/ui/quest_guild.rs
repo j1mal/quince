@@ -225,7 +225,9 @@ impl Window {
         let w = (frame.w.ceil() - 20.0).min(456.0);
         let party = t("ui.party", &[]);
         let mut room = w - 24.0;
-        if self.hall.is_some() {
+        // The mod has it only for who came from the party's window.
+        let party_button = self.hall.is_none();
+        if party_button {
             room -= paint::button_width(frame, &party, 96.0, false) + 6.0;
         }
         let said = Said::of(guild);
@@ -247,7 +249,7 @@ impl Window {
         let layout = Layout::new((frame.w, frame.h), room, title_w, target_w, down);
         let (left, top) = (layout.left, layout.top);
         panel(frame, [left, top, layout.w, layout.h]);
-        if self.hall.is_some()
+        if party_button
             && link(
                 frame,
                 (layout.right(), top + 8.0),
@@ -503,7 +505,7 @@ impl Said {
         said.target = t("guild.rank_target", &[&name]);
         said.help = t("guild.next", &[&name]);
         if said.contracts {
-            said.target = format!("{done}/{needed}{}", said.target);
+            said.target = format!("{done}/{needed}   {}", said.target);
             said.help += &format!("\n{}", t("guild.contracts", &[&done, &needed]));
         }
         said.help += &format!("\n{}", unlocks(own, next));

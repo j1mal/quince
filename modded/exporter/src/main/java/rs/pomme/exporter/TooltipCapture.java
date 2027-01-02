@@ -9,14 +9,20 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
@@ -251,12 +257,57 @@ final class TooltipCapture {
         return names;
     }
 
+    private static final String QUARK = "org.violetmoon.quark.content.client.module.ImprovedTooltipsModule";
+
+    /** The items Quark's tooltips of enchanted books choose from, as its settings have them. */
+    private static List<?> quarkItems(String field) {
+        try {
+            return (List<?>) Class.forName(QUARK).getField(field).get(null);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return List.of();
+        }
+    }
+
+    private static Optional<Item> item(String id) {
+        return Optional.ofNullable(ResourceLocation.tryParse(id)).flatMap(BuiltInRegistries.ITEM::getOptional);
+    }
+
+    /** The texture of an item whose model is flat. */
+    private static Optional<String> picture(Item item) {
+        var model = Minecraft.getInstance().getItemRenderer().getItemModelShaper().getItemModel(new ItemStack(item));
+        var quads = model == null ? List.<BakedQuad>of() : model.getQuads(null, null, RandomSource.create());
+        return quads.stream().findFirst().map(quad -> quad.getSprite().contents().name().toString());
+    }
+
     private JsonObject enchantments() {
+        Map<Item, String> shown = new LinkedHashMap<>();
+        for (Object id : quarkItems("enchantingStacks")) {
+            item(id.toString()).ifPresent(item -> picture(item).ifPresent(name -> shown.put(item, name)));
+        }
+        Map<Enchantment, List<Item>> more = new HashMap<>();
+        for (Object line : quarkItems("enchantingAdditionalStacks")) {
+            String[] parts = line.toString().split("=", 2);
+            ResourceLocation id = ResourceLocation.tryParse(parts[0]);
+            if (parts.length == 2 && id != null && BuiltInRegistries.ENCHANTMENT.containsKey(id)) {
+                more.put(BuiltInRegistries.ENCHANTMENT.get(id), Arrays.stream(parts[1].split(","))
+                        .flatMap(name -> item(name).stream()).toList());
+            }
+        }
         Map<String, JsonObject> rows = new TreeMap<>();
         for (Enchantment enchantment : BuiltInRegistries.ENCHANTMENT) {
             JsonObject row = new JsonObject();
             row.addProperty("max_level", enchantment.getMaxLevel());
             row.addProperty("curse", enchantment.isCurse());
+            JsonArray fits = new JsonArray();
+            shown.forEach((item, picture) -> {
+                if (enchantment.canEnchant(new ItemStack(item))) {
+                    fits.add(picture);
+                }
+            });
+            more.getOrDefault(enchantment, List.of()).forEach(item -> picture(item).ifPresent(fits::add));
+            if (!fits.isEmpty()) {
+                row.add("fits", fits);
+            }
             rows.put(Export.name(BuiltInRegistries.ENCHANTMENT.getKey(enchantment)), row);
         }
         return object(rows);

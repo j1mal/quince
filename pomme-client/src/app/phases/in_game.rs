@@ -3879,6 +3879,17 @@ pub fn update_game(
         .iter()
         .chain(inventory.hotbar_slots());
     crate::ui::orders::see(held, game.sky_state.game_time);
+    let hand = inventory.held_stack(core.input.selected_slot());
+    let armor = |at: usize| inventory.armor_slots()[at].as_present();
+    let worn = [
+        armor(0),
+        armor(1),
+        armor(2),
+        armor(3),
+        hand,
+        inventory.offhand().as_present(),
+    ];
+    crate::ui::pack_tooltips::see_worn(worn, &game.registries);
     let shift = core.input.shift_held();
     let up = core.input.up_pressed();
     let down = core.input.down_pressed();

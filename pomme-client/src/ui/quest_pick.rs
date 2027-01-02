@@ -5,7 +5,7 @@ use pomme_item::ItemStackData;
 
 use super::common::WHITE;
 use super::mod_screens::{Frame, GRAY};
-use super::quest_board::paint::{Face, INK, RULE, Rect, button, button_width, line, panel};
+use super::quest_board::paint::{Face, INK, RULE, Rect, Sign, button, button_width, line, panel};
 use super::quest_board::t;
 use super::text_edit::TextFieldState;
 use crate::recipe_table::{self, RecipeTable};
@@ -37,7 +37,6 @@ pub enum Picked {
 }
 
 pub struct Picker {
-    title: String,
     /// For the reward, not for what is wanted.
     pub reward: bool,
     pub carried: Vec<ItemStackData>,
@@ -97,9 +96,8 @@ fn furthest(count: usize, columns: usize, rows: usize) -> usize {
 }
 
 impl Picker {
-    pub fn new(title: String, reward: bool) -> Self {
+    pub fn new(reward: bool) -> Self {
         Self {
-            title,
             reward,
             carried: Vec::new(),
             // What one pays with is at hand.
@@ -118,7 +116,12 @@ impl Picker {
             (Tab::Search, Some(table)) => {
                 let found = table.search(&query).into_iter();
                 let mut found: Vec<_> = found.map(|at| table.items[at].stack.clone()).collect();
-                found.sort_by_cached_key(|stack| recipe_table::old_name(stack.kind.to_str()));
+                // As Minecraft's ids are: by their paths first.
+                found.sort_by_cached_key(|stack| {
+                    let name = recipe_table::old_name(stack.kind.to_str());
+                    let (space, path) = name.split_once(':').unwrap_or_default();
+                    (path.to_owned(), space.to_owned())
+                });
                 found
             }
             (Tab::Search, None) => Vec::new(),
@@ -150,7 +153,11 @@ impl Picker {
         let (left, top) = (12.0, 8.0);
         panel(frame, [left, top, w, h]);
         let (x, wide) = (left + EDGE, w - 2.0 * EDGE);
-        line(frame, (x, top + 12.0), wide, &self.title, 1.0, false);
+        let title = match self.reward {
+            true => t("job.reward", &[]),
+            false => t("ui.choose_item_or_block", &[]),
+        };
+        line(frame, (x, top + 12.0), wide, &title, 1.0, false);
 
         let (mut at, mut y) = (x, top + 32.0);
         let most = ((wide - 8.0) / 3.0).floor().min(96.0);
@@ -226,9 +233,9 @@ impl Picker {
         }
         self.found = Some((query, found));
         let back = t("ui.back", &[]);
-        let long = button_width(frame, &back, wide, false);
+        let long = button_width(frame, &back, wide, true);
         let foot = [x, top + h - 30.0, long, 20.0];
-        if button(frame, foot, &back, Face::Plain, true) {
+        if button(frame, foot, &back, Face::Sign(Sign::Back), true) {
             return Picked::Left;
         }
         picked

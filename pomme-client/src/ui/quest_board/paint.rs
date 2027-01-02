@@ -35,6 +35,10 @@ pub enum Sign {
     Later,
     Lock,
     Edit,
+    /// What Waybound gives a button it has no other sign for.
+    Next,
+    /// [`Self::Accept`] without its colour.
+    Check,
 }
 
 impl Sign {
@@ -64,7 +68,19 @@ impl Sign {
                 "##      ##",
                 "#        #",
             ],
-            Self::Accept => &[
+            Self::Next => &[
+                "      #    ",
+                "      ##   ",
+                "       ##  ",
+                "        ## ",
+                "###########",
+                "###########",
+                "        ## ",
+                "       ##  ",
+                "      ##   ",
+                "      #    ",
+            ],
+            Self::Accept | Self::Check => &[
                 "            ##",
                 "           ## ",
                 "          ##  ",
@@ -114,16 +130,20 @@ impl Sign {
                 " #### ", " #  # ", " #  # ", "######", "## ###", "## ###", "######",
             ],
             Self::Edit => &[
-                "       ## ",
-                "      ####",
-                "     ## ##",
-                "    ##  # ",
-                "   ##  #  ",
-                "  ##  #   ",
-                " ##  #    ",
-                " #  #     ",
-                "####      ",
-                "##        ",
+                "          ##  ",
+                "         #### ",
+                "        ######",
+                "       ###### ",
+                "      ######  ",
+                "     ######   ",
+                "    ######    ",
+                "   ######     ",
+                "  ######      ",
+                " ######       ",
+                " #####        ",
+                " ####         ",
+                " ###          ",
+                "##            ",
             ],
             Self::Later => &[
                 "#    ", " #   ", "  #  ", "   # ", "    #", "   # ", "  #  ", " #   ", "#    ",
@@ -139,7 +159,7 @@ impl Sign {
     fn color(self) -> [f32; 4] {
         match self {
             Self::Accept | Self::Add => GREEN,
-            Self::Pinned | Self::Edit => GOLD,
+            Self::Pinned => GOLD,
             _ => WHITE,
         }
     }

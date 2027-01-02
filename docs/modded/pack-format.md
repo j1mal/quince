@@ -111,14 +111,14 @@ nothing). One that doesn't parse is logged and treated as missing.
 - `tooltips.json`: `{"items", "enchantments", "potions", "blocks", "entities", "effects", "armor_hud", "mods"}`, each by name. An item has any of `text` (its own lines),
   `after` (what other mods add at the end), both text components, and `modifiers`: `{"slot", "attribute", "name",
   "amount", "operation", "id"}`, and `foil` if a plain stack shimmers. `held` has the `text` and `after` it shows
-  instead while a key is down, by `shift`, `control` or `alt`, only where they differ. An enchantment has `max_level` and `curse`. A potion has `name`, `color` and its lines
+  instead while a key is down, by `shift`, `control` or `alt`, only where they differ. An enchantment has `max_level`, `curse` and `fits`, the textures of the items Quark shows under its name on a book. A potion has `name`, `color` and its lines
   as `drink`, `lingering` and `arrow`. A block has `item` where its item has another name and `crop`, the age it is grown
   at. An entity type has its default `max_health` and `armor`. A mod's effect has `color` and `beneficial`. `armor_hud` gives each wearable item
   the picture Immersive Armor HUD has for it. `mods` gives each mod id its display name. `-Dpomme.export.only=tooltips` writes only this
   file and the next, with the next one's pictures in `assets/`, to be added to `resources.zip` by hand.
 - `resources.zip` also holds `gui/sprites` cut from the sheets this game draws its HUD and buttons from (`icons.png`, `widgets.png`,
-  `bars.png`, VanillaBackport's locator bar and some screens'), in place of a resource pack's own newer files, which this game never reads. The
-  tooltips-only export writes them too.
+  `bars.png`, VanillaBackport's locator bar and some screens'), in place of a resource pack's own newer files, which this game never reads. Those are
+  kept as `pommeexport:textures/gui/sprites`, since a mod may draw them. The tooltips-only export writes them too.
 - `creative_tabs.json`: `{"lines", "stacks", "tabs"}`, the tabs in the order of the screen's pages, ten to a page. `lines` are
   text components. A stack has its `item`, its `tag` if it has one (NBT as a file, in hexadecimal) and its creative
   tooltip in `lines`, which the search looks in. A tab has `id`, `type` (`category`, `search`, `inventory` or

@@ -53,6 +53,8 @@ pub struct Party {
     mode: Mode,
     page: usize,
     name: TextFieldState,
+    /// The name's field was clicked.
+    focused: bool,
     asking: Option<(String, Question)>,
     /// The view that was there before this was opened, or the last one seen.
     version: u64,
@@ -119,6 +121,7 @@ impl Party {
             mode: Mode::Roster,
             page: 0,
             name: TextFieldState::new(MAX_NAME),
+            focused: false,
             asking: None,
             version,
             known: false,
@@ -138,7 +141,7 @@ impl Party {
 
     /// Whether the line for a name is shown.
     pub fn wants_text(&self) -> bool {
-        self.naming
+        self.naming && self.focused
     }
 
     /// Escape: back to the members, or out.
@@ -443,7 +446,10 @@ impl Party {
         let create = [right - long, y, long, h];
         let hint = t("ui.party_name", &[]);
         let field = [x, y, create[0] - layout.left - 17.0, h];
-        super::waystones::field(frame, field, &mut self.name, &hint);
+        if frame.pointer.clicked {
+            self.focused = frame.hovers(field);
+        }
+        super::waystones::field_of(frame, field, &mut self.name, &hint, self.focused);
         if button(frame, create, &label, Face::Plain, true) {
             let name = self.name.value().to_owned();
             self.send("create", "", &name, actions);
