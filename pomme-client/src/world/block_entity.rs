@@ -511,6 +511,7 @@ pub fn is_block_entity_block(name: &str) -> bool {
         || crate::world::mimics::is_mimic(name)
         || crate::world::block::synced::is_synced(name)
         || crate::world::block::tag_models::is_drawn(name)
+        || crate::world::kinetics::is_machine(name)
         || super::shown_items::entity_of(name).is_some()
         || matches!(
         name,

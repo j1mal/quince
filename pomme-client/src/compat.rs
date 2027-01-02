@@ -111,6 +111,7 @@ pub const FILES: &[(&str, &str)] = &[
         "elytraslot",
         include_str!("../../modded/compat/elytraslot.json"),
     ),
+    ("create", include_str!("../../modded/compat/create.json")),
     (
         "dragonmounts",
         include_str!("../../modded/compat/dragonmounts.json"),

@@ -781,6 +781,10 @@ pub fn load_all_block_textures(
     results
 }
 
+fn is_air_model(id: &str) -> bool {
+    matches!(strip_mc_prefix(id), "block/air")
+}
+
 pub(crate) struct BakedBlockstate {
     pub(crate) variants: HashMap<String, Arc<WeightedModels>>,
     pub(crate) multipart: Vec<MultipartEntry>,
@@ -819,6 +823,7 @@ pub fn bake_all_models(
             let mut baked = bake_turned_model(&resolved, rotation, model_ref.uvlock, Tint::None)?;
             apply_block_tints(&mut baked, block_name);
             super::tag_models::hide(&mut baked, block_name);
+            crate::world::kinetics::hide(&mut baked, block_name);
             let baked = Arc::new(baked);
             shared.insert(key, Arc::clone(&baked));
             Some(baked)
@@ -847,7 +852,12 @@ pub fn bake_all_models(
             for (key, refs) in undrawn {
                 let empty =
                     |model: &ModelRef| load_model(&model.model, inputs, &mut model_cache).is_some();
-                if !variants_map.is_empty() && !key.is_empty() && refs.refs().iter().all(empty) {
+                // Or none of its states has one: mods name the air's model for
+                // that.
+                let air = !crate::world::block_entity::is_invisible_block(block_name)
+                    && refs.refs().iter().all(|model| is_air_model(&model.model));
+                let others = !variants_map.is_empty() && !key.is_empty();
+                if air || others && refs.refs().iter().all(empty) {
                     let nothing = WeightedModels::new(vec![(Arc::new(BakedModel::EMPTY), 1)]);
                     variants_map.extend(nothing.map(|models| (key.clone(), Arc::new(models))));
                 }
@@ -1423,7 +1433,11 @@ pub fn bake_item_models(
         let path = path.strip_suffix(".json")?;
         Some(format!("{}:{path}", file.namespace()))
     });
-    for id in crate::world::mimics::loose_models(files) {
+    let parts = crate::world::kinetics::models();
+    for id in crate::world::mimics::loose_models(files)
+        .into_iter()
+        .chain(parts)
+    {
         let resolved = resolve_model(&id, inputs, &mut model_cache);
         if let Some(baked) = bake_resolved_model(&resolved, 0, 0, false, Tint::None) {
             item_models.insert(loose_model_key(&id), baked);
