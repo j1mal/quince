@@ -49,6 +49,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
 | Mods that change digging speed | `player/interaction/dig_speed.rs`, `dig_speeds` in compat files ([blocks](../modded/blocks.md)) | `destroy_progress` in `player/interaction/mod.rs`, `net/handler.rs` for the message that switches a rule on |
 | A trader nearby, told of in a box and outlined (Trader Bell) | `app/trader_bell.rs`; the box is `ui/messages.rs` | ticked in `app/core.rs`, drawn in `app/phases/in_game.rs` |
+| Lying down with a key (Crawl on Demand) | `player/crawl.rs` | `update_player_pose` in `physics/movement.rs`; ticked in `app/core.rs` |
 | Tips on the pause and death screens (Immersive Tips) | `Tips` in `ui/messages.rs`, from the pack's `tipsmod.tip.*` texts | after both screens in `app/phases/in_game.rs` |
 | Advancements (Better Advancements) | `ui/advancements.rs`, over what `net/advancement_wire.rs` reads; 1.20.1's are lifted in `net/translate/advancements.rs` | `ModScreens`, the key in `app/input/mod.rs`, the button in `ui/pause.rs` |
 | Keys that open mods' menus | `player/menu_keys.rs`, from `menu_keys` in `modded/compat/<mod>.json` | `app/input/mod.rs`, `catalog.rs` |

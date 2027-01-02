@@ -1385,6 +1385,14 @@ fn update_player_pose(
     world: CollisionWorld<'_>,
     is_passenger: bool,
 ) {
+    // Crawl on Demand, which ends where there is another pose to take.
+    player.crawling &= !is_passenger && !player.fall_flying && player.sleeping_pos.is_none();
+    if player.crawling {
+        player.swimming_pose = true;
+        player.fall_flying_pose = false;
+        player.crouching = false;
+        return;
+    }
     let descending = input.performing_action(input::Action::Sneak);
     if !can_fit_with_height(world, player, crate::player::SWIMMING_HEIGHT, descending) {
         return;

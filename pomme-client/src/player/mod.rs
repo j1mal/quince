@@ -1,4 +1,5 @@
 pub mod click;
+pub mod crawl;
 pub mod default_skin;
 pub mod entity_interact;
 pub mod held_keys;
@@ -375,6 +376,8 @@ pub struct LocalPlayer {
     pub invisible: bool,
     /// The physical SWIMMING pose, chosen by `Player.updatePlayerPose`.
     pub swimming_pose: bool,
+    /// Lying down because a mod's key says so.
+    pub crawling: bool,
     /// The shared fall-flying flag: gliding on an elytra.
     pub fall_flying: bool,
     /// `LivingEntity.fallFlyTicks`.
@@ -546,6 +549,7 @@ impl LocalPlayer {
             frozen_ticks: 0,
             invisible: false,
             swimming_pose: false,
+            crawling: false,
             fall_flying: false,
             fall_fly_ticks: 0,
             elytra: Default::default(),
@@ -651,6 +655,7 @@ impl LocalPlayer {
         self.under_water = false;
         self.swimming = false;
         self.swimming_pose = false;
+        self.crawling = false;
         self.fall_flying = false;
         self.fall_fly_ticks = 0;
         self.elytra = Default::default();

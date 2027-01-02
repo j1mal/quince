@@ -3008,6 +3008,7 @@ impl AppCore {
                     }
                 }
                 NetworkEvent::ZoomAllowed(allowed) => game.zoom.set_allowed(allowed),
+                NetworkEvent::Crawling(crawls) => game.player.crawling = crawls,
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
                 NetworkEvent::Globe(map) => game.globe = Some(map),
                 NetworkEvent::Contraption(id, blocks) => {
@@ -4854,6 +4855,7 @@ impl AppCore {
         // `ClientLevel.tickEntities` ticks it first and pushes land in next
         // tick's travel.
         // TODO: a same-dimension `handleRespawn` re-adds it after them.
+        crate::player::crawl::tick(game, &connection.packet_tx, &mut self.input);
         // A passenger ticks after its vehicle, so the player waits for the
         // remote entities when riding one it doesn't move itself.
         game.rider_yaw_turn = 0.0;

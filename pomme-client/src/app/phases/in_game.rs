@@ -401,6 +401,7 @@ pub struct GameState {
     /// F1 (vanilla `hideGui`): the HUD, chat, and overlays don't render.
     pub hide_gui: bool,
     pub zoom: crate::app::zoom::Zoom,
+    pub crawl: crate::player::crawl::Hold,
     pub trader_bell: crate::app::trader_bell::TraderBell,
     pub tips: crate::ui::messages::Tips,
     /// A chord fired while F3 was held, so releasing F3 must not toggle the
@@ -821,6 +822,7 @@ impl GameState {
             show_chunk_borders: false,
             hide_gui: false,
             zoom: Default::default(),
+            crawl: Default::default(),
             trader_bell: Default::default(),
             tips: Default::default(),
             f3_chord_consumed: false,
