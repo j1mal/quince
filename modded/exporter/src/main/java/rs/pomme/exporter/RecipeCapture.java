@@ -10,11 +10,14 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
+import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.ingredients.IIngredientHelper;
@@ -47,9 +50,12 @@ public final class RecipeCapture implements IModPlugin {
     private final Minecraft game;
     private final VanillaTextures vanilla;
     private final IRecipeManager recipes;
+    private final Sprites sprites;
     /** Lists and drawings many recipes share, by their JSON, each written once. */
     private final Map<String, Integer> ingredients = new LinkedHashMap<>();
     private final Map<String, Integer> drawings = new LinkedHashMap<>();
+    /** The pictures in them, which the client wants before it reads the rest. */
+    private final Set<String> pictures = new TreeSet<>();
 
     public RecipeCapture() {
         this(null, null, null);
@@ -59,6 +65,7 @@ public final class RecipeCapture implements IModPlugin {
         this.game = game;
         this.vanilla = vanilla;
         this.recipes = recipes;
+        this.sprites = new Sprites(game);
     }
 
     @Override
@@ -111,6 +118,7 @@ public final class RecipeCapture implements IModPlugin {
             ClientExport.JSON.toJson(book(), out);
             out.write("}");
         }
+        Files.writeString(file.resolveSibling("recipe_pictures.json"), ClientExport.JSON.toJson(pictures));
         ExporterMod.LOG.info("Captured {} recipes in {} categories", count, categories.size());
     }
 
@@ -171,6 +179,7 @@ public final class RecipeCapture implements IModPlugin {
         recipes.createRecipeCatalystLookup(category.getRecipeType()).get()
                 .forEach(catalyst -> catalysts.add(ingredient(catalyst)));
         row.add("catalysts", catalysts);
+        icon(category, row);
         JsonArray rows = new JsonArray();
         String failed = null;
         int failures = 0;
@@ -190,6 +199,40 @@ public final class RecipeCapture implements IModPlugin {
         return rows.size();
     }
 
+    /** Notes what {@code draw} draws, pictures past GuiGraphics too. */
+    private JsonObject drawing(Recorder recorder, Runnable draw) {
+        DirectDraws.to = recorder;
+        DirectDraws.sprites = sprites;
+        try {
+            draw.run();
+        } finally {
+            DirectDraws.to = null;
+            DirectDraws.sprites = null;
+            DirectDraws.still();
+        }
+        recorder.images.forEach(image -> pictures.add(image.getAsJsonObject().get("texture").getAsString()));
+        JsonObject drawing = new JsonObject();
+        drawing.add("images", recorder.images);
+        drawing.add("texts", recorder.texts);
+        return drawing;
+    }
+
+    /** What is on a category's tab, unless it is its first catalyst. */
+    private void icon(IRecipeCategory<?> category, JsonObject row) {
+        IDrawable icon = category.getIcon();
+        if (icon == null) {
+            return;
+        }
+        Recorder recorder = new Recorder(game, 0, 0, vanilla).ofJei();
+        JsonObject drawn = drawing(recorder, () -> icon.draw(recorder, 0, 0));
+        drawn.addProperty("width", icon.getWidth());
+        drawn.addProperty("height", icon.getHeight());
+        if (!recorder.items.isEmpty()) {
+            drawn.add("item", ingredient(recorder.items.get(0).stack()));
+        }
+        row.add("icon", drawn);
+    }
+
     /** A recipe: its name or null, its drawing and its slots, each x, y, role and ingredients. */
     private <T> JsonArray record(IRecipeCategory<T> category, T recipe, IRecipeLayoutDrawable<T> layout) {
         layout.setPosition(0, 0);
@@ -206,10 +249,7 @@ public final class RecipeCapture implements IModPlugin {
             slots.add(slot);
         }
         Recorder recorder = new Recorder(game, 0, 0, vanilla).ofJei();
-        layout.drawRecipe(recorder, -4096, -4096);
-        JsonObject drawing = new JsonObject();
-        drawing.add("images", recorder.images);
-        drawing.add("texts", recorder.texts);
+        JsonObject drawing = drawing(recorder, () -> layout.drawRecipe(recorder, -4096, -4096));
         JsonArray row = new JsonArray();
         List<ResourceLocation> names = layout.getSourceRecipeIds();
         row.add(names.isEmpty() ? null : names.get(0).toString());
@@ -222,19 +262,23 @@ public final class RecipeCapture implements IModPlugin {
     private <V> JsonElement ingredient(ITypedIngredient<V> typed) {
         ItemStack stack = typed.getIngredient(VanillaTypes.ITEM_STACK).orElse(null);
         if (stack != null) {
-            JsonArray row = new JsonArray();
-            row.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-            row.add(stack.getCount());
-            if (stack.getTag() != null) {
-                row.add(stack.getTag().toString());
-            }
-            return row;
+            return ingredient(stack);
         }
         IIngredientHelper<V> helper = runtime.getIngredientManager().getIngredientHelper(typed.getType());
         JsonObject row = new JsonObject();
         row.addProperty("type", typed.getType().getUid());
         row.addProperty("id", helper.getResourceLocation(typed.getIngredient()).toString());
         row.addProperty("name", helper.getDisplayName(typed.getIngredient()));
+        return row;
+    }
+
+    private static JsonArray ingredient(ItemStack stack) {
+        JsonArray row = new JsonArray();
+        row.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        row.add(stack.getCount());
+        if (stack.getTag() != null) {
+            row.add(stack.getTag().toString());
+        }
         return row;
     }
 }

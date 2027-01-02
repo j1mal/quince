@@ -92,7 +92,8 @@ pub(super) struct Place {
 /// Where the list goes on a screen of `w` by `h` with a window that ends at
 /// `left`, clear of what is `taken`.
 pub(super) fn place(w: f32, h: f32, left: f32, taken: &[[f32; 4]]) -> Option<Place> {
-    let (w, h, left) = (w as i32, h as i32, left as i32);
+    // 1.20.1 rounds a screen's size up.
+    let (w, h, left) = (w.ceil() as i32, h.ceil() as i32, left as i32);
     let y = MARGIN + ROW_ROOM;
     let room = Rect {
         x: left + MARGIN,
@@ -179,7 +180,7 @@ fn elsewhere(
 /// The search box under a list.
 // TODO: the button to JEI's settings in the room beside it.
 pub(super) fn search(h: f32, grid: Rect) -> Rect {
-    let y = h as i32 - MARGIN - ROW;
+    let y = h.ceil() as i32 - MARGIN - ROW;
     let (w, h) = (grid.w - ROW, ROW);
     Rect { y, w, h, ..grid }
 }

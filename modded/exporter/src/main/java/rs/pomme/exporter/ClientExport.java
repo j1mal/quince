@@ -82,8 +82,6 @@ final class ClientExport {
             if ("screens".equals(System.getProperty("pomme.export.only"))) {
                 export.screens.save = export::saveScreens;
             }
-            // The recipes need no menu opened.
-            export.toured = "recipes".equals(System.getProperty("pomme.export.only"));
             MinecraftForge.EVENT_BUS.addListener(export::tick);
             MinecraftForge.EVENT_BUS.addListener(export::chat);
             MinecraftForge.EVENT_BUS.addListener(ClientExport::draw);
@@ -124,6 +122,8 @@ final class ClientExport {
         if (screens.busy()) {
             ticks = SETTLE;
         }
+        // The recipes need no menu opened, only JEI.
+        toured |= "recipes".equals(System.getProperty("pomme.export.only")) && RecipeCapture.runtime() != null;
         // Without a tour the server says nothing.
         if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
             return;
@@ -168,19 +168,24 @@ final class ClientExport {
         }
     }
 
+    /** The same for the game's own images that recordings draw. */
+    private void writeVanilla(Minecraft game) throws IOException {
+        for (ResourceLocation texture : vanilla.used) {
+            Path file = out.resolve("assets").resolve(VanillaTextures.NAMESPACE).resolve(texture.getPath());
+            Files.createDirectories(file.getParent());
+            try (InputStream in = game.getResourceManager().open(texture)) {
+                Files.write(file, in.readAllBytes());
+            }
+        }
+    }
+
     private void run(Minecraft game) {
         long start = System.nanoTime();
         try {
             Files.createDirectories(out);
             if ("screens".equals(System.getProperty("pomme.export.only"))) {
                 screens.write(out.resolve("screens.json"));
-                for (ResourceLocation texture : vanilla.used) {
-                    Path file = out.resolve("assets").resolve(VanillaTextures.NAMESPACE).resolve(texture.getPath());
-                    Files.createDirectories(file.getParent());
-                    try (InputStream in = game.getResourceManager().open(texture)) {
-                        Files.write(file, in.readAllBytes());
-                    }
-                }
+                writeVanilla(game);
                 Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, screens only", out);
                 game.stop();
@@ -188,6 +193,7 @@ final class ClientExport {
             }
             if ("recipes".equals(System.getProperty("pomme.export.only"))) {
                 RecipeCapture.write(game, out.resolve("recipes.json"), warnings::add, vanilla);
+                writeVanilla(game);
                 Files.write(out.resolve("client-warnings.txt"), warnings);
                 ExporterMod.LOG.info("Client export written to {}, recipes only", out);
                 game.stop();

@@ -10,8 +10,10 @@ use pomme_registry::builtin::ItemKind;
 use serde::Deserialize;
 
 mod capped;
+mod drawn;
 
 pub use capped::learn_tags;
+pub use drawn::{Drawing, Icon, Picture, textures};
 
 static TABLE: OnceLock<RecipeTable> = OnceLock::new();
 static LOADING: OnceLock<()> = OnceLock::new();
@@ -84,6 +86,8 @@ pub struct Category {
     pub height: f32,
     /// What makes these recipes, such as a furnace.
     pub catalysts: Vec<Ingredient>,
+    /// What is on its tab, if it says.
+    pub icon: Option<Icon>,
     recipes: Vec<Recipe>,
 }
 
@@ -103,6 +107,13 @@ pub struct Slot {
     ingredients: u32,
 }
 
+impl Slot {
+    /// Whether the two are in one place for one thing.
+    pub fn is_with(&self, other: &Self) -> bool {
+        self.x == other.x && self.y == other.y && self.role == other.role
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -117,22 +128,11 @@ pub enum Ingredient {
         stack: ItemStackData,
         /// Its 1.20.1 NBT as text.
         tag: Option<String>,
+        /// The stack with that in it, once it was wanted.
+        whole: OnceLock<Option<Box<ItemStackData>>>,
     },
     /// A fluid or a mob.
     Other(String),
-}
-
-#[derive(Default, Deserialize)]
-pub struct Drawing {
-    #[serde(default)]
-    pub texts: Vec<Text>,
-}
-
-#[derive(Deserialize)]
-pub struct Text {
-    pub text: String,
-    pub x: f32,
-    pub y: f32,
 }
 
 #[derive(Default, Deserialize)]
@@ -155,6 +155,7 @@ struct RawCategory {
     width: f32,
     height: f32,
     catalysts: Vec<RawIngredient>,
+    icon: Option<drawn::RawIcon>,
     recipes: Vec<(Option<String>, u32, Vec<RawSlot>)>,
 }
 
@@ -203,7 +204,45 @@ fn ingredient(raw: RawIngredient) -> Option<Ingredient> {
     Some(Ingredient::Item {
         stack: ItemStackData::new(item_named(&name)?, count.max(1)),
         tag: tag.filter(|tag| tag != "{Damage:0}"),
+        whole: OnceLock::new(),
     })
+}
+
+/// `stack` with the NBT that `tag` is as text.
+fn with_tag(stack: &ItemStackData, tag: &str) -> Option<Box<ItemStackData>> {
+    let nbt = crate::ui::snbt::read(tag)?;
+    // As a file has it: its kind, no name, and what is in it.
+    let mut bytes = vec![10, 0, 0];
+    simdnbt::owned::NbtTag::Compound(nbt).write(&mut bytes);
+    let name = old_name(stack.kind.to_str());
+    let whole = crate::net::translate::tagged_stack(stack.kind, &name, &bytes)?;
+    Some(Box::new(ItemStackData {
+        count: stack.count,
+        ..whole
+    }))
+}
+
+impl Ingredient {
+    /// Its item as it is drawn, and its tag if that couldn't be read.
+    pub fn item(&self) -> Option<(&ItemStackData, Option<&str>)> {
+        let Self::Item { stack, tag, whole } = self else {
+            return None;
+        };
+        let Some(tag) = tag.as_deref() else {
+            return Some((stack, None));
+        };
+        match whole.get_or_init(|| with_tag(stack, tag)) {
+            Some(whole) => Some((whole, None)),
+            None => Some((stack, Some(tag))),
+        }
+    }
+}
+
+impl Recipe {
+    /// Whether it has a name, as all from the server have; those can be marked.
+    pub fn named(&self) -> bool {
+        self.name.is_some()
+    }
 }
 
 impl RecipeTable {
@@ -219,7 +258,7 @@ impl RecipeTable {
             categories: Vec::new(),
             ingredients,
             capped,
-            drawings: raw.drawings,
+            drawings: drawn::with_sprites(raw.drawings),
             places: Vec::new(),
             names: HashMap::new(),
             book: grouped(raw.book),
@@ -254,6 +293,7 @@ impl RecipeTable {
             return;
         }
         let category = self.categories.len() as u32;
+        let lists_tags = raw.id.starts_with("minecraft:tag_recipes/");
         let mut recipes = Vec::with_capacity(raw.recipes.len());
         for (name, drawing, slots) in raw.recipes {
             let place = self.places.len() as u32;
@@ -266,13 +306,14 @@ impl RecipeTable {
                 let Some(options) = self.ingredients.get(list as usize) else {
                     continue;
                 };
-                let by = match role {
-                    Role::Output => &mut self.made_by,
-                    Role::Input | Role::Catalyst => &mut self.used_by,
-                    Role::RenderOnly => continue,
+                let mut by = match role {
+                    Role::Output => Some(&mut self.made_by),
+                    Role::Input | Role::Catalyst => Some(&mut self.used_by),
+                    // A tag's own items are only shown there.
+                    Role::RenderOnly => lists_tags.then_some(&mut self.used_by),
                 };
                 for option in options {
-                    if let Ingredient::Item { stack, .. } = option {
+                    if let (Ingredient::Item { stack, .. }, Some(by)) = (option, &mut by) {
                         let places = by.entry(stack.kind).or_default();
                         if places.last() != Some(&place) {
                             places.push(place);
@@ -301,6 +342,7 @@ impl RecipeTable {
             width: raw.width,
             height: raw.height,
             catalysts: raw.catalysts.into_iter().filter_map(ingredient).collect(),
+            icon: raw.icon.map(Icon::new),
             recipes,
         });
     }
@@ -378,9 +420,9 @@ impl RecipeTable {
         options.map_or(&[], Vec::as_slice)
     }
 
-    pub fn texts(&self, recipe: &Recipe) -> &[Text] {
-        let drawing = self.drawings.get(recipe.drawing as usize);
-        drawing.map_or(&[], |drawing| &drawing.texts)
+    /// What is drawn around a recipe's ingredients.
+    pub fn drawing(&self, recipe: &Recipe) -> Option<&Drawing> {
+        self.drawings.get(recipe.drawing as usize)
     }
 
     /// The items matching every word of `query`; `@mod` is one from a mod.
@@ -469,6 +511,32 @@ mod tests {
             [one("Crafting", 2)]
         );
         assert!(table.about(ItemKind::Dirt, false).is_empty());
+    }
+
+    #[test]
+    fn what_is_only_shown_is_used_by_a_tag_alone() {
+        let raw = r#"{"categories":[
+            {"id":"minecraft:blasting","title":"Blasting","width":9,"height":9,"catalysts":[],
+             "recipes":[["a",0,[[1,37,"render_only",0]]]]},
+            {"id":"minecraft:tag_recipes/item","title":"Tags","width":9,"height":9,"catalysts":[],
+             "recipes":[[null,0,[[0,0,"render_only",0]]]]}],
+            "ingredients":[[["minecraft:coal",1]]],"drawings":[]}"#;
+        let table = for_tests(raw);
+        let found = table.about(ItemKind::Coal, true);
+        assert_eq!(found.len(), 1);
+        assert_eq!(table.categories[found[0].0].title, "Tags");
+        // It shows in both.
+        let all: Vec<&Recipe> = (0..2).filter_map(|place| table.recipe(place)).collect();
+        assert!(all.iter().all(|recipe| recipe.slots.len() == 1));
+        assert!(all[0].named() && !all[1].named());
+    }
+
+    #[test]
+    fn a_tag_that_cant_be_read_is_told() {
+        let option = ingredient(RawIngredient::Tagged("minecraft:coal".into(), 3, "{a:".into()));
+        let option = option.unwrap();
+        let (stack, tag) = option.item().unwrap();
+        assert_eq!((stack.count, tag), (3, Some("{a:")));
     }
 
     #[test]

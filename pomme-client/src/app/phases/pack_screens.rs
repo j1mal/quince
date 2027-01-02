@@ -23,7 +23,8 @@ pub(super) fn build_mod_screens(
         return;
     }
     // A step smaller than other screens, for the room these need.
-    let mut size = (sw, sh, if gs > 2.0 { gs - 1.0 } else { gs });
+    let small = gs > 2.0 && !game.mod_screens.recipes.is_open();
+    let mut size = (sw, sh, if small { gs - 1.0 } else { gs });
     if let Some(book) = &mut game.mod_screens.book {
         size.2 = gs;
         let container = game.open_container.as_ref();
@@ -35,13 +36,15 @@ pub(super) fn build_mod_screens(
             core.apply_cursor_grab(&gfx.window, Some(game));
         }
     }
-    if core
-        .input
-        .key_just_pressed(winit::keyboard::KeyCode::Backspace)
+    let keys = !game.mod_screens.recipes.typing();
+    if keys
+        && core
+            .input
+            .key_just_pressed(winit::keyboard::KeyCode::Backspace)
     {
         game.mod_screens.recipes.back();
     }
-    let pointer = mod_screen_pointer(core, true);
+    let pointer = mod_screen_pointer(core, keys);
     core.input.consume_menu_scroll();
     let width = |spans: &[crate::ui::text::TextSpan], scale: f32| {
         gfx.renderer.menu_spans_width(spans, scale)
