@@ -608,9 +608,9 @@ struct MobEntry {
     anim: AnimationType,
 }
 
-struct PlayerSkinTexture {
-    texture: rhi::backend::Texture,
-    set: rhi::backend::BindGroup,
+struct PlayerSkin {
+    /// Its texture, on the model with its outer layer raised.
+    raised: MobVariant,
     slim: bool,
 }
 
@@ -1178,7 +1178,9 @@ pub struct EntityRenderer {
     trims: WornTrims,
     armor_glint: ArmorGlint,
     armor_meshes: ArmorMeshes,
-    player_skins: HashMap<uuid::Uuid, PlayerSkinTexture>,
+    player_skins: HashMap<uuid::Uuid, PlayerSkin>,
+    /// `DefaultPlayerSkin`'s, in its order.
+    default_skins: Vec<PlayerSkin>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -3349,6 +3351,7 @@ impl EntityRenderer {
             armor_glint,
             armor_meshes,
             player_skins: HashMap::new(),
+            default_skins: default_skins(device, resources, texture_layout, texture_sampler),
         }
     }
 
@@ -3412,6 +3415,10 @@ impl EntityRenderer {
                 std::mem::replace(&mut variant.texture, texture).destroy(device);
             }
         }
+        let skins = default_skins(device, resources, self.texture_layout, self.texture_sampler);
+        for old in std::mem::replace(&mut self.default_skins, skins) {
+            old.destroy(device);
+        }
     }
 
     pub fn update_camera(&mut self, frame: usize, uniform: &CameraUniform) {
@@ -3455,29 +3462,9 @@ impl EntityRenderer {
             return;
         }
 
-        let texture = util::create_sampled_texture(
-            device,
-            "player_skin_texture",
-            &skin.pixels,
-            skin.width,
-            skin.height,
-        );
-        let set = util::create_texture_group(
-            device,
-            self.texture_layout,
-            texture.handle(),
-            self.texture_sampler,
-        );
-
-        if let Some(old) = self.player_skins.insert(
-            uuid.to_owned(),
-            PlayerSkinTexture {
-                texture,
-                set,
-                slim: skin.slim,
-            },
-        ) {
-            free_player_skin_texture(device, old);
+        let new = PlayerSkin::new(device, skin, self.texture_layout, self.texture_sampler);
+        if let Some(old) = self.player_skins.insert(uuid.to_owned(), new) {
+            old.destroy(device);
         }
 
         tracing::debug!(
@@ -3489,17 +3476,17 @@ impl EntityRenderer {
 
     pub fn remove_player_skin(&mut self, device: &rhi::backend::Device, uuid: &uuid::Uuid) {
         if let Some(skin) = self.player_skins.remove(uuid) {
-            free_player_skin_texture(device, skin);
+            skin.destroy(device);
         }
     }
 
     pub fn clear_player_skins(&mut self, device: &rhi::backend::Device) {
         for (_, skin) in self.player_skins.drain() {
-            free_player_skin_texture(device, skin);
+            skin.destroy(device);
         }
     }
 
-    fn player_skin(&self, info: &EntityRenderInfo) -> Option<&PlayerSkinTexture> {
+    fn player_skin(&self, info: &EntityRenderInfo) -> Option<&PlayerSkin> {
         if info.entity_kind != EntityKind::Player {
             return None;
         }
@@ -3511,7 +3498,20 @@ impl EntityRenderer {
         info: &EntityRenderInfo,
         fallback: rhi::backend::BindGroup,
     ) -> rhi::backend::BindGroup {
-        self.player_skin(info).map_or(fallback, |skin| skin.set)
+        self.player_skin(info)
+            .map_or(fallback, |skin| skin.raised.texture_set)
+    }
+
+    /// The player's skin with its outer layer raised.
+    fn raised_skin(&self, info: &EntityRenderInfo) -> Option<&MobVariant> {
+        if info.entity_kind != EntityKind::Player {
+            return None;
+        }
+        let default = || {
+            let index = self.effective_variant_index(info) as usize;
+            self.default_skins.get(index)
+        };
+        Some(&self.player_skin(info).or_else(default)?.raised)
     }
 
     /// A player draws its fetched skin on a variant of that skin's model, or
@@ -4604,10 +4604,15 @@ impl EntityRenderer {
             let mut ghosts = Vec::new();
             // Wind bodies (a wind charge), drawn with the breeze's wind layers.
             let mut wind_bodies = Vec::new();
+            let skin_layers = crate::pack_features::Feature::SkinLayers.is_on();
             for (vi, v) in vis.iter().enumerate() {
                 let base = v
                     .entry
                     .base_variant(v.info.is_baby, self.effective_variant_index(v.info));
+                let near = target == DrawTarget::Gui
+                    || v.info.position.distance(eye) <= entity_model::skin_layers::WITHIN;
+                let raised = (near && skin_layers).then(|| self.raised_skin(v.info));
+                let base = raised.flatten().unwrap_or(base);
                 let texture_set = self.player_texture_set(v.info, base.texture_set);
                 let overlay = overlay_color(v.info, v.info.white_overlay_progress);
                 let member = (vi, v.info.base_tint, overlay, [0.0, 0.0]);
@@ -4985,8 +4990,11 @@ impl EntityRenderer {
                 v.texture_set.destroy(device);
             }
         }
+        for skin in self.default_skins.drain(..) {
+            skin.destroy(device);
+        }
         for (_, skin) in self.player_skins.drain() {
-            free_player_skin_texture(device, skin);
+            skin.destroy(device);
         }
 
         self.destroy_pipelines(device);
@@ -5559,11 +5567,75 @@ pub(super) fn load_entity_texture(
     util::create_sampled_texture(device, "entity_texture", &pixels, width, height)
 }
 
-// TODO: frames in flight may still read a replaced, removed or cleared skin;
-// free it once they finish.
-fn free_player_skin_texture(device: &rhi::backend::Device, skin: PlayerSkinTexture) {
-    skin.texture.destroy(device);
-    skin.set.destroy(device);
+impl PlayerSkin {
+    fn new(
+        device: &rhi::backend::Device,
+        skin: &crate::player::skin::SkinData,
+        layout: rhi::backend::BindGroupLayout,
+        sampler: rhi::backend::Sampler,
+    ) -> Self {
+        let (width, height) = (skin.width, skin.height);
+        let model = entity_model::skin_layers::bake(&skin.pixels, width, height, skin.slim);
+        let texture = util::create_sampled_texture(
+            device,
+            "player_skin_texture",
+            &skin.pixels,
+            width,
+            height,
+        );
+        let raised = MobVariant {
+            texture_keys: &[],
+            fallback_size: 64,
+            vertex_buffer: rhi::backend::Buffer::with_data(
+                device,
+                "player_skin_vertices",
+                bytemuck::cast_slice::<EntityVertex, u8>(&model.vertices),
+                rhi::BufferUsages::VERTEX,
+            ),
+            model,
+            texture_set: util::create_texture_group(device, layout, texture.handle(), sampler),
+            texture,
+            overlay_kind: OverlayKind::Opaque,
+            invisible_outline: false,
+            own_pivots: false,
+        };
+        Self {
+            raised,
+            slim: skin.slim,
+        }
+    }
+
+    // TODO: frames in flight may still read a replaced, removed or cleared
+    // skin; free it once they finish.
+    fn destroy(mut self, device: &rhi::backend::Device) {
+        self.raised.texture.destroy(device);
+        self.raised.texture_set.destroy(device);
+        std::mem::take(&mut self.raised.vertex_buffer).destroy(device);
+    }
+}
+
+fn default_skins(
+    device: &rhi::backend::Device,
+    resources: &dyn ResourceManager,
+    layout: rhi::backend::BindGroupLayout,
+    sampler: rhi::backend::Sampler,
+) -> Vec<PlayerSkin> {
+    let load = |(index, keys): (usize, &&[ResourceId])| {
+        let (pixels, width, height) =
+            util::load_asset_png(resources, &keys[0]).unwrap_or_else(|| fallback_texture(64));
+        let skin = crate::player::skin::SkinData {
+            pixels,
+            width,
+            height,
+            slim: index < default_skin::SLIM_COUNT,
+        };
+        PlayerSkin::new(device, &skin, layout, sampler)
+    };
+    default_skin::TEXTURES
+        .iter()
+        .enumerate()
+        .map(load)
+        .collect()
 }
 
 pub(super) fn fallback_texture(size: u32) -> (Vec<u8>, u32, u32) {

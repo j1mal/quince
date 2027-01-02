@@ -21,6 +21,8 @@ pub enum Feature {
     EffectList,
     /// Things that carry light give it where they are.
     MovingLights,
+    /// The outer layer of players' skins stands out.
+    SkinLayers,
 }
 
 impl Feature {
@@ -33,6 +35,7 @@ impl Feature {
             Self::Bars => "overflowingbars",
             Self::EffectList => "stylisheffects",
             Self::MovingLights => "sodium_dynamic_lights",
+            Self::SkinLayers => "skinlayers3d",
         }
     }
 

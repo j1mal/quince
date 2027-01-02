@@ -4,7 +4,7 @@ use glam::{Mat3, Mat4, Vec3};
 use crate::player::default_skin;
 use crate::player::skin::SkinData;
 use crate::renderer::chunk::block_lighter::LightLevels;
-use crate::renderer::entity_model::pack_normal;
+use crate::renderer::entity_model::{EntityVertex, pack_normal, skin_layers};
 use crate::renderer::pipelines::lightmap::Lightmap;
 use crate::renderer::{rhi, shader, util};
 use crate::resources::ResourceManager;
@@ -12,6 +12,8 @@ use crate::world::block::model::CardinalLightType;
 
 const NEAR: f32 = 0.05;
 const FAR: f32 = 10.0;
+/// What a box takes.
+const BOX_VERTICES: u32 = 36;
 
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
@@ -96,8 +98,9 @@ pub struct HandPipeline {
     /// The shared [`Lightmap`]'s group, set 2.
     lightmap_set: rhi::backend::BindGroup,
     vertex_buffer: rhi::backend::Buffer,
-    /// Per arm: the buffer holds the right arm, then the left.
-    vertex_count: u32,
+    /// Where the raised sleeves of the right and the left arm are, after the
+    /// right arm's two boxes and the left's.
+    raised: [std::ops::Range<u32>; 2],
     skin: rhi::backend::Texture,
     skin_sampler: rhi::backend::Sampler,
     custom_skin: bool,
@@ -125,18 +128,18 @@ impl HandPipeline {
             .map(|name| util::create_uniform_sets(device, mvp_layout, size, name));
         let (mvp_sets, mvp_buffers) = ([first.0, second.0], [first.1, second.1]);
 
-        let (skin, skin_w, skin_h) = load_skin_texture(device, resources);
+        let skin_data = load_skin(resources);
+        let (skin_w, skin_h) = (skin_data.width, skin_data.height);
+        let skin = upload_skin_to_gpu(device, &skin_data.pixels, skin_w, skin_h);
 
         let skin_sampler = rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST);
 
         let skin_set = util::create_texture_group(device, skin_layout, skin.handle(), skin_sampler);
 
         // Wide arms until the profile's skin (and its model flag) is fetched.
-        let (vertex_buffer, vertex_count) = create_arm_vertex_buffer(device, skin_w, skin_h, false);
+        let (vertex_buffer, raised) = create_arm_vertex_buffer(device, &skin_data);
 
-        tracing::info!(
-            "Hand pipeline initialized ({vertex_count} vertices, skin {skin_w}x{skin_h})"
-        );
+        tracing::info!("Hand pipeline initialized (skin {skin_w}x{skin_h})");
 
         Self {
             pipeline,
@@ -148,7 +151,7 @@ impl HandPipeline {
             mvp_buffers,
             lightmap_set: lightmap.group,
             vertex_buffer,
-            vertex_count,
+            raised,
             skin,
             skin_sampler,
             custom_skin: false,
@@ -194,14 +197,17 @@ impl HandPipeline {
             &[self.mvp_sets[slot][frame], self.skin_set, self.lightmap_set],
         );
         pass.set_vertex_buffer(0, self.vertex_buffer.handle());
-        let first_vertex = if right_arm { 0 } else { self.vertex_count };
+        let first_vertex = if right_arm { 0 } else { 2 * BOX_VERTICES };
+        let raised = self.raised[usize::from(!right_arm)].clone();
+        let raised = Some(raised).filter(|raised| {
+            sleeve && !raised.is_empty() && crate::pack_features::Feature::SkinLayers.is_on()
+        });
         // The arm's box, then its sleeve's.
-        let drawn = if sleeve {
-            self.vertex_count
-        } else {
-            self.vertex_count / 2
-        };
-        pass.draw(drawn, 1, first_vertex, 0);
+        let boxes = if sleeve && raised.is_none() { 2 } else { 1 };
+        pass.draw(boxes * BOX_VERTICES, 1, first_vertex, 0);
+        if let Some(raised) = raised {
+            pass.draw(raised.len() as u32, 1, raised.start, 0);
+        }
     }
 
     pub fn skin_texture(&self) -> rhi::backend::TextureHandle {
@@ -223,10 +229,9 @@ impl HandPipeline {
             &util::texture_binding(self.skin.handle(), self.skin_sampler),
         );
 
-        let (vertex_buffer, vertex_count) =
-            create_arm_vertex_buffer(device, skin.width, skin.height, skin.slim);
+        let (vertex_buffer, raised) = create_arm_vertex_buffer(device, skin);
         std::mem::replace(&mut self.vertex_buffer, vertex_buffer).destroy(device);
-        self.vertex_count = vertex_count;
+        self.raised = raised;
 
         tracing::info!(
             "Skin reloaded: {}x{} (slim: {})",
@@ -358,21 +363,38 @@ pub fn projection(aspect: f32, hud_fov: f32) -> Mat4 {
 
 fn create_arm_vertex_buffer(
     device: &rhi::backend::Device,
-    skin_w: u32,
-    skin_h: u32,
-    slim: bool,
-) -> (rhi::backend::Buffer, u32) {
+    skin: &SkinData,
+) -> (rhi::backend::Buffer, [std::ops::Range<u32>; 2]) {
+    let (width, height, slim) = (skin.width, skin.height, skin.slim);
     // The right arm, then the left.
-    let mut vertices = build_arm_vertices(skin_w, skin_h, slim, true);
-    let arm_vertex_count = vertices.len() as u32;
-    vertices.extend(build_arm_vertices(skin_w, skin_h, slim, false));
+    let mut vertices = build_arm_vertices(width, height, slim, true);
+    vertices.extend(build_arm_vertices(width, height, slim, false));
+    let raised = [true, false].map(|right| {
+        let start = vertices.len() as u32;
+        let sleeve = skin_layers::bake_sleeve(&skin.pixels, width, height, slim, right);
+        vertices.extend(sleeve.iter().map(hand_vertex));
+        start..vertices.len() as u32
+    });
     let buffer = rhi::backend::Buffer::with_data(
         device,
         "hand_vertices",
         bytemuck::cast_slice(&vertices),
         rhi::BufferUsages::VERTEX,
     );
-    (buffer, arm_vertex_count)
+    (buffer, raised)
+}
+
+/// An entity model's vertex as the hand's, which has Y down.
+fn hand_vertex(vertex: &EntityVertex) -> HandVertex {
+    let [x, y, z] = vertex.position;
+    let [nx, ny, nz, _] = vertex.normal;
+    HandVertex {
+        position: [x, -y, z],
+        uv: vertex
+            .tex_coords
+            .map(|uv| f32::from(uv) / f32::from(u16::MAX)),
+        normal: [nx, -ny, nz, 0],
+    }
 }
 
 // TODO: build the arm and sleeve from `bake_player_model`'s parts instead of
@@ -469,18 +491,20 @@ fn build_arm_box(
     verts
 }
 
-fn load_skin_texture(
-    device: &rhi::backend::Device,
-    resources: &dyn ResourceManager,
-) -> (rhi::backend::Texture, u32, u32) {
+/// Wide Steve's.
+fn load_skin(resources: &dyn ResourceManager) -> SkinData {
     let steve = &default_skin::TEXTURES[default_skin::STEVE][0];
     let (pixels, width, height) = util::load_asset_png(resources, steve).unwrap_or_else(|| {
         tracing::warn!("Failed to load skin from {steve}, using fallback");
         fallback_skin()
     });
 
-    let texture = upload_skin_to_gpu(device, &pixels, width, height);
-    (texture, width, height)
+    SkinData {
+        pixels,
+        width,
+        height,
+        slim: false,
+    }
 }
 
 fn upload_skin_to_gpu(
