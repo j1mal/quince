@@ -368,7 +368,7 @@ impl Window {
     fn choose(&mut self, frame: &mut Frame, guild: &Guild, actions: &mut Vec<Action>) {
         const ROW: f32 = 32.0;
         let (sw, sh) = (frame.w.ceil(), frame.h.ceil());
-        let w = (sw - 24.0).min(660.0);
+        let w = (sw - 24.0).min(472.0);
         let tall = (sh - 24.0).min(540.0);
         let columns = if w - 24.0 < 364.0 { 1 } else { 2 };
         let cell = ((w - 24.0 - (columns as f32 - 1.0) * 16.0) / columns as f32).floor();
