@@ -2,30 +2,43 @@
 //! takes the one of the eight around it whose shifted middle is nearest, so
 //! their borders are ragged instead of square.
 
+/// The first of the eight cells of four blocks around a block.
+pub fn cell(block: [i32; 3]) -> [i32; 3] {
+    block.map(|at| at.wrapping_sub(2) >> 2)
+}
+
+fn corner(cell: [i32; 3], i: usize) -> [i32; 3] {
+    let up = [i >> 2 & 1, i >> 1 & 1, i & 1];
+    std::array::from_fn(|axis| cell[axis].wrapping_add(up[axis] as i32))
+}
+
+/// The one biome that every block of `cell` has, if the eight around agree.
+pub fn lone(cell: [i32; 3], stored: impl Fn([i32; 3]) -> u32) -> Option<u32> {
+    let first = stored(cell);
+    (1..8)
+        .all(|i| stored(corner(cell, i)) == first)
+        .then_some(first)
+}
+
 /// The biome at `block`, where `stored` gives the one kept for a cell of four
 /// blocks and `seed` is the one the server tells of its world.
 pub fn biome(seed: i64, block: [i32; 3], stored: impl Fn([i32; 3]) -> u32) -> u32 {
-    let low = block.map(|at| at.wrapping_sub(2));
-    let cell = low.map(|at| at >> 2);
-    let within = low.map(|at| f64::from(at & 3) / 4.0);
-    let corner = |i: usize| {
-        let up = [i >> 2 & 1, i >> 1 & 1, i & 1];
-        std::array::from_fn(|axis| cell[axis].wrapping_add(up[axis] as i32))
-    };
-    let around: [u32; 8] = std::array::from_fn(|i| stored(corner(i)));
-    if around.iter().all(|&biome| biome == around[0]) {
-        return around[0];
+    let cell = cell(block);
+    if let Some(biome) = lone(cell, &stored) {
+        return biome;
     }
-    let (mut nearest, mut least) = (0, f64::INFINITY);
+    let within = block.map(|at| f64::from(at.wrapping_sub(2) & 3) / 4.0);
+    let (mut nearest, mut least) = (cell, f64::INFINITY);
     for i in 0..8 {
-        let at = corner(i);
-        let off = std::array::from_fn(|axis| within[axis] - f64::from(at[axis] - cell[axis]));
+        let at = corner(cell, i);
+        let off =
+            std::array::from_fn(|axis| within[axis] - f64::from(at[axis].wrapping_sub(cell[axis])));
         let far = shifted_distance(seed, at, off);
         if far < least {
-            (nearest, least) = (i, far);
+            (nearest, least) = (at, far);
         }
     }
-    around[nearest]
+    stored(nearest)
 }
 
 /// `getFiddledDistance`.
