@@ -1340,6 +1340,8 @@ impl ParticleStore {
             Tint::HueWave(wave) => wave.rgb(pos.x, pos.z),
             Tint::Ripple(ripple) => ripple.rgb([pos.x, pos.y, pos.z]),
             Tint::Noise(noise) => noise.rgb([pos.x, pos.y, pos.z]),
+            Tint::Cycle(cycle) => cycle.rgb([pos.x, pos.y, pos.z]),
+            Tint::Stages(stages) => stages.rgb(blocks.block_state_data(state)),
             tint => self.blend_tint(tint, state, pos, chunks, biome_climate, blocks),
         }
     }
@@ -1664,7 +1666,9 @@ impl ParticleStore {
                 | Tint::Stem
                 | Tint::HueWave(_)
                 | Tint::Ripple(_)
-                | Tint::Noise(_) => [1.0; 3],
+                | Tint::Noise(_)
+                | Tint::Cycle(_)
+                | Tint::Stages(_) => [1.0; 3],
             }
         })
     }

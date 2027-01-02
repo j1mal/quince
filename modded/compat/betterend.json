@@ -1,4 +1,10 @@
 {
+  "tints": [
+    {"color": {"cycle": {"colours": ["#f74da1", "#78b8ff", "#78ffa8", "#f33aff"], "every": 10}}, "blocks": ["aurora_crystal", "respawn_obelisk", "andesite_lantern", "azure_jadestone_lantern", "blackstone_lantern", "diorite_lantern", "end_stone_lantern", "flavolite_lantern", "granite_lantern", "purpur_lantern", "quartz_lantern", "sandy_jadestone_lantern", "sulphuric_rock_lantern", "umbralith_lantern", "violecite_lantern", "virid_jadestone_lantern"]},
+    {"color": {"cycle": {"colours": ["#fa6fde", "#a759ff", "#78cfef", "#ff57b6"], "every": 10, "scattered": true, "saturation": 50}}, "blocks": ["tenanea_flowers"]},
+    {"color": {"stages": {"from": "#ed5014", "to": "#ed9e14", "last": 7}}, "blocks": ["helix_tree_leaves"]},
+    {"color": {"stages": {"from": "#d98eff", "to": "#a400ff", "last": 7}}, "blocks": ["jellyshroom_cap_purple"]}
+  ],
   "skies": {
     "minecraft:the_end": {
       "hides": ["end"],

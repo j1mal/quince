@@ -44,6 +44,8 @@ pub enum Tint {
     OfBiome(super::biome_colours::BiomeColour),
     Ripple(super::place_colours::Ripple),
     Noise(super::place_colours::NoiseColour),
+    Cycle(super::place_colours::Cycle),
+    Stages(super::place_colours::Stages),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -727,6 +729,8 @@ fn display_tint(data: &super::BlockStateData, tint: Tint, default_grass: u32) ->
         (_, Tint::Foliage | Tint::HueWave(_)) => 0xFF48_B518,
         (_, Tint::Ripple(ripple)) => opaque_rgb(ripple.anywhere()),
         (_, Tint::Noise(noise)) => opaque_rgb(noise.anywhere()),
+        (_, Tint::Cycle(cycle)) => opaque_rgb(cycle.anywhere()),
+        (_, Tint::Stages(stages)) => opaque_rgb(stages.anywhere()),
         (_, Tint::BiomeMix(mix)) => 0xFF00_0000 | mix.anywhere(),
         (_, Tint::OfBiome(own)) => 0xFF00_0000 | own.anywhere(),
         (_, Tint::DryFoliage) => 0xFF5C_3C32,
