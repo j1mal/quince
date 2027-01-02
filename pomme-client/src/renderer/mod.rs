@@ -3353,13 +3353,17 @@ impl Renderer {
                     // Clouds draw after opaque world geometry (so terrain
                     // occludes them) and before weather, depth-tested against
                     // the scene.
-                    if !*eyes_in_water && sky.fluid_fog.is_none() {
+                    let hidden =
+                        *eyes_in_water && !crate::pack_features::Feature::NearClouds.is_on();
+                    if !hidden && sky.fluid_fog.is_none() {
                         self.cloud_pipeline.update_and_draw(
                             &mut pass,
                             frame,
                             &self.camera,
                             sky,
                             *cloud_mode,
+                            *render_distance,
+                            *eyes_in_water,
                         );
                     }
 

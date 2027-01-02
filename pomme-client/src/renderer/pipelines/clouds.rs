@@ -1,3 +1,4 @@
+use crate::pack_features::Feature;
 use crate::renderer::camera::{Camera, CameraUniform, CloudMode, MIN_FAR};
 use crate::renderer::pipelines::sky::SkyState;
 use crate::renderer::rhi::{self, VertexFormat};
@@ -32,6 +33,45 @@ const MAX_FACES: usize = {
     (span * span / 2) * 4 + 54
 };
 
+/// Where clouds fade out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fade {
+    start: f32,
+    end: f32,
+    /// How much of the fog's colour is mixed in.
+    fog: f32,
+    /// Eases between the two, measured along the ground.
+    eased: bool,
+}
+
+impl Fade {
+    const GAME: Self = Self {
+        start: 0.0,
+        end: CLOUD_FADE_END,
+        fog: 0.0,
+        eased: false,
+    };
+
+    /// Embeddium's: by the render distance in chunks, or through the water the
+    /// eyes are in, as far as they see in it (0 to 1).
+    fn near(render_distance: u32, water: Option<f32>) -> Self {
+        let (start, end) = match water {
+            Some(sight) => (-8.0, 96.0 * sight.max(0.25)),
+            None => {
+                let end = (render_distance * 2 + 9).max(32) as f32 * 8.0;
+                (end - 16.0, end)
+            }
+        };
+        Self {
+            start,
+            // Past the cells drawn they would end at a hard edge.
+            end: (start + (end - start) * 4.0).min(CLOUD_FADE_END),
+            fog: 0.3,
+            eased: true,
+        }
+    }
+}
+
 /// Face direction, matching vanilla `Direction.get3DDataValue()` and the corner
 /// table in `clouds.vert`.
 const DIR_DOWN: u8 = 0;
@@ -58,13 +98,15 @@ struct CloudFace {
 }
 
 /// Push constants shared by both stages: cloud tint (rgba) and the camera-
-/// relative grid offset (xyz) plus the fog-fade end (w). Layout must match
+/// relative grid offset (xyz), then the fade's start and end, the fog's share
+/// and whether it eases. Layout must match
 /// `clouds.vert`/`clouds.frag`.
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 struct CloudPush {
     tint: [f32; 4],
     offset: [f32; 4],
+    fade: [f32; 4],
 }
 
 /// Where the camera sits relative to the cloud slab, used to cull the unseen
@@ -180,6 +222,7 @@ impl CloudPipeline {
         self.camera_buffers[frame].write(bytes);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_and_draw(
         &mut self,
         pass: &mut rhi::backend::RenderPassEncoder,
@@ -187,6 +230,8 @@ impl CloudPipeline {
         camera: &Camera,
         sky: &SkyState,
         mode: CloudMode,
+        render_distance: u32,
+        eyes_in_water: bool,
     ) {
         if mode == CloudMode::Off {
             return;
@@ -255,12 +300,22 @@ impl CloudPipeline {
         }
 
         let tint = sky.attributes.cloud_color.to_array();
-        // offset.w carries the fog-fade end (blocks): the fragment shader fades
-        // cloud alpha to zero by this distance so the field melts into the sky
-        // instead of ending at a hard circle.
+        // The fragment shader fades cloud alpha to zero by the fade's end, so
+        // the field melts into the sky instead of ending at a hard circle.
+        let fade = if Feature::NearClouds.is_on() {
+            Fade::near(render_distance, eyes_in_water.then_some(sky.brighten))
+        } else {
+            Fade::GAME
+        };
         let push = CloudPush {
             tint,
-            offset: [-x_in_cell, relative_bottom_y, -z_in_cell, CLOUD_FADE_END],
+            offset: [-x_in_cell, relative_bottom_y, -z_in_cell, 0.0],
+            fade: [
+                fade.start,
+                fade.end,
+                fade.fog,
+                f32::from(u8::from(fade.eased)),
+            ],
         };
 
         let pipeline = if mode == CloudMode::Fancy {
@@ -494,6 +549,19 @@ fn create_pipeline(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_packs_clouds_end_with_the_render_distance() {
+        let ends = |distance| {
+            let fade = Fade::near(distance, None);
+            (fade.start, fade.end)
+        };
+        assert_eq!(ends(8), (240.0, 304.0));
+        assert_eq!(ends(16), (312.0, 376.0));
+        assert!(ends(64).1 <= CLOUD_FADE_END);
+        assert_eq!(Fade::near(8, Some(1.0)).end, 408.0);
+        assert_eq!(Fade::near(8, Some(0.0)).end, 120.0);
+    }
 
     #[test]
     fn interior_fancy_cell_keeps_exterior_faces_and_adds_reversed_inside_faces() {

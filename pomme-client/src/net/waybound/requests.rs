@@ -143,6 +143,8 @@ pub struct Station {
     pub session: Uuid,
     /// The visit this one carries on.
     pub refresh_of: Option<Uuid>,
+    /// Where it is, packed.
+    pub position: i64,
     pub board: bool,
     pub community: bool,
     pub guild: bool,
@@ -167,6 +169,7 @@ impl Station {
         Some(Self {
             session: id("session").unwrap_or_default(),
             refresh_of: id("refresh_of"),
+            position: (from.get("position").and_then(Value::as_i64)).unwrap_or(0),
             board: flag(from, "board"),
             community: flag(from, "community"),
             guild: flag(from, "hall"),
@@ -286,16 +289,16 @@ impl Notices {
     }
 }
 
-fn text(from: &Value, name: &str) -> Option<String> {
+pub(super) fn text(from: &Value, name: &str) -> Option<String> {
     Some(from.get(name)?.as_str()?.to_owned())
 }
 
-fn flag(from: &Value, name: &str) -> bool {
+pub(super) fn flag(from: &Value, name: &str) -> bool {
     from.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// Java's `int`, and never below nothing.
-fn whole(from: &Value, name: &str) -> i64 {
+pub(super) fn whole(from: &Value, name: &str) -> i64 {
     let number = from.get(name).and_then(Value::as_i64).unwrap_or(0);
     number.clamp(0, i64::from(i32::MAX))
 }

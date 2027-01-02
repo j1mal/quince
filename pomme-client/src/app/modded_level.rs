@@ -2,6 +2,7 @@
 //! packet for: what its blocks do to the player's touch, the sounds its
 //! particles make, and what its biomes sound like.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use glam::{DVec3, Vec3};
@@ -9,14 +10,17 @@ use glam::{DVec3, Vec3};
 use crate::app::phases::in_game::GameState;
 use crate::audio::biome::{BiomeAudio, BiomeSounds, Surroundings};
 use crate::audio::jukebox::Jukeboxes;
+use crate::audio::music_choice::{self, Scene};
 use crate::audio::{AudioEngine, SoundRef};
 use crate::entity::components::Position;
 use crate::net::registry_holder::RegistryHolder;
 use crate::particle::ServerParticleKind;
 use crate::position::BlockPos;
 use crate::ui::text::TextSpan;
+use crate::world::block::FluidKind;
 use crate::world::block::idle::Entities;
 use crate::world::block::particles::{LevelParticle, on_touch};
+use crate::world::chunk::HeightmapKind;
 use crate::world::level::LevelContext;
 use crate::world::shown_items::Around;
 
@@ -28,12 +32,32 @@ pub struct ModdedLevel {
     biome_sounds: Vec<Option<BiomeSounds>>,
     read_from: Option<Arc<RegistryHolder>>,
     dimension: String,
+    /// The biomes of each tag.
+    pub biome_tags: HashMap<String, Vec<u32>>,
+    /// The dimension type's `has_skylight`.
+    pub has_sky: bool,
     idle: Entities,
     pub totems: super::mob_signals::Totems,
     pub dive: super::own_sounds::Dive,
     pub wet: super::splashes::Wet,
     /// The blocks the player is already inside of.
     touching: Vec<BlockPos>,
+}
+
+/// How far one sees in the water here, of the usual distance: shorter in
+/// swamps, which 1.20.1 has a tag for.
+pub fn water_sight(game: &GameState) -> f32 {
+    let feet = game.player.position.floor().as_ivec3();
+    let biome = game.chunk_store.biome_id(feet.x, feet.y, feet.z);
+    let tag = game
+        .modded_level
+        .biome_tags
+        .get("minecraft:has_closer_water_fog");
+    if tag.is_some_and(|biomes| biomes.contains(&biome)) {
+        0.85
+    } else {
+        1.0
+    }
 }
 
 pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
@@ -169,12 +193,32 @@ fn tick_biome(audio: &mut AudioEngine, game: &mut GameState) {
     let Some(Some(sounds)) = level.biome_sounds.get(biome as usize) else {
         return;
     };
-    // `BiomeTags.PLAYS_UNDERWATER_MUSIC` is the oceans and rivers.
-    // TODO: read the tag, which the client doesn't keep for biomes.
-    let wet = registry
-        .and_then(|registry| registry.map.get_index(biome as usize))
-        .is_some_and(|(name, _)| name.path().contains("ocean") || name.path().contains("river"));
+    let tags = &level.biome_tags;
+    let tagged = |tag: &str| tags.get(tag).is_some_and(|biomes| biomes.contains(&biome));
+    let wet = tagged("minecraft:plays_underwater_music");
     let chunks = &game.chunk_store;
+    let blocks = &game.block_registry;
+    let closes = |[x, y, z]: [i32; 3]| {
+        let state = chunks.get_block_state(x, y, z);
+        let block = blocks.block_state_data(state);
+        !state.is_air()
+            && block.fluid().kind == FluidKind::Empty
+            && (block.has_collision() || block.light_props().dampening >= 15)
+    };
+    let scene = music_choice::is_on().then(|| Scene {
+        biome_name: registry
+            .and_then(|registry| registry.map.get_index(biome as usize))
+            .map_or("", |(name, _)| name.path()),
+        biome_tag: &tagged,
+        closes: &closes,
+        feet: [x, y, z],
+        surface: chunks.heightmap_y(HeightmapKind::WorldSurface, x, z),
+        has_sky: level.has_sky,
+        fixed_time: game.environment.fixed_time.is_some(),
+        day_time: game.sky_state.world_day_time,
+        spectator: crate::player::is_spectator(game.player.game_mode),
+        record: level.jukeboxes.any_plays(),
+    });
     let surroundings = Surroundings {
         biome,
         sounds: Some(sounds),
@@ -188,6 +232,7 @@ fn tick_biome(audio: &mut AudioEngine, game: &mut GameState) {
                 chunks.get_block_light(x, y, z),
             )
         },
+        scene: scene.as_ref(),
     };
     level.biome_audio.tick(audio, &surroundings);
 }

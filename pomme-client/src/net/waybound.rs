@@ -13,9 +13,11 @@ use uuid::Uuid;
 
 use super::NetworkEvent;
 
+pub mod guild;
 pub mod party;
 pub mod requests;
 
+use guild::Guild;
 use party::Parties;
 use requests::{Notices, Requests, Station};
 
@@ -59,6 +61,8 @@ pub enum Message {
         points: i64,
     },
     Party(party::Said),
+    /// Everything about the player's rank in the guild.
+    Guild(Value),
 }
 
 /// What a message asks for besides being kept.
@@ -72,6 +76,8 @@ pub enum Heard {
     Sound(&'static str),
     /// An invitation to a party, from this player.
     Invited(String),
+    /// A new rank in the guild.
+    Promoted,
 }
 
 /// The journal, put together from the server's frames.
@@ -86,6 +92,7 @@ pub struct Journal {
     pub requests: Requests,
     pub notices: Notices,
     pub parties: Parties,
+    pub guild: Guild,
     parts: Option<Parts>,
     update: Option<Update>,
 }
@@ -166,6 +173,12 @@ impl Journal {
             Message::Party(said) => {
                 if let Some(from) = self.parties.hear(said) {
                     return Heard::Invited(from);
+                }
+            }
+            Message::Guild(view) => {
+                let before = std::mem::replace(&mut self.guild, Guild::read(&view));
+                if before.rank.is_some() && self.guild.rank > before.rank {
+                    return Heard::Promoted;
                 }
             }
         }
@@ -286,6 +299,7 @@ pub(super) fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
         "waybound:station_view" => station(&mut body),
         "waybound:request_view" => json(&mut body).map(Message::Requests),
         "waybound:request_done" => delivered(&mut body),
+        "waybound:guild_view" => json(&mut body).map(Message::Guild),
         "waybound:party_view" => party_view(&mut body),
         _ => return None,
     };
@@ -321,10 +335,12 @@ fn claimed(cur: &mut Cursor<&[u8]>) -> Option<Message> {
 /// `StationView`: where it is, its table, its revision, whether it is being
 /// edited, then what it has.
 fn station(cur: &mut Cursor<&[u8]>) -> Option<Message> {
-    bytes(cur, 8)?;
+    let position = i64::from_be_bytes(bytes(cur, 8)?.try_into().ok()?);
     uuid(cur)?;
     bytes(cur, 8 + 1)?;
-    json(cur).map(Message::Station)
+    let mut view = json(cur)?;
+    (view.as_object_mut()?).insert("position".to_owned(), position.into());
+    Some(Message::Station(view))
 }
 
 fn delivered(cur: &mut Cursor<&[u8]>) -> Option<Message> {

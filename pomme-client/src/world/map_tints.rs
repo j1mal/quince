@@ -197,7 +197,7 @@ fn color_of(
     let of_biome = |color: &dyn Fn(&BiomeClimate) -> [f32; 3]| climate.map_or([0.0; 3], color);
     match tint {
         Tint::Grass | Tint::DoubleGrass => of_biome(&|at| grass_color(at, grass, AT, AT)),
-        Tint::Foliage => of_biome(&|at| foliage_color(at, foliage)),
+        Tint::Foliage => of_biome(&|at| foliage_color(at, foliage, AT, AT)),
         Tint::DryFoliage => of_biome(&|at| dry_foliage_color(at, dry)),
         Tint::Water => of_biome(&|at| at.water_color),
         Tint::OfBiome(own) => own.rgb(biome),
@@ -205,11 +205,13 @@ fn color_of(
             mix.rgb(if mix.grass {
                 grass_color(at, grass, AT, AT)
             } else {
-                foliage_color(at, foliage)
+                foliage_color(at, foliage, AT, AT)
             })
         }),
         Tint::Constant(color) => int_to_rgb(color as i32),
         Tint::HueWave(wave) => wave.rgb(AT, AT),
+        Tint::Ripple(ripple) => ripple.rgb([AT; 3]),
+        Tint::Noise(noise) => noise.rgb([AT; 3]),
         Tint::None | Tint::Redstone | Tint::Stem => [1.0; 3],
     }
 }

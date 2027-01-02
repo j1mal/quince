@@ -24,7 +24,7 @@ const PAUSE: Duration = Duration::from_millis(300);
 /// The mod picks a red that stands out on the panel; this one is a guess.
 const COMPLAINT: [f32; 4] = [1.0, 0.7, 0.7, 1.0];
 /// `GuildScreen.BADGES`, by rank.
-const BADGES: [&str; 7] = [
+pub(super) const BADGES: [&str; 7] = [
     "waybound:quest_board",
     "minecraft:copper_ingot",
     "minecraft:iron_ingot",
@@ -66,6 +66,8 @@ pub struct Party {
     /// The ids of the players on the server.
     online: HashSet<String>,
     leaving: bool,
+    /// The guild's window was asked for.
+    pub to_guild: bool,
 }
 
 /// The window's place, and the rows that fit.
@@ -126,6 +128,7 @@ impl Party {
             rest: None,
             online: HashSet::new(),
             leaving: false,
+            to_guild: false,
         }
     }
 
@@ -237,10 +240,9 @@ impl Party {
         let mut room = layout.w - 54.0;
         if self.mode == Mode::Roster {
             room = layout.w - 155.0;
-            // Its screen isn't made yet.
             let (label, look) = (t("guild.short", &[]), "minecraft:emerald");
             let at = (layout.right(), top + 8.0);
-            link(frame, at, 96.0, &label, Face::CenteredItem(look), false);
+            self.to_guild |= link(frame, at, 96.0, &label, Face::CenteredItem(look), true).1;
         }
         let (heading, under) = match (self.mode, group) {
             (Mode::Transfer, _) => (

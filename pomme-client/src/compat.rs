@@ -46,6 +46,10 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../modded/compat/amendments.json"),
     ),
     (
+        "biomemusic",
+        include_str!("../../modded/compat/biomemusic.json"),
+    ),
+    (
         "biomesoplenty",
         include_str!("../../modded/compat/biomesoplenty.json"),
     ),

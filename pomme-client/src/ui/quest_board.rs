@@ -49,6 +49,8 @@ pub struct Board {
     new: Vec<String>,
     help: Option<String>,
     pub leaving: bool,
+    /// The guild's window was asked for.
+    pub to_guild: bool,
 }
 
 /// One line of the list.
@@ -160,7 +162,12 @@ impl Board {
             new: Vec::new(),
             help: None,
             leaving: false,
+            to_guild: false,
         }
+    }
+
+    pub fn position(&self) -> i64 {
+        self.station.position
     }
 
     pub fn session(&self) -> Uuid {
@@ -356,8 +363,11 @@ impl Board {
             // Words only where all of them fit.
             let fits = width(frame, &label) + 33.0 <= most;
             let most = if fits { most } else { 22.0 };
-            // Their screens aren't made yet.
-            right = link(frame, (right, y), most, &label, picture, false).0;
+            // The other screens aren't made yet.
+            let guild = matches!(picture, Face::CenteredItem(_));
+            let (next, clicked) = link(frame, (right, y), most, &label, picture, guild);
+            self.to_guild |= clicked;
+            right = next;
         }
         let (x, y) = (layout.start(), y + 6.0);
         let long = long.min(right - x - slots_w - 14.0);

@@ -9,10 +9,11 @@ layout(set = 0, binding = 0) uniform CameraUniform {
 // tint: per-frame cloud colour (rgb) and alpha (a).
 // offset.xyz: camera-relative translation of the cloud grid (the sub-cell scroll
 // plus the cloud-layer height), so the cached mesh only needs rebuilding when the
-// camera crosses a whole cloud cell. offset.w: fog-fade end distance (blocks).
+// camera crosses a whole cloud cell. fade: see clouds.frag.
 layout(push_constant) uniform Push {
     vec4 tint;
     vec4 offset;
+    vec4 fade;
 } pc;
 
 // Per-instance cloud face. in_cell = relative cell offset (rcx, rcz);
@@ -23,6 +24,7 @@ layout(location = 1) in uvec2 in_dir_flags;
 
 layout(location = 0) out vec4 v_color;
 layout(location = 1) out float v_dist;
+layout(location = 2) flat out vec3 v_fog;
 
 // One cloud cell is 12 blocks wide and 4 blocks thick (vanilla CellSize).
 const vec3 CELL = vec3(12.0, 4.0, 12.0);
@@ -67,6 +69,8 @@ void main() {
 
     float shade = use_top ? SHADES[1] : SHADES[dir];
     v_color = vec4(vec3(shade), 1.0);
-    // Spherical distance from the camera (pos is camera-relative), for the fade.
-    v_dist = length(pos);
+    // Spherical distance from the camera (pos is camera-relative), for the fade;
+    // along the ground for an easing one.
+    v_dist = pc.fade.w > 0.5 ? length(pos.xz) : length(pos);
+    v_fog = fog_color.rgb;
 }

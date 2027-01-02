@@ -1,4 +1,5 @@
 {
+  "tints": [{ "color": "grass", "blocks": ["turquoise_grass_block", "turquoise_grass", "tall_turquoise_grass", "brittlebush", "potted_brittlebush", "chillweed", "potted_chillweed", "lunar_grass_block", "lunar_grass", "tall_lunar_grass", "muckweed", "potted_muckweed", "lucentroot", "potted_lucentroot"] }],
   "inventory_buttons": [
     {
       "at": { "inventory": [152, 166, 22, 22], "blue_skies:arc_inventory": [152, 166, 22, 22] },
