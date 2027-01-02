@@ -791,6 +791,7 @@ impl GameState {
             "Dimension: height={height}, min_y={min_y}, skylight={has_skylight}, cardinal_light={cardinal_light:?}"
         );
         self.cardinal_light = cardinal_light;
+        self.modded_level.has_sky = has_skylight;
         self.player.fast_lava =
             cardinal_light == crate::world::block::model::CardinalLightType::Nether;
         self.ambient_light = ambient_light;
@@ -3169,6 +3170,7 @@ impl AppCore {
                     crate::ui::orders::set_tags(&tags);
                     game.recipe_book.set_item_tags(tags);
                 }
+                NetworkEvent::BiomeTags(tags) => game.modded_level.biome_tags = tags,
                 NetworkEvent::PlaceablePaintings(paintings) => {
                     game.placeable_paintings = paintings;
                 }

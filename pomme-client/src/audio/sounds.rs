@@ -114,6 +114,11 @@ impl SoundsIndex {
         self.choose_inner(normalize_event_name(event), &mut random, &mut Vec::new())
     }
 
+    /// Whether anything can play for `event`.
+    pub fn has_sound(&self, event: &str) -> bool {
+        self.choose(event, Some(0)).is_some()
+    }
+
     /// A one-event index, so a test can dispatch a sound without a resource
     /// pack on disk.
     #[cfg(test)]

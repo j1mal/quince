@@ -7,6 +7,7 @@
 use glam::{DVec3, dvec3};
 use simdnbt::owned::NbtCompound;
 
+use super::music_choice::{Manager, MusicChooser, Scene};
 use super::{Attenuation, AudioEngine, CATEGORY_AMBIENT, PlayingSound, SoundRef};
 use crate::entity::components::Position;
 
@@ -14,7 +15,7 @@ use crate::entity::components::Position;
 const CROSS_FADE_TICKS: i32 = 40;
 /// `SKY_MOOD_RECOVERY_RATE`.
 const SKY_MOOD_RECOVERY: f32 = 0.001;
-const UNDER_WATER: &str = "music.under_water";
+pub(super) const UNDER_WATER: &str = "music.under_water";
 /// Bounds what a server can make the mood search and the delays do.
 const MAX_EXTENT: i32 = 64;
 
@@ -40,14 +41,14 @@ pub struct BiomeSounds {
 /// Vanilla `Music`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Music {
-    event: String,
-    min_delay: i32,
-    max_delay: i32,
+    pub(super) event: String,
+    pub(super) min_delay: i32,
+    pub(super) max_delay: i32,
     replace_current: bool,
 }
 
 impl Music {
-    fn new(event: &str, min_delay: i32, max_delay: i32, replace_current: bool) -> Self {
+    pub(super) fn new(event: &str, min_delay: i32, max_delay: i32, replace_current: bool) -> Self {
         Self {
             event: event.to_owned(),
             min_delay,
@@ -57,8 +58,16 @@ impl Music {
     }
 
     /// `Musics.createGameMusic`.
-    fn game(event: &str) -> Self {
+    pub(super) fn game(event: &str) -> Self {
         Self::new(event, 12000, 24000, false)
+    }
+
+    /// With its delays multiplied.
+    pub(super) fn sooner(mut self, by: f64) -> Self {
+        for delay in [&mut self.min_delay, &mut self.max_delay] {
+            *delay = (f64::from(*delay) * by) as i32;
+        }
+        self
     }
 }
 
@@ -117,6 +126,8 @@ pub struct Surroundings<'a> {
     pub creative: bool,
     /// The sky and block light at a position.
     pub light: &'a dyn Fn([i32; 3]) -> (u8, u8),
+    /// What a pack that chooses its music goes by.
+    pub scene: Option<&'a Scene<'a>>,
 }
 
 struct Loop {
@@ -134,6 +145,7 @@ pub struct BiomeAudio {
     moodiness: f32,
     current_music: Option<String>,
     next_song_delay: i32,
+    chooser: MusicChooser,
 }
 
 impl Default for BiomeAudio {
@@ -144,6 +156,7 @@ impl Default for BiomeAudio {
             moodiness: 0.0,
             current_music: None,
             next_song_delay: 100,
+            chooser: MusicChooser::default(),
         }
     }
 }
@@ -190,7 +203,20 @@ impl BiomeAudio {
             );
         }
         let music = situational_music(at, sounds, self.current_music.as_deref());
-        self.tick_music(audio, &music);
+        let Some(scene) = at.scene else {
+            self.tick_music(audio, &music, false);
+            return;
+        };
+        let mut manager = Manager {
+            current: &mut self.current_music,
+            delay: &mut self.next_song_delay,
+        };
+        self.chooser.fade(audio, &mut manager, scene.record);
+        let own = sounds.music.as_ref();
+        let chosen = self.chooser.choose(audio, at, scene, own, &mut manager);
+        if self.tick_music(audio, &chosen.unwrap_or(music), scene.record) {
+            self.chooser.started(audio);
+        }
     }
 
     fn tick_loops(&mut self, audio: &AudioEngine, at: &Surroundings, event: Option<&str>) {
@@ -258,8 +284,9 @@ impl BiomeAudio {
         Some(at.eyes + towards / distance.max(1.0e-6) * (distance + mood.offset))
     }
 
-    /// `MusicManager.tick`.
-    fn tick_music(&mut self, audio: &mut AudioEngine, music: &Music) {
+    /// `MusicManager.tick`, and whether it started a song; a `muted` one is
+    /// over at once.
+    fn tick_music(&mut self, audio: &mut AudioEngine, music: &Music, muted: bool) -> bool {
         if let Some(current) = &self.current_music {
             if music.event != *current && music.replace_current {
                 audio.stop_music();
@@ -273,13 +300,15 @@ impl BiomeAudio {
         }
         self.next_song_delay = self.next_song_delay.min(music.max_delay);
         if self.current_music.is_none() {
-            self.next_song_delay -= 1;
+            self.next_song_delay = self.next_song_delay.saturating_sub(1);
             if self.next_song_delay <= 0 {
-                audio.play_music(&music.event);
+                let plays = !muted && audio.play_music(&music.event);
                 self.current_music = Some(music.event.clone());
                 self.next_song_delay = i32::MAX;
+                return plays;
             }
         }
+        false
     }
 }
 
@@ -345,6 +374,7 @@ mod tests {
             under_water: false,
             creative: true,
             light,
+            scene: None,
         }
     }
 
@@ -422,7 +452,7 @@ mod tests {
         let mut manager = BiomeAudio::default();
         let plays = |manager: &mut BiomeAudio, audio: &mut AudioEngine, limit| {
             (1..=limit).find(|_| {
-                manager.tick_music(audio, &music);
+                manager.tick_music(audio, &music, false);
                 commands
                     .try_iter()
                     .any(|c| matches!(c, AudioCommand::Play(_)))

@@ -1,0 +1,124 @@
+{
+  "music_choice": {
+    "delay": 0.35,
+    "named": {
+      "deep_dark": [
+        "music.overworld.deep_dark"
+      ],
+      "cave": [
+        "music.overworld.dripstone_caves",
+        "music.overworld.lush_caves"
+      ],
+      "desert": [
+        "music.overworld.desert"
+      ],
+      "mesa": [
+        "music.overworld.badlands"
+      ],
+      "savanna_plateau": [
+        "music.overworld.badlands"
+      ],
+      "windswept_savanna": [
+        "music.overworld.badlands"
+      ],
+      "swamp": [
+        "music.overworld.swamp"
+      ],
+      "birch": [
+        "music.overworld.flower_forest"
+      ],
+      "flower": [
+        "music.overworld.meadow",
+        "music.overworld.cherry_grove"
+      ],
+      "cherry": [
+        "music.overworld.meadow",
+        "music.overworld.flower_forest"
+      ],
+      "meadow": [
+        "music.overworld.flower_forest",
+        "music.overworld.cherry_grove"
+      ],
+      "old_growth": [
+        "music.overworld.old_growth_taiga"
+      ],
+      "taiga": [
+        "music.overworld.old_growth_taiga"
+      ],
+      "sunflower": [
+        "music.overworld.meadow",
+        "music.overworld.flower_forest"
+      ],
+      "snowy": [
+        "music.overworld.snowy_slopes",
+        "music.overworld.grove",
+        "music.overworld.frozen_peaks"
+      ],
+      "frozen": [
+        "music.overworld.frozen_peaks",
+        "music.overworld.snowy_slopes"
+      ],
+      "ice_spikes": [
+        "music.overworld.frozen_peaks",
+        "music.overworld.snowy_slopes"
+      ],
+      "stony": [
+        "music.overworld.stony_peaks"
+      ],
+      "windswept": [
+        "music.overworld.jagged_peaks",
+        "music.overworld.stony_peaks"
+      ]
+    },
+    "tagged": {
+      "minecraft:has_structure/ancient_city": [
+        "music.overworld.deep_dark"
+      ],
+      "minecraft:is_badlands": [
+        "music.overworld.badlands"
+      ],
+      "minecraft:is_savanna": [
+        "music.overworld.desert"
+      ],
+      "minecraft:has_structure/swamp_hut": [
+        "music.overworld.swamp"
+      ],
+      "minecraft:is_jungle": [
+        "music.overworld.jungle",
+        "music.overworld.bamboo_jungle",
+        "music.overworld.sparse_jungle"
+      ],
+      "minecraft:is_forest": [
+        "music.overworld.grove",
+        "music.overworld.forest"
+      ],
+      "minecraft:is_taiga": [
+        "music.overworld.old_growth_taiga"
+      ],
+      "minecraft:has_structure/village_plains": [
+        "music.overworld.meadow"
+      ],
+      "minecraft:has_structure/village_snowy": [
+        "music.overworld.snowy_slopes",
+        "music.overworld.grove",
+        "music.overworld.frozen_peaks"
+      ],
+      "minecraft:has_structure/igloo": [
+        "music.overworld.snowy_slopes",
+        "music.overworld.grove",
+        "music.overworld.frozen_peaks"
+      ],
+      "minecraft:is_hill": [
+        "music.overworld.jagged_peaks",
+        "music.overworld.stony_peaks"
+      ],
+      "minecraft:is_mountain": [
+        "music.overworld.jagged_peaks",
+        "music.overworld.meadow",
+        "music.overworld.frozen_peaks",
+        "music.overworld.snowy_slopes",
+        "music.overworld.stony_peaks"
+      ]
+    }
+  }
+}
