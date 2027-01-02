@@ -1,4 +1,14 @@
 {
+  "rare_sounds": {
+    "nether_portal": [{"sound": "minecraft:block.portal.ambient", "chance": 100, "volume": [0.5, 0], "pitch": [0.8, 0.4]}],
+    "bubble_column": [{"sound": "minecraft:block.bubble_column.upwards_ambient", "chance": 200, "volume": [0.2, 0.2], "pitch": [0.9, 0.15], "when": {"drag": "false"}},
+      {"sound": "minecraft:block.bubble_column.whirlpool_ambient", "chance": 200, "volume": [0.2, 0.2], "pitch": [0.9, 0.15], "when": {"drag": "true"}}],
+    "respawn_anchor": [{"sound": "minecraft:block.respawn_anchor.ambient", "chance": 100, "volume": [1, 0], "pitch": [1, 0], "unless": {"charges": "0"}}],
+    "lava": [{"sound": "minecraft:block.lava.pop", "chance": 100, "volume": [0.2, 0.2], "pitch": [0.9, 0.15], "open_above": true, "particle": "minecraft:lava"},
+      {"sound": "minecraft:block.lava.ambient", "chance": 200, "volume": [0.2, 0.2], "pitch": [0.9, 0.15], "open_above": true}],
+    "fire": [{"sound": "minecraft:block.fire.ambient", "chance": 24, "volume": [1, 1], "pitch": [0.3, 0.7]}],
+    "soul_fire": [{"sound": "minecraft:block.fire.ambient", "chance": 24, "volume": [1, 1], "pitch": [0.3, 0.7]}]
+  },
   "shown_items": [
     {
       "entities": ["minecraft:campfire"],

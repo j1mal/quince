@@ -44,6 +44,7 @@ pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     super::mob_signals::tick(game, camera_pos);
     super::own_sounds::tick(audio, game);
     super::splashes::tick(game, camera_pos);
+    super::snowflakes::tick(game, camera_pos);
     crate::particle::options::tick(game, camera_pos);
     game.interaction.too_hot = game.dimension == "minecraft:the_nether";
     for event in std::mem::take(&mut game.interaction.world_events) {
