@@ -15,6 +15,9 @@ use crate::ui::mod_screens::{Frame, TITLE};
 
 type Rect = [f32; 4];
 
+/// A pack says how big its pictures are.
+const MOST_TILES: f32 = 32.0;
+
 /// A picture whose edges keep their size: left, right, top and bottom.
 pub struct Look {
     name: &'static str,
@@ -106,7 +109,7 @@ fn sprite(name: &str) -> Option<SpriteId> {
     KNOWN.get(name).copied()
 }
 
-/// `look` over all of `rect`, its edges as they are and the rest stretched.
+/// `look` over all of `rect`, its edges as they are and the rest repeated.
 pub fn frame(frame: &mut Frame, look: &Look, rect: Rect) {
     let Some(sprite) = sprite(look.name) else {
         frame.panel(rect, look.plain, [0.1, 0.1, 0.1, 1.0]);
@@ -118,10 +121,10 @@ pub fn frame(frame: &mut Frame, look: &Look, rect: Rect) {
 fn stretched(frame: &mut Frame, sprite: SpriteId, rect: Rect, edges: [f32; 4], size: [f32; 2]) {
     let [x, y, w, h] = rect;
     let [left, right, top, bottom] = edges;
-    let columns = parts(w, size[0], left, right);
-    let rows = parts(h, size[1], top, bottom);
-    for [row, tall, v0, v1] in rows {
-        for [column, wide, u0, u1] in columns {
+    let columns = tiles(parts(w, size[0], left, right), size[0]);
+    let rows = tiles(parts(h, size[1], top, bottom), size[1]);
+    for &[row, tall, v0, v1] in &rows {
+        for &[column, wide, u0, u1] in &columns {
             if wide > 0.0 && tall > 0.0 {
                 frame.picture(sprite, [x + column, y + row, wide, tall], [u0, v0, u1, v1]);
             }
@@ -140,6 +143,26 @@ fn parts(length: f32, size: f32, start: f32, end: f32) -> [[f32; 4]; 3] {
         [from, length - from - to, start / size, 1.0 - end / size],
         [length - to, to, 1.0 - to / size, 1.0],
     ]
+}
+
+/// Those with the middle one repeated at its own size, the last cut off, as
+/// `DrawableNineSliceTexture.drawTiled` does; stretched if it took too many.
+fn tiles([first, middle, last]: [[f32; 4]; 3], size: f32) -> Vec<[f32; 4]> {
+    let [from, length, start, end] = middle;
+    let own = (end - start) * size;
+    let count = (length / own).ceil();
+    let mut all = vec![first];
+    if own >= 1.0 && count <= MOST_TILES {
+        for tile in 0..count as usize {
+            let done = tile as f32 * own;
+            let long = own.min(length - done);
+            all.push([from + done, long, start, start + long / size]);
+        }
+    } else {
+        all.push(middle);
+    }
+    all.push(last);
+    all
 }
 
 /// A button with the picture `icon`, `size` wide, in its middle; true when
@@ -337,6 +360,21 @@ mod tests {
         assert_eq!(start, [0.0, 16.0, 0.0, 0.25]);
         assert_eq!(middle, [16.0, 166.0, 0.25, 0.75]);
         assert_eq!(end, [182.0, 16.0, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn the_middle_is_repeated() {
+        let all = tiles(parts(88.0, 15.0, 2.0, 1.0), 15.0);
+        // 85 pixels of 12 each: seven whole ones and one pixel.
+        assert_eq!(all.len(), 10);
+        assert_eq!(all[7][..2], [74.0, 12.0]);
+        assert_eq!(all[8][..2], [86.0, 1.0]);
+        assert!((all[8][3] - 3.0 / 15.0).abs() < 1.0e-6);
+        assert_eq!(all[9][..2], [87.0, 1.0]);
+        // None for no room, and one for a middle that is too small.
+        assert_eq!(tiles(parts(20.0, 64.0, 16.0, 16.0), 64.0).len(), 2);
+        assert_eq!(tiles(parts(5000.0, 3.0, 1.0, 1.0), 3.0).len(), 3);
+        assert_eq!(tiles(parts(50.0, 2.0, 1.0, 1.0), 2.0).len(), 3);
     }
 
     #[test]

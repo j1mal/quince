@@ -416,23 +416,30 @@ struct Grid {
 
 impl Grid {
     fn of(table: &RecipeTable, recipe: &Recipe) -> Option<Self> {
-        let pairs = recipe.slots.windows(2);
-        let first = pairs
-            .into_iter()
+        let boxes = || Some(jei::boxes(&table.drawing(recipe)?.images));
+        Self::new(&recipe.slots, boxes)
+    }
+
+    fn new(slots: &[Slot], boxes: impl FnOnce() -> Option<Vec<[f32; 2]>>) -> Option<Self> {
+        let first = slots
+            .windows(2)
             .position(|pair| pair[0].is_with(&pair[1]))?;
-        let heap = &recipe.slots[first];
-        let with = recipe.slots[first..].iter();
+        let heap = &slots[first];
+        let with = slots[first..].iter();
         let count = with.take_while(|slot| heap.is_with(slot)).count();
         // The boxes of the other slots aren't the grid's.
-        let mut boxes = jei::boxes(&table.drawing(recipe)?.images);
+        let mut boxes = boxes()?;
         let own = |slot: &Slot, [x, y]: [f32; 2]| slot.x == x && slot.y == y;
         boxes.retain(|&at| {
-            !recipe
-                .slots
+            !slots
                 .iter()
                 .any(|slot| !heap.is_with(slot) && own(slot, at))
         });
-        let top = boxes.first()?[1];
+        // Items that share one box take turns in it.
+        if boxes.len() < 2 {
+            return None;
+        }
+        let top = boxes[0][1];
         let columns = boxes.iter().filter(|[_, y]| *y == top).count();
         Some(Self {
             first,
@@ -544,6 +551,31 @@ fn ingredient(frame: &mut Frame, (x, y): (f32, f32), option: &Ingredient, note: 
             if hovered {
                 frame.tooltip(&[(name, TITLE)]);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_items_in_one_place_fill_a_grid() {
+        let raw = r#"{"categories":[{"id":"a","title":"A","width":9,"height":9,"catalysts":[],
+            "recipes":[["r",0,[[63,0,"input",0],[0,0,"output",0],[0,0,"output",0],
+                [0,0,"output",0],[0,0,"output",0],[0,0,"output",0]]]]}],
+            "ingredients":[[["minecraft:coal",1]]],"drawings":[]}"#;
+        let table = recipe_table::for_tests(raw);
+        let slots = &table.recipe(0).unwrap().slots;
+        let other = [63.0, 0.0];
+        let boxes = vec![other, [1.0, 21.0], [19.0, 21.0]];
+        let grid = Grid::new(slots, || Some(boxes)).unwrap();
+        assert_eq!((grid.first, grid.count, grid.columns), (1, 5, 2));
+        assert_eq!(grid.boxes.len(), 2);
+        assert_eq!(grid.hidden_rows(), 2);
+        // One box, or none recorded: they take turns.
+        for boxes in [Some(vec![other, [1.0, 1.0]]), Some(Vec::new()), None] {
+            assert!(Grid::new(slots, || boxes).is_none());
         }
     }
 }

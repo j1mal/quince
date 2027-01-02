@@ -30,6 +30,10 @@ Newest first. Each says what was chosen and why; add to it rather than rewriting
 - **2026-12-27: the buttons over a storage network's list are described too, not recorded** (`settings`, `clear` in `item_list`).
   Four that count independently make more looks than a recording can hold, and the server tells nobody what they were set to:
   the client keeps it in its own copy of the block, as the mod's screen does.
+- **2027-01-02: the recipe window is drawn from a recording of JEI, not from rules per category.** The exporter notes what JEI
+  draws around the slots (frames, arrows, flames, text, tab pictures), so every mod's category looks right without code of ours.
+  JEI's own layout (columns, room for its buttons, side panel) is rebuilt from 15.75. Left out: mobs in recipes, the buttons for
+  bookmarks and sorting. Items that JEI records in one place are a grid that scrolls if more than one free slot box was drawn.
 - **2027-01-01: a screen that takes a filter is exported once with each filter.** The server only says "something new in this
   group" and sends its data. The client tries the forms and takes the one that reads the data to its end; a filter's slots
   then get the numbers that LDLib gives them by when they came.

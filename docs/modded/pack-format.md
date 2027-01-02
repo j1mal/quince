@@ -248,6 +248,12 @@ again after each one. `-Dpomme.export.dir=none` starts a server without exportin
   recipe's size and its inputs and outputs in place. Read by `recipe_table.rs`. `book` has the ones a
   recipe book can show, by name: `[tab, group]`, the tab a number of 26's `recipe_book_category`.
   Without it the tabs are guessed.
+  A drawing's `images` are what JEI draws around the slots: `texture`, `rect` (`x, y, w, h`) and `uv`.
+  `edges` is `[left, right, top, bottom, w, h]` of a picture whose edges keep their size and whose middle
+  repeats; `fill` is `[side, milliseconds, whether it fills]` of one that fills or empties from a side;
+  `over` marks one on top of an item. A category's `icon` is its tab's picture, a drawing of that kind or
+  an `item`. Without any of these (an older export) the slots get plain frames.
+- `recipe_pictures.json`: the names of all those pictures, for the screen atlas.
 - `entities/entities.json`, by type: `width`, `height`, `category`, `living`,
   `eye_height`, and for one that draws something `file`, `idle_frames`,
   `idle_ticks`, `walk_frames`, `walk_length` and `parts`, each `{"texture",

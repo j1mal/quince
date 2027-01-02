@@ -533,7 +533,11 @@ mod tests {
 
     #[test]
     fn a_tag_that_cant_be_read_is_told() {
-        let option = ingredient(RawIngredient::Tagged("minecraft:coal".into(), 3, "{a:".into()));
+        let option = ingredient(RawIngredient::Tagged(
+            "minecraft:coal".into(),
+            3,
+            "{a:".into(),
+        ));
         let option = option.unwrap();
         let (stack, tag) = option.item().unwrap();
         assert_eq!((stack.count, tag), (3, Some("{a:")));
