@@ -23,7 +23,7 @@ use crate::world::block::{
     MeshKind, fluid_flow, synced,
 };
 use crate::world::chunk::{ChunkRing, ChunkStore, SectionBlocks};
-use crate::world::{chunk, mimics};
+use crate::world::{biome_zoom, chunk, mimics};
 
 #[derive(Copy, Clone)]
 struct TerrainVertex {
@@ -1250,6 +1250,7 @@ impl MeshDispatcher {
             pack: self.pack.clone(),
             min_y: chunk_store.min_y(),
             height: chunk_store.height(),
+            biome_seed: chunk_store.biome_seed,
             blocks: None,
             climates: None,
             light_levels: None,
@@ -1559,6 +1560,7 @@ struct ChunkStoreSnapshot {
     pack: Option<Arc<PackBlockIds>>,
     min_y: i32,
     height: u32,
+    biome_seed: i64,
     /// The meshed span's blocks, copied in by `mesh_chunk_snapshot`.
     blocks: Option<BlockSlice>,
     /// The meshed span's biome climates, filled as tints sample them.
@@ -1635,12 +1637,18 @@ impl<T: Copy> LazyGrid<T> {
     }
 }
 
-/// Biome climate per biome cell (4 blocks in X/Z, exact Y) over the meshed
-/// span plus the tint blend radius: each tinted face blends 25 samples, and
-/// neighbouring faces share nearly all of them.
+/// Biome climates over the meshed span plus the tint blend radius:
+/// each tinted face blends 25 samples, and neighbouring faces share nearly all
+/// of them.
 struct ClimateCache {
-    /// Per cell, its index into `climates`.
-    indices: LazyGrid<u16>,
+    /// The biomes as they are kept, one for every four blocks.
+    stored: LazyGrid<u32>,
+    /// Per cell of [`biome_zoom::cell`], the index into `climates` that all its
+    /// blocks have, or `None` where biomes meet.
+    cells: LazyGrid<Option<u16>>,
+    /// The index of each block, made once biomes meet somewhere.
+    blocks: std::cell::OnceCell<LazyGrid<u16>>,
+    reach: [[i32; 3]; 2],
     /// Distinct `(biome id, climate)` pairs seen so far.
     climates: std::cell::RefCell<Vec<(u32, BiomeClimate)>>,
 }
@@ -1650,17 +1658,22 @@ impl ClimateCache {
         // A tint samples its block's Y or one off it (`tint_sample_y`), blended
         // over the X/Z radius around blocks up to one outside the column.
         let reach = 1 + DEFAULT_BIOME_BLEND_RADIUS;
+        let from = [pos.x * 16 - reach, ys.start - 2, pos.z * 16 - reach];
+        let to = [pos.x * 16 + 15 + reach, ys.end + 1, pos.z * 16 + 15 + reach];
         Self {
-            indices: LazyGrid::new(GridBox::spanning(
-                Self::cell([pos.x * 16 - reach, ys.start - 2, pos.z * 16 - reach]),
-                Self::cell([pos.x * 16 + 15 + reach, ys.end + 1, pos.z * 16 + 15 + reach]),
+            // The border of a biome goes by the eight around a block.
+            stored: LazyGrid::new(GridBox::spanning(
+                biome_zoom::cell(from),
+                biome_zoom::cell(to).map(|at| at + 1),
             )),
+            cells: LazyGrid::new(GridBox::spanning(
+                biome_zoom::cell(from),
+                biome_zoom::cell(to),
+            )),
+            blocks: Default::default(),
+            reach: [from, to],
             climates: Default::default(),
         }
-    }
-
-    fn cell([x, y, z]: [i32; 3]) -> [i32; 3] {
-        [x.div_euclid(4), y, z.div_euclid(4)]
     }
 }
 
@@ -1828,6 +1841,21 @@ impl ChunkStoreSnapshot {
     }
 
     fn get_biome(&self, x: i32, y: i32, z: i32) -> u32 {
+        biome_zoom::biome(self.biome_seed, [x, y, z], |cell| self.biome_of_cell(cell))
+    }
+
+    fn biome_of_cell(&self, cell: [i32; 3]) -> u32 {
+        let stored = || self.stored_biome(cell);
+        self.climates
+            .as_ref()
+            .and_then(|cache| cache.stored.get_or_insert_with(cell, stored))
+            .unwrap_or_else(stored)
+    }
+
+    /// The biome kept for a cell of four blocks.
+    fn stored_biome(&self, cell: [i32; 3]) -> u32 {
+        let [x, y, z] = cell.map(|at| at.wrapping_mul(4));
+        let y = y.clamp(self.min_y, self.min_y + self.height.max(1) as i32 - 1);
         let chunk_pos = ChunkPos::new(x.div_euclid(16), z.div_euclid(16));
         let chunk_lock = self
             .chunks
@@ -1851,20 +1879,28 @@ impl ChunkStoreSnapshot {
         let Some(cache) = &self.climates else {
             return self.biome_climate_of(biome());
         };
-        let index = cache
-            .indices
-            .get_or_insert_with(ClimateCache::cell([x, y, z]), || {
-                let biome = biome();
-                let mut climates = cache.climates.borrow_mut();
-                let i = climates
-                    .iter()
-                    .position(|&(b, _)| b == biome)
-                    .unwrap_or_else(|| {
-                        climates.push((biome, self.biome_climate_of(biome)));
-                        climates.len() - 1
-                    });
-                i as u16
-            });
+        let index_of = |biome: u32| {
+            let mut climates = cache.climates.borrow_mut();
+            let i = climates
+                .iter()
+                .position(|&(b, _)| b == biome)
+                .unwrap_or_else(|| {
+                    climates.push((biome, self.biome_climate_of(biome)));
+                    climates.len() - 1
+                });
+            i as u16
+        };
+        let cell = biome_zoom::cell([x, y, z]);
+        let lone = cache.cells.get_or_insert_with(cell, || {
+            biome_zoom::lone(cell, |cell| self.biome_of_cell(cell)).map(index_of)
+        });
+        let index = lone.flatten().or_else(|| {
+            let [from, to] = cache.reach;
+            cache
+                .blocks
+                .get_or_init(|| LazyGrid::new(GridBox::spanning(from, to)))
+                .get_or_insert_with([x, y, z], || index_of(biome()))
+        });
         match index {
             Some(i) => cache.climates.borrow()[i as usize].1,
             None => self.biome_climate_of(biome()),

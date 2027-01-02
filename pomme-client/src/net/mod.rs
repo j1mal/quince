@@ -144,6 +144,8 @@ pub struct DimensionInfo {
     /// The level is superflat (`ClientLevelData.isFlat`), which drops its
     /// horizon and void darkness to the world's floor.
     pub flat: bool,
+    /// What the borders of its biomes go by.
+    pub biome_seed: i64,
     /// The lightmap's and the sky's attribute layers.
     pub environment: Box<crate::world::environment::Environment>,
 }

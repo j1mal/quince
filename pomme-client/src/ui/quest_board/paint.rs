@@ -34,6 +34,7 @@ pub enum Sign {
     Earlier,
     Later,
     Lock,
+    Edit,
 }
 
 impl Sign {
@@ -112,6 +113,18 @@ impl Sign {
             Self::Lock => &[
                 " #### ", " #  # ", " #  # ", "######", "## ###", "## ###", "######",
             ],
+            Self::Edit => &[
+                "       ## ",
+                "      ####",
+                "     ## ##",
+                "    ##  # ",
+                "   ##  #  ",
+                "  ##  #   ",
+                " ##  #    ",
+                " #  #     ",
+                "####      ",
+                "##        ",
+            ],
             Self::Later => &[
                 "#    ", " #   ", "  #  ", "   # ", "    #", "   # ", "  #  ", " #   ", "#    ",
             ],
@@ -126,7 +139,7 @@ impl Sign {
     fn color(self) -> [f32; 4] {
         match self {
             Self::Accept | Self::Add => GREEN,
-            Self::Pinned => GOLD,
+            Self::Pinned | Self::Edit => GOLD,
             _ => WHITE,
         }
     }
@@ -158,6 +171,8 @@ pub enum Face<'a> {
     /// Words from the left edge on.
     Plain,
     PlainDanger,
+    /// The same on the tab that is open, which looks as if pointed at.
+    Chosen,
 }
 
 pub fn width(frame: &Frame, text: &str) -> f32 {
@@ -242,6 +257,11 @@ pub fn rule(frame: &mut Frame, rect: Rect, color: [f32; 4]) {
 /// The button's own picture; true under the pointer.
 pub fn face(frame: &mut Frame, rect: Rect, enabled: bool) -> bool {
     let over = enabled && frame.hovers(rect);
+    sprite(frame, rect, enabled, over);
+    over
+}
+
+fn sprite(frame: &mut Frame, rect: Rect, enabled: bool, over: bool) {
     let sprite = match (enabled, over) {
         (false, _) => SpriteId::ButtonDisabled,
         (true, true) => SpriteId::ButtonHover,
@@ -257,7 +277,6 @@ pub fn face(frame: &mut Frame, rect: Rect, enabled: bool) -> bool {
         border: if enabled { 3.0 } else { 1.0 } * frame.gs,
         tint: WHITE,
     });
-    over
 }
 
 /// Where the words on a button as high as `h` lie.
@@ -282,7 +301,8 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
     let [x, y, w, h] = rect;
     #[cfg(feature = "test-harness")]
     crate::harness::buttons::note(label, rect.map(|side| side * frame.gs));
-    let over = face(frame, rect, enabled);
+    let over = enabled && frame.hovers(rect);
+    sprite(frame, rect, enabled, over || matches!(look, Face::Chosen));
     let ink = if enabled { WHITE } else { OFF };
     let wide = w >= WITH_WORDS;
     let item_y = y + ((h - 16.0) / 2.0).floor();
@@ -324,9 +344,12 @@ pub fn button(frame: &mut Frame, rect: Rect, label: &str, look: Face, enabled: b
                 w - 10.0,
             )
         }
-        Face::Plain | Face::PlainDanger => words = (x + 7.0, w - 12.0),
+        Face::Plain | Face::PlainDanger | Face::Chosen => words = (x + 7.0, w - 12.0),
     }
-    let only_words = matches!(look, Face::Words | Face::Plain | Face::PlainDanger);
+    let only_words = matches!(
+        look,
+        Face::Words | Face::Plain | Face::PlainDanger | Face::Chosen
+    );
     if (wide || only_words) && words.1 > 0.0 {
         let at = (words.0, words_y(y, h));
         colored(frame, at, words.1 + 1.0, label, (ink, 1.0, true));
