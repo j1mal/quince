@@ -51,6 +51,8 @@ pub enum CustomTexture {
     Flame,
     /// A mod's entity's, by its index in `entity::recorded::textures`.
     Recorded(u16),
+    /// `ItemRenderer.ENCHANTED_GLINT_ENTITY`.
+    ArmorGlint,
     /// A record on a jukebox, by its texture (`world::records`).
     Record(String),
     /// `ItemInHandRenderer.MAP_BACKGROUND`, or its `_CHECKERBOARD`, for a map
@@ -87,10 +89,12 @@ pub enum CustomRender {
     /// `RenderTypes.lightning()`: the vertex colours added over the scene,
     /// drawn far to near.
     Lightning,
+    /// `RenderType.armorEntityGlint`, over what was just drawn in its place.
+    ArmorGlint,
 }
 
 impl CustomRender {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Solid,
         Self::Cutout,
         Self::CutoutNoCull,
@@ -100,6 +104,7 @@ impl CustomRender {
         Self::Translucent,
         Self::BeamTranslucent,
         Self::Lightning,
+        Self::ArmorGlint,
     ];
 
     fn is_portal(self) -> bool {
@@ -159,7 +164,7 @@ struct Run {
 
 pub struct CustomGeometryPipeline {
     /// By `CustomRender`.
-    pipelines: [rhi::backend::RenderPipeline; 9],
+    pipelines: [rhi::backend::RenderPipeline; 10],
     pipeline_layout: rhi::backend::PipelineLayout,
     /// The portals': both their textures, and `GameTime` pushed.
     portal_layout: rhi::backend::PipelineLayout,
@@ -174,6 +179,7 @@ pub struct CustomGeometryPipeline {
     /// The portal and beam textures' default sampler
     /// (`AbstractTexture.sampler`).
     repeat_sampler: rhi::backend::Sampler,
+    glint_sampler: rhi::backend::Sampler,
     textures: HashMap<CustomTexture, LoadedTexture>,
     /// Each picture's size in blocks, a block being 16 texels.
     painting_sizes: HashMap<String, (u32, u32)>,
@@ -245,6 +251,7 @@ impl CustomGeometryPipeline {
         let sampler = rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST);
         let repeat_sampler =
             rhi::backend::create_sampler(device, &rhi::SamplerDesc::NEAREST_REPEAT);
+        let glint_sampler = rhi::backend::create_sampler(device, &rhi::SamplerDesc::LINEAR_REPEAT);
         let mut pipeline = Self {
             pipelines: create_pipelines(device, targets, pipeline_layout, portal_layout),
             pipeline_layout,
@@ -257,6 +264,7 @@ impl CustomGeometryPipeline {
             lightmap_set: lightmap.group,
             sampler,
             repeat_sampler,
+            glint_sampler,
             textures: HashMap::new(),
             painting_sizes: HashMap::new(),
             end_portal: None,
@@ -369,6 +377,9 @@ impl CustomGeometryPipeline {
         self.insert_texture(device, CustomTexture::Missing, missing);
         let white = util::create_sampled_texture(device, "white", &[255; 4], 1, 1);
         self.insert_texture(device, CustomTexture::White, white);
+        let glint = super::armor_glint::texture(device, resources);
+        let glint = self.loaded(device, glint, self.glint_sampler);
+        self.textures.insert(CustomTexture::ArmorGlint, glint);
         let repeating = |id| {
             let texture = super::entity_renderer::load_entity_texture(device, resources, &[id], 16);
             self.loaded(device, texture, self.repeat_sampler)
@@ -398,6 +409,12 @@ impl CustomGeometryPipeline {
     /// The image a recording's quads give as `index`.
     pub fn recorded_texture(&self, index: u16) -> Option<rhi::backend::BindGroup> {
         let texture = self.textures.get(&CustomTexture::Recorded(index))?;
+        Some(texture.set)
+    }
+
+    /// The glint over worn armour.
+    pub fn armor_glint(&self) -> Option<rhi::backend::BindGroup> {
+        let texture = self.textures.get(&CustomTexture::ArmorGlint)?;
         Some(texture.set)
     }
 
@@ -673,6 +690,7 @@ impl CustomGeometryPipeline {
         self.vertices.destroy(device);
         self.sampler.destroy(device);
         self.repeat_sampler.destroy(device);
+        self.glint_sampler.destroy(device);
         self.atlas_set.destroy(device);
         for pipeline in std::mem::take(&mut self.pipelines) {
             pipeline.destroy(device);
@@ -691,10 +709,12 @@ fn create_pipelines(
     targets: rhi::backend::PipelineTargets,
     layout: rhi::backend::PipelineLayout,
     portal_layout: rhi::backend::PipelineLayout,
-) -> [rhi::backend::RenderPipeline; 9] {
+) -> [rhi::backend::RenderPipeline; 10] {
     CustomRender::ALL.map(|render| {
         if render == CustomRender::Lightning {
             create_lightning_pipeline(device, targets, layout)
+        } else if render == CustomRender::ArmorGlint {
+            create_glint_pipeline(device, targets, layout)
         } else if render.is_portal() {
             create_portal_pipeline(device, targets, portal_layout, render)
         } else if render.is_beam() {
@@ -723,6 +743,30 @@ fn create_lightning_pipeline(
                 "lightning",
                 shader::include_shader!("custom_geometry.vert"),
                 shader::include_shader!("lightning.frag"),
+                &[CustomVertex::BUFFER],
+            )
+        },
+    )
+}
+
+/// As `armor_glint.rs` has it, for quads.
+fn create_glint_pipeline(
+    device: &rhi::backend::Device,
+    targets: rhi::backend::PipelineTargets,
+    layout: rhi::backend::PipelineLayout,
+) -> rhi::backend::RenderPipeline {
+    rhi::backend::create_render_pipeline(
+        device,
+        targets,
+        layout,
+        &rhi::RenderPipelineDesc {
+            depth: Some(super::armor_glint::DEPTH),
+            blend: Some(super::entity_renderer::SWIRL_BLEND),
+            cull_mode: rhi::CullMode::None,
+            ..rhi::RenderPipelineDesc::new(
+                "custom_glint",
+                shader::include_shader!("custom_geometry.vert"),
+                shader::include_shader!("custom_glint.frag"),
                 &[CustomVertex::BUFFER],
             )
         },

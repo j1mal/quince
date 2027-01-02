@@ -69,7 +69,7 @@ impl ArmorGlint {
     }
 }
 
-fn texture(
+pub(super) fn texture(
     device: &rhi::backend::Device,
     resources: &dyn ResourceManager,
 ) -> rhi::backend::Texture {

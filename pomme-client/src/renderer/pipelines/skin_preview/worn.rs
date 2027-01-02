@@ -1,6 +1,7 @@
 //! Modded gear on the inventory's player, from its recordings.
 
 use super::*;
+use crate::entity::recorded::Blend;
 use crate::entity::worn::recorded_gear;
 use crate::renderer::pipelines::item_entity::FrameArena;
 
@@ -16,7 +17,8 @@ pub(super) fn vertices(device: &rhi::backend::Device) -> Vertices {
 
 /// Vertices that share a texture and colour.
 struct Run {
-    texture: u16,
+    /// None for the glint over the run before.
+    texture: Option<u16>,
     color: [u8; 4],
     vertices: Vec<Vertex>,
 }
@@ -35,23 +37,35 @@ fn limbs(head: Mat4, arm_rots: [Vec3; 2]) -> [Mat4; 6] {
 
 fn runs(p: &PlayerPreview, limbs: &[Mat4; 6]) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
-    for (worn, dye) in recorded_gear(&p.armor, &p.curios) {
-        for quad in worn.place(limbs, false, dye) {
+    for gear in recorded_gear(&p.armor, &p.curios) {
+        let mut shining = Vec::new();
+        for quad in gear.worn.place(limbs, false, gear.dye) {
             let color = quad.corners[0].2;
-            let same = |run: &Run| run.texture == quad.texture && run.color == color;
+            let same = |run: &Run| run.texture == Some(quad.texture) && run.color == color;
             if !runs.last().is_some_and(same) {
                 runs.push(Run {
-                    texture: quad.texture,
+                    texture: Some(quad.texture),
                     color,
                     vertices: Vec::new(),
                 });
             }
-            if let Some(run) = runs.last_mut() {
-                run.vertices.extend([0, 1, 2, 2, 3, 0].map(|i| Vertex {
-                    position: quad.corners[i].0.into(),
-                    uv: quad.corners[i].1.into(),
-                }));
+            let corners = [0, 1, 2, 2, 3, 0].map(|i| Vertex {
+                position: quad.corners[i].0.into(),
+                uv: quad.corners[i].1.into(),
+            });
+            if gear.shines && quad.blend != Blend::Emissive {
+                shining.extend(corners);
             }
+            if let Some(run) = runs.last_mut() {
+                run.vertices.extend(corners);
+            }
+        }
+        if !shining.is_empty() {
+            runs.push(Run {
+                texture: None,
+                color: [255; 4],
+                vertices: shining,
+            });
         }
     }
     runs
@@ -77,13 +91,24 @@ impl SkinPreviewPipeline {
         }
         let total = runs.iter().map(|run| run.vertices.len()).sum();
         self.worn.begin_frame(device, frame, total);
-        pass.set_pipeline(&self.armor_pipeline);
         for run in runs {
             let first = self.worn.push(frame, &run.vertices);
-            let Some(texture) = textures.recorded_texture(run.texture) else {
+            let (texture, pipeline, tint) = match run.texture {
+                Some(texture) => (
+                    textures.recorded_texture(texture),
+                    &self.armor_pipeline,
+                    run.color.map(|channel| f32::from(channel) / 255.0),
+                ),
+                None => (
+                    textures.armor_glint(),
+                    &self.glint_pipeline,
+                    glint::offset_tint(),
+                ),
+            };
+            let Some(texture) = texture else {
                 continue;
             };
-            let tint = run.color.map(|channel| f32::from(channel) / 255.0);
+            pass.set_pipeline(pipeline);
             push_preview_style(pass, tint, ARMOR_ALPHA_CUTOFF);
             pass.set_vertex_buffer(0, self.worn.buffer(frame).handle());
             pass.set_bind_groups(0, &[self.mvp_sets[frame], texture]);

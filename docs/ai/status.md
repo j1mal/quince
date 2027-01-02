@@ -179,14 +179,13 @@ Known problems:
 - Names that mods make while the game runs (16,812 texts, mostly Every Compat's) are right with a pack recorded since 2027-01-02 (`assets/pommeexport/lang`, seen in game);
   with an older one they are made from the id. Tooltips also named every mod's item from its id, whatever its mod calls it; fixed the same day.
 - The creative menu lacks the saved hotbars and their tab (Pomme has none), and Ctrl with the pick key doesn't copy a chest's contents.
-- Worn armour shimmers when enchanted, but not the armour drawn from recordings (mods'), nor with a shader pack.
+- Worn armour shimmers when enchanted, mods' too (2027-01-02: Ignitium, zanite, warden and iron beside the real client, worn and in the inventory), but not with a shader pack, nor Curios items.
 - Armour trims show on icons and worn, but not on armour drawn from recordings, nor with materials a mod adds.
 - Tooltips and the light on the slot under the mouse are 1.20.1's in a pack (2026-12-28; sword, empty bundle and golden apple compared; before, an ornate frame and orange brackets
   from pictures 1.20.1 doesn't read). Icons and food rows in tooltips look like Quark's (six items compared; a potion's row not), but a mod's own food with a bad effect looks like good food: the export has no food effects. Waybound's "Used in quests" line is missing. Vanilla's own items stack, wear and feed as the pack has them (potions and stews to 16, pumpkin pie no food, a shulker shell worn on the head: placing a pie, drinking from a stack: seen in ours). Bundles in the creative inventory lack their count.
 - Tooltips lack what a mod reads from a stack's own data, Quark's row of items an enchanted book fits and its "bad meal" words. Quark's numbers don't turn green or red, with an arrow, beside the item in hand or worn. The creative menu lacks the shulker box picture and "Right-Click to Equip".
 - A shield's icon differs with patterns: Fabrication draws the banner's own full-size pictures on it in the real client.
 - A pack's animated ender chest shows its first picture only.
-- Grass blocks lack the blades that hang over the edge onto the next block, which the real client draws.
 - Swamps have their two greens, the tropics a dry and a wet month, and biomes the server changes show at once (all three compared with the real client).
 - The minimap marks mobs with dots, not heads, and shows no player names. It makes no waypoints of Waystones. Its slopes and
   water are close to Xaero's, not equal. How it decides that you're in a cave is a guess.
