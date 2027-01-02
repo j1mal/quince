@@ -21,6 +21,7 @@ mod sniffer;
 mod snowflakes;
 mod splashes;
 pub mod state_slot;
+pub(crate) mod trader_bell;
 mod warden;
 mod world_events;
 pub mod zoom;

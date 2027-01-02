@@ -31,6 +31,7 @@ pub mod jade;
 pub mod ldlib_screen;
 pub mod menu;
 pub mod merchant;
+pub mod messages;
 pub mod mod_map;
 pub mod mod_screens;
 pub mod object_glyph;

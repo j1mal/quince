@@ -48,6 +48,8 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Restarting for a new numbering or pack | `restart.rs` | `lib.rs`, `app/mod.rs`, `net/connection.rs` |
 | Modded armour and Curios items | `entity/worn.rs`, `app/phases/worn.rs`, `skin_preview/worn.rs`, `net/curios.rs` | `entity_renderer.rs`, `skin_preview.rs`, `net/handler.rs`, `app/core.rs`, `app/phases/in_game.rs` |
 | Mods that change digging speed | `player/interaction/dig_speed.rs`, `dig_speeds` in compat files ([blocks](../modded/blocks.md)) | `destroy_progress` in `player/interaction/mod.rs`, `net/handler.rs` for the message that switches a rule on |
+| A trader nearby, told of in a box and outlined (Trader Bell) | `app/trader_bell.rs`; the box is `ui/messages.rs` | ticked in `app/core.rs`, drawn in `app/phases/in_game.rs` |
+| Tips on the pause and death screens (Immersive Tips) | `Tips` in `ui/messages.rs`, from the pack's `tipsmod.tip.*` texts | after both screens in `app/phases/in_game.rs` |
 | Keys that open mods' menus | `player/menu_keys.rs`, from `menu_keys` in `modded/compat/<mod>.json` | `app/input/mod.rs`, `catalog.rs` |
 | Items moved by dragging and with the wheel (Mouse Tweaks) | `player/mouse_tweaks.rs` makes ordinary clicks of it | before `send_container_clicks` in `app/phases/in_game.rs`; `is_taken_whole`, `is_players` in `player/menu_click.rs` |
 | Recorded mobs' actions | `net/translate/actions.rs`, `entity/recorded.rs`; `entity/recorded/follow.rs` puts a look picked by entity data (young, sheared, saddled, glowing eyes) into an action, which is recorded in the plain look only | `net/translate/inbound.rs`, `net/connection.rs`, `entity/non_living.rs`, `custom_geometry.vert` and `.frag` |
