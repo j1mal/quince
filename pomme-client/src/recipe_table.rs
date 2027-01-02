@@ -386,6 +386,32 @@ impl RecipeTable {
             .get(index as usize)
     }
 
+    /// The same with its category, for a name that more than one has.
+    pub fn find(&self, category: &str, name: &str) -> Option<u32> {
+        let named = self.named(name)?;
+        if self.at(named)?.0 == category {
+            return Some(named);
+        }
+        let at = self
+            .categories
+            .iter()
+            .position(|known| known.id == category)?;
+        let mut recipes = self.categories[at].recipes.iter();
+        let index = recipes.position(|recipe| recipe.name.as_deref() == Some(name))?;
+        let first = self
+            .places
+            .partition_point(|&(known, _)| (known as usize) < at);
+        Some((first + index) as u32)
+    }
+
+    pub fn category_at(&self, place: u32) -> Option<usize> {
+        Some(self.places.get(place as usize)?.0 as usize)
+    }
+
+    pub fn category_of(&self, place: u32) -> Option<&Category> {
+        self.categories.get(self.category_at(place)?)
+    }
+
     /// The place of the recipe the server calls `name`.
     pub fn named(&self, name: &str) -> Option<u32> {
         self.names.get(name).copied()

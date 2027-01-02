@@ -15,21 +15,24 @@ fn takes(cell: &[ItemKind], stack: &ItemStack) -> bool {
         .is_some_and(|stack| cell.contains(&stack.kind))
 }
 
-/// Which of `slots` each place takes one item from; `None` if some place gets
+/// Which of `slots` each place takes one item from, and how many places get
 /// nothing. A place with fewer choices picks first.
-fn sources(slots: &[ItemStack], grid: &Grid) -> Option<Vec<(usize, usize)>> {
+fn sources(slots: &[ItemStack], grid: &Grid) -> (Vec<(usize, usize)>, usize) {
     let count = |stack: &ItemStack| stack.as_present().map_or(0, |stack| stack.count);
     let mut left: Vec<i32> = slots.iter().map(count).collect();
     let mut cells: Vec<usize> = (0..9).filter(|&cell| !grid[cell].is_empty()).collect();
     cells.sort_by_key(|&cell| grid[cell].len());
     let mut from = Vec::with_capacity(cells.len());
+    let wanted = cells.len();
     for cell in cells {
         let fits = |&slot: &usize| left[slot] > 0 && takes(&grid[cell], &slots[slot]);
-        let slot = (0..slots.len()).find(fits)?;
-        left[slot] -= 1;
-        from.push((cell, slot));
+        if let Some(slot) = (0..slots.len()).find(fits) {
+            left[slot] -= 1;
+            from.push((cell, slot));
+        }
     }
-    Some(from)
+    let missing = wanted - from.len();
+    (from, missing)
 }
 
 /// An open menu with a crafting grid, `columns` wide and high, whose places
@@ -40,6 +43,15 @@ pub struct Bench<'a> {
     pub columns: usize,
 }
 
+/// How many of the places of `grid` the inventory has nothing for; `None` if
+/// it is too big for the bench.
+pub fn missing(bench: &Bench, grid: &Grid) -> Option<usize> {
+    let fits = |cell: usize| cell / 3 < bench.columns && cell % 3 < bench.columns;
+    let slots = bench.slots.get(bench.inventory.clone())?;
+    let wanted = (0..9).filter(|&cell| !grid[cell].is_empty());
+    wanted.clone().all(fits).then(|| sources(slots, grid).1)
+}
+
 /// The clicks that lay out `grid`, if the inventory has it all and it fits.
 /// The bench's grid and the cursor must be empty.
 pub fn clicks(bench: &Bench, grid: &Grid) -> Option<Vec<ClickOperation>> {
@@ -47,7 +59,11 @@ pub fn clicks(bench: &Bench, grid: &Grid) -> Option<Vec<ClickOperation>> {
     let slots = bench.slots.get(bench.inventory.clone())?;
     let slot = |index: usize| u16::try_from(index).ok();
     let mut clicks = Vec::new();
-    for (cell, from) in sources(slots, grid)? {
+    let (sources, missing) = sources(slots, grid);
+    if missing > 0 {
+        return None;
+    }
+    for (cell, from) in sources {
         let (row, column) = (cell / 3, cell % 3);
         if row >= columns || column >= columns {
             return None;

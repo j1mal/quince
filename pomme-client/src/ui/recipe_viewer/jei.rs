@@ -8,7 +8,7 @@ use pomme_item::ItemStackData;
 
 use super::window::{TAB, Window};
 use super::{Ingredient, Page, RecipeTable};
-use crate::recipe_table::{Icon, Picture};
+use crate::recipe_table::{Category, Icon, Picture};
 use crate::renderer::pipelines::menu_overlay::SpriteId;
 use crate::resources::ResourceId;
 use crate::ui::mod_screens::{Frame, TITLE};
@@ -45,6 +45,10 @@ const TAB_ON: Look = look("tab_selected", 24.0, [0.0; 4], 0.776);
 const TAB_OFF: Look = look("tab_unselected", 24.0, [0.0; 4], 0.545);
 const BUTTON_ON: Look = look("button_enabled", 20.0, [6.0; 4], 0.545);
 const BUTTON_OVER: Look = look("button_highlight", 20.0, [6.0; 4], 0.65);
+const BUTTON_DOWN: Look = look("button_pressed", 20.0, [6.0; 4], 0.4);
+const BUTTON_DOWN_OVER: Look = look("button_pressed_highlight", 20.0, [6.0; 4], 0.5);
+/// Behind the buttons for the order of recipes.
+pub const OPTIONS: Look = look("recipe_options_tab", 28.0, [8.0, 9.0, 8.0, 8.0], 0.776);
 const BUTTON_OFF: Look = look("button_disabled", 20.0, [6.0; 4], 0.3);
 
 /// The knob of a grid's scroll bar, and what it slides on.
@@ -52,7 +56,12 @@ const SCROLLED: &str = "scrollbar_marker";
 const SCROLL_BACK: &str = "scrollbar_background";
 
 /// Besides those.
-const ICONS: [&str; 5] = [
+const ICONS: [&str; 10] = [
+    "icons/recipe_bookmark",
+    "icons/bookmark_button_enabled",
+    "icons/bookmark_button_disabled",
+    "icons/bookmarks_first",
+    "icons/craftable_first",
     SCROLLED,
     SCROLL_BACK,
     "icons/arrow_next",
@@ -60,6 +69,8 @@ const ICONS: [&str; 5] = [
     "icons/recipe_transfer",
 ];
 
+/// The sign of a button nobody points at.
+const SIGN: [f32; 4] = [0.878, 0.878, 0.878, 1.0];
 /// The sign of a button that can't be pressed.
 const DIM: [f32; 4] = [0.627, 0.627, 0.627, 1.0];
 /// Behind the title and the page number.
@@ -80,6 +91,9 @@ fn names() -> impl Iterator<Item = &'static str> {
         &BUTTON_ON,
         &BUTTON_OVER,
         &BUTTON_OFF,
+        &BUTTON_DOWN,
+        &BUTTON_DOWN_OVER,
+        &OPTIONS,
     ];
     looks.into_iter().map(|look| look.name).chain(ICONS)
 }
@@ -173,25 +187,47 @@ pub fn button(frame: &mut Frame, rect: Rect, icon: &str, size: f32, enabled: boo
         true if frame.hovers(rect) => &BUTTON_OVER,
         true => &BUTTON_ON,
     };
+    let tint = if enabled { TITLE } else { DIM };
+    sign(frame, look, rect, icon, size, tint);
+    enabled && frame.clicks(rect)
+}
+
+/// The same for one that stays down while it is `on`.
+pub fn toggle(frame: &mut Frame, rect: Rect, icon: &str, size: f32, on: bool) -> bool {
+    let (look, tint) = match (on, frame.hovers(rect)) {
+        (false, false) => (&BUTTON_ON, SIGN),
+        (false, true) => (&BUTTON_OVER, TITLE),
+        (true, false) => (&BUTTON_DOWN, SIGN),
+        (true, true) => (&BUTTON_DOWN_OVER, TITLE),
+    };
+    sign(frame, look, rect, icon, size, tint);
+    frame.clicks(rect)
+}
+
+fn sign(frame: &mut Frame, look: &Look, rect: Rect, icon: &str, size: f32, tint: [f32; 4]) {
     self::frame(frame, look, rect);
     let [x, y, w, h] = rect;
-    let at = [x + (w - size) / 2.0, y + (h - size) / 2.0, size, size];
+    // Down, its sign goes half a pixel along.
+    let down = if look.name.starts_with("button_pressed") {
+        0.5
+    } else {
+        0.0
+    };
+    let gs = frame.gs;
+    let middle = |from: f32, room: f32| ((from + (room - size) / 2.0 + down) * gs).round() / gs;
+    let at = [middle(x, w), middle(y, h), size, size];
     if let Some(icon) = sprite(&format!("icons/{icon}")) {
-        frame.tinted(
-            icon,
-            at,
-            [0.0, 0.0, 1.0, 1.0],
-            if enabled { TITLE } else { DIM },
-        );
+        frame.tinted(icon, at, [0.0, 0.0, 1.0, 1.0], tint);
     } else {
         let sign = match icon {
             "arrow_previous" => "<",
             "arrow_next" => ">",
+            "recipe_bookmark" | "bookmarks_first" => "*",
+            "bookmark_button_enabled" | "bookmark_button_disabled" => "*",
             _ => "+",
         };
         frame.centered(rect, sign, TITLE);
     }
-    enabled && frame.clicks(rect)
 }
 
 /// The buttons back and on around `title`; which of `count` is shown next.
@@ -209,7 +245,7 @@ pub fn turn(
     around(frame, [back, on], (at, count), 9.0)
 }
 
-fn around(
+pub fn around(
     frame: &mut Frame,
     [back, on]: [Rect; 2],
     (at, count): (usize, usize),
@@ -290,6 +326,30 @@ fn draw_icon(frame: &mut Frame, rect: Rect, icon: &Icon, millis: u64) {
         in_middle(frame, rect, stack);
     }
     pictures(frame, at, &icon.drawing.images, true, millis, 0.0);
+}
+
+/// What is on a category's tab, half as big.
+pub fn small_icon(frame: &mut Frame, [x, y]: [f32; 2], category: &Category) {
+    let made_in = || category.catalysts.iter().find_map(Ingredient::item);
+    match &category.icon {
+        Some(icon) => {
+            for picture in &icon.drawing.images {
+                if let Some(sprite) = picture.sprite {
+                    let ([left, top, w, h], uv) = picture.at(0);
+                    let rect = [x + left / 2.0, y + top / 2.0, w / 2.0, h / 2.0];
+                    frame.picture(sprite, rect, uv);
+                }
+            }
+            if let Some(stack) = &icon.item {
+                frame.icon(x, y, 8.0, stack);
+            }
+        }
+        None => {
+            if let Some((stack, _)) = made_in() {
+                frame.icon(x, y, 8.0, stack);
+            }
+        }
+    }
 }
 
 /// The boxes of a grid in a recipe, as the places of items in them.
