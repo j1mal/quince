@@ -11,9 +11,12 @@ use super::mod_screens::{Action, Frame, stack};
 use crate::net::waybound::requests::{Notice, Payment, Request, Requests, Station};
 use crate::net::waybound::{Journal, request_action};
 
-mod paint;
+pub(super) mod paint;
 
-use paint::{Face, INK, RULE, Rect, Sign, bar, button, button_width, line, rule, width, words_y};
+use paint::{
+    Face, INK, RULE, Rect, Sign, bar, button, button_width, line, link, question, rule, width,
+    words_y,
+};
 
 const ROW: f32 = 26.0;
 const GROUP: f32 = 14.0;
@@ -862,35 +865,14 @@ impl Board {
         }
     }
 
-    /// `WayboundConfirmScreen`, before a request is given up.
     fn ask_to_give_up(&mut self, frame: &mut Frame, id: String, actions: &mut Vec<Action>) {
-        let (sw, sh) = (frame.w.ceil(), frame.h.ceil());
-        let w = (sw - 32.0).min(400.0);
-        let help = t("request.give_help", &[]);
-        let lines = frame.broken(&help, w - 32.0);
-        let h = (94.0 + 11.0 * lines.len() as f32).min(sh - 32.0);
-        let (left, top) = (((sw - w) / 2.0).floor(), ((sh - h) / 2.0).floor());
-        paint::panel(frame, [left, top, w, h]);
-        let (x, room) = (left + 16.0, w - 32.0);
-        let title = t("request.give_confirm", &[]);
-        line(frame, (x, top + 16.0), room, &title, 1.0, false);
-        rule(frame, [x, top + 32.0, room, 1.0], RULE);
-        for (at, part) in lines.iter().enumerate() {
-            let y = top + 42.0 + 11.0 * at as f32;
-            line(frame, (x, y), room + 8.0, part, 1.0, false);
-        }
-        rule(frame, [x, top + h - 44.0, room, 1.0], RULE);
-        let y = top + h - 36.0;
-        let most = ((w - 36.0) / 2.0).floor();
-        let (right, label) = (left + w - 16.0, t("ui.cancel", &[]));
-        let look = Face::Danger(Sign::Cancel);
-        let (right, yes) = link(frame, (right, y), most, &label, look, true);
-        let look = Face::Sign(Sign::Back);
-        let (_, no) = link(frame, (right, y), most, &t("ui.back", &[]), look, true);
-        if yes {
-            self.act("remove", &id, actions);
-        } else if !no {
-            self.giving_up = Some(id);
+        let (title, help) = (t("request.give_confirm", &[]), t("request.give_help", &[]));
+        let yes = (&*t("ui.cancel", &[]), Face::Danger(Sign::Cancel));
+        let no = (&*t("ui.back", &[]), Face::Sign(Sign::Back));
+        match question(frame, &title, &help, yes, no) {
+            Some(true) => self.act("remove", &id, actions),
+            Some(false) => {}
+            None => self.giving_up = Some(id),
         }
     }
 }
@@ -911,22 +893,6 @@ struct Fact<'a> {
     coins: Option<&'a Payment>,
     text: String,
     help: String,
-}
-
-/// A button as wide as its words that ends at `right`: where the next one
-/// ends, and whether it was clicked.
-fn link(
-    frame: &mut Frame,
-    (right, y): (f32, f32),
-    most: f32,
-    label: &str,
-    look: Face,
-    enabled: bool,
-) -> (f32, bool) {
-    let long = button_width(frame, label, most, true);
-    let rect = [right - long, y, long, 20.0];
-    let clicked = button(frame, rect, label, look, enabled);
-    (rect[0] - 4.0, clicked)
 }
 
 /// The coins' width with their counts.
@@ -972,7 +938,7 @@ fn clock(ticks: i64) -> String {
 }
 
 /// Waybound's own words, with what belongs in them.
-fn t(key: &str, with: &[&str]) -> String {
+pub(super) fn t(key: &str, with: &[&str]) -> String {
     known(key, with).unwrap_or_else(|| format!("waybound.{key}"))
 }
 

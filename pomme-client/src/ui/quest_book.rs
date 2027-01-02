@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 use pomme_item::ItemStackData;
 use serde_json::Value;
 
-use super::common::LINE_HEIGHT;
+use super::common::{FONT_SIZE, LINE_HEIGHT};
 use super::mod_screens::{Action, Frame, GRAY, GREEN, TITLE, YELLOW, name_of, stack};
+use super::quest_board::t;
+use super::text::TextSpan;
 use crate::net::waybound::{self, Journal};
 
 const SIDE_W: f32 = 124.0;
@@ -40,6 +42,8 @@ pub struct QuestBook {
     /// The option taken of each reward that has a choice, by its id.
     picks: BTreeMap<String, usize>,
     line: ClaimLine,
+    /// The party window was asked for.
+    pub to_party: bool,
 }
 
 /// The server pays out one claim at a time and turns the others away as
@@ -449,10 +453,19 @@ impl QuestBook {
         });
         self.selected = found.and(selected);
         let detail = if found.is_some() { DETAIL_W } else { 0.0 };
-        self.map(
-            frame,
-            [SIDE_W, 0.0, (frame.w - SIDE_W - detail).max(1.0), frame.h],
-        );
+        let map = [SIDE_W, 0.0, (frame.w - SIDE_W - detail).max(1.0), frame.h];
+        let invitations = journal.parties.invitations(Instant::now());
+        let label = match invitations {
+            0 => t("ui.party", &[]),
+            count => t("ui.party_invitation_count", &[&count.to_string()]),
+        };
+        let long = (frame.spans_width)(&[TextSpan::new(label.clone(), TITLE)], FONT_SIZE);
+        let long = long.ceil() + 12.0;
+        let party = [map[0] + map[2] - long - 4.0, 4.0, long, 20.0];
+        // Before the map, which lies under it, takes the click.
+        self.to_party = frame.clicks(party);
+        self.map(frame, map);
+        frame.button(party, &label, true);
         if let Some(index) = found {
             self.detail(frame, index, actions);
         }

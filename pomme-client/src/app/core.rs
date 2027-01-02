@@ -3001,7 +3001,9 @@ impl AppCore {
                     self.apply_cursor_grab(window, Some(game));
                 }
                 NetworkEvent::Waybound(message) => {
-                    if super::phases::pack_screens::hear_quests(*message, game, &self.audio) {
+                    let key = self.input.key_bindings.key_name(Action::Quests);
+                    let hear = super::phases::pack_screens::hear_quests;
+                    if hear(*message, game, &self.audio, &key) {
                         self.apply_cursor_grab(window, Some(game));
                     }
                 }
