@@ -3,8 +3,10 @@
 //! native layout and ids.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crossbeam_channel::Sender;
+use pomme_item::ItemStack;
 use pomme_protocol::ClientRegistry;
 use pomme_protocol::codec::{DecodeResult, MAX_STRING_LENGTH, Reader};
 use pomme_protocol::item::ItemCodec;
@@ -12,12 +14,14 @@ use pomme_protocol::item::ItemCodec;
 use super::handler::send_ordered;
 use super::{NetworkEvent, item_codec};
 use crate::chat_component::Component;
+use crate::ui::common::rgb;
 use crate::ui::text::format_component_spans;
 use crate::ui::toast::{AdvancementData, AdvancementDisplay, AdvancementFrame, AdvancementsUpdate};
 
 /// `DisplayInfo` flag bits.
 const HAS_BACKGROUND: i32 = 1;
 const SHOW_TOAST: i32 = 2;
+const HIDDEN: i32 = 4;
 
 /// Decodes an `update_advancements`; `None` for any other packet.
 pub(super) fn handle_raw_advancements(
@@ -36,15 +40,13 @@ pub(super) fn handle_raw_advancements(
 /// `ClientboundUpdateAdvancementsPacket.STREAM_CODEC` (:28). Each added
 /// advancement is followed by where it sits on its tab
 /// (`PositionedAdvancement`, :40).
-// TODO: the position is read past; the advancements screen will need it.
 pub(super) fn read_update(payload: &[u8]) -> DecodeResult<AdvancementsUpdate> {
     let mut r = Reader::new(payload);
     let reset = r.bool()?;
     let added = r.list(usize::MAX, |r| {
-        let advancement = (string(r)?, read_advancement(r)?);
-        r.f32()?;
-        r.f32()?;
-        Ok(advancement)
+        let (id, mut data) = (string(r)?, read_advancement(r)?);
+        data.at = (r.f32()?, r.f32()?);
+        Ok((id, Arc::new(data)))
     })?;
     let removed = r.list(usize::MAX, string)?;
     let progress = r.list(usize::MAX, |r| Ok((string(r)?, read_progress(r)?)))?;
@@ -62,9 +64,7 @@ pub(super) fn read_update(payload: &[u8]) -> DecodeResult<AdvancementsUpdate> {
 /// `Advancement.STREAM_CODEC` (`Advancement.java:53`): parent, display,
 /// requirements, then the telemetry flag.
 fn read_advancement(r: &mut Reader) -> DecodeResult<AdvancementData> {
-    if r.bool()? {
-        string(r)?;
-    }
+    let parent = if r.bool()? { Some(string(r)?) } else { None };
     let display = if r.bool()? {
         Some(read_display(r)?)
     } else {
@@ -74,15 +74,17 @@ fn read_advancement(r: &mut Reader) -> DecodeResult<AdvancementData> {
     let requirements = r.list(usize::MAX, |r| r.list(usize::MAX, string))?;
     r.bool()?;
     Ok(AdvancementData {
+        parent,
         display,
         requirements,
+        at: (0.0, 0.0),
     })
 }
 
 /// `DisplayInfo.fromNetwork` (`DisplayInfo.java:48`).
 fn read_display(r: &mut Reader) -> DecodeResult<AdvancementDisplay> {
     let title = read_text(r)?;
-    read_text(r)?;
+    let description = read_text(r)?;
     let icon = ItemCodec::native().read_template(r)?;
     let frame = match r.varint()? {
         0 => AdvancementFrame::Task,
@@ -91,15 +93,26 @@ fn read_display(r: &mut Reader) -> DecodeResult<AdvancementDisplay> {
         _ => return Err(r.error("unknown advancement type")),
     };
     let flags = r.i32()?;
-    if flags & HAS_BACKGROUND != 0 {
-        string(r)?;
-    }
+    let background = if flags & HAS_BACKGROUND != 0 {
+        Some(string(r)?)
+    } else {
+        None
+    };
+    // `AdvancementType.getChatColor`.
+    let color = match frame {
+        AdvancementFrame::Challenge => rgb(0xAA_00AA),
+        _ => rgb(0x55_FF55),
+    };
     let icon_item = ItemCodec::native()
         .registries()
         .name_of(ClientRegistry::Item, icon.item)
         .map(str::to_owned);
     Ok(AdvancementDisplay {
         title: format_component_spans(&title, [1.0; 4]),
+        description: format_component_spans(&description, color),
+        hidden: flags & HIDDEN != 0,
+        background,
+        icon: ItemStack::from_wire(&icon).as_present().cloned(),
         frame,
         show_toast: flags & SHOW_TOAST != 0,
         icon_item,
@@ -161,7 +174,7 @@ mod tests {
     fn hidden_displays_without_toasts() {
         let update = read_update(&frame(1, 4)).unwrap();
         let display = update.added[0].1.display.as_ref().unwrap();
-        assert!(!display.show_toast);
+        assert!(!display.show_toast && display.hidden);
         assert!(matches!(display.frame, AdvancementFrame::Challenge));
         assert_eq!(display.icon_item.as_deref(), Some("stick"));
         assert!(update.show_advancements);

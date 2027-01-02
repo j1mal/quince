@@ -3,6 +3,7 @@
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId};
@@ -51,21 +52,29 @@ impl AdvancementFrame {
 
 pub struct AdvancementDisplay {
     pub title: Vec<TextSpan>,
+    pub description: Vec<TextSpan>,
     pub frame: AdvancementFrame,
     pub show_toast: bool,
+    /// Not shown among the others before it's done.
+    pub hidden: bool,
+    pub background: Option<String>,
+    pub icon: Option<pomme_item::ItemStackData>,
     /// Bare item resource name for the icon; `None` for an empty icon stack.
     pub icon_item: Option<String>,
 }
 
 pub struct AdvancementData {
+    pub parent: Option<String>,
     pub display: Option<AdvancementDisplay>,
     pub requirements: Vec<Vec<String>>,
+    /// Where it sits on its tab.
+    pub at: (f32, f32),
 }
 
 /// Decoded `ClientboundUpdateAdvancements`.
 pub struct AdvancementsUpdate {
     pub reset: bool,
-    pub added: Vec<(String, AdvancementData)>,
+    pub added: Vec<(String, Arc<AdvancementData>)>,
     pub removed: Vec<String>,
     /// Per advancement, the complete criterion -> obtained map.
     pub progress: Vec<(String, HashMap<String, bool>)>,
@@ -85,7 +94,7 @@ pub struct RecipeToastEntry {
 /// exactly like vanilla's toast condition.
 #[derive(Default)]
 struct AdvancementStore {
-    by_id: HashMap<String, AdvancementData>,
+    by_id: HashMap<String, Arc<AdvancementData>>,
 }
 
 impl AdvancementStore {
