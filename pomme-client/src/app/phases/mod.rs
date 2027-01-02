@@ -18,6 +18,7 @@ pub mod beacon_beam;
 pub mod carried;
 pub mod connecting;
 pub mod display;
+mod elder_ghost;
 pub mod end_crystal;
 pub mod end_portal;
 pub mod figure;

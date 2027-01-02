@@ -27,6 +27,7 @@ use crate::world::chunk::ChunkStore;
 
 pub mod block_colors;
 mod fireworks;
+pub mod ghost;
 mod modded;
 mod near_eyes;
 pub mod options;
@@ -90,6 +91,8 @@ enum Kind {
     /// A firework's.
     Spark(Box<fireworks::Spark>),
     Flash,
+    /// `BlockMarker`: stands still, world-lit, the block's whole sprite.
+    Marker,
     /// One the pack's export shows.
     Recorded(Box<recorded::Playing>),
 }
@@ -216,6 +219,15 @@ impl Particle {
         p.u1 = sprite_u(uo / 4.0);
         p.v0 = sprite_v(vo / 4.0);
         p.v1 = sprite_v((vo + 1.0) / 4.0);
+        p
+    }
+
+    /// Vanilla `BlockMarker`.
+    fn marker(pos: DVec3, region: &AtlasRegion) -> Self {
+        let mut p = Self::base(Kind::Marker, pos, DVec3::ZERO);
+        p.lifetime = 80;
+        p.size = 0.5;
+        p.set_sprite(region);
         p
     }
 
@@ -436,6 +448,7 @@ impl Particle {
             | Kind::Bubble
             | Kind::Gust
             | Kind::SmallGust
+            | Kind::Marker
             | Kind::Recorded(_)
             | Kind::FlyTowards => self.size,
         }
@@ -456,6 +469,7 @@ impl Particle {
             | Kind::Bubble
             | Kind::DragonBreath
             | Kind::Flash
+            | Kind::Marker
             | Kind::Modded(_)
             | Kind::Recorded(_)
             | Kind::FlyTowards => self.world_light(world),
@@ -580,6 +594,7 @@ impl Particle {
             }
             // `HugeExplosionParticle.tick` never moves.
             Kind::Explosion
+            | Kind::Marker
             | Kind::Flash
             | Kind::Crit
             | Kind::Bubble
@@ -603,6 +618,7 @@ impl Particle {
                 self.age_spark(spark, &sprites.spark);
             }
             Kind::Terrain
+            | Kind::Marker
             | Kind::Flash
             | Kind::Modded(_)
             | Kind::Flame
@@ -1003,6 +1019,12 @@ pub enum ServerParticleKind {
     Swirl(&'static recorded::Recording, [f32; 3]),
     /// `ParticleTypes.BLOCK`.
     Crumb(BlockState),
+    /// `ParticleTypes.FALLING_DUST`.
+    FallingDust(BlockState),
+    /// `ParticleTypes.BLOCK_MARKER`.
+    Marker(BlockState),
+    /// `ParticleTypes.ELDER_GUARDIAN`.
+    ElderGhost,
 }
 
 impl ServerParticleKind {
@@ -1013,6 +1035,7 @@ impl ServerParticleKind {
             3 => Some(Self::Bubble),
             13 => Some(Self::Crit),
             15 => Some(Self::DragonBreath(1.0)),
+            24 => Some(Self::ElderGhost),
             27 => Some(Self::EndRod),
             29 => Some(Self::ExplosionEmitter),
             30 => Some(Self::Explosion),
@@ -1054,7 +1077,10 @@ impl ServerParticleKind {
             | Self::DragonBreath(_)
             | Self::SmallGust
             | Self::Nautilus
-            | Self::Crumb(_) => false,
+            | Self::Crumb(_)
+            | Self::FallingDust(_) => false,
+            // `register("block_marker", true)` and `elder_guardian`.
+            Self::Marker(_) | Self::ElderGhost => true,
             // `ParticleTypes.register("gust", true)`.
             Self::Gust | Self::GustEmitterLarge | Self::GustEmitterSmall => true,
             // `ParticleTypes.register("poof", true)`.
@@ -1110,7 +1136,8 @@ pub struct ParticleStore {
     bursts: Vec<fireworks::Burst>,
     modded: modded::Modded,
     /// Of blocks that the server asked for, until the next tick.
-    crumbs: Vec<options::Crumb>,
+    of_states: Vec<options::OfState>,
+    pub ghosts: Vec<ghost::Ghost>,
     grass_colormap: Arc<Colormap>,
     foliage_colormap: Arc<Colormap>,
     dry_foliage_colormap: Arc<Colormap>,
@@ -1139,7 +1166,8 @@ impl ParticleStore {
         };
         Self {
             particles: Vec::new(),
-            crumbs: Vec::new(),
+            of_states: Vec::new(),
+            ghosts: Vec::new(),
             pending: Vec::new(),
             modded: modded::Modded::new(&uv_map),
             uv_map,
@@ -1586,7 +1614,10 @@ impl ParticleStore {
                 self.add_recorded(recording, Some(color), pos, vel)
             }
             ServerParticleKind::Swirl(recording, color) => self.add_swirl(recording, color, pos),
-            ServerParticleKind::Crumb(state) => self.add_crumb((pos, vel, state)),
+            ServerParticleKind::Crumb(_)
+            | ServerParticleKind::FallingDust(_)
+            | ServerParticleKind::Marker(_) => self.add_of_state((pos, vel, kind)),
+            ServerParticleKind::ElderGhost => self.ghosts.push(ghost::Ghost::new(pos)),
         }
     }
 
@@ -1652,6 +1683,8 @@ impl ParticleStore {
         self.pending_gust_emitters.clear();
         self.explosions.clear();
         self.bursts.clear();
+        self.of_states.clear();
+        self.ghosts.clear();
     }
 
     pub fn tick(&mut self, chunks: &ChunkStore, block_state_table: BlockStateTable) {
@@ -1659,6 +1692,7 @@ impl ParticleStore {
         let mut left = Vec::new();
         let mut given = Vec::new();
         let mut trails = Vec::new();
+        self.ghosts.retain_mut(ghost::Ghost::tick);
         let eyes = self.modded.camera_pos;
         self.particles.retain_mut(|p| {
             let alive = p.tick(chunks, block_state_table, sprites);
@@ -2177,6 +2211,7 @@ mod tests {
             ("end_rod", ServerParticleKind::EndRod),
             ("poof", ServerParticleKind::Poof),
             ("explosion", ServerParticleKind::Explosion),
+            ("elder_guardian", ServerParticleKind::ElderGhost),
             ("explosion_emitter", ServerParticleKind::ExplosionEmitter),
             ("bubble", ServerParticleKind::Bubble),
             ("dragon_breath", ServerParticleKind::DragonBreath(1.0)),

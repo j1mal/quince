@@ -536,6 +536,8 @@ pub enum Visibility {
     Seen,
     /// Invisible to the viewer.
     Hidden,
+    /// As translucent as its tint (1.20.1's `MobAppearanceParticle`).
+    Ghost,
 }
 
 /// Where [`EntityRenderer::draw`] draws: for the camera, into a shader
@@ -4624,6 +4626,7 @@ impl EntityRenderer {
                             (vi, [r, g, b, a * SEEN_ALPHA], member.2, member.3),
                         );
                     }
+                    Route::Ghost => translucent_bodies.push((base, texture_set, member)),
                     Route::OutlineOnly => outline_only.add(base, texture_set, member),
                     Route::Skip => {}
                 }
@@ -5186,6 +5189,8 @@ enum Route {
     Draw,
     /// The `entityTranslucentCull` body of an invisible mob the viewer sees.
     Translucent,
+    /// The `entityTranslucent` body of a ghost.
+    Ghost,
     /// Only into the outline, for an invisible glowing mob.
     OutlineOnly,
     Skip,
@@ -5198,6 +5203,7 @@ fn body_route(info: &EntityRenderInfo) -> Route {
         Visibility::Seen => Route::Translucent,
         Visibility::Hidden if info.outline_color.is_some() => Route::OutlineOnly,
         Visibility::Hidden => Route::Skip,
+        Visibility::Ghost => Route::Ghost,
     }
 }
 
