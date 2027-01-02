@@ -31,6 +31,7 @@ use crate::entity::modded::{Look, ModdedEntity};
 use crate::entity::modded_mount::State;
 use crate::entity::recorded::Cue;
 use crate::net::old_recipes;
+use crate::world::contraptions::Contraption;
 
 /// Where `Entity`'s own data ends and a subclass's begins, on 1.20.1.
 const ENTITY_DATA_END: u8 = 8;
@@ -103,6 +104,7 @@ impl Modded {
         wire_id: u32,
         payload: &[u8],
         menu_data: &mut Option<Vec<u8>>,
+        contraptions: &mut Vec<(i32, Contraption)>,
     ) -> Option<Vec<u8>> {
         if wire_id != self.custom_payload_old_id {
             return None;
@@ -112,7 +114,13 @@ impl Modded {
             return None;
         }
         match read_u8(&mut cur)? {
-            0 => self.spawn_entity(&mut cur),
+            0 => {
+                let (entity, spawned) = self.spawn_entity(&mut cur)?;
+                let data = var_u32(&mut cur).and_then(|len| read_bytes(&mut cur, len as usize));
+                let blocks = data.and_then(Contraption::read);
+                contraptions.extend(blocks.map(|blocks| (entity as i32, blocks)));
+                Some(spawned)
+            }
             1 => {
                 let screen = self.open_container(&mut cur)?;
                 // What the mod's screen starts from, which `open_screen` can't
@@ -177,7 +185,7 @@ impl Modded {
         Some(frame.into_iter().collect())
     }
 
-    fn spawn_entity(&self, cur: &mut Cursor<&[u8]>) -> Option<Vec<u8>> {
+    fn spawn_entity(&self, cur: &mut Cursor<&[u8]>) -> Option<(u32, Vec<u8>)> {
         let entity_type = var_u32(cur)?;
         let entity = read_bytes(cur, 4)?
             .try_into()
@@ -191,7 +199,7 @@ impl Modded {
         out.extend_from_slice(read_bytes(cur, 24 + 3)?); // position, pitch, yaw, head yaw
         wire::write_varint(&mut out, 0); // data
         out.extend_from_slice(read_bytes(cur, 6)?); // velocity
-        Some(out)
+        Some((entity, out))
     }
 
     fn open_container(&self, cur: &mut Cursor<&[u8]>) -> Option<Vec<u8>> {

@@ -269,6 +269,8 @@ pub enum NetworkEvent {
     Waystones(waystones::Message),
     /// The map on this world's globes.
     Globe(crate::world::globes::Map),
+    /// The blocks of the entity about to spawn.
+    Contraption(i32, crate::world::contraptions::Contraption),
     /// What a machine of a mod built on LDLib changed.
     SyncedFields(Box<crate::world::block::synced::Changes>),
     LdlibScreen(Box<crate::ui::ldlib_screen::Message>),

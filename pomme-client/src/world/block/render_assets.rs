@@ -586,6 +586,10 @@ impl BlockRenderAssets {
 }
 
 impl<'a> BlockRenderView<'a> {
+    pub(crate) fn assets(self) -> &'a BlockRenderAssets {
+        self.assets
+    }
+
     pub(crate) fn block_state_table(self) -> BlockStateTable {
         self.block_state_table
     }

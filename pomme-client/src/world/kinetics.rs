@@ -15,7 +15,7 @@ use super::block::model::{BakedModel, BakedQuad};
 use super::block::render_assets::BlockRenderAssets;
 use super::block::{BlockStateData, PropMap};
 use crate::position::BlockPos;
-use crate::renderer::chunk::atlas::AtlasUVMap;
+use crate::renderer::chunk::atlas::{AtlasRegion, AtlasUVMap};
 use crate::renderer::chunk::block_lighter::LightLevels;
 use crate::renderer::entity_model::pack_normal;
 use crate::renderer::pipelines::custom_geometry::{
@@ -112,6 +112,8 @@ enum Turn {
     Fan,
     /// `MechanicalMixerRenderer`'s head.
     Mixer,
+    /// What a bearing holds, and its top.
+    Bearing,
     Not,
 }
 
@@ -328,6 +330,7 @@ impl<'a> Driven<'a> {
         let far = self.source.is_some_and(|source| source != to);
         let speed = match turn {
             Turn::Not => return 0.0,
+            Turn::Bearing => return bearing_angle(self.nbt, self.since),
             Turn::Fan => {
                 let fast = (self.speed.abs() * 5.0).clamp(80.0, 1280.0);
                 let fast = if self.speed == 0.0 { 0.0 } else { fast };
@@ -523,7 +526,7 @@ fn posed(block: &BlockStateData, driven: &Driven) -> Vec<(Cow<'static, str>, Mat
 }
 
 /// `turn` about the middle of a block.
-fn centred(turn: Mat4) -> Mat4 {
+pub(super) fn centred(turn: Mat4) -> Mat4 {
     Mat4::from_translation(Vec3::splat(0.5)) * turn * Mat4::from_translation(Vec3::splat(-0.5))
 }
 
@@ -617,17 +620,16 @@ fn belt(belt: &Belt, block: &BlockStateData, driven: &Driven) -> Vec<Piece> {
     all
 }
 
-/// Draws the turning parts of the machine `block`, whose corner is at
-/// `origin`. `now` is the game's time and the ticks since `nbt` came.
+/// Draws the turning parts of the machine `block`, which is put at `place`.
+/// `now` is the game's time and the ticks since `nbt` came.
 pub fn push(
     quads: &mut Vec<CustomQuad>,
     assets: &BlockRenderAssets,
     atlas: &AtlasUVMap,
     (block, pos, nbt): (&BlockStateData, BlockPos, &NbtCompound),
     now: (f64, f32),
-    (origin, light): (Vec3, LightLevels),
+    (place, light): (Mat4, LightLevels),
 ) {
-    let light = light.lane();
     let driven = Driven::new(block, pos, nbt, now);
     let of = BELTS.get(block.id());
     let pieces = match of {
@@ -642,8 +644,6 @@ pub fn push(
             continue;
         };
         quads.extend(model.quads.iter().map(|quad| {
-            let corners = quad.positions.map(|at| pose.transform_point3(at.into()));
-            let shade = shade(quad, &corners);
             let region = atlas.region(quad.texture);
             // `SuperByteBuffer.shiftUVScrolling` keeps the texels' size: the
             // texture that takes the place of this one is a longer one.
@@ -652,24 +652,55 @@ pub fn push(
                 let to = atlas.get_region(name);
                 Some((to.u_min, to.v_min + by * (to.v_max - to.v_min)))
             });
-            let (u, v) = moving.unwrap_or((region.u_min, region.v_min));
-            CustomQuad {
-                texture: CustomTexture::BlockAtlas,
-                render: CustomRender::Cutout,
-                corners: [0, 1, 2, 3].map(|i| CustomVertex {
-                    position: (origin + corners[i]).into(),
-                    uv: [
-                        u + (region.u_max - region.u_min) * quad.uvs[i][0],
-                        v + (region.v_max - region.v_min) * quad.uvs[i][1],
-                    ],
-                    color: [shade, shade, shade, 255],
-                    // The shade is in the colour.
-                    normal: pack_normal(Vec3::Y),
-                    light,
-                }),
-            }
+            placed(quad, place * pose, region, moving, [255; 3], light)
         }));
     }
+}
+
+/// A block's face at `place`, shaded by where it then points. `moved` is the
+/// corner of the texture it shows, if not its own.
+pub(super) fn placed(
+    quad: &BakedQuad,
+    place: Mat4,
+    region: AtlasRegion,
+    moved: Option<(f32, f32)>,
+    tint: [u8; 3],
+    light: LightLevels,
+) -> CustomQuad {
+    let corners = quad.positions.map(|at| place.transform_point3(at.into()));
+    let shade = u32::from(shade(quad, &corners));
+    let [r, g, b] = tint.map(|part| (u32::from(part) * shade / 255) as u8);
+    let (u, v) = moved.unwrap_or((region.u_min, region.v_min));
+    CustomQuad {
+        texture: CustomTexture::BlockAtlas,
+        render: CustomRender::Cutout,
+        corners: [0, 1, 2, 3].map(|i| CustomVertex {
+            position: corners[i].into(),
+            uv: [
+                u + (region.u_max - region.u_min) * quad.uvs[i][0],
+                v + (region.v_max - region.v_min) * quad.uvs[i][1],
+            ],
+            color: [r, g, b, 255],
+            // The shade is in the colour.
+            normal: pack_normal(Vec3::Y),
+            light: light.lane(),
+        }),
+    }
+}
+
+/// The axis of a block's `facing`.
+pub(super) fn facing_axis(properties: &PropMap) -> Option<IVec3> {
+    axis_of(Axis::Facing, properties)
+}
+
+/// `MechanicalBearingBlockEntity.getInterpolatedAngle`, in degrees, `since`
+/// its data came.
+pub(super) fn bearing_angle(nbt: &NbtCompound, since: f32) -> f32 {
+    let finite = |key| nbt.float(key).filter(|value| value.is_finite());
+    let running = nbt.byte("Running").is_some_and(|on| on != 0);
+    let speed = finite("Speed").filter(|_| running).unwrap_or(0.0);
+    let speed = speed.clamp(-MOST_SPEED, MOST_SPEED);
+    (finite("Angle").unwrap_or(0.0) + speed * 0.3 * since) % 360.0
 }
 
 /// Forge's `LightUtil.diffuseLight`, which a turned model is shaded by.

@@ -3002,6 +3002,12 @@ impl AppCore {
                 NetworkEvent::Waybound(message) => game.quests.apply(*message),
                 NetworkEvent::Waystones(message) => game.waystones.apply(message),
                 NetworkEvent::Globe(map) => game.globe = Some(map),
+                NetworkEvent::Contraption(id, blocks) => {
+                    let entities = &game.non_living_store;
+                    game.contraptions
+                        .retain(|id, _| entities.get(*id).is_some());
+                    game.contraptions.insert(id, blocks);
+                }
                 NetworkEvent::PlayerAction(message) => {
                     game.player_actions.apply(message, game.tick_count);
                 }

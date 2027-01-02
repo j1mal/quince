@@ -514,7 +514,8 @@ impl Translation {
             modded.actions.note(wire_id, &raw[id_end..], state);
         }
         if let Some(frame) = self.modded.as_ref().and_then(|m| {
-            m.forge_message(wire_id, &raw[id_end..], &mut state.menu_data)
+            let sides = (&mut state.menu_data, &mut state.contraptions);
+            m.forge_message(wire_id, &raw[id_end..], sides.0, sides.1)
                 .or_else(|| m.trading_post(wire_id, &raw[id_end..], state))
                 .or_else(|| m.unlocked_recipes(wire_id, &raw[id_end..]))
         }) {
