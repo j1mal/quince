@@ -1600,6 +1600,11 @@ impl Renderer {
         Some((EntityRenderer::body_frame(info, anchor), arms))
     }
 
+    /// See [`EntityRenderer::body_frame`].
+    pub fn body_frame(&self, info: &EntityRenderInfo, anchor: glam::DVec3) -> glam::Mat4 {
+        EntityRenderer::body_frame(info, anchor)
+    }
+
     /// See [`EntityRenderer::limb_turns`].
     pub fn limb_turns(&self, info: &mut EntityRenderInfo) -> Option<[glam::Vec3; 4]> {
         self.entity_renderer.limb_turns(info)

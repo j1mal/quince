@@ -485,6 +485,7 @@ pub struct GameState {
     pub contraptions: HashMap<i32, crate::world::contraptions::Contraption>,
     pub player_actions: crate::entity::player_action::Actions,
     pub limb_states: super::limb_state::LimbStates,
+    pub belt_lanterns: super::belt_lantern::Swings,
     pub seasons: crate::world::seasons::Seasons,
     /// What the mod's menu that opens next starts from.
     pub menu_data: Vec<u8>,
@@ -713,6 +714,7 @@ impl GameState {
             contraptions: HashMap::new(),
             player_actions: Default::default(),
             limb_states: Default::default(),
+            belt_lanterns: Default::default(),
             seasons: Default::default(),
             menu_data: Vec::new(),
             mod_screens: Default::default(),
@@ -5971,6 +5973,7 @@ pub fn update_game(
                     player_uuid: e.player_uuid,
                     armor: e.armor.clone(),
                     curios: game.curios.shown(entity_id),
+                    belt_lantern: super::belt_lantern::shown(game, entity_id, 0),
                     variant_index: e
                         .look
                         .map(|look| look.texture_variant())
@@ -6196,6 +6199,11 @@ pub fn update_game(
             }),
             armor: armor_render_infos(game.player.inventory.armor_slots()),
             curios: game.curios.shown(game.player.entity_id),
+            belt_lantern: super::belt_lantern::shown(
+                game,
+                game.player.entity_id,
+                core.input.selected_slot(),
+            ),
             held_items: if core.menu.main_hand_right() {
                 [hands[0], hands[1]]
             } else {
@@ -6395,11 +6403,20 @@ pub fn update_game(
         anchor,
         &mut entity_renders,
     );
+    super::belt_lantern::draw(
+        &mut game.belt_lanterns,
+        &mut gfx.renderer,
+        game.block_registry.render_view(),
+        &mut item_renders,
+        anchor,
+        &entity_renders,
+    );
     if let Some(own) = own_figure.flatten()
         && let Some(preview) = player_preview.take()
     {
         let figure = super::figure::preview(
             &mut game.limb_states,
+            &mut game.belt_lanterns,
             &game.maps,
             (game.tick_count, partial_tick),
             &mut gfx.renderer,
