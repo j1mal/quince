@@ -2,8 +2,7 @@
 //! move all. The server's side of the mod does the work; `sort_buttons` in the
 //! mod's data file says how to ask. As its buttons do in the pack, they leave
 //! the hotbar alone and sort as the creative inventory's search does.
-// TODO: its other orders (with Shift, Ctrl and Alt held), its keys, hoppers,
-// horses and the chests of mods with screens of their own.
+// TODO: its other orders (with Shift, Ctrl and Alt held), its keys and horses.
 
 use std::sync::LazyLock;
 
@@ -13,6 +12,7 @@ use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::{write_utf, write_varint};
 
 use super::{Image, place_of};
+use crate::player::inventory::MAIN_START;
 use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::resources::ResourceId;
 use crate::ui::container::{ContainerInput, Panel};
@@ -35,6 +35,8 @@ struct Buttons {
     from_edge: f32,
     /// From one button to the one below it.
     step: f32,
+    /// The mods' menus whose own slots it knows for a chest's.
+    chests: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -58,11 +60,23 @@ pub fn texture() -> Option<ResourceId> {
 pub struct Menu<'a> {
     pub id: i32,
     pub slots: &'a [ItemStack],
-    /// How many slots the chest has, which come first, and how high up the
-    /// window its first row is.
-    pub chest: Option<(usize, f32)>,
+    pub chest: Chest,
     /// The first of the player's own slots above the hotbar, and their height.
     pub main: (usize, f32),
+}
+
+/// What a menu has besides the player's own slots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Chest {
+    /// Something that isn't sorted.
+    Other,
+    /// Nothing the mod sees: it offers all it can with the player's own.
+    Unseen,
+    /// How many slots it has, which come first, and how high up the window
+    /// its first row is.
+    Slots(usize, f32),
+    /// That, of a hopper: it is only emptied and filled.
+    Hopper(usize, f32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,11 +117,16 @@ pub fn buttons(
     let all = [Does::Sort, Does::Fill, Does::Transfer];
     let mut sides = Vec::new();
     match menu.chest {
-        Some((slots, y)) => {
+        Chest::Slots(slots, y) => {
             sides.push((0..slots, main.clone(), y, false, &all[..]));
             sides.push((main, 0..slots, main_y, true, &all[..]));
         }
-        None => sides.push((main, 0..0, main_y, true, &all[..1])),
+        Chest::Hopper(slots, y) => {
+            sides.push((0..slots, main.clone(), y, false, &all[2..]));
+            sides.push((main, 0..slots, main_y, true, &[Does::Sort, Does::Transfer]));
+        }
+        Chest::Unseen => sides.push((main, 0..0, main_y, true, &all[..])),
+        Chest::Other => sides.push((main, 0..0, main_y, true, &all[..1])),
     }
     let mut packets = Vec::new();
     let size = buttons.button;
@@ -130,6 +149,45 @@ pub fn buttons(
         }
     }
     packets
+}
+
+impl super::View<'_> {
+    /// The one for the player's own slots, which every menu with them has.
+    pub(super) fn sort_button(&mut self, state: &mut super::State, slots: &[ItemStack]) {
+        let first = self.screen.slot_of_inventory(MAIN_START);
+        let recorded = state.shown(self.screen).slots.as_slice();
+        let main = first.and_then(|first| Some((first, recorded.get(first..first + MAIN_SLOTS)?)));
+        let Some((first, main)) = main else {
+            return;
+        };
+        let mut input = *self.input;
+        input.left_pressed &= !self.used;
+        let named = |menu| super::of_menu(menu).is_some_and(|screen| screen == self.screen);
+        let known = BUTTONS.as_ref().map(|buttons| &buttons.chests);
+        let chest = match recorded[0].inventory {
+            Some(_) => Chest::Unseen,
+            None if known.is_some_and(|known| known.iter().any(|menu| named(menu))) => {
+                let top = recorded[..first].iter().map(|slot| slot.y);
+                Chest::Slots(first, top.fold(f32::MAX, f32::min))
+            }
+            None => Chest::Other,
+        };
+        let menu = Menu {
+            id: self.around.menu,
+            slots,
+            chest,
+            main: (
+                first,
+                main.iter().map(|slot| slot.y).fold(f32::MAX, f32::min),
+            ),
+        };
+        let packets = buttons(self.elements, self.panel, self.cursor, &mut input, &menu);
+        if !packets.is_empty() {
+            state.outbox.extend(packets);
+            state.pressed = true;
+            self.used = true;
+        }
+    }
 }
 
 impl Buttons {
@@ -158,6 +216,9 @@ impl Buttons {
                     Does::Fill => self.messages.fill,
                     _ => self.messages.transfer,
                 };
+                if to.is_empty() {
+                    return Vec::new();
+                }
                 // From the last slot on, as the pack has it.
                 let lists = [list(from), list(to)];
                 vec![self.packet(message, menu.id, &lists, |out| out.push(1))]
@@ -324,7 +385,7 @@ mod tests {
         let menu = Menu {
             id: 5,
             slots: &slots,
-            chest: Some((27, 18.0)),
+            chest: Chest::Slots(27, 18.0),
             main: (27, 85.0),
         };
         let packets = buttons().ask(Does::Transfer, &menu, 0..27, 27..54);

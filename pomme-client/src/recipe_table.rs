@@ -45,6 +45,7 @@ pub fn get() -> Option<&'static RecipeTable> {
                 started.elapsed()
             );
             let _ = TABLE.set(table);
+            crate::ui::recipe_viewer::prepare();
         };
         let thread = std::thread::Builder::new().name("recipes".to_owned());
         if let Err(error) = thread.spawn(load) {
@@ -213,7 +214,7 @@ fn with_tag(stack: &ItemStackData, tag: &str) -> Option<Box<ItemStackData>> {
     let nbt = crate::ui::snbt::read(tag)?;
     // As a file has it: its kind, no name, and what is in it.
     let mut bytes = vec![10, 0, 0];
-    simdnbt::owned::NbtTag::Compound(nbt).write(&mut bytes);
+    nbt.write(&mut bytes);
     let name = old_name(stack.kind.to_str());
     let whole = crate::net::translate::tagged_stack(stack.kind, &name, &bytes)?;
     Some(Box::new(ItemStackData {
@@ -386,6 +387,32 @@ impl RecipeTable {
             .get(index as usize)
     }
 
+    /// The same with its category, for a name that more than one has.
+    pub fn find(&self, category: &str, name: &str) -> Option<u32> {
+        let named = self.named(name)?;
+        if self.at(named)?.0 == category {
+            return Some(named);
+        }
+        let at = self
+            .categories
+            .iter()
+            .position(|known| known.id == category)?;
+        let mut recipes = self.categories[at].recipes.iter();
+        let index = recipes.position(|recipe| recipe.name.as_deref() == Some(name))?;
+        let first = self
+            .places
+            .partition_point(|&(known, _)| (known as usize) < at);
+        Some((first + index) as u32)
+    }
+
+    pub fn category_at(&self, place: u32) -> Option<usize> {
+        Some(self.places.get(place as usize)?.0 as usize)
+    }
+
+    pub fn category_of(&self, place: u32) -> Option<&Category> {
+        self.categories.get(self.category_at(place)?)
+    }
+
     /// The place of the recipe the server calls `name`.
     pub fn named(&self, name: &str) -> Option<u32> {
         self.names.get(name).copied()
@@ -541,6 +568,16 @@ mod tests {
         let option = option.unwrap();
         let (stack, tag) = option.item().unwrap();
         assert_eq!((stack.count, tag), (3, Some("{a:")));
+    }
+
+    #[test]
+    fn a_worn_tool_keeps_its_damage() {
+        let worn = RawIngredient::Tagged("minecraft:wooden_sword".into(), 1, "{Damage:44}".into());
+        let option = ingredient(worn).unwrap();
+        let (stack, tag) = option.item().unwrap();
+        let own = stack.component::<pomme_item::components::CustomData>();
+        let own = own.and_then(|data| data.nbt.compound()).unwrap();
+        assert_eq!((own.int("Damage"), tag), (Some(44), None));
     }
 
     #[test]

@@ -1,4 +1,7 @@
 {
+  "recorded_screens": {
+    "bountiful:board": {"colors": {"Bounty Board": 15391413}}
+  },
   "orders": {
     "bountiful:bounty": {
       "data": "bountiful:bounty_data",

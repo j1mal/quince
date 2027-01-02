@@ -6,6 +6,10 @@
     "size": [256, 256],
     "button": 13,
     "from_edge": -4,
-    "step": 14
+    "step": 14,
+    "chests": [
+      "supplementaries:cannon", "supplementaries:notice_board", "supplementaries:present",
+      "supplementaries:safe", "supplementaries:trapped_present"
+    ]
   }
 }

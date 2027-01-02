@@ -2,8 +2,10 @@
 //! pack's own recordings of JEI, and the searchable list of items beside an
 //! inventory.
 
+mod bookmarks;
 mod jei;
 mod list_layout;
+mod mobs;
 mod window;
 
 use std::sync::LazyLock;
@@ -12,13 +14,16 @@ use std::time::Instant;
 use pomme_item::ItemStackData;
 use pomme_registry::builtin::ItemKind;
 
+pub use self::bookmarks::Bookmarks;
 pub use self::jei::textures;
 use self::list_layout::Place;
+pub use self::mobs::{Mob, prepare};
 use self::window::Window;
 use super::mod_screens::{Action, Frame, GRAY, TITLE};
 use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::player::recipe_fill::{self, Bench};
 use crate::recipe_table::{self, Ingredient, Recipe, RecipeTable, Role, Slot};
+use crate::renderer::pipelines::menu_overlay::MenuElement;
 /// The most recent pages Backspace goes back through.
 const MAX_BACK: usize = 64;
 
@@ -29,6 +34,8 @@ struct Page {
     /// The categories with a recipe about it, and those recipes.
     found: Vec<(usize, Vec<u32>)>,
     tab: usize,
+    /// The one whose recipes are in their order.
+    sorted: Option<usize>,
     /// Which of the categories' tabs are shown.
     tab_page: usize,
     first: usize,
@@ -54,10 +61,16 @@ const FAINT: [f32; 4] = [0.784, 0.784, 0.784, 0.502];
 const FAINT_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.196];
 /// `EditBox`'s border while nobody types.
 const SEARCH_BORDER: [f32; 4] = [0.627, 0.627, 0.627, 1.0];
+/// Over the button of a recipe that is kept.
+const MARKED: [f32; 4] = [0.0, 1.0, 0.0, 0.067];
 /// Behind the page number over the list.
 const PAGES_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.188];
 
 pub struct RecipeViewer {
+    /// Those of the recipes that show, for the renderer.
+    pub mobs: Vec<Mob>,
+    known_mobs: mobs::Mobs,
+    pub marks: Bookmarks,
     /// The list shows without a search too, where a mod hides it.
     list_shown: bool,
     pages: Vec<Page>,
@@ -77,6 +90,9 @@ type Around = ([f32; 3], Vec<[f32; 4]>);
 impl Default for RecipeViewer {
     fn default() -> Self {
         Self {
+            mobs: Vec::new(),
+            known_mobs: mobs::Mobs::default(),
+            marks: Bookmarks::default(),
             list_shown: false,
             pages: Vec::new(),
             opened: Instant::now(),
@@ -116,7 +132,24 @@ impl RecipeViewer {
         let Some(table) = recipe_table::get() else {
             return;
         };
-        let found = table.about(kind, uses);
+        self.turn_to(kind, uses, table.about(kind, uses));
+    }
+
+    /// Shows the one recipe at `place`.
+    fn show_one(&mut self, table: &RecipeTable, place: u32) {
+        let kind = table.recipe(place).and_then(|recipe| {
+            let mut slots = recipe.slots.iter();
+            let made = slots.find(|slot| slot.role == Role::Output)?;
+            let (stack, _) = table.options(made).first()?.item()?;
+            Some(stack.kind)
+        });
+        if let Some(category) = table.category_at(place) {
+            let found = vec![(category, vec![place])];
+            self.turn_to(kind.unwrap_or(ItemKind::Air), false, found);
+        }
+    }
+
+    fn turn_to(&mut self, kind: ItemKind, uses: bool, found: Vec<(usize, Vec<u32>)>) {
         if found.is_empty() {
             return;
         }
@@ -130,6 +163,7 @@ impl RecipeViewer {
             uses,
             found,
             tab: 0,
+            sorted: None,
             tab_page: 0,
             first: 0,
             scrolled: 0,
@@ -140,17 +174,26 @@ impl RecipeViewer {
         let Some(table) = recipe_table::get() else {
             return;
         };
+        self.mobs.clear();
         let millis = self.opened.elapsed().as_millis() as u64;
         let Some(page) = self.pages.last_mut() else {
             return;
         };
-        let Some((category, recipes)) = page.found.get(page.tab) else {
+        let (tab, sorted) = (page.tab, page.sorted);
+        let Some((category, recipes)) = page.found.get_mut(tab) else {
             return;
         };
         let category = &table.categories[*category];
         let crafting = category.id == "minecraft:crafting";
+        if sorted != Some(tab) {
+            let bench = bench.filter(|_| crafting);
+            self.marks.sort(table, recipes, bench);
+            page.sorted = Some(tab);
+        }
+        let Some((_, recipes)) = page.found.get(tab) else {
+            return;
+        };
         let size = [category.width, category.height];
-        // JEI's button for marking a recipe has its room. TODO: the button.
         let named = recipes
             .first()
             .and_then(|&at| table.recipe(at))
@@ -203,12 +246,44 @@ impl RecipeViewer {
             };
             let area = window.recipe(place);
             draw_recipe(frame, table, area, recipe, page, millis);
-            let Some(bench) = bench.filter(|_| crafting) else {
+            let corner = [area[0] + window::BOX, area[1] + window::BOX];
+            let mob = self.known_mobs.of(table, at, corner, frame.pointer.at);
+            self.mobs.extend(mob);
+            let bench = bench.filter(|_| crafting);
+            if recipe.named() {
+                let button = Window::beside(area, usize::from(bench.is_some()));
+                let marked = self.marks.has(at);
+                let mut turned = jei::toggle(frame, button, "recipe_bookmark", 9.0, marked);
+                if marked {
+                    frame.rect(button, MARKED);
+                }
+                if frame.hovers(button) {
+                    let does = if marked { "remove" } else { "add" };
+                    let key = format!("jei.tooltip.bookmarks.recipe.{does}");
+                    frame.tooltip(&[(&bookmarks::says(&key), TITLE)]);
+                }
+                if frame.pointer.marks && frame.hovers(area) {
+                    // What a recipe makes stands for the recipe.
+                    let (left, top) = (area[0] + window::BOX, area[1] + window::BOX);
+                    let made = recipe.slots.iter().any(|slot| {
+                        let place = [left + slot.x, top + slot.y, 16.0, 16.0];
+                        slot.role == Role::Output && frame.hovers(place)
+                    });
+                    match frame.take_mark() {
+                        Some(stack) if !made => self.marks.add_item(&stack),
+                        _ => turned = true,
+                    }
+                }
+                if turned {
+                    self.marks.turn(table, at);
+                }
+            }
+            let Some(bench) = bench else {
                 continue;
             };
             let grid = recipe_table::crafting_grid(table, recipe);
             let ready = recipe_fill::clicks(bench, &grid).is_some();
-            let button = Window::beside(area);
+            let button = Window::beside(area, 0);
             if jei::button(frame, button, "recipe_transfer", 7.0, ready) {
                 actions.push(Action::Fill(Box::new(grid)));
             }
@@ -222,10 +297,19 @@ impl RecipeViewer {
             }
         }
 
+        if !self.mobs.is_empty() {
+            frame.elements.push(MenuElement::PictureInPicture);
+        }
+        if self.marks.order_buttons(frame, window.area) {
+            page.sorted = None;
+            page.first = 0;
+        }
+        let mut beside = window::options(window.area)[0];
         if !category.catalysts.is_empty() {
             let (area, rows) = window.catalysts(category.catalysts.len());
             jei::frame(frame, &jei::CATALYSTS, area);
             let [x, y, w, h] = area;
+            beside = beside.min(x);
             let inside = [x + 5.0, y + 5.0, w - 10.0, h - 10.0];
             jei::frame(frame, &jei::CATALYST_SLOTS, inside);
             for (place, catalyst) in category.catalysts.iter().enumerate() {
@@ -247,12 +331,46 @@ impl RecipeViewer {
             self.opened = Instant::now();
         }
         let typed = frame.typed;
-        self.build_list(frame, window.area[2], &[], typed);
+        self.build_items(frame, window.area[2], &[], typed);
+        self.build_marks(frame, table, beside, &[]);
     }
 
-    /// The items beside a screen whose panel is `panel_w` wide, clear of what
-    /// is `taken` by it; true when it has the pointer.
+    /// The lists beside a screen whose panel is `panel_w` wide, clear of what
+    /// is `taken` by it; true when one has the pointer.
     pub fn build_list(
+        &mut self,
+        frame: &mut Frame,
+        panel_w: f32,
+        taken: &[[f32; 4]],
+        typed: &[TextInputEvent],
+    ) -> bool {
+        let Some(table) = recipe_table::get() else {
+            return false;
+        };
+        let items = self.build_items(frame, panel_w, taken, typed);
+        self.build_marks(frame, table, (frame.w - panel_w) / 2.0, taken) | items
+    }
+
+    /// The bookmarks left of `edge`, and what the key for them was pressed on.
+    fn build_marks(
+        &mut self,
+        frame: &mut Frame,
+        table: &RecipeTable,
+        edge: f32,
+        taken: &[[f32; 4]],
+    ) -> bool {
+        if let Some(stack) = frame.take_mark() {
+            self.marks.add_item(&stack);
+        }
+        let (over, clicked) = self.marks.build(frame, table, edge, taken);
+        if let Some(place) = clicked {
+            self.show_one(table, place);
+        }
+        over
+    }
+
+    /// The searchable list of items right of the panel.
+    fn build_items(
         &mut self,
         frame: &mut Frame,
         panel_w: f32,
@@ -317,25 +435,9 @@ impl RecipeViewer {
             self.list_page = (self.list_page + step) % pages;
         }
         let [_, top, _, high] = grid.pages().floats();
-        let side = high.min((w / 2.0).trunc());
-        frame.rect([x + side, top, w - 2.0 * side, high], PAGES_BACK);
-        if jei::button(
-            frame,
-            [x, top, side, high],
-            "arrow_previous",
-            9.0,
-            pages > 1,
-        ) {
-            self.list_page = (self.list_page + pages - 1) % pages;
-        }
-        let on = [x + w - side, top, side, high];
-        if jei::button(frame, on, "arrow_next", 9.0, pages > 1) {
-            self.list_page = (self.list_page + 1) % pages;
-        }
-        let page = self.list_page.min(pages - 1);
-        let label = format!("{}/{pages}", page + 1);
-        let label_x = x + ((w - width(&label)) / 2.0).round();
-        frame.text(label_x, top + 6.0, w, &label, TITLE);
+        let at = (self.list_page.min(pages - 1), pages);
+        let page = page_buttons(frame, [x, top, w, high], at);
+        self.list_page = page;
 
         for (stack, [x, y, ..]) in found.iter().skip(page * fits).zip(cells) {
             frame.item(x + 1.0, y + 1.0, stack);
@@ -402,6 +504,22 @@ impl RecipeViewer {
             self.typing = true;
         }
     }
+}
+
+/// The row over a list with its page and the buttons back and on; the page to
+/// show.
+fn page_buttons(frame: &mut Frame, area: [f32; 4], (at, pages): (usize, usize)) -> usize {
+    let [x, top, w, high] = area;
+    let side = high.min((w / 2.0).trunc());
+    frame.rect([x + side, top, w - 2.0 * side, high], PAGES_BACK);
+    let buttons = [[x, top, side, high], [x + w - side, top, side, high]];
+    let at = jei::around(frame, buttons, (at, pages), 9.0);
+    let label = format!("{}/{pages}", at + 1);
+    let span = super::text::TextSpan::new(label.clone(), TITLE);
+    let long = (frame.spans_width)(&[span], super::common::FONT_SIZE);
+    let label_x = x + ((w - long) / 2.0).round();
+    frame.text(label_x, top + 6.0, w, &label, TITLE);
+    at
 }
 
 /// Items in a grid that scrolls: JEI records them all in one place, and the

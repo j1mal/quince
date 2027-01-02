@@ -1,0 +1,32 @@
+{
+  "recipe_mobs": {
+    "jeresources:mob": {
+      "feet": [37, 105], "looks_from": [38, 70], "looks_with_feet": true,
+      "scales": {
+        "tall": [[0.9, 50], [1, 35], [1.8, 33], [2, 32], [3, 24], [4, 20]], "tallest": 10,
+        "wide": [[1, 38], [2, 27], [3, 13]], "widest": 9
+      },
+      "down": {
+        "squid": -20, "glow_squid": -20, "turtle": -10, "witch": 5, "ghast": -15, "wither": 15,
+        "ender_dragon": -15, "enderman": 10, "iron_golem": 10, "snow_golem": 10, "shulker": 10,
+        "villager": 15, "husk": 15, "pillager": 15, "vindicator": 15, "evoker": 15, "illusioner": 15,
+        "wandering_trader": 15, "blaze": 10, "creeper": 15, "piglin": 15, "piglin_brute": 15,
+        "axolotl": 20, "bee": 20, "camel": 20, "cat": 20, "chicken": 20, "cow": 20, "donkey": 20,
+        "fox": 20, "frog": 20, "goat": 20, "hoglin": 20, "horse": 20, "llama": 20, "mooshroom": 20,
+        "mule": 20, "ocelot": 20, "panda": 20, "parrot": 20, "pig": 20, "polar_bear": 20,
+        "rabbit": 20, "sheep": 20, "skeleton_horse": 20, "sniffer": 20, "strider": 20,
+        "trader_llama": 20, "wolf": 20, "zombie_horse": 20
+      },
+      "creatures_down": 20,
+      "poses": {
+        "squid": {"turn": [50, 0], "move": [0, 0.45], "body": 52}, "glow_squid": {"turn": [50, 0], "move": [0, 0.45], "body": 52},
+        "bat": {"turn": [20, 180]}, "elder_guardian": {"scale": 0.6},
+        "giant": {"move": [0, 2], "scale": 0.7}
+      }
+    },
+    "jeresources:villager": {
+      "feet": [37, 118], "looks_from": [38, 80], "professions": true,
+      "scales": {"tall": [], "tallest": 36, "wide": [], "widest": 36}
+    }
+  }
+}

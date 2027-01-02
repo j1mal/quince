@@ -538,8 +538,13 @@ pub(super) fn build_item_list(
     if keys && let Some((_, slot, _)) = game.bundle_hovered {
         let uses = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyU);
         let recipes = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyR);
+        let marks = core.input.key_just_pressed(winit::keyboard::KeyCode::KeyA);
         let stack = game.menu_slots().get(usize::from(slot));
-        if let Some(stack) = stack.and_then(|stack| stack.as_present())
+        let stack = stack.and_then(|stack| stack.as_present().cloned());
+        if let Some(stack) = stack.as_ref().filter(|_| marks) {
+            game.mod_screens.recipes.marks.add_item(stack);
+        }
+        if let Some(stack) = stack
             && (uses || recipes)
         {
             game.mod_screens.recipes.show(stack.kind, uses);
@@ -579,6 +584,7 @@ pub(super) fn mod_screen_pointer(core: &AppCore, keys: bool) -> crate::ui::mod_s
         scroll: core.input.menu_scroll(),
         recipes: keys && core.input.key_just_pressed(KeyCode::KeyR),
         uses: keys && core.input.key_just_pressed(KeyCode::KeyU),
+        marks: keys && core.input.key_just_pressed(KeyCode::KeyA),
     }
 }
 

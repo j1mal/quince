@@ -262,6 +262,7 @@ fn start_connecting(
         protocol,
         distant_cache,
     );
+    game.mod_screens.recipes.marks = crate::ui::recipe_viewer::Bookmarks::new(map_folder.clone());
     game.mod_screens.map = crate::ui::mod_map::Map::new(map_folder);
     core.apply_cursor_grab(&gfx.window, None);
     AppPhase::Connecting {

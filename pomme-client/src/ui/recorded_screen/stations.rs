@@ -2,6 +2,8 @@
 //! looms, grindstones and cartography tables. Their slots and pictures are
 //! rows like a recording's; what else they do is here.
 
+use std::sync::LazyLock;
+
 use pomme_item::ItemStack;
 use pomme_protocol::serverbound::GamePacket;
 use serde_json::{Value, json};
@@ -22,7 +24,24 @@ const POWERS: [&[(i16, &str)]; 3] = [
     &[(11, "resistance"), (8, "jump_boost")],
     &[(5, "strength")],
 ];
+/// The powers a mod adds: the tier and the effect, `beacon_powers` of its file.
+static MORE_POWERS: LazyLock<Vec<(usize, String)>> = LazyLock::new(|| {
+    let files = crate::ui::pack_tooltips::sections::<Vec<(usize, String)>>("beacon_powers");
+    files.flatten().collect()
+});
 const REGENERATION: (i16, &str) = (10, "regeneration");
+/// A tier's powers by their whole names.
+fn powers_of(tier: usize) -> Vec<(i16, String)> {
+    let own = POWERS.get(tier).copied().unwrap_or_default().iter();
+    let own = own.map(|&(id, name)| (id, format!("minecraft:{name}")));
+    let more = MORE_POWERS.iter().filter(|(of, _)| *of == tier);
+    let more = more.filter_map(|(_, name)| {
+        let id = crate::mob_effect::modded_menu_id(name)?;
+        Some((id, name.clone()))
+    });
+    own.chain(more).collect()
+}
+
 /// What a beacon takes, and how far to the right it is shown.
 const PAYMENTS: [(&str, f32); 5] = [
     ("minecraft:netherite_ingot", 20.0),
@@ -207,10 +226,12 @@ pub fn textures() -> Vec<ResourceId> {
         "loom/scroller_disabled",
     ];
     let powers = POWERS.iter().copied().flatten().chain([&REGENERATION]);
+    let powers = powers.map(|(_, name)| format!("minecraft:{name}"));
+    let powers = powers.chain(MORE_POWERS.iter().map(|(_, name)| name.clone()));
     let names = sprites
         .iter()
         .map(|name| path(&format!("sprites/container/{name}")))
-        .chain(powers.map(|(_, name)| effect(name)))
+        .chain(powers.map(|name| effect(&name)))
         .chain([flag("base")])
         .chain(banner_items::patterns().map(|id| flag(&id.to_string())));
     names
@@ -223,7 +244,8 @@ pub fn textures() -> Vec<ResourceId> {
 }
 
 fn effect(name: &str) -> String {
-    format!("minecraft:textures/mob_effect/{name}.png")
+    let (namespace, path) = name.split_once(':').unwrap_or(("minecraft", name));
+    format!("{namespace}:textures/mob_effect/{path}.png")
 }
 
 fn flag(id: &str) -> String {
@@ -429,9 +451,11 @@ impl View<'_> {
             }
         }
         let [primary, secondary] = state.station.picked;
-        for (tier, powers) in POWERS.iter().enumerate() {
+        let all: Vec<_> = (0..POWERS.len()).map(powers_of).collect();
+        for (tier, powers) in all.iter().enumerate() {
             let left = 76.0 - (powers.len() as f32 * 24.0 - 2.0) / 2.0;
-            for (place, &(id, name)) in powers.iter().enumerate() {
+            for (place, (id, name)) in powers.iter().enumerate() {
+                let id = *id;
                 let at = (left + place as f32 * 24.0, 22.0 + tier as f32 * 25.0);
                 let active = (tier as i16) < levels;
                 if self.power(at, &effect(name), active, id == primary) {
@@ -441,14 +465,15 @@ impl View<'_> {
             }
         }
         let (regeneration, name) = REGENERATION;
+        let name = &format!("minecraft:{name}");
         let at = (144.0, 47.0);
         if self.power(at, &effect(name), levels > 3, secondary == regeneration) {
             state.station.picked[1] = regeneration;
         }
         self.tell(at, name, "");
         // The power picked again, twice as strong.
-        let powers = POWERS.iter().copied().flatten();
-        if let Some((id, name)) = powers.copied().find(|(id, _)| *id == primary) {
+        if let Some((id, name)) = all.iter().flatten().find(|(id, _)| *id == primary) {
+            let id = *id;
             let at = (168.0, 47.0);
             if self.power(at, &effect(name), levels > 3, secondary == id) {
                 state.station.picked[1] = id;
@@ -493,7 +518,7 @@ impl View<'_> {
 
     fn tell(&mut self, (x, y): (f32, f32), effect: &str, more: &str) {
         if self.panel.holds(self.cursor, [x, y, 22.0, 22.0]) {
-            let key = format!("effect.minecraft.{effect}");
+            let key = format!("effect.{}", effect.replace(':', "."));
             let name = crate::lang::translate(&key).unwrap_or(effect);
             let line = TooltipLine::new(format!("{name}{more}"), common::WHITE);
             self.tooltip = Some(vec![line]);

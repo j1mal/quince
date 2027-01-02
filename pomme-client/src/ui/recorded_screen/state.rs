@@ -2,6 +2,7 @@
 //! the server says.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use pomme_item::ItemStack;
 use pomme_protocol::serverbound::GamePacket;
@@ -176,6 +177,25 @@ pub struct State {
     pub links: super::links::State,
     /// A button was pressed, for its sound.
     pub pressed: bool,
+    /// Where the player looked as it opened: 0 to the south, then clockwise.
+    pub facing: usize,
+    pub opened: Opened,
+}
+
+/// When a screen opened.
+#[derive(Clone, Copy)]
+pub struct Opened(Instant);
+
+impl Default for Opened {
+    fn default() -> Self {
+        Self(Instant::now())
+    }
+}
+
+impl Opened {
+    pub fn elapsed(self) -> Duration {
+        self.0.elapsed()
+    }
 }
 
 impl State {

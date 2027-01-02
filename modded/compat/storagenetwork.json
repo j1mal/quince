@@ -118,6 +118,7 @@
       },
       {
         "name": "sort",
+        "default": 1,
         "block": "tag.storagenetworksort",
         "held": "held.sort",
         "size": [16, 16],

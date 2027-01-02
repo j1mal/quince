@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::{Row, RowBar, Text, signs};
+use serde_json::Value;
+
+use super::{Row, RowBar, Text, compass, signs};
 use crate::compat::FILES;
 use crate::ui::common;
 use crate::ui::text::TextSpan;
@@ -51,6 +53,16 @@ struct Amended {
     /// Colours the recording lost, by the text.
     #[serde(default)]
     colors: HashMap<String, i32>,
+    /// Texts without the shadow the recording gives them.
+    #[serde(default)]
+    flat: Vec<String>,
+    /// What an empty text box says.
+    #[serde(default)]
+    italic: Vec<String>,
+    /// Letters to turn the block with, in the place of the recorded ones.
+    compass: Option<compass::Compass>,
+    #[serde(default)]
+    counts: Vec<signs::Count>,
     /// Bars to add, written as in a recording.
     #[serde(default)]
     bars: Vec<RowBar>,
@@ -161,10 +173,34 @@ impl Amended {
         }
         row.bars.extend(self.bars.iter().cloned());
         row.signs.clone_from(&self.signs);
+        row.counts.clone_from(&self.counts);
+        if let Some(compass) = &self.compass {
+            let squares: Vec<_> = compass.rects().collect();
+            let on = |x: f32, y: f32| {
+                let mut squares = squares.iter();
+                squares.any(|[a, b, w, h]| (*a..a + w).contains(&x) && (*b..b + h).contains(&y))
+            };
+            row.texts.retain(|text| !on(text.x, text.y));
+            row.buttons
+                .retain(|button| !on(button.rect[0], button.rect[1]));
+            let number = |value: &Value| value.as_f64().unwrap_or(-1.0) as f32;
+            for look in &mut row.looks {
+                if let Some(texts) = look.get_mut("texts").and_then(Value::as_array_mut) {
+                    texts.retain(|text| !on(number(&text["x"]), number(&text["y"])));
+                }
+                if let Some(buttons) = look.get_mut("buttons").and_then(Value::as_array_mut) {
+                    let corner = |button: &Value, side: usize| number(&button["rect"][side]);
+                    buttons.retain(|button| !on(corner(button, 0), corner(button, 1)));
+                }
+            }
+            row.compass = Some(compass.clone());
+        }
         for text in &mut row.texts {
             if let Some(&color) = self.colors.get(&text.text) {
                 text.color = color;
             }
+            text.shadow &= !self.flat.contains(&text.text);
+            text.italic = self.italic.contains(&text.text);
             let name = self.names.iter().find(|name| name.y == text.y);
             if let Some(name) = name.filter(|_| text.text != row.title) {
                 text.fact = Some(name.fact.clone());

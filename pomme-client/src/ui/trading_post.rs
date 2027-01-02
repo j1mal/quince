@@ -130,7 +130,6 @@ impl Post {
         }
     }
 
-    // TODO: the mod's magnifying glass left of the box.
     pub fn draw_search(
         &self,
         elements: &mut Vec<MenuElement>,
@@ -149,6 +148,9 @@ impl Post {
             src_rect: [u0 / iw, v0 / ih, u1 / iw, v1 / ih],
             tint: WHITE,
         });
+        if let Some(glass) = super::recorded_screen::search_icon() {
+            panel.image(elements, glass, 0.0, 4.0, 16.0, 16.0);
+        }
         let s = panel.scale;
         let fs = FONT_SIZE * s;
         let width = |text: &str| text_width(text, fs);

@@ -147,6 +147,21 @@ pub(super) fn place(w: f32, h: f32, left: f32, taken: &[[f32; 4]]) -> Option<Pla
     Some(Place { grid: best, cells })
 }
 
+/// The same for a list left of a window that starts at `edge`.
+pub(super) fn place_left(w: f32, h: f32, edge: f32, taken: &[[f32; 4]]) -> Option<Place> {
+    let w = w.ceil();
+    let turned = taken
+        .iter()
+        .map(|&[x, y, wide, high]| [w - x - wide, y, wide, high]);
+    let turned: Vec<_> = turned.collect();
+    let Place { mut grid, cells } = place(w, h, w - edge.floor(), &turned)?;
+    grid.x = w as i32 - grid.right();
+    let back = |[x, y, wide, high]: [f32; 4]| [w - x - wide, y, wide, high];
+    let mut cells: Vec<_> = cells.into_iter().map(back).collect();
+    cells.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
+    Some(Place { grid, cells })
+}
+
 /// The list with the most free places that leaves room for its page buttons,
 /// then the largest, the nearest to where it would be, the widest, the highest
 /// and the one farthest to the left.
@@ -219,6 +234,17 @@ mod tests {
         let list = place(426.0, 240.0, 301.0, &[]).unwrap();
         assert_eq!(list.grid.floats(), [312.0, 28.0, 108.0, 180.0]);
         assert_eq!(place(426.0, 240.0, 390.0, &[]), None);
+    }
+
+    #[test]
+    fn the_bookmarks_go_to_the_other_side() {
+        let list = place_left(426.0, 240.0, 125.0, &[]).unwrap();
+        assert_eq!(list.grid.floats(), [6.0, 28.0, 108.0, 180.0]);
+        assert_eq!(list.cells[1], [24.0, 28.0, 18.0, 18.0]);
+        assert_eq!(list.cells.len(), 60);
+        let around = place_left(426.0, 240.0, 125.0, &[[8.0, 30.0, 4.0, 4.0]]).unwrap();
+        assert_eq!(around.cells[0][0], 24.0);
+        assert_eq!(place_left(426.0, 240.0, 40.0, &[]), None);
     }
 
     /// Two GregTech machines at a scale of 3, as seen in the real client.

@@ -5019,6 +5019,7 @@ pub fn update_game(
             let mut input = input;
             let mut buttons = super::recorded::chest_buttons(
                 container,
+                main_x_offset,
                 (sw, sh, gs),
                 cursor,
                 &mut input,
@@ -6405,6 +6406,11 @@ pub fn update_game(
             own,
         );
         entity_preview = Some(figure);
+    }
+    let mobs = &game.mod_screens.recipes.mobs;
+    if game.mod_screens.recipes.is_open() && !mobs.is_empty() {
+        player_preview = None;
+        entity_preview = super::recipe_mobs::preview(game, mobs, (sw, sh, gs));
     }
     if !benchmark_running {
         let eye = gfx.renderer.camera_render_position();
