@@ -481,6 +481,8 @@ pub struct GameState {
     pub quests: crate::net::waybound::Journal,
     pub waystones: crate::net::waystones::Known,
     pub globe: Option<crate::world::globes::Map>,
+    /// The blocks that move together, by their entity's id.
+    pub contraptions: HashMap<i32, crate::world::contraptions::Contraption>,
     pub player_actions: crate::entity::player_action::Actions,
     pub limb_states: super::limb_state::LimbStates,
     pub seasons: crate::world::seasons::Seasons,
@@ -708,6 +710,7 @@ impl GameState {
             quests: Default::default(),
             waystones: Default::default(),
             globe: None,
+            contraptions: HashMap::new(),
             player_actions: Default::default(),
             limb_states: Default::default(),
             seasons: Default::default(),
@@ -6843,7 +6846,7 @@ pub fn update_game(
                         ticks as f32 + partial_tick,
                     ),
                     (
-                        (pos.corner() - anchor).as_vec3(),
+                        glam::Mat4::from_translation((pos.corner() - anchor).as_vec3()),
                         block_lighter::light_coords(&world_light, [pos.x, pos.y, pos.z]),
                     ),
                 );
@@ -6860,6 +6863,17 @@ pub fn update_game(
                 );
             }
         }
+        crate::world::contraptions::push(
+            &mut custom_quads,
+            &game.contraptions,
+            &game.non_living_store,
+            (game.block_registry.render_view(), gfx.renderer.uv_map()),
+            (eye, anchor),
+            |pos| game.chunk_store.get_block_state(pos.x, pos.y, pos.z),
+            |pos| game.chunk_store.block_entities.get(&pos),
+            |at| block_lighter::light_coords(&world_light, at),
+            (game.sky_state.game_time as i64, partial_tick),
+        );
         super::mod_blocks::push_waystones(
             &mut custom_quads,
             game.waystones.places(game.dimension.as_str()),

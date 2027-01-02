@@ -13,6 +13,7 @@ pub mod chunk;
 pub mod clock;
 pub mod clocks;
 pub mod conduit;
+pub mod contraptions;
 pub mod environment;
 pub mod flags;
 pub mod framed_items;

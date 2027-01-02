@@ -9,10 +9,11 @@ use pomme_item::ItemStackData;
 use pomme_registry::builtin::ItemKind;
 
 use super::place_entity::{Fluids, PlaceWorld};
-use super::{InteractionState, UseResult, play_block_sound};
+use super::{BlockHitResult, InteractionState, UseResult, play_block_sound};
 use crate::audio::{AudioEngine, CATEGORY_NEUTRAL, CATEGORY_PLAYERS, SoundRef};
 use crate::entity::LivingEntity;
 use crate::position::BlockPos;
+use crate::world::block::model::Direction;
 use crate::world::block::{BlockStateData, FluidKind};
 
 const DONE: UseResult = UseResult::Success { swing: true };
@@ -111,6 +112,85 @@ pub(super) fn give(
         return Some(DONE);
     }
     takes(block.id(), get, item)
+}
+
+const SLOTS: [&str; 6] = [
+    "slot_0_occupied",
+    "slot_1_occupied",
+    "slot_2_occupied",
+    "slot_3_occupied",
+    "slot_4_occupied",
+    "slot_5_occupied",
+];
+
+/// What a click on a bell, a cake or a chiseled bookshelf comes to, by where
+/// it hit. `book` is whether a bookshelf takes the item, `hungry` is
+/// `Player.canEat`.
+pub(super) fn struck(
+    block: &BlockStateData,
+    hit: BlockHitResult,
+    (item, book): (&str, bool),
+    hungry: bool,
+) -> Option<UseResult> {
+    pomme_modpack::active()?;
+    let get = |key: &str| block.properties().get(key);
+    let at = hit.hit_point - hit.block_pos.corner();
+    strikes(block.id(), get, (hit.face, at), (item, book), hungry)
+}
+
+fn strikes<'a>(
+    id: &str,
+    get: impl Fn(&str) -> Option<&'a str>,
+    (face, at): (Direction, DVec3),
+    (item, book): (&str, bool),
+    hungry: bool,
+) -> Option<UseResult> {
+    let along_x = |side: &str| matches!(side, "east" | "west");
+    let (facing, side) = (get("facing"), face.name());
+    let done = match id {
+        // `BellBlock.isProperHit`.
+        "bell" => {
+            let level = !matches!(face, Direction::Up | Direction::Down);
+            let same = facing.map(along_x) == Some(along_x(side));
+            level
+                && at.y <= 0.8124
+                && match get("attachment")? {
+                    "floor" => same,
+                    "ceiling" => true,
+                    _ => !same,
+                }
+        }
+        "cake" => {
+            let candle = item.ends_with("candle") && get("bites") == Some("0");
+            if item.is_empty() && !hungry {
+                return Some(TAKEN);
+            }
+            candle || hungry
+        }
+        _ if id.ends_with("candle_cake") => {
+            let snuffed = at.y > 0.5 && item.is_empty() && get("lit") == Some("true");
+            !matches!(item, "flint_and_steel" | "fire_charge") && (snuffed || hungry)
+        }
+        // `ChiseledBookShelfBlock.getHitSlot`.
+        "chiseled_bookshelf" => {
+            let along = match face {
+                Direction::North => 1.0 - at.x,
+                Direction::South => at.x,
+                Direction::West => at.z,
+                Direction::East => 1.0 - at.z,
+                _ => return None,
+            };
+            if facing != Some(side) {
+                return None;
+            }
+            let column = usize::from(along >= 0.375) + usize::from(along >= 0.6875);
+            let slot = column + if at.y >= 0.5 { 0 } else { 3 };
+            let filled = get(SLOTS[slot]) == Some("true");
+            return Some(if filled || book { DONE } else { TAKEN });
+        }
+        _ => false,
+    };
+    done.then_some(DONE)
 }
 
 /// A comparator's click, by the mode it goes to.
@@ -254,5 +334,50 @@ mod tests {
         assert!(!given("composter", "0", "cooked_beef"));
         assert!(given("composter", "8", "cooked_beef"));
         assert!(given("campfire", "", "beef"));
+    }
+
+    #[test]
+    fn a_bell_rings_where_it_can_be_struck() {
+        let hit = |attachment, face, y| {
+            let get = |key: &str| Some(if key == "facing" { "north" } else { attachment });
+            strikes("bell", get, (face, DVec3::splat(y)), ("", false), true).is_some()
+        };
+        assert!(hit("floor", Direction::South, 0.5) && !hit("floor", Direction::East, 0.5));
+        assert!(hit("single_wall", Direction::East, 0.5));
+        assert!(!hit("double_wall", Direction::North, 0.5));
+        assert!(hit("ceiling", Direction::East, 0.5) && !hit("ceiling", Direction::East, 0.9));
+        assert!(!hit("ceiling", Direction::Up, 0.5));
+    }
+
+    #[test]
+    fn cake_is_for_the_hungry() {
+        let click = |id, item, hungry| {
+            let get = |key: &str| Some(if key == "lit" { "true" } else { "0" });
+            let at = (Direction::Up, DVec3::splat(0.9));
+            strikes(id, get, at, (item, false), hungry)
+        };
+        assert!(click("cake", "stone", true) == Some(DONE));
+        assert!(click("cake", "stone", false).is_none());
+        assert!(click("cake", "", false) == Some(TAKEN));
+        assert!(click("cake", "red_candle", false) == Some(DONE));
+        assert!(click("candle_cake", "", false) == Some(DONE));
+        assert!(click("candle_cake", "flint_and_steel", true).is_none());
+    }
+
+    #[test]
+    fn a_bookshelf_swings_for_a_book() {
+        let click = |face, x, book| {
+            let get = |key: &str| match key {
+                "facing" => Some("north"),
+                "slot_0_occupied" => Some("true"),
+                _ => Some("false"),
+            };
+            let at = (face, DVec3::new(x, 0.7, 0.0));
+            strikes("chiseled_bookshelf", get, at, ("", book), true)
+        };
+        assert!(click(Direction::North, 0.9, false) == Some(DONE));
+        assert!(click(Direction::North, 0.1, false) == Some(TAKEN));
+        assert!(click(Direction::North, 0.1, true) == Some(DONE));
+        assert!(click(Direction::South, 0.1, true).is_none());
     }
 }

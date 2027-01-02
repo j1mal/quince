@@ -48,6 +48,8 @@ struct Rule {
     /// Or where the entity keeps its own: a list of stacks with their slots,
     /// or a single one.
     items: Option<String>,
+    /// The stack is in this tag of each.
+    within: Option<String>,
     /// Those of these slots only.
     slots: Option<Vec<usize>>,
     /// Up to three of each stack, one of every stack at a time.
@@ -202,6 +204,9 @@ enum Step {
     /// On the items of the slots before it, each this much higher and turned
     /// from the last by chance.
     Heap(f32),
+    /// Along a belt, which moves it on from where the server last said, and
+    /// piled up there.
+    AlongBelt,
 }
 
 struct Rules {
@@ -264,6 +269,8 @@ pub struct Around<'a> {
     pub nbt: &'a NbtCompound,
     pub time: i64,
     pub partial_tick: f32,
+    /// Ticks since its data came.
+    pub since: f32,
     pub pos: BlockPos,
     pub tags: &'a ItemTags,
     /// Whether the item looks like a block.
@@ -340,7 +347,11 @@ impl Rule {
             // A byte in the game's own lists, an int in Forge's.
             let slot = tag.int("Slot").or(tag.byte("Slot").map(i32::from));
             let slot = slot.map_or(Some(at), |slot| usize::try_from(slot).ok())?;
-            let stack = crate::net::old_items::of_tag(tag);
+            let stack = match &self.within {
+                Some(name) => tag.compound(name)?,
+                None => tag,
+            };
+            let stack = crate::net::old_items::of_tag(stack);
             Some(shown(slot, stack.as_present()?.clone()))
         });
         let kept = kept.filter(|it| {
@@ -468,6 +479,9 @@ impl Shown {
             let more = [1, 16, 32, 48].map(|over| usize::from(self.stack.count > over));
             return 1 + more.iter().sum::<usize>();
         }
+        if steps.iter().any(|step| matches!(step, Step::AlongBelt)) {
+            return self.stack.count.max(1).ilog2() as usize / 2 + 1;
+        }
         let piled = steps.iter().any(|step| matches!(step, Step::Pile { .. }));
         if !piled || self.stack.count <= 1 {
             return 1;
@@ -544,6 +558,11 @@ impl Shown {
                 });
                 each.fold(Mat4::IDENTITY, |pose, step| pose * step)
             }
+            Step::AlongBelt => {
+                let items = self.rule.items.as_ref();
+                let items = items.and_then(|path| list(around.nbt, path));
+                belt::place(items.unwrap_or_default(), self.slot, place.copy, around)
+            }
             Step::Bob([far, ticks]) => up((time / f64::from(*ticks)).sin() as f32 * far),
             Step::Float { far, ticks, apart } => {
                 let time = smooth + self.nth.0 as f64 * f64::from(*apart);
@@ -607,6 +626,8 @@ impl Shown {
     }
 }
 
+mod belt;
+
 fn up(by: f32) -> Mat4 {
     Mat4::from_translation(Vec3::Y * by)
 }
@@ -624,6 +645,7 @@ impl<'a> Around<'a> {
             nbt: &entity.nbt,
             time: 0,
             partial_tick: 0.0,
+            since: 0.0,
             pos,
             tags,
             solid: false,
@@ -742,6 +764,7 @@ mod tests {
             nbt,
             time: 0,
             partial_tick: 0.0,
+            since: 0.0,
             pos: BlockPos::new(0, 0, 0),
             tags: &ItemTags::default(),
             solid,

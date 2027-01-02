@@ -1018,6 +1018,12 @@ async fn game_loop(
         if let Some(data) = translation.and_then(|t| t.take_menu_data()) {
             send_ordered(event_tx, NetworkEvent::MenuData(data));
         }
+        for (id, blocks) in translation
+            .map(|t| t.take_contraptions())
+            .unwrap_or_default()
+        {
+            send_ordered(event_tx, NetworkEvent::Contraption(id, blocks));
+        }
         if let Some(message) = translation.and_then(|t| t.take_traders()) {
             send_ordered(event_tx, NetworkEvent::Traders(message));
         }

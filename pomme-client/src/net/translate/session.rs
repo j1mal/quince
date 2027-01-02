@@ -25,6 +25,8 @@ pub(super) struct SessionState {
     pub(super) added_data: std::collections::HashMap<u32, modded::AddedData>,
     /// What the mod's menu that just opened starts from.
     pub(super) menu_data: Option<Vec<u8>>,
+    /// The blocks of the contraption that just spawned.
+    pub(super) contraptions: Vec<(i32, crate::world::contraptions::Contraption)>,
     /// Tags mods added to the last entity data, with the entity's id.
     pub(super) mod_tags: Vec<(i32, simdnbt::owned::NbtCompound)>,
     /// The open trading post as far as it was sent, and its last news.
@@ -146,6 +148,11 @@ impl TranslationSession {
     /// The tags mods added to entity data in the last frame.
     pub fn take_mod_tags(&self) -> Vec<(i32, simdnbt::owned::NbtCompound)> {
         std::mem::take(&mut self.state.lock().unwrap().mod_tags)
+    }
+
+    /// The blocks of entities that the last frame spawned.
+    pub fn take_contraptions(&self) -> Vec<(i32, crate::world::contraptions::Contraption)> {
+        std::mem::take(&mut self.state.lock().unwrap().contraptions)
     }
 
     /// What the last frame said about a trading post's traders.

@@ -1,4 +1,8 @@
 {
+  "shown_items": [
+    {"entities": ["create:belt"], "items": "Inventory.Items", "within": "Item", "steps": ["along_belt", {"move": [0, -0.09375, 0]}, {"turn_x": 90}, {"scale": 0.5}],
+      "solid": {"steps": ["along_belt", {"scale": 0.5}]}}
+  ],
   "kinetics": {
     "create:shaft": {"axis": "own", "hidden": true, "parts": [{"model": "create:block/shaft", "at": "along"}]},
     "create:powered_shaft": {"axis": "own", "hidden": true, "parts": [{"model": "create:block/powered_shaft", "at": "along"}]},
@@ -29,9 +33,9 @@
     "create:large_water_wheel": {"axis": "own", "hidden": true, "only": ["extension", "false"], "parts": [{"model": "create:block/large_water_wheel/block", "at": "along"}]},
     "create:flywheel": {"axis": "own", "hidden": true, "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/flywheel/block", "at": "along"}]},
     "create:crushing_wheel": {"axis": "own", "hidden": true, "parts": [{"model": "create:block/crushing_wheel/block", "at": "along"}]},
-    "create:mechanical_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top", "at": "upright", "turn": "not"}]},
-    "create:clockwork_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top", "at": "upright", "turn": "not"}]},
-    "create:windmill_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top_wooden", "at": "upright", "turn": "not"}]},
+    "create:mechanical_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top", "at": "upright", "turn": "bearing"}]},
+    "create:clockwork_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top", "at": "upright", "turn": "bearing"}]},
+    "create:windmill_bearing": {"axis": "facing", "parts": [{"model": "create:block/shaft_half", "at": "back"}, {"model": "create:block/bearing/top_wooden", "at": "upright", "turn": "bearing"}]},
     "create:speedometer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/gauge/speedometer/head", "at": "dials"}, {"model": "create:block/gauge/dial", "at": "needles"}]},
     "create:stressometer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/gauge/stressometer/head", "at": "dials"}, {"model": "create:block/gauge/dial", "at": "needles"}]},
     "create:deployer": {"axis": "across", "parts": [{"model": "create:block/shaft", "at": "along"}, {"model": "create:block/deployer/pole", "at": "pole"}, {"model": "create:block/deployer/hand_pointing", "at": "front", "turn": "not"}]},

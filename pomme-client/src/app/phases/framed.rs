@@ -55,9 +55,12 @@ pub fn renders(
         }
         let state = game.chunk_store.get_block_state(pos.x, pos.y, pos.z);
         let block = game.block_registry.block_state_data(state);
+        let time = game.sky_state.game_time as i64;
+        let since = time.saturating_sub(*be.since.get_or_init(|| time));
         let around = Around {
-            time: game.sky_state.game_time as i64,
+            time,
             partial_tick,
+            since: since as f32 + partial_tick,
             ..Around::new(be, block.properties(), *pos, game.recipe_book.item_tags())
         };
         for shown in shown.iter().filter(|it| it.is_on(around.properties)) {
