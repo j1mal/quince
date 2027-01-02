@@ -23,7 +23,6 @@ use crate::player::recipe_fill::{Bench, Grid};
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
 
 pub const GRAY: [f32; 4] = [0.67, 0.67, 0.67, 1.0];
-pub const GREEN: [f32; 4] = [0.33, 1.0, 0.33, 1.0];
 pub const YELLOW: [f32; 4] = [1.0, 0.85, 0.3, 1.0];
 
 #[derive(Default)]
@@ -101,7 +100,7 @@ impl ModScreens {
         } else if self.advancements.open {
             self.advancements.open = false;
         } else {
-            self.quests_open = false;
+            self.quests_open = self.quests.back();
         }
     }
 
@@ -140,7 +139,9 @@ impl ModScreens {
             return self.map.wants_text() || guild.wants_text();
         }
         if self.dialogue.is_none() && self.waystones.is_none() && self.board.is_none() {
-            return self.map.wants_text() || self.party.as_ref().is_some_and(Party::wants_text);
+            let quests = self.party.is_none() && self.quests_open && self.quests.wants_text();
+            let party = self.party.as_ref().is_some_and(Party::wants_text);
+            return self.map.wants_text() || party || quests;
         }
         self.map.wants_text() || self.dialogue.is_none() && self.waystones.is_some()
     }
@@ -172,7 +173,10 @@ impl ModScreens {
             frame.elements.push(MenuElement::BlurBackground);
         }
         // `Screen.renderBackground`, which Waybound draws over its blur.
-        if !others && !picks {
+        let over = self.board.is_some() || self.party.is_some() || self.advancements.open;
+        let over = over || self.guild.is_some() || self.jobs.is_some();
+        let journal_map = self.quests_open && !over && self.quests.has_map();
+        if !others && !picks && !journal_map {
             let (w, h) = (frame.w * frame.gs, frame.h * frame.gs);
             super::container::push_transparent_background(frame.elements, w, h);
         }
@@ -224,7 +228,7 @@ impl ModScreens {
         } else if self.advancements.open {
             self.advancements.build(frame);
         } else if self.quests_open {
-            self.quests.build(frame, journal, &mut actions);
+            self.quests_open = self.quests.build(frame, journal, &mut actions);
             if std::mem::take(&mut self.quests.to_party) {
                 self.party = Some(Party::new(journal.parties.version));
             }
@@ -255,13 +259,14 @@ impl ModScreens {
 }
 
 /// The pointer, over one frame.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Pointer {
     /// In GUI units.
     pub at: (f32, f32),
     pub clicked: bool,
     pub right_clicked: bool,
     pub held: bool,
+    pub shift: bool,
     pub scroll: f32,
     /// The keys for an item's recipes and its uses.
     pub recipes: bool,
@@ -457,7 +462,7 @@ impl<'a> Frame<'a> {
     }
 
     /// Never empty.
-    fn wrap(&self, text: &str, w: f32, color: [f32; 4]) -> Vec<Vec<TextSpan>> {
+    pub fn wrap(&self, text: &str, w: f32, color: [f32; 4]) -> Vec<Vec<TextSpan>> {
         let spans = legacy_format_spans(&[TextSpan::new(text.to_owned(), color)], true);
         super::chat::wrap_spans(&spans, w, &|spans| (self.spans_width)(spans, FONT_SIZE))
     }
@@ -546,16 +551,6 @@ impl<'a> Frame<'a> {
 pub fn stack(name: &str, count: i32) -> Option<ItemStackData> {
     let kind: ItemKind = name.parse().ok()?;
     (kind != ItemKind::Air).then(|| ItemStackData::new(kind, count.max(1)))
-}
-
-/// A translation or, without one, the id's own words.
-pub fn name_of(kind: &str, id: &str) -> String {
-    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
-    let key = format!("{kind}.{namespace}.{}", path.replace('/', "."));
-    match crate::lang::translate(&key) {
-        Some(name) => name.to_owned(),
-        None => path.rsplit('/').next().unwrap_or(path).replace('_', " "),
-    }
 }
 
 pub const TITLE: [f32; 4] = WHITE;

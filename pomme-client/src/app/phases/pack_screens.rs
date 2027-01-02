@@ -31,7 +31,13 @@ pub(super) fn build_mod_screens(
     let own = game.mod_screens.board.is_some() || game.mod_screens.party.is_some();
     let own = own || game.mod_screens.guild.is_some() || game.mod_screens.jobs.is_some();
     let own = own || game.mod_screens.advancements.open;
+    let own = own || game.mod_screens.quests_open;
     let full = game.mod_screens.recipes.is_open() || own;
+    if game.mod_screens.quests_open {
+        let tags = game.recipe_book.item_tags();
+        let quests = &mut game.mod_screens.quests;
+        quests.refresh(&game.quests, tags, core.resources());
+    }
     let screens = &mut game.mod_screens;
     let inner = screens.guild.as_mut().and_then(|guild| guild.party());
     if let Some(party) = inner.or(screens.party.as_mut()) {
@@ -569,6 +575,7 @@ pub(super) fn mod_screen_pointer(core: &AppCore, keys: bool) -> crate::ui::mod_s
         clicked: core.input.left_just_pressed(),
         right_clicked: core.input.right_just_pressed(),
         held: core.input.left_held(),
+        shift: core.input.shift_held(),
         scroll: core.input.menu_scroll(),
         recipes: keys && core.input.key_just_pressed(KeyCode::KeyR),
         uses: keys && core.input.key_just_pressed(KeyCode::KeyU),

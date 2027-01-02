@@ -11,6 +11,7 @@ use super::mod_screens::{Action, Frame, stack};
 use crate::net::waybound::requests::{Notice, Payment, Request, Requests, Station};
 use crate::net::waybound::{Journal, request_action};
 
+pub(super) mod active;
 pub(super) mod paint;
 
 use paint::{
@@ -957,6 +958,11 @@ pub(crate) fn t(key: &str, with: &[&str]) -> String {
     known(key, with).unwrap_or_else(|| format!("waybound.{key}"))
 }
 
+/// The same for one of the many that come with their English.
+pub(crate) fn ui(key: &str, english: &str, with: &[&str]) -> String {
+    known(&format!("ui.{key}"), with).unwrap_or_else(|| fill(english, with))
+}
+
 fn known(key: &str, with: &[&str]) -> Option<String> {
     let words = crate::lang::translate(&format!("waybound.{key}"))?;
     Some(fill(words, with))
@@ -1055,6 +1061,20 @@ fn picture(request: &Request) -> String {
         _ => "minecraft:compass",
     };
     item.to_owned()
+}
+
+/// A request on the journal's map: what is wanted, how far it is and for whom,
+/// and its item.
+pub(super) fn note(request: &Request) -> (String, String, String) {
+    let below = match request {
+        _ if request.unavailable => t("request.unavailable", &[]),
+        _ if request.ready && request.board_only => t("request.board_return", &[]),
+        _ => {
+            let done = request.progress.unwrap_or(0);
+            format!("{done}/{} \u{b7} {}", request.count, giver(request))
+        }
+    };
+    (goal(request), below, picture(request))
 }
 
 /// What the villager says, or anyone would.

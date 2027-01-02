@@ -303,6 +303,12 @@ impl Walk {
         self.position += self.speed;
     }
 
+    /// How far it is lifted by its steps, as some mods bob their mobs.
+    pub fn bounce(&self, partial: f32) -> f32 {
+        let (position, speed) = self.at(partial);
+        ((position * 0.9).sin() * speed * 0.25).abs()
+    }
+
     fn at(&self, partial: f32) -> (f32, f32) {
         let speed = self.prev_speed + (self.speed - self.prev_speed) * partial;
         (
@@ -868,6 +874,9 @@ fn recordings() -> &'static Recordings {
             .chain(crate::app::phases::tool_grid::textures())
         {
             all.textures.index(&texture);
+        }
+        for texture in super::tether::textures() {
+            all.textures.index(texture);
         }
         all
     });

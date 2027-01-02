@@ -573,6 +573,10 @@ fn recorded(
     if e.is_invisible() {
         return;
     }
+    // The recording of a whip has its claw alone; `tether.rs` draws it whole.
+    if e.tether.is_some_and(|tether| tether.spec.held.is_some()) {
+        return;
+    }
     let quads = &mut out.quads;
     let age = e.tick_count as f32 + partial;
     let y_rot = e.lerped_y_rot(partial);
@@ -590,6 +594,10 @@ fn recorded(
         None => e.look,
     };
     for mut quad in recording.pose(look, age, &e.walk, partial, y_rot, action) {
+        let apart = e.head_apart;
+        if apart.is_some_and(|head| head.contains(&crate::entity::tether::place(&quad))) {
+            continue;
+        }
         recording.paint(&mut quad, &e.paint);
         if grown != 1.0 {
             quad.corners.iter_mut().for_each(|(at, ..)| *at *= grown);
