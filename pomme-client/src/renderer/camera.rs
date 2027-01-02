@@ -707,8 +707,8 @@ pub struct CameraUniform {
 }
 
 // Vanilla FogType.WATER defaults (EnvironmentAttributes): color 0xFF050533,
-// start -8, end 96. Vanilla scales end by getWaterVision() (min 0.25); we use
-// vision = 1.0. TODO: water-vision ramp (fog brightens as the eyes adjust).
+// start -8, end 96. Vanilla scales end by getWaterVision() (min 0.25).
+// TODO: swamps' end, 0.85 of that.
 
 const WATER_FOG_START: f32 = -8.0;
 const WATER_FOG_END: f32 = 96.0;
@@ -748,8 +748,8 @@ impl CameraUniform {
                 blocks - span,
                 blocks,
                 WATER_FOG_START,
-                WATER_FOG_END,
-                sky.attributes.water_fog_color.to_array(),
+                WATER_FOG_END * sky.brighten.max(0.25),
+                sky.fog_color.to_array(),
             )
         } else if let Some(fog) = sky.fluid_fog {
             (blocks - span, blocks, fog.start, fog.end, fog_color)

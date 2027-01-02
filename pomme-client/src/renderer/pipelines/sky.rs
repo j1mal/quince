@@ -134,6 +134,9 @@ pub struct SkyState {
     /// `FogRenderer`'s void darkness at the camera
     /// ([`crate::renderer::fog::void_darkness`]).
     pub void_darkness: f32,
+    /// How much brighter the fog is than its colour, 0..=1: the eyes' being
+    /// used to the water (`LocalPlayer::water_vision`), or night vision.
+    pub brighten: f32,
     /// Vanilla `SkyRenderer.shouldRenderDarkDisc`: the eyes are below the
     /// horizon and out of water.
     pub dark_disc: bool,
@@ -160,6 +163,7 @@ impl SkyState {
             skybox: Skybox::Overworld,
             mod_sky: None,
             void_darkness: 0.0,
+            brighten: 0.0,
             dark_disc: false,
             fog_color: Vec3::ZERO,
             fluid_fog: None,
