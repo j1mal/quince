@@ -428,6 +428,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_container_may_have_only_what_its_palette_names() {
+        let mut states = PalettedContainer::new(Strategy::BlockStates);
+        assert!(states.maybe_has(|id| id == 0) && !states.maybe_has(|id| id == 7));
+        states.get_and_set(1, 2, 3, 7, 1000);
+        assert!(states.maybe_has(|id| id == 7) && !states.maybe_has(|id| id == 8));
+    }
+
     fn container_bytes(bits: u8, palette: &[u32], longs: &[u64]) -> Vec<u8> {
         let mut out = vec![bits];
         if bits == 0 {
