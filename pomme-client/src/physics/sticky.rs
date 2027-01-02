@@ -55,7 +55,7 @@ impl Sticky {
     }
 }
 
-/// What the next move of the player with `body`, standing at `feet`, is
+/// What the next move of a player or mount with `body`, standing at `feet`, is
 /// multiplied by.
 // TODO: weaving, with which a cobweb holds less.
 pub fn speed(world: CollisionWorld<'_>, body: &Aabb, feet: DVec3) -> Option<DVec3> {

@@ -16,8 +16,9 @@ use crate::physics::collision::{CollisionWorld, no_collision, resolve_collision}
 use crate::physics::movement::{
     Bouncer, DEG_TO_RAD, GROUND_ACCEL_FACTOR, block_bounce, check_supporting_block, collided_axes,
     contains_any_liquid, entity_block_speed_factor, is_climbable_state, movement_delta, mth_cos,
-    mth_sin, on_pos_of, restitute_after_collisions, water_falling_adjusted_y,
+    mth_sin, on_pos_of, restitute_after_collisions, step_speed, water_falling_adjusted_y,
 };
+use crate::physics::{fluids, sticky};
 use crate::position::BlockPos;
 use crate::world::block::{BlockTags, FluidKind};
 
@@ -43,6 +44,8 @@ pub struct MountSim {
     support: Option<BlockPos>,
     on_ground_no_blocks: bool,
     horizontal_collision: bool,
+    /// `Entity.stuckSpeedMultiplier`: what the next move is multiplied by.
+    held_back: Option<DVec3>,
 }
 
 impl MountSim {
@@ -219,8 +222,6 @@ fn ridden_input(mount: &LivingEntity, rider: &Rider) -> [f32; 2] {
 
 /// One tick of the mount the local player steers, before its own.
 /// `colliders` are the boxes of the entities it bumps into.
-// TODO: blocks that hold it back (cobwebs, powder snow) or bounce it (slime
-// underfoot).
 pub fn tick_steered(
     mount: &mut LivingEntity,
     rider: Rider,
@@ -516,7 +517,11 @@ fn jump_out_of_fluid(mount: &mut LivingEntity, old_y: f64, world: CollisionWorld
 
 /// `Entity.move`.
 fn move_mount(mount: &mut LivingEntity, world: CollisionWorld<'_>, tags: &BlockTags) {
-    let delta = mount.velocity;
+    let mut delta = mount.velocity;
+    if let Some(held) = mount.mount.held_back.take() {
+        delta *= held;
+        mount.velocity = DVec3::ZERO;
+    }
     let ctx = CollisionContext::position(mount.position.y);
     // `maxUpStep`: at least a block with a rider.
     let step = match mount.entity_type {
@@ -556,7 +561,13 @@ fn move_mount(mount: &mut LivingEntity, world: CollisionWorld<'_>, tags: &BlockT
         mount.velocity =
             restitute_after_collisions(mount.velocity, collided, movement, landing, bouncer);
     }
-    let slowed = f64::from(entity_block_speed_factor(position, support, world, tags));
+    let mut slowed = f64::from(entity_block_speed_factor(position, support, world, tags));
+    if below {
+        let on = on_pos_of(position, support, world, tags, 0.2);
+        slowed *= step_speed(world.block_data(on).id(), mount.velocity.y, false);
+    }
+    mount.mount.held_back = sticky::speed(world, &hull, position);
+    mount.velocity = fluids::carry(world, &hull, mount.velocity, below);
     mount.velocity.x *= slowed;
     mount.velocity.z *= slowed;
 }
@@ -705,6 +716,43 @@ mod tests {
         assert!(plain < 72.0, "{plain}");
         assert!((77.0..79.5).contains(&slow), "{slow}");
         assert!(lifted > 81.0, "{lifted}");
+    }
+
+    #[test]
+    fn blocks_hold_a_horse_back_and_bounce_it() {
+        let covered = |block| {
+            let all = (-2..3).flat_map(|x| (-2..22).map(move |z| ([x, 60, z], block)));
+            ground(&all.collect::<Vec<_>>())
+        };
+        let goes = |world: &_, y| {
+            let mut horse = mount_at(EntityKind::Horse, y);
+            ride(&mut horse, world, 1.0, 40);
+            horse.position.z
+        };
+        let free = goes(&ground(&[]), 60.0);
+        for (block, y, most) in [
+            ("cobweb", 60.0, 0.3),
+            ("sweet_berry_bush", 60.0, 0.9),
+            ("slime_block", 61.0, 0.7),
+        ] {
+            let held = goes(&covered(block), y);
+            assert!(
+                0.5 < held && held < free * most,
+                "{block}: {held} of {free}"
+            );
+        }
+
+        let mut horse = mount_at(EntityKind::Horse, 64.0);
+        let world = covered("slime_block");
+        let heights: Vec<f64> = std::iter::repeat_with(|| {
+            ride(&mut horse, &world, 0.0, 1);
+            horse.position.y
+        })
+        .take(40)
+        .collect();
+        let landed = heights.iter().position(|&y| y < 61.2).expect("it falls");
+        let again = heights[landed..].iter().copied().fold(0.0, f64::max);
+        assert!((62.0..64.0).contains(&again), "{again}");
     }
 
     #[test]

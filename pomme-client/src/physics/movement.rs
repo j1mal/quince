@@ -255,18 +255,18 @@ fn step_on_block(
         return;
     }
     let on = world.block_data(on_pos(player, world, tags, 0.2)).id();
-    if let Some(scale) = crate::world::block::compat::step_speed(on) {
-        player.velocity.x *= scale;
-        player.velocity.z *= scale;
-    }
-    if stepping_carefully {
-        return;
-    }
-    let abs_y = player.velocity.y.abs();
-    if abs_y < 0.1 && on == "slime_block" {
-        let scale = 0.4 + abs_y * 0.2;
-        player.velocity.x *= scale;
-        player.velocity.z *= scale;
+    let scale = step_speed(on, player.velocity.y, stepping_carefully);
+    player.velocity.x *= scale;
+    player.velocity.z *= scale;
+}
+
+/// What the block `on` which something stands leaves of its horizontal speed.
+pub(crate) fn step_speed(on: &str, rise: f64, stepping_carefully: bool) -> f64 {
+    let scale = crate::world::block::compat::step_speed(on).unwrap_or(1.0);
+    if on == "slime_block" && rise.abs() < 0.1 && !stepping_carefully {
+        scale * (0.4 + rise.abs() * 0.2)
+    } else {
+        scale
     }
 }
 

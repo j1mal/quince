@@ -73,6 +73,17 @@ pub(super) fn act(player: &mut LocalPlayer, world: CollisionWorld<'_>, after_tra
     }
 }
 
+/// The `velocity` the blocks leave a mount with this `body`, in the middle of
+/// its move as in 1.20.1.
+pub(crate) fn carry(
+    world: CollisionWorld<'_>,
+    body: &Aabb,
+    velocity: DVec3,
+    on_ground: bool,
+) -> DVec3 {
+    carried(world, body, velocity, true, !on_ground).0
+}
+
 /// What the blocks in `body` make of its `velocity`, and whether they break its
 /// fall.
 fn carried(
