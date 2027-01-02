@@ -27,6 +27,8 @@
   "mimics": { "quark:cloud": { "shows": [] } },
   "attribute_icons": {
     "other": "[+]",
+    "better": "quark:attribute/upgrade",
+    "worse": "quark:attribute/downgrade",
     "icons": {
       "generic.max_health": {"texture": "quark:attribute/max_health", "shows": "difference"},
       "generic.knockback_resistance": {"texture": "quark:attribute/knockback_resistance", "shows": "percentage"},

@@ -2627,7 +2627,14 @@ fn item_tooltip_lines_with_bindings(
                     continue;
                 }
                 match pack_tooltips::enchantment(enchantment, level as i32) {
-                    Some(modded) => lines.extend(modded),
+                    Some(modded) => {
+                        let mut modded = modded.into_iter();
+                        lines.extend(modded.next());
+                        if component_name == "stored_enchantments" {
+                            lines.extend(pack_tooltips::fitting(enchantment));
+                        }
+                        lines.extend(modded);
+                    }
                     None => lines.push(enchantment_tooltip_line(enchantment, level as i32)),
                 }
             }

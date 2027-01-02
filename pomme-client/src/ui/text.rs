@@ -23,12 +23,15 @@ pub enum InlineObject {
     Face(Box<InlineObject>),
 }
 
-/// Nine pixels a side, from one above the text, and without a shadow.
+/// A square that starts left of and above the text, without a shadow.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Picture {
     pub texture: String,
     /// So far left of where the text is.
-    pub left: u8,
+    pub left: i8,
+    /// So far above the text's top.
+    pub up: u8,
+    pub size: u8,
     /// So far on the text goes; the next picture lies on it at 0.
     pub advance: u8,
 }

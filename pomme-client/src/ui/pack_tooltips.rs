@@ -5,10 +5,13 @@
 //! The export only has a plain stack's lines, so what a mod reads from the
 //! stack's own data is missing.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::Instant;
 
+use pomme_item::ItemStackData;
 use pomme_item::components::{Consumable, ConsumeEffect, Food, Rarity};
 use pomme_registry::builtin::ItemKind;
 use serde::Deserialize;
@@ -17,6 +20,7 @@ use serde_json::{Map, Value};
 use super::common;
 use super::text::{InlineObject, Picture, TextSpan};
 use crate::chat_component::Component;
+use crate::net::registry_holder::RegistryHolder;
 use crate::renderer::pipelines::menu_overlay::TooltipLine;
 
 /// The atlas name for a texture that is in none.
@@ -188,6 +192,9 @@ struct Modifier {
 struct Enchantment {
     max_level: i32,
     curse: bool,
+    /// Textures of the items a mod shows it to be for.
+    #[serde(default)]
+    fits: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -225,6 +232,9 @@ struct Icons {
     /// Stands for the attributes without an icon.
     other: String,
     icons: HashMap<String, Icon>,
+    /// Lie over the icon of what is more, or less, than on what is worn.
+    better: String,
+    worse: String,
 }
 
 #[derive(Deserialize)]
@@ -668,6 +678,27 @@ fn names_a_mod(line: &TooltipLine) -> bool {
     !line.spans.is_empty() && spans.all(|span| span.italic && span.color == blue)
 }
 
+/// The items the enchantment `id` of a book is for, as small pictures under
+/// its name (Quark's enchanting tooltips).
+pub fn fitting(id: &str) -> Vec<TooltipLine> {
+    let fits = TOOLTIPS.enchantments.get(short(id)).map(|info| &info.fits);
+    let rows = fits.map_or(&[][..], Vec::as_slice).chunks(10);
+    let item = |(at, texture): (usize, &String)| {
+        // Three units stand before the first, one between two.
+        let mut item = icon(texture, 0, 9);
+        if let Some(InlineObject::Picture(picture)) = &mut item.inline_object {
+            (picture.size, picture.up) = (8, 0);
+            if at == 0 {
+                (picture.left, picture.advance) = (-3, 12);
+            }
+        }
+        item
+    };
+    let row = |items: &[String]| items.iter().enumerate().map(item).collect();
+    rows.map(|items| TooltipLine::from_spans(row(items)))
+        .collect()
+}
+
 /// An enchantment's lines: its name, as `Enchantment.getFullname` gives it,
 /// and a mod's description. `None` when the export doesn't list it.
 pub fn enchantment(id: &str, level: i32) -> Option<Vec<TooltipLine>> {
@@ -865,24 +896,18 @@ pub fn icon_row(
     if !visible(part) {
         return food_rows(id);
     }
-    let item = TOOLTIPS.items.get(short(id));
-    let stack = component(components, "attribute_modifiers").and_then(Value::as_array);
-    let own: Vec<_>;
-    let modifiers = match (stack, potion) {
-        (Some(modifiers), _) => {
-            own = modifiers.iter().filter_map(modifier_of).collect();
-            &own
-        }
-        (None, Some(lines)) => {
-            own = lines.iter().filter_map(modifier_in).collect();
-            &own
-        }
-        (None, None) => match item {
-            Some(item) => &item.modifiers,
-            None => return food_rows(id),
-        },
+    let lines = potion.as_deref();
+    let Some(modifiers) = modifiers_of(id, components, lines) else {
+        return food_rows(id);
     };
-    let mut lines = rows(icons, modifiers, sharpness(components));
+    let worn = WORN.lock().unwrap_or_else(PoisonError::into_inner);
+    let gear = Gear {
+        modifiers,
+        sharpness: sharpness(components),
+    };
+    let mut lines = rows(icons, &gear, &worn);
+    drop(worn);
+    let item = TOOLTIPS.items.get(short(id));
     if let Some(speed) = item.and_then(|item| mining_speed(item, components))
         && let Some(row) = lines.first_mut()
     {
@@ -897,6 +922,67 @@ pub fn icon_row(
     }
     lines.extend(food_rows(id));
     lines
+}
+
+/// The modifiers of a stack: its own, a potion's, whose `lines` these are, or
+/// its item's. `None` for an item the export doesn't know.
+fn modifiers_of(
+    id: &str,
+    components: Components<'_>,
+    lines: Option<&[Value]>,
+) -> Option<Cow<'static, [Modifier]>> {
+    let own = component(components, "attribute_modifiers").and_then(Value::as_array);
+    Some(match (own, lines) {
+        (Some(own), _) => own.iter().filter_map(modifier_of).collect(),
+        (None, Some(lines)) => lines.iter().filter_map(modifier_in).collect(),
+        (None, None) => Cow::Borrowed(&TOOLTIPS.items.get(short(id))?.modifiers[..]),
+    })
+}
+
+/// What a stack does to who has it in the slot it is for.
+#[derive(Clone)]
+struct Gear {
+    modifiers: Cow<'static, [Modifier]>,
+    sharpness: f64,
+}
+
+/// The slots gear goes to, in the order [`see_worn`] takes them.
+const SLOTS: [&str; 6] = ["head", "chest", "legs", "feet", "mainhand", "offhand"];
+
+#[derive(Default)]
+struct Worn([Option<(ItemStackData, Gear)>; 6]);
+
+impl Worn {
+    fn at(&self, slot: &str) -> Option<&Gear> {
+        let at = SLOTS.iter().position(|name| *name == slot)?;
+        self.0[at].as_ref().map(|(_, gear)| gear)
+    }
+}
+
+static WORN: Mutex<Worn> = Mutex::new(Worn([const { None }; 6]));
+
+/// Tells what the player has on and in hand, which the row of icons is
+/// compared with.
+pub fn see_worn(stacks: [Option<&ItemStackData>; 6], registries: &RegistryHolder) {
+    if ICONS.is_none() {
+        return;
+    }
+    let mut worn = WORN.lock().unwrap_or_else(PoisonError::into_inner);
+    for (known, stack) in worn.0.iter_mut().zip(stacks) {
+        if known.as_ref().map(|(stack, _)| stack) == stack {
+            continue;
+        }
+        *known = stack.map(|stack| {
+            let json = crate::net::item_codec::stack_json(stack, registries);
+            let components = json.get("components").and_then(Value::as_object);
+            let gear = Gear {
+                modifiers: modifiers_of(&stack.kind.to_string(), components, None)
+                    .unwrap_or_default(),
+                sharpness: sharpness(components),
+            };
+            (stack.clone(), gear)
+        });
+    }
 }
 
 /// A stack's own modifier, back in 1.20.1's names.
@@ -931,55 +1017,87 @@ fn sharpness(components: Components<'_>) -> f64 {
     if level > 0.0 { level * 0.5 + 0.5 } else { 0.0 }
 }
 
-/// One row per slot, each attribute once, in the order they are listed.
-fn rows(icons: &Icons, modifiers: &[Modifier], sharpness: f64) -> Vec<TooltipLine> {
+/// One row per slot, each attribute once, in the order they are listed, then
+/// what only the gear `worn` there has.
+fn rows(icons: &Icons, gear: &Gear, worn: &Worn) -> Vec<TooltipLine> {
     let mut slots: Vec<&str> = Vec::new();
-    for modifier in modifiers {
+    for modifier in gear.modifiers.iter() {
         if !slots.contains(&modifier.slot.as_str()) {
             slots.push(&modifier.slot);
         }
     }
     let row = |slot: &str| {
-        let here = || modifiers.iter().filter(|modifier| modifier.slot == slot);
-        let mut shown: Vec<&str> = Vec::new();
+        let own = gear.attributes(slot);
+        let has = |name: &&str| gear.value(icons, slot, name).is_some_and(|v| v != 0.0);
+        let worn = worn
+            .at(slot)
+            .filter(|worn| !worn.attributes(slot).is_empty());
         let mut spans = Vec::new();
-        for modifier in here() {
-            let attribute = modifier.attribute.as_str();
-            if shown.contains(&attribute) {
-                continue;
-            }
-            shown.push(attribute);
-            let Some(icon) = icons.icons.get(attribute) else {
-                continue;
-            };
-            let shows = match slot {
-                "mainhand" => icon.mainhand.unwrap_or(icon.shows),
-                _ => icon.shows,
-            };
-            let same = here().filter(|other| other.attribute == attribute);
-            let base = match (shows, attribute) {
-                (Shows::Multiplier, "generic.movement_speed") => 0.1,
-                (Shows::Multiplier, "forge:entity_gravity") => 0.08,
-                (Shows::Multiplier, _) => 1.0,
-                _ => 0.0,
-            };
-            let mut value = total(base, same);
-            if let Shows::Multiplier = shows {
-                value /= base;
-            }
-            if attribute == "generic.attack_damage" && slot == "mainhand" {
-                value += sharpness;
-            }
-            if value != 0.0 {
-                spans.extend(entry(icon, shows, value));
+        if own.iter().any(has) {
+            let lost = worn.map(|worn| worn.attributes(slot)).unwrap_or_default();
+            let lost = lost.into_iter().filter(|name| !own.contains(name));
+            let own = own.iter().copied().filter(|name| has(name));
+            for attribute in own.chain(lost) {
+                let Some(icon) = icons.icons.get(attribute) else {
+                    continue;
+                };
+                let value = gear.value(icons, slot, attribute).unwrap_or(0.0);
+                let than = worn.map(|worn| worn.value(icons, slot, attribute).unwrap_or(0.0));
+                let change = than.and_then(|than| value.partial_cmp(&than));
+                spans.extend(entry(icons, icon, icon.shows_in(slot), value, change));
             }
         }
-        if shown.iter().any(|name| !icons.icons.contains_key(*name)) {
+        if own.iter().any(|name| !icons.icons.contains_key(*name)) {
             spans.push(TextSpan::new(icons.other.clone(), common::rgb(0xFF_FF55)));
         }
         (!spans.is_empty()).then(|| TooltipLine::from_spans(spans))
     };
     slots.into_iter().filter_map(row).collect()
+}
+
+impl Icon {
+    fn shows_in(&self, slot: &str) -> Shows {
+        match slot {
+            "mainhand" => self.mainhand.unwrap_or(self.shows),
+            _ => self.shows,
+        }
+    }
+}
+
+impl Gear {
+    /// What it changes in `slot`, each once.
+    fn attributes(&self, slot: &str) -> Vec<&str> {
+        let mut found: Vec<&str> = Vec::new();
+        for modifier in self.modifiers.iter().filter(|m| m.slot == slot) {
+            if !found.contains(&modifier.attribute.as_str()) {
+                found.push(&modifier.attribute);
+            }
+        }
+        found
+    }
+
+    /// The number shown for `attribute`; `None` if it isn't changed or has no
+    /// icon.
+    fn value(&self, icons: &Icons, slot: &str, attribute: &str) -> Option<f64> {
+        let shows = icons.icons.get(attribute)?.shows_in(slot);
+        let of = |m: &&Modifier| m.slot == slot && m.attribute == attribute;
+        let same = self.modifiers.iter().filter(of);
+        same.clone().next()?;
+        let base = match (shows, attribute) {
+            (Shows::Multiplier, "generic.movement_speed") => 0.1,
+            (Shows::Multiplier, "forge:entity_gravity") => 0.08,
+            (Shows::Multiplier, _) => 1.0,
+            _ => 0.0,
+        };
+        let mut value = total(base, same);
+        if let Shows::Multiplier = shows {
+            value /= base;
+        }
+        if attribute == "generic.attack_damage" && slot == "mainhand" {
+            value += self.sharpness;
+        }
+        Some(value)
+    }
 }
 
 /// What the modifiers of one attribute come to, a weapon's own damage and
@@ -1007,7 +1125,16 @@ fn total<'a>(base: f64, modifiers: impl Iterator<Item = &'a Modifier> + Clone) -
     }
 }
 
-fn entry(of: &Icon, shows: Shows, value: f64) -> [TextSpan; 2] {
+/// `change` is how `value` compares with what is worn.
+fn entry(
+    icons: &Icons,
+    of: &Icon,
+    shows: Shows,
+    value: f64,
+    change: Option<std::cmp::Ordering>,
+) -> Vec<TextSpan> {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
     let sign = if value > 0.0 { "+" } else { "" };
     let text = match shows {
         Shows::Flat => decimal(value),
@@ -1019,17 +1146,41 @@ fn entry(of: &Icon, shows: Shows, value: f64) -> [TextSpan; 2] {
         Shows::Multiplier => value < 1.0,
         _ => value < 0.0,
     };
-    let color = if less { 0xFF_5555 } else { 0xFF_FFFF };
+    // The comparison's colour, white too, goes over the number's own.
+    let (color, arrow) = match change {
+        Some(Greater) => (0x55_FF55, Some(&icons.better)),
+        Some(Less) => (0xFF_5555, Some(&icons.worse)),
+        Some(Equal) => (0xFF_FFFF, None),
+        None if less => (0xFF_5555, None),
+        None => (0xFF_FFFF, None),
+    };
     let text = TextSpan::new(format!("{text}  "), common::rgb(color));
-    [icon(&of.texture, 0, 12), text]
+    match arrow {
+        Some(arrow) => vec![icon(&of.texture, 0, 0), bobbing(arrow), text],
+        None => vec![icon(&of.texture, 0, 12), text],
+    }
+}
+
+/// An arrow over the icon before it, up for half a second, then down.
+fn bobbing(texture: &str) -> TextSpan {
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    let low = START.elapsed().as_millis() % 1000 < 500;
+    let mut arrow = icon(texture, 2, 12);
+    if let Some(InlineObject::Picture(picture)) = &mut arrow.inline_object {
+        picture.up = if low { 2 } else { 3 };
+        picture.size = 13;
+    }
+    arrow
 }
 
 /// A picture in a row, nine pixels a side.
-fn icon(texture: &str, left: u8, advance: u8) -> TextSpan {
+fn icon(texture: &str, left: i8, advance: u8) -> TextSpan {
     let mut icon = TextSpan::new("\u{FFFC}".to_owned(), common::WHITE);
     icon.inline_object = Some(InlineObject::Picture(Picture {
         texture: texture.to_owned(),
         left,
+        up: 1,
+        size: 9,
         advance,
     }));
     icon
@@ -1143,7 +1294,12 @@ mod tests {
                 BASE_SPEED,
             ),
         ];
-        let rows = super::rows(&icons(), &sword, 2.0);
+        let gear = |modifiers: &[Modifier], sharpness| Gear {
+            modifiers: modifiers.to_vec().into(),
+            sharpness,
+        };
+        let sword = gear(&sword, 2.0);
+        let rows = super::rows(&icons(), &sword, &Worn::default());
         assert_eq!(rows.len(), 1);
         assert_eq!(text(&rows[0]), "\u{FFFC}8  \u{FFFC}1.6  ");
 
@@ -1152,7 +1308,24 @@ mod tests {
             modifier("feet", "generic.armor_toughness", 0.0, 0, "a"),
             modifier("feet", "mod:thing", 1.0, 0, "b"),
         ];
-        let rows = super::rows(&icons(), &boots, 0.0);
+        let boots = gear(&boots, 0.0);
+        let rows = super::rows(&icons(), &boots, &Worn::default());
+        assert_eq!(text(&rows[0]), "\u{FFFC}1  [+]");
+
+        // Beside better armour that also has toughness and some weight.
+        let worn = [
+            modifier("feet", "generic.armor", 3.0, 0, "a"),
+            modifier("feet", "generic.knockback_resistance", 0.1, 0, "a"),
+        ];
+        let stack = ItemStackData::from(ItemKind::DiamondBoots);
+        let mut on = Worn::default();
+        on.0[3] = Some((stack.clone(), gear(&worn, 0.0)));
+        let rows = super::rows(&icons(), &boots, &on);
+        assert_eq!(text(&rows[0]), "\u{FFFC}\u{FFFC}1  \u{FFFC}\u{FFFC}0%  [+]");
+        assert_eq!(rows[0].spans[2].color, common::rgb(0xFF_5555));
+
+        on.0[3] = Some((stack, boots.clone()));
+        let rows = super::rows(&icons(), &boots, &on);
         assert_eq!(text(&rows[0]), "\u{FFFC}1  [+]");
     }
 
@@ -1265,9 +1438,12 @@ mod tests {
     fn a_potions_line_becomes_its_icon() {
         let line = serde_json::json!({"translate": "attribute.modifier.plus.2",
             "with": ["40", {"translate": "attribute.name.generic.movement_speed"}]});
-        let speed = [modifier_in(&line).unwrap()];
+        let speed = Gear {
+            modifiers: vec![modifier_in(&line).unwrap()].into(),
+            sharpness: 0.0,
+        };
         assert_eq!(
-            text(&super::rows(&icons(), &speed, 0.0)[0]),
+            text(&super::rows(&icons(), &speed, &Worn::default())[0]),
             "\u{FFFC}1.4x  "
         );
     }
