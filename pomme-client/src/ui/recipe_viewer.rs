@@ -2,12 +2,15 @@
 //! pack's own recordings of JEI, and the searchable list of items beside an
 //! inventory.
 
+mod list_layout;
+
 use std::sync::LazyLock;
 use std::time::Instant;
 
 use pomme_item::ItemStackData;
 use pomme_registry::builtin::ItemKind;
 
+use self::list_layout::Place;
 use super::mod_screens::{Action, Frame, GRAY, TITLE, YELLOW};
 use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::player::recipe_fill::{self, Bench};
@@ -44,6 +47,10 @@ static HIDDEN: LazyLock<Option<Hidden>> =
 /// How that mod writes and backs its buttons.
 const FAINT: [f32; 4] = [0.784, 0.784, 0.784, 0.502];
 const FAINT_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.196];
+/// `EditBox`'s border while nobody types.
+const SEARCH_BORDER: [f32; 4] = [0.627, 0.627, 0.627, 1.0];
+/// Behind the page number over the list.
+const PAGES_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.188];
 
 pub struct RecipeViewer {
     /// The list shows without a search too, where a mod hides it.
@@ -54,9 +61,13 @@ pub struct RecipeViewer {
     search: TextFieldState,
     typing: bool,
     /// What the search found, for the text it was run on.
-    found: Option<(String, Vec<usize>)>,
+    found: Option<(String, Vec<&'static ItemStackData>)>,
     list_page: usize,
+    /// Where the list goes, for the screen and what was beside the window.
+    placed: Option<(Around, Option<Place>)>,
 }
+
+type Around = ([f32; 3], Vec<[f32; 4]>);
 
 impl Default for RecipeViewer {
     fn default() -> Self {
@@ -68,6 +79,7 @@ impl Default for RecipeViewer {
             typing: false,
             found: None,
             list_page: 0,
+            placed: None,
         }
     }
 }
@@ -233,15 +245,19 @@ impl RecipeViewer {
         let Some(table) = recipe_table::get() else {
             return false;
         };
-        let left = (frame.w + panel_w) / 2.0 + 6.0;
-        let columns = ((frame.w - left - 2.0) / 18.0).floor().min(9.0);
-        if columns < 3.0 {
+        let left = (frame.w + panel_w) / 2.0;
+        let key = ([frame.w, frame.h, left], taken.to_vec());
+        if self.placed.as_ref().is_none_or(|(old, _)| *old != key) {
+            let place = list_layout::place(frame.w, frame.h, left, taken);
+            self.placed = Some((key, place));
+        }
+        let place = self.placed.as_ref().and_then(|(_, place)| place.clone());
+        let Some(Place { grid, cells }) = place else {
             self.typing = false;
             return false;
-        }
-        let w = columns * 18.0;
-        let x = frame.w - w - 2.0;
-        let search = [x, frame.h - 18.0, w, 16.0];
+        };
+        let [x, _, w, _] = grid.floats();
+        let search = list_layout::search(frame.h, grid).floats();
         let width_of = frame.spans_width;
         let width = |text: &str| {
             let span = super::text::TextSpan::new(text.to_owned(), TITLE);
@@ -255,10 +271,15 @@ impl RecipeViewer {
         }
         let query = self.search.value();
         if self.found.as_ref().is_none_or(|(text, _)| text != query) {
-            self.found = Some((query.to_owned(), table.search(query)));
+            let listed = super::creative_tabs::get().and_then(|tabs| tabs.listed(query));
+            let found = listed.unwrap_or_else(|| {
+                let found = table.search(query).into_iter();
+                found.map(|item| &table.items[item].stack).collect()
+            });
+            self.found = Some((query.to_owned(), found));
             self.list_page = 0;
         }
-        let area = [x, 0.0, w + 2.0, frame.h];
+        let area = [x, 0.0, frame.w - x, frame.h];
         if let Some(hidden) = HIDDEN.as_ref()
             && self.hides(frame, hidden, [x, w])
         {
@@ -267,20 +288,7 @@ impl RecipeViewer {
         }
 
         let found = self.found.as_ref().map_or(&[][..], |(_, found)| found);
-        let [top, nav_x] = head([x, w], taken);
-        let rows = ((frame.h - 38.0 - top) / 18.0).floor().max(1.0);
-        let cells = (0..(rows * columns) as usize).map(|index| {
-            let column = (index % columns as usize) as f32;
-            let row = (index / columns as usize) as f32;
-            [x + column * 18.0, top + 17.0 + row * 18.0, 18.0, 18.0]
-        });
-        let free = |cell: &[f32; 4]| !taken.iter().any(|&area| meet(*cell, area));
-        let cells = cells.filter(free).collect::<Vec<_>>();
         let fits = cells.len();
-        if fits == 0 {
-            self.typing = false;
-            return false;
-        }
         let pages = found.len().div_ceil(fits).max(1);
         let over = frame.hovers(area) && !taken.iter().any(|&area| frame.hovers(area));
         if over && frame.pointer.scroll != 0.0 {
@@ -291,20 +299,22 @@ impl RecipeViewer {
             };
             self.list_page = (self.list_page + step) % pages;
         }
-        if frame.button([nav_x, top, 14.0, 14.0], "<", pages > 1) {
+        let [_, top, _, high] = grid.pages().floats();
+        let side = high.min((w / 2.0).trunc());
+        frame.rect([x + side, top, w - 2.0 * side, high], PAGES_BACK);
+        if frame.button([x, top, side, high], "<", pages > 1) {
             self.list_page = (self.list_page + pages - 1) % pages;
         }
-        if frame.button([x + w - 14.0, top, 14.0, 14.0], ">", pages > 1) {
+        if frame.button([x + w - side, top, side, high], ">", pages > 1) {
             self.list_page = (self.list_page + 1) % pages;
         }
         let page = self.list_page.min(pages - 1);
         let label = format!("{}/{pages}", page + 1);
-        let label_w = width(&label);
-        let label_x = nav_x + (x + w - nav_x - label_w) / 2.0;
-        frame.text(label_x, top + 3.0, w, &label, TITLE);
+        let label_x = x + ((w - width(&label)) / 2.0).round();
+        frame.text(label_x, top + 6.0, w, &label, TITLE);
 
-        for (&item, [x, y, ..]) in found.iter().skip(page * fits).zip(cells) {
-            frame.item(x + 1.0, y + 1.0, &table.items[item].stack);
+        for (stack, [x, y, ..]) in found.iter().skip(page * fits).zip(cells) {
+            frame.item(x + 1.0, y + 1.0, stack);
         }
         self.search_field(frame, search);
         over
@@ -350,13 +360,13 @@ impl RecipeViewer {
 
     fn search_field(&mut self, frame: &mut Frame, search: [f32; 4]) {
         let [x, _, w, _] = search;
-        let border = if self.typing { YELLOW } else { BORDER };
+        let border = if self.typing { TITLE } else { SEARCH_BORDER };
         frame.panel(search, [0.0, 0.0, 0.0, 1.0], border);
         let text = self.search.value();
         // JEI's own says nothing while it is empty.
         let caret = if self.typing { "_" } else { "" };
         let text = format!("{text}{caret}");
-        frame.text(x + 4.0, search[1] + 4.0, w - 8.0, &text, TITLE);
+        frame.text(x + 4.0, search[1] + 6.0, w - 8.0, &text, TITLE);
         if frame.pointer.clicked || frame.pressed {
             self.typing = false;
         }
@@ -368,31 +378,6 @@ impl RecipeViewer {
             self.typing = true;
         }
     }
-}
-
-fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
-    (0..2).all(|at| a[at] < b[at] + b[at + 2] && b[at] < a[at] + a[at + 2])
-}
-
-/// Where the row with the list's page buttons goes, in the `w` from `x`: its
-/// top, and how far left it starts. It is as high up as there is room.
-fn head([x, w]: [f32; 2], taken: &[[f32; 4]]) -> [f32; 2] {
-    const TOP: f32 = 2.0;
-    const ROOM: f32 = 70.0;
-    let starts = |top: f32| {
-        let row = [x, top, w, 14.0];
-        let beside = taken.iter().filter(|&&area| meet(row, area));
-        beside.fold(x, |left, area| left.max(area[0] + area[2] + 1.0))
-    };
-    let mut tops: Vec<f32> = taken.iter().map(|area| area[1] + area[3]).collect();
-    tops.retain(|&top| top > TOP);
-    tops.push(TOP);
-    tops.sort_by(f32::total_cmp);
-    let fits = tops
-        .into_iter()
-        .map(|top| [top, starts(top)])
-        .find(|[_, left]| x + w - left >= ROOM.min(w));
-    fits.filter(|[top, _]| *top < 100.0).unwrap_or([TOP, x])
 }
 
 fn draw_recipe(
@@ -452,26 +437,5 @@ fn ingredient(frame: &mut Frame, (x, y): (f32, f32), option: &Ingredient, note: 
                 frame.tooltip(&[(name, TITLE)]);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_list_starts_where_there_is_room() {
-        let list = [400.0, 160.0];
-        assert_eq!(head(list, &[]), [2.0, 400.0]);
-        // Beside what is there, or below it if that is too wide.
-        let narrow = [380.0, 0.0, 40.0, 300.0];
-        assert_eq!(head(list, &[narrow]), [2.0, 421.0]);
-        assert_eq!(
-            head(list, &[narrow, [380.0, 0.0, 170.0, 20.0]]),
-            [20.0, 421.0]
-        );
-        // No room at all.
-        assert_eq!(head(list, &[[0.0, 0.0, 900.0, 900.0]]), [2.0, 400.0]);
-        assert!(!meet([0.0, 0.0, 18.0, 18.0], [18.0, 0.0, 5.0, 5.0]));
     }
 }

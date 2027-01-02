@@ -300,6 +300,14 @@ impl PackTabs {
         }
     }
 
+    /// What JEI's own list shows for `query`, in its order, in a pack whose
+    /// export has that.
+    pub fn listed(&self, query: &str) -> Option<Vec<&ItemStackData>> {
+        let found = self.jei.as_ref()?.find(&query.to_lowercase());
+        let stack = |place: u32| self.stack(place)?.as_present();
+        Some(found.into_iter().filter_map(stack).collect())
+    }
+
     pub fn pages(&self) -> usize {
         self.pages
     }
