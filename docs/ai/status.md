@@ -1,6 +1,8 @@
 # Status
 
-Updated 2027-01-01. Keep this short and true: it is what the next session starts from.
+Updated 2027-01-02. Keep this short and true: it is what the next session starts from.
+What the owner is to try by hand is in [OWNER-TODO.md](../OWNER-TODO.md); `tools/launcher` is their program to pick a pack and play.
+Unfinished, not merged: `feat/jei-history` (JEI's last lookups; compiles, never seen in the game), only on the owner's PC.
 
 **Goal 1, main priority (owner, 2026-12-27):** finish the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server:
 completable first, then comfort and looks.
