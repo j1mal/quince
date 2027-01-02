@@ -129,6 +129,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Paintings hung as blocks | `world/paintings.rs`, from `paintings` in `modded/compat/<mod>.json`; drawn by `app/phases/mod_blocks.rs` | `mesh_kind` in `render_props.rs`, `in_game.rs` |
 | Light | `world/old_light.rs` and `lightmap_1201.glsl`, for any pack | `lightmap_info` and `eye_lightmap_brightness` in `in_game.rs`, one branch in `lightmap.frag`; `Environment::fixed_time` |
 | The End's flashes | `world/end_flash.rs`, for packs with Vanilla Backport | `end_flash` of `LightmapInfo` (`lightmap_1201.glsl`) and of `SkyState` (`SkyPipeline::draws`), `modded_level::tick` for the sound |
+| Glowing textures | `world/block/model/glowing.rs`, for packs with Continuity | `ModelInputs::glowing`; one line each in `bake_all_models` and `bake_item_models` |
 | Farsight | `world/kept_chunks.rs`, for packs with the mod | `ChunkStore::kept`; the chunk unload, `load_chunk` and `set_server_view_distance` in `core.rs`; `old_light::fog_chunks` |
 | Textures far away | `renderer/chunk/old_mips.rs`: 1.20.1's and Embeddium's smaller sizes, and the alpha under which a texel is left out | `build_mip_chain`, `effective_mip_level` and `sprite_padding` in `atlas.rs`, `fog_env.w` in `camera.rs` |
 | See-through blocks, far to near | `renderer/chunk/far_first.rs`, with or without a pack: the sections the camera sees, sorted on the CPU, as the GPU's cull keeps no order; and the faces inside the nearest of them, into an index buffer per frame | `dispatch_cull` and `draw_indirect` in `renderer/chunk/buffer.rs`, `MeshSink::finish` in `mesher.rs`; the see-through pipeline writes depth, as vanilla's does |
@@ -181,7 +182,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Bubbles before the mouth under water, and bubbles that pop (Subtle Effects) | `particle/bubbles.rs`, from `bubbles` in `modded/compat/subtle_effects.json` | `breathe` in `app/mob_particles.rs`, `ParticleStore::tick` |
 | Falling leaves in their tree's colour | `particle/block_colors.rs`, from `block_colored_particles` in `modded/compat/vanillabackport.json` and the pack's `leaf_colors` | `idle.rs`, `particle.rs`, `particle/recorded.rs`, `animate_tick` in `in_game.rs` |
 | Faces hidden between leaves | `renderer/chunk/leaf_faces.rs`, from `hidden_leaves` in `modded/compat/sodium_leaf_culling.json` | `face_shown_of` and `emit_quads` in `mesher.rs` |
-| What blocks give off | `world/block/idle.rs`, from `idle.json`; `particle/recorded.rs` plays back `particles.json` | `animated` in `world/block/particles.rs`, `LevelContext::sounds`, `particle.rs` (`Kind::Recorded`), `tick_idle` in `app/modded_level.rs` |
+| What blocks give off | `world/block/idle.rs`, from `idle.json`; `particle/recorded.rs` plays back `particles.json`; `particle/rising.rs` for steam | `animated` in `world/block/particles.rs`, `LevelContext::sounds`, `particle.rs` (`Kind::Recorded`), `tick_idle` in `app/modded_level.rs` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |
 | Sky, fog and day cycle before 1.21.11 | `net/legacy_environment.rs` | `net/environment_wire.rs`, `lifecycle_wire.rs` |
 | Exporter, test mod, scripts | `modded/` | none |

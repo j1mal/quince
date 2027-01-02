@@ -100,8 +100,15 @@ fn tick_idle(game: &mut GameState) {
     let mut random = fastrand::Rng::new();
     idle.tick(registry, *game.player.position, &mut level, &mut random);
     let LevelContext {
-        particles, sounds, ..
+        particles,
+        mut sounds,
+        ..
     } = level;
+    // Those too far off to hear would take the audible ones' channels.
+    sounds.retain(|sound| {
+        let reach = 16.0 * f64::from(sound.volume.max(1.0));
+        sound.pos.distance(*game.player.position) <= reach
+    });
     game.particle_store.add_level_particles(particles);
     game.particle_store.add_sounds(sounds);
 }

@@ -14,7 +14,7 @@ use super::particles::{LevelParticle, covers_top};
 use super::{BlockStateData, PropMap};
 use crate::audio::SoundCategory;
 use crate::particle::{self, ParticleSound, ServerParticleKind};
-use crate::position::BlockPos;
+use crate::position::{BlockPos, ChunkPos};
 use crate::world::candle_skulls;
 use crate::world::level::LevelContext;
 
@@ -276,21 +276,28 @@ impl Block for IdleBlock {
     }
 }
 
-/// How far around the player block entities are looked for, sideways and up
-/// and down, and how many slices of that a tick.
-const REACH: [i32; 2] = [48, 32];
-const SLICES: i32 = 3;
+/// How far around the player block entities are looked for, in chunks. The
+/// game runs those of every loaded chunk.
+const FAR: i32 = 16;
+/// The chunks around the player that are looked through more often.
+const NEAR: i32 = 2;
+/// How many of the chunks up to `FAR` are looked through each tick, besides
+/// one of the near.
+const CHUNKS: usize = 11;
+/// The most block entities that run.
+const MOST: usize = 4096;
 
 /// The blocks around the player whose block entity gives something off. They
-/// are found by their state, a few slices of the surroundings a tick, as the
-/// server doesn't send every block entity.
+/// are found by their state, a few chunks a tick, as the server doesn't send
+/// every block entity.
 #[derive(Default)]
 pub struct Entities {
     /// Whether a state's block entity does, by the state's id; `None` until
     /// asked.
     known: Vec<Option<bool>>,
     found: Vec<(BlockPos, BlockState)>,
-    slice: i32,
+    /// Which of the near and of all chunks is next.
+    next: [usize; 2],
 }
 
 impl Entities {
@@ -304,9 +311,14 @@ impl Entities {
         if IDLE.blocks.is_empty() {
             return;
         }
-        let center = around.floor().as_ivec3();
-        for _ in 0..SLICES {
-            self.look(registry, center.to_array(), level);
+        let center = ChunkPos::containing(BlockPos::containing(around));
+        self.found.retain(|(pos, _)| {
+            let at = ChunkPos::containing(*pos);
+            at.x.abs_diff(center.x).max(at.z.abs_diff(center.z)) <= FAR as u32
+        });
+        self.look(registry, center, level, 0, NEAR);
+        for _ in 0..CHUNKS {
+            self.look(registry, center, level, 1, FAR);
         }
         self.found.retain(|&(pos, state)| {
             let there = level.get_block_state(pos) == state;
@@ -324,23 +336,25 @@ impl Entities {
         });
     }
 
-    /// Goes through the next slice, `x` blocks from the centre.
-    fn look(&mut self, registry: &BlockRegistry, center: [i32; 3], level: &LevelContext<'_>) {
-        let [side, height] = REACH;
-        self.slice = (self.slice + 1) % (2 * side + 1);
-        let x = center[0] + self.slice - side;
-        self.found.retain(|(pos, _)| {
-            pos.x != x && (pos.x - center[0]).abs() <= side && (pos.z - center[2]).abs() <= side
-        });
-        for z in center[2] - side..=center[2] + side {
-            for y in center[1] - height..=center[1] + height {
-                let pos = BlockPos::new(x, y, z);
-                let state = level.get_block_state(pos);
-                if self.gives(registry, state) {
-                    self.found.push((pos, state));
-                }
-            }
-        }
+    /// Looks through the next chunk of those up to `reach` from `center`.
+    fn look(
+        &mut self,
+        registry: &BlockRegistry,
+        center: ChunkPos,
+        level: &LevelContext<'_>,
+        round: usize,
+        reach: i32,
+    ) {
+        let side = 2 * reach as usize + 1;
+        let next = (self.next[round] + 1) % (side * side);
+        self.next[round] = next;
+        let [x, z] = [next % side, next / side].map(|i| i as i32 - reach);
+        let at = ChunkPos::new(center.x + x, center.z + z);
+        self.found
+            .retain(|(pos, _)| ChunkPos::containing(*pos) != at);
+        let giving = level.blocks_in(at, |state| self.gives(registry, state));
+        let room = MOST.saturating_sub(self.found.len());
+        self.found.extend(giving.into_iter().take(room));
     }
 
     fn gives(&mut self, registry: &BlockRegistry, state: BlockState) -> bool {

@@ -34,6 +34,7 @@ mod modded;
 mod near_eyes;
 pub mod options;
 mod recorded;
+mod rising;
 
 pub use modded::{Emission, ParticleSound, by_name, by_options, of_block};
 
@@ -320,17 +321,21 @@ impl Particle {
         p
     }
 
+    fn in_water(&self, chunks: &ChunkStore, block_state_table: BlockStateTable) -> bool {
+        let at = self.pos.floor().as_ivec3();
+        let fluid = block_state_table
+            .block_state_data(chunks.get_block_state(at.x, at.y, at.z))
+            .fluid();
+        fluid.kind == FluidKind::Water
+    }
+
     /// Vanilla `BubbleParticle.tick`: false once it leaves water.
     fn tick_bubble(&mut self, chunks: &ChunkStore, block_state_table: BlockStateTable) -> bool {
         self.age += 1;
         self.vel.y += 0.002;
         self.move_with_collision(chunks, block_state_table);
         self.vel *= f64::from(0.85f32);
-        let at = self.pos.floor().as_ivec3();
-        let fluid = block_state_table
-            .block_state_data(chunks.get_block_state(at.x, at.y, at.z))
-            .fluid();
-        fluid.kind == FluidKind::Water
+        self.in_water(chunks, block_state_table)
     }
 
     /// Vanilla `GustParticle`: a quad of 1 (0.15 for the small one) that

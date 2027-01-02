@@ -7,9 +7,9 @@ use pomme_block::BlockState;
 use super::block::block_registry::BlockRegistry;
 use super::block::particles::LevelParticle;
 use super::block::{BlockStateData, BlockStateTable};
-use super::chunk::ChunkStore;
+use super::chunk::{ChunkStore, SectionBlocks};
 use crate::particle::ParticleSound;
-use crate::position::BlockPos;
+use crate::position::{BlockPos, ChunkPos};
 
 /// World services for a block callback; never retains a chunk snapshot.
 pub struct LevelContext<'a> {
@@ -42,6 +42,38 @@ impl<'a> LevelContext<'a> {
     /// Missing chunks and positions outside the dimension height read as air.
     pub fn get_block_state(&self, pos: BlockPos) -> BlockState {
         self.chunks.get_block_state(pos.x, pos.y, pos.z)
+    }
+
+    /// The blocks in the chunk `at` with a state `wanted` asks for.
+    pub(super) fn blocks_in(
+        &self,
+        at: ChunkPos,
+        mut wanted: impl FnMut(BlockState) -> bool,
+    ) -> Vec<(BlockPos, BlockState)> {
+        let Some(chunk) = self.chunks.borrow_chunk(&at) else {
+            return Vec::new();
+        };
+        let chunk = chunk.read();
+        let mut found = Vec::new();
+        for (section, bottom) in chunk
+            .sections
+            .iter()
+            .zip((self.chunks.min_y()..).step_by(16))
+        {
+            let states = &section.states;
+            if !states.maybe_has(|id| BlockState::try_from(id).is_ok_and(&mut wanted)) {
+                continue;
+            }
+            for i in 0..16 * 16 * 16 {
+                let [x, y, z] = [i & 15, i >> 8, i >> 4 & 15];
+                let state = section.get_block_state(x as u32, y as u32, z as u32);
+                if wanted(state) {
+                    let pos = BlockPos::new(at.x * 16 + x, bottom + y, at.z * 16 + z);
+                    found.push((pos, state));
+                }
+            }
+        }
+        found
     }
 }
 

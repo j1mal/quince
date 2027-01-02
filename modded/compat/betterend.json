@@ -5,6 +5,9 @@
     {"color": {"stages": {"from": "#ed5014", "to": "#ed9e14", "last": 7}}, "blocks": ["helix_tree_leaves"]},
     {"color": {"stages": {"from": "#d98eff", "to": "#a400ff", "last": 7}}, "blocks": ["jellyshroom_cap_purple"]}
   ],
+  "rising_particles": {
+    "betterend:geyser_particle": { "life": [400, 800], "fade": 200, "speed": 0.125, "drift": 0.2, "grows": 0.005 }
+  },
   "model_stand_ins": {
     "minecraft:blockstates/chorus_flower": "betterend:blockstates/custom_chorus_flower",
     "minecraft:blockstates/chorus_plant": "betterend:blockstates/custom_chorus_plant",

@@ -286,6 +286,16 @@ impl PalettedContainer {
         }
     }
 
+    /// Vanilla `PalettedContainer.maybeHas`: whether an entry may hold a value
+    /// `wanted` asks for.
+    pub fn maybe_has(&self, mut wanted: impl FnMut(u32) -> bool) -> bool {
+        match &self.palette {
+            Palette::SingleValue(value) => wanted(*value),
+            Palette::List(values) => values.iter().any(|&value| wanted(value)),
+            Palette::Global => true,
+        }
+    }
+
     /// Stores `value`, returning the one it replaced. `registry_size` sizes
     /// the global palette should the container outgrow its own.
     pub fn get_and_set(&mut self, x: u32, y: u32, z: u32, value: u32, registry_size: usize) -> u32 {
