@@ -20,6 +20,7 @@ pub mod contraptions;
 pub mod end_flash;
 pub mod environment;
 pub mod flags;
+pub mod fluid_ticks;
 pub mod framed_items;
 pub mod geysers;
 pub mod globes;

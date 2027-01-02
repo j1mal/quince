@@ -184,6 +184,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Faces hidden between leaves | `renderer/chunk/leaf_faces.rs`, from `hidden_leaves` in `modded/compat/sodium_leaf_culling.json` | `face_shown_of` and `emit_quads` in `mesher.rs` |
 | What blocks give off | `world/block/idle.rs`, from `idle.json`; `particle/recorded.rs` plays back `particles.json`; `particle/rising.rs` for steam | `animated` in `world/block/particles.rs`, `LevelContext::sounds`, `particle.rs` (`Kind::Recorded`), `tick_idle` in `app/modded_level.rs` |
 | What drifts in the air, geysers | `world/air_particles.rs`, `world/geysers.rs`, from the biomes' `effects` and `modded/compat/subtle_effects.json` | `sample_animation_blocks` in `world/level.rs`, `app/modded_level.rs` |
+| What fluids give off, an enchanting table's letters | `world/fluid_ticks.rs`, `world/block/enchanting_table.rs`; also without a pack | `animate_tick_with_draw` in `world/level.rs`, `Kind::FlyTowards` in `particle.rs` |
 | Sounds, items, particles | `particle/modded.rs`, `world/block/particles.rs` ([notes](../modded/sounds-items-particles.md)) | `particle.rs`, `audio/mod.rs`, `world/block/sound.rs` |
 | Sky, fog and day cycle before 1.21.11 | `net/legacy_environment.rs` | `net/environment_wire.rs`, `lifecycle_wire.rs` |
 | Exporter, test mod, scripts | `modded/` | none |

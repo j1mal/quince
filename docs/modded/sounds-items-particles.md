@@ -45,6 +45,10 @@ before those moved to other registries gets.
   the ground. `geysers` are Subtle Effects' (`world/geysers.rs`): a block's place
   decides whether it has one. Its bubble geysers never show, as the mod's loop
   ends at the first kind meant for the Nether.
+- Fluids tick beside their blocks (`world/fluid_ticks.rs`): flowing water's sound,
+  motes in still water, drops under a ceiling, and a mod's `lava_sparks`. An
+  enchanting table's letters are in `world/block/enchanting_table.rs`; Easy Magic's
+  `enchanting_tables` and Subtle Effects' `bright_letters` change them.
 - Block entities' own ticks (`idle.json`'s `entity_*`) run in every chunk up to 16 away.
   `world/block/idle.rs` finds them by the chunks' palettes, a few chunks a tick.
 

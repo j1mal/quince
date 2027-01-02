@@ -1,4 +1,5 @@
 {
+  "enchanting_tables": { "shelves_behind_things": true },
   "menus": { "easymagic:enchanting": "minecraft:enchantment" },
   "settings": {
     "reroll": { "file": "easymagic-server.toml", "key": "reroll_enchantments" },

@@ -71,7 +71,11 @@ enum Kind {
     Poof,
     /// `FlyTowardsPositionParticle` (the `nautilus`): no collision, drawn
     /// along a curve to the point it was given, opaque.
-    FlyTowards,
+    FlyTowards {
+        /// Full bright and half see-through, as `bright_letters` in
+        /// `modded/compat/<mod>.json` has the enchanting table's letters.
+        shines: bool,
+    },
     /// `FlameParticle` (a `RisingParticle`): no collision, a fixed sprite,
     /// a quad that shrinks over its life and block light that rises with it,
     /// opaque layer.
@@ -113,6 +117,7 @@ impl Kind {
     /// Vanilla `SingleQuadParticle.getLayer`.
     fn translucent(&self) -> bool {
         match self {
+            Kind::FlyTowards { shines } => *shines,
             Kind::Modded(motion) => motion.translucent(),
             Kind::Recorded(playing) => playing.translucent(),
             _ => matches!(self, Kind::EndRod | Kind::Spark(_) | Kind::Flash),
@@ -365,7 +370,7 @@ impl Particle {
     /// Vanilla `NautilusProvider`: starts `vel` away from `pos`, where it
     /// flies to.
     fn fly_towards(pos: DVec3, vel: DVec3, region: &AtlasRegion) -> Self {
-        let mut p = Self::base(Kind::FlyTowards, pos + vel, vel);
+        let mut p = Self::base(Kind::FlyTowards { shines: false }, pos + vel, vel);
         p.start = pos;
         p.size = 0.1 * (fastrand::f32() * 0.5 + 0.2);
         let brightness = fastrand::f32() * 0.6 + 0.4;
@@ -457,7 +462,7 @@ impl Particle {
             | Kind::SmallGust
             | Kind::Marker
             | Kind::Recorded(_)
-            | Kind::FlyTowards => self.size,
+            | Kind::FlyTowards { .. } => self.size,
         }
     }
 
@@ -479,7 +484,8 @@ impl Particle {
             | Kind::Marker
             | Kind::Modded(_)
             | Kind::Recorded(_)
-            | Kind::FlyTowards => self.world_light(world),
+            | Kind::FlyTowards { shines: false } => self.world_light(world),
+            Kind::FlyTowards { shines: true } => LightLevels::FULL_BRIGHT,
             // `SimpleAnimatedParticle`, `HugeExplosionParticle`'s and
             // `GustParticle`'s 15728880.
             Kind::EndRod | Kind::Spark(_) | Kind::Explosion | Kind::Gust | Kind::SmallGust => {
@@ -507,7 +513,7 @@ impl Particle {
         let levels = self.light(world);
         let emission = match self.kind {
             Kind::Flame => (self.age as f32 + partial_tick) / self.lifetime as f32,
-            Kind::FlyTowards => (self.age as f32 / self.lifetime as f32).powi(4),
+            Kind::FlyTowards { .. } => (self.age as f32 / self.lifetime as f32).powi(4),
             Kind::Recorded(ref playing) => playing.light() / 15.0,
             _ => return levels.lane(),
         };
@@ -581,9 +587,12 @@ impl Particle {
                 self.set_sprite(&sprites.small_gust[self.sprite_index(sprites.small_gust.len())]);
                 return true;
             }
-            Kind::FlyTowards => {
+            Kind::FlyTowards { .. } => {
                 self.age += 1;
                 self.pos = self.fly_towards_pos();
+                if matches!(self.kind, Kind::FlyTowards { shines: true }) {
+                    self.alpha = 0.5 * self.age as f32 / self.lifetime as f32;
+                }
                 return true;
             }
             _ => {}
@@ -609,7 +618,7 @@ impl Particle {
             | Kind::Gust
             | Kind::SmallGust
             | Kind::Recorded(_)
-            | Kind::FlyTowards => {}
+            | Kind::FlyTowards { .. } => {}
         }
         if self.speed_up_when_y_blocked {
             self.speed_up_when_level();
@@ -635,7 +644,7 @@ impl Particle {
             | Kind::Gust
             | Kind::SmallGust
             | Kind::Recorded(_)
-            | Kind::FlyTowards => {}
+            | Kind::FlyTowards { .. } => {}
             // `BaseAshSmokeParticle.tick`: `setSpriteFromAge`.
             Kind::Smoke | Kind::Poof => {
                 self.set_sprite(&sprites.generic[self.sprite_index(sprites.generic.len())])
@@ -783,6 +792,40 @@ pub const EXPLOSION_SPRITES: [&str; 16] = [
 /// `assets/minecraft/particles/nautilus.json`'s only sprite.
 pub const NAUTILUS_SPRITE: &str = "particle/nautilus";
 
+static BRIGHT_LETTERS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+    crate::ui::pack_tooltips::section("bright_letters").unwrap_or_default()
+});
+
+/// `assets/minecraft/particles/enchant.json`.
+const LETTER_SPRITES: [&str; 26] = [
+    "particle/sga_a",
+    "particle/sga_b",
+    "particle/sga_c",
+    "particle/sga_d",
+    "particle/sga_e",
+    "particle/sga_f",
+    "particle/sga_g",
+    "particle/sga_h",
+    "particle/sga_i",
+    "particle/sga_j",
+    "particle/sga_k",
+    "particle/sga_l",
+    "particle/sga_m",
+    "particle/sga_n",
+    "particle/sga_o",
+    "particle/sga_p",
+    "particle/sga_q",
+    "particle/sga_r",
+    "particle/sga_s",
+    "particle/sga_t",
+    "particle/sga_u",
+    "particle/sga_v",
+    "particle/sga_w",
+    "particle/sga_x",
+    "particle/sga_y",
+    "particle/sga_z",
+];
+
 /// `assets/minecraft/particles/flame.json`'s only texture.
 pub const FLAME_SPRITE: &str = "particle/flame";
 
@@ -797,6 +840,7 @@ pub fn atlas_sprites<'a>() -> impl Iterator<Item = &'a str> {
         &GENERIC_SPRITES,
         &EXPLOSION_SPRITES,
         &[NAUTILUS_SPRITE],
+        &LETTER_SPRITES,
         &[FLAME_SPRITE],
         &[CRIT_SPRITE],
         &[BUBBLE_SPRITE],
@@ -821,6 +865,7 @@ struct ParticleSprites {
     generic: [AtlasRegion; 8],
     explosion: [AtlasRegion; 16],
     nautilus: AtlasRegion,
+    letters: [AtlasRegion; 26],
     flame: AtlasRegion,
     crit: AtlasRegion,
     bubble: AtlasRegion,
@@ -1002,6 +1047,8 @@ pub enum ServerParticleKind {
     ExplosionEmitter,
     /// `ParticleTypes.NAUTILUS`: its speed is the offset it flies in from.
     Nautilus,
+    /// `ParticleTypes.ENCHANT`: a letter, its speed as the nautilus'.
+    Enchant,
     /// `ParticleTypes.BUBBLE`.
     Bubble,
     /// `ParticleTypes.DRAGON_BREATH`, with its `PowerParticleOption.power`.
@@ -1043,6 +1090,7 @@ impl ServerParticleKind {
             13 => Some(Self::Crit),
             15 => Some(Self::DragonBreath(1.0)),
             24 => Some(Self::ElderGhost),
+            26 => Some(Self::Enchant),
             27 => Some(Self::EndRod),
             29 => Some(Self::ExplosionEmitter),
             30 => Some(Self::Explosion),
@@ -1084,6 +1132,7 @@ impl ServerParticleKind {
             | Self::DragonBreath(_)
             | Self::SmallGust
             | Self::Nautilus
+            | Self::Enchant
             | Self::Crumb(_)
             | Self::FallingDust(_) => false,
             // `register("block_marker", true)` and `elder_guardian`.
@@ -1162,6 +1211,7 @@ impl ParticleStore {
             generic: GENERIC_SPRITES.map(|k| uv_map.get_region(k)),
             explosion: EXPLOSION_SPRITES.map(|k| uv_map.get_region(k)),
             nautilus: uv_map.get_region(NAUTILUS_SPRITE),
+            letters: LETTER_SPRITES.map(|k| uv_map.get_region(k)),
             flame: uv_map.get_region(FLAME_SPRITE),
             crit: uv_map.get_region(CRIT_SPRITE),
             bubble: uv_map.get_region(BUBBLE_SPRITE),
@@ -1611,6 +1661,16 @@ impl ParticleStore {
             ServerParticleKind::Nautilus => {
                 self.push(Particle::fly_towards(pos, vel, &self.sprites.nautilus))
             }
+            ServerParticleKind::Enchant => {
+                let letter = fastrand::usize(..self.sprites.letters.len());
+                let mut p = Particle::fly_towards(pos, vel, &self.sprites.letters[letter]);
+                if *BRIGHT_LETTERS {
+                    p.kind = Kind::FlyTowards { shines: true };
+                    p.color = [1.0; 3];
+                    p.alpha = 0.0;
+                }
+                self.push(p)
+            }
             ServerParticleKind::Explosion => {
                 self.push(Particle::explosion(pos, vel.x, &self.sprites.explosion))
             }
@@ -1934,6 +1994,7 @@ mod tests {
             generic: numbered_frames(),
             explosion: numbered_frames(),
             nautilus: AtlasRegion::UNIT,
+            letters: numbered_frames(),
             flame: AtlasRegion::UNIT,
             crit: AtlasRegion::UNIT,
             bubble: AtlasRegion::UNIT,
@@ -2235,6 +2296,7 @@ mod tests {
             ("flame", ServerParticleKind::Flame),
             ("crit", ServerParticleKind::Crit),
             ("end_rod", ServerParticleKind::EndRod),
+            ("enchant", ServerParticleKind::Enchant),
             ("poof", ServerParticleKind::Poof),
             ("explosion", ServerParticleKind::Explosion),
             ("elder_guardian", ServerParticleKind::ElderGhost),
