@@ -186,6 +186,7 @@ impl Contraption {
 }
 
 /// Draws every contraption near `eye`, from `anchor`.
+#[allow(clippy::too_many_arguments)]
 pub fn push<'a>(
     quads: &mut Vec<CustomQuad>,
     all: &HashMap<i32, Contraption>,
