@@ -1,4 +1,8 @@
 {
+  "shown_items": [
+    {"entities": ["create:belt"], "items": "Inventory.Items", "within": "Item", "steps": ["along_belt", {"move": [0, -0.09375, 0]}, {"turn_x": 90}, {"scale": 0.5}],
+      "solid": {"steps": ["along_belt", {"scale": 0.5}]}}
+  ],
   "kinetics": {
     "create:shaft": {"axis": "own", "hidden": true, "parts": [{"model": "create:block/shaft", "at": "along"}]},
     "create:powered_shaft": {"axis": "own", "hidden": true, "parts": [{"model": "create:block/powered_shaft", "at": "along"}]},
