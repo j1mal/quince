@@ -136,6 +136,8 @@ pub struct Camera {
     pub base_fov_degrees: f32,
     /// Through a spyglass, which turns an eighth as far.
     pub scoping: bool,
+    /// What a mod enlarges the view by.
+    pub zoom: f32,
     fov_modifier: f32,
     old_fov_modifier: f32,
     /// Unsmoothed fluid multiplier from vanilla `modifyFovBasedOnDeathOrFluid`.
@@ -171,6 +173,7 @@ impl Camera {
             aspect_ratio,
             base_fov_degrees: DEFAULT_FOV_DEGREES,
             scoping: false,
+            zoom: 1.0,
             fov_modifier: 1.0,
             old_fov_modifier: 1.0,
             fluid_fov_factor: 1.0,
@@ -291,7 +294,7 @@ impl Camera {
 
         if input.is_cursor_captured() {
             let (dx, dy) = input.consume_mouse_delta();
-            let scope = if self.scoping { 0.125 } else { 1.0 };
+            let scope = if self.scoping { 0.125 } else { 1.0 } / self.zoom;
             let mouse_sensitivity = mouse_sensitivity_multiplier(sensitivity) * scope;
             self.turn(
                 dx as f32 * mouse_sensitivity * invert_sign(invert_x),
@@ -397,6 +400,15 @@ impl Camera {
     }
 
     pub fn fov_radians(&self, partial_tick: f32) -> f32 {
+        let fov = self.unzoomed_fov_radians(partial_tick);
+        if self.zoom > 1.0 {
+            2.0 * ((fov / 2.0).tan() / self.zoom).atan()
+        } else {
+            fov
+        }
+    }
+
+    fn unzoomed_fov_radians(&self, partial_tick: f32) -> f32 {
         let modifier = self.old_fov_modifier.lerp(self.fov_modifier, partial_tick);
         let mut fov = self.base_fov_degrees * modifier;
         if self.death_time > 0.0 {
@@ -646,6 +658,11 @@ impl Camera {
         } else {
             (yaw, pitch)
         }
+    }
+
+    pub fn unzoomed_fov_degrees(&self) -> f32 {
+        let fov = self.unzoomed_fov_radians(self.render_partial_tick);
+        fov.to_degrees()
     }
 
     pub fn fov_degrees(&self) -> f32 {

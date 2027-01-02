@@ -27,6 +27,8 @@ pub enum Feature {
     ChatHeads,
     /// Newly picked up items are marked.
     ItemMarks,
+    /// The view drawn closer with a key, and its way with a spyglass.
+    Zoom,
 }
 
 impl Feature {
@@ -42,6 +44,7 @@ impl Feature {
             Self::SkinLayers => "skinlayers3d",
             Self::ChatHeads => "chat_heads",
             Self::ItemMarks => "highlighter",
+            Self::Zoom => "justzoom",
         }
     }
 

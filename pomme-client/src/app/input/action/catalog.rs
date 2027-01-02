@@ -292,6 +292,15 @@ actions! {
         listed: true,
         defaults: [Keyboard(KeyCode::KeyZ)],
     },
+    /// Held to see closer, in a pack with a mod for it.
+    Zoom => {
+        id: "key.quince.zoom",
+        translation_id: None,
+        fallback: "Zoom (Hold)",
+        category: Miscellaneous,
+        listed: true,
+        defaults: [Keyboard(KeyCode::KeyZ)],
+    },
     /// Held to take a flying mount down (Dragon Mounts).
     FlyDown => {
         id: "key.quince.fly_down",

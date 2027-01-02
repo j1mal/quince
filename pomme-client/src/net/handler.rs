@@ -284,6 +284,7 @@ pub(crate) fn decode_raw_game_packet(
     if is_custom_payload(packet_id)
         && let Some(event) = super::waystones::event(payload)
             .or_else(|| super::old_recipes::event(payload))
+            .or_else(|| crate::app::zoom::event(payload))
             .or_else(|| crate::world::globes::event(payload))
             .or_else(|| crate::ui::boss_frames::event(payload))
             .or_else(|| crate::entity::player_action::event(payload))
