@@ -56,6 +56,99 @@ impl Ripple {
     }
 }
 
+/// Four colours one after another, and round again, along x + y + z.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cycle {
+    #[serde(deserialize_with = "hexes")]
+    colours: [u32; 4],
+    /// Blocks from one to the next.
+    every: u8,
+    /// Each column starts somewhere else instead, and only y goes along it.
+    #[serde(default)]
+    scattered: bool,
+    /// The least saturation, in hundredths.
+    #[serde(default)]
+    saturation: u8,
+}
+
+fn hexes<'de, D: serde::Deserializer<'de>>(de: D) -> Result<[u32; 4], D::Error> {
+    #[derive(Deserialize)]
+    struct Hex(#[serde(deserialize_with = "hex")] u32);
+    Ok(<[Hex; 4]>::deserialize(de)?.map(|Hex(rgb)| rgb))
+}
+
+/// BCLib's `MHelper.getRandom`.
+fn scatter(x: i32, z: i32) -> i32 {
+    let mixed = x
+        .wrapping_mul(374_761_393)
+        .wrapping_add(z.wrapping_mul(668_265_263));
+    let mixed = (mixed ^ (mixed >> 13)).wrapping_mul(1_274_126_177);
+    mixed ^ (mixed >> 16)
+}
+
+impl Cycle {
+    pub(crate) fn rgb(self, [x, y, z]: [i32; 3]) -> [f32; 3] {
+        let along = match self.scattered {
+            true => i64::from(scatter(x, z) & 63) + i64::from(y),
+            false => i64::from(x) + i64::from(y) + i64::from(z),
+        };
+        let every = i64::from(self.every.max(1));
+        let at = along.div_euclid(every);
+        let part = along.rem_euclid(every) as f32 / every as f32;
+        let colour = |at: i64| channels(self.colours[(at & 3) as usize]);
+        let (from, to) = (colour(at), colour(at + 1));
+        let mixed: [f32; 3] = std::array::from_fn(|i| {
+            let (from, to) = (from[i] as f32, to[i] as f32);
+            (from + (to - from) * part).floor() / 255.0
+        });
+        let most = mixed.into_iter().fold(0.0, f32::max);
+        let least = mixed.into_iter().fold(1.0, f32::min);
+        let wanted = f32::from(self.saturation) / 100.0;
+        if least >= most || (most - least) >= wanted * most {
+            return mixed;
+        }
+        mixed.map(|c| most - (most - c) * wanted * most / (most - least))
+    }
+
+    pub(crate) fn anywhere(self) -> u32 {
+        self.colours[0]
+    }
+}
+
+/// From one colour to another by the block's `color`, a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stages {
+    #[serde(deserialize_with = "hex")]
+    from: u32,
+    #[serde(deserialize_with = "hex")]
+    to: u32,
+    /// The highest number.
+    last: u8,
+}
+
+impl Stages {
+    pub(crate) fn rgb(self, block: &super::BlockStateData) -> [f32; 3] {
+        let stage = block.properties().get("color");
+        self.at(stage.and_then(|stage| stage.parse().ok()).unwrap_or(0))
+    }
+
+    fn at(self, stage: u32) -> [f32; 3] {
+        let last = u32::from(self.last.max(1));
+        let stage = stage.min(last);
+        let (from, to) = (channels(self.from), channels(self.to));
+        shares(std::array::from_fn(|i| {
+            (from[i] * (last - stage) + to[i] * stage) / last
+        }))
+    }
+
+    /// Its item's, half way.
+    pub(crate) fn anywhere(self) -> u32 {
+        let (from, to) = (channels(self.from), channels(self.to));
+        let [r, g, b] = std::array::from_fn(|i| (from[i] + to[i]) / 2);
+        r << 16 | g << 8 | b
+    }
+}
+
 /// Hue, saturation and brightness that go by folded noise. In thousandths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoiseColour {
@@ -287,6 +380,35 @@ pub fn of_biome(name: &str) -> BiomeRules {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cycle_goes_round_four_colours() {
+        let cycle: Cycle = serde_json::from_str(
+            r##"{"colours": ["#f74da1", "#78b8ff", "#78ffa8", "#f33aff"], "every": 10}"##,
+        )
+        .unwrap();
+        let first = shares([0xF7, 0x4D, 0xA1]);
+        assert_eq!(cycle.rgb([0, 0, 0]), first);
+        assert_eq!(cycle.rgb([30, 20, -10]), first);
+        assert_eq!(cycle.rgb([0, -10, 0]), shares([0xF3, 0x3A, 0xFF]));
+        // Half way: 247 to 120, 77 to 184, 161 to 255, each cut off.
+        assert_eq!(cycle.rgb([2, 2, 1]), shares([183, 130, 208]));
+        let strong = Cycle {
+            saturation: 50,
+            ..cycle
+        };
+        let [r, g, b] = strong.rgb([2, 2, 1]);
+        assert!((r.min(g) - b * 0.5).abs() < 1e-5, "{r} {g} {b}");
+    }
+
+    #[test]
+    fn stages_go_by_the_blocks_number() {
+        let stages: Stages =
+            serde_json::from_str(r##"{"from": "#ed5014", "to": "#ed9e14", "last": 7}"##).unwrap();
+        assert_eq!(stages.at(0), shares([0xED, 0x50, 0x14]));
+        assert_eq!(stages.at(4), shares([0xED, 124, 0x14]));
+        assert_eq!(stages.at(99), shares([0xED, 0x9E, 0x14]));
+    }
 
     #[test]
     fn a_ripple_goes_there_and_back() {

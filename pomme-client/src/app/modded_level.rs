@@ -39,6 +39,7 @@ pub struct ModdedLevel {
     idle: Entities,
     pub totems: super::mob_signals::Totems,
     pub dive: super::own_sounds::Dive,
+    pub end_flash: crate::world::end_flash::FlashSound,
     pub wet: super::splashes::Wet,
     /// The blocks the player is already inside of.
     touching: Vec<BlockPos>,
@@ -67,6 +68,7 @@ pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
     super::fireworks::tick(game, camera_pos);
     super::mob_signals::tick(game, camera_pos);
     super::own_sounds::tick(audio, game);
+    crate::world::end_flash::tick(audio, game, camera_pos.into());
     super::splashes::tick(game, camera_pos);
     super::snowflakes::tick(game, camera_pos);
     crate::particle::options::tick(game, camera_pos);
@@ -98,8 +100,15 @@ fn tick_idle(game: &mut GameState) {
     let mut random = fastrand::Rng::new();
     idle.tick(registry, *game.player.position, &mut level, &mut random);
     let LevelContext {
-        particles, sounds, ..
+        particles,
+        mut sounds,
+        ..
     } = level;
+    // Those too far off to hear would take the audible ones' channels.
+    sounds.retain(|sound| {
+        let reach = 16.0 * f64::from(sound.volume.max(1.0));
+        sound.pos.distance(*game.player.position) <= reach
+    });
     game.particle_store.add_level_particles(particles);
     game.particle_store.add_sounds(sounds);
 }

@@ -212,6 +212,8 @@ fn color_of(
         Tint::HueWave(wave) => wave.rgb(AT, AT),
         Tint::Ripple(ripple) => ripple.rgb([AT; 3]),
         Tint::Noise(noise) => noise.rgb([AT; 3]),
+        Tint::Cycle(cycle) => cycle.rgb([AT; 3]),
+        Tint::Stages(stages) => int_to_rgb(stages.anywhere() as i32),
         Tint::None | Tint::Redstone | Tint::Stem => [1.0; 3],
     }
 }

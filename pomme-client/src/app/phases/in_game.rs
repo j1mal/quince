@@ -78,9 +78,9 @@ use crate::world::block_entity::{decorated_pot_patterns, decorated_pot_transform
 use crate::world::block_entity_anim::BlockEntityAnimStore;
 use crate::world::chunk::ChunkStore;
 use crate::world::environment::Skybox;
-use crate::world::old_light;
 use crate::world::open_book::BookPose;
 use crate::world::tick_rate::TickRateManager;
+use crate::world::{end_flash, old_light};
 
 /// The F3 "Mesh gate" line: among in-frustum columns, the sections drawn and
 /// those skipped as occluded (the per-section occlusion win). Kept as each
@@ -6258,6 +6258,7 @@ pub fn update_game(
             && !game.player.eyes_in_water,
         fluid_fog: super::views::close_fog(game, gfx.renderer.camera_render_position()),
         cardinal_light: game.cardinal_light,
+        end_flash: end_flash::in_sky(game, clock_partial_tick),
         ..game.sky_state.clone()
     };
     if game.show_chunk_borders {
@@ -9220,6 +9221,7 @@ fn lightmap_info(game: &GameState, brightness: f32, partial_tick: f32) -> Lightm
         game.sky_flashing(),
         flicker,
         game.ambient_light,
+        end_flash::light(game, partial_tick),
     )
 }
 

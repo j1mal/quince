@@ -993,9 +993,9 @@ impl Range {
                     (u.duration - u.remaining) as f32
                 }
             }),
-            // TODO: other players', whose Quick Charge isn't looked at.
             Self::Calendar(hand) => hand.get(),
             Self::TrimType => crate::world::trim_registry::trim_type(stack),
+            // TODO: other players', whose Quick Charge isn't looked at.
             Self::CrossbowPull => using.map_or(0.0, |u| {
                 let elapsed = (u.duration - u.remaining) as f32;
                 crate::player::interaction::held::crossbow_pull(elapsed, u.duration)

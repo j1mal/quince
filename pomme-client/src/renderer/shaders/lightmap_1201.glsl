@@ -7,6 +7,16 @@ vec3 brighten_1201(vec3 color, float gamma) {
     return mix(mix(color, bright, gamma), vec3(0.75), 0.04);
 }
 
+// Vanilla Backport's flash in the End, strongest away from block light.
+vec3 flashed(vec3 color, float block_level, float sky_level) {
+    if (end_flash <= 0.0 || (block_level == 1.0 && sky_level == 1.0)) return color;
+    const vec3 TINT = vec3(172.0, 96.0, 205.0) / 255.0;
+    float strength = end_flash * sky_level;
+    vec3 dark = mix(color, TINT, strength);
+    vec3 lit = color + TINT * strength * (1.0 - block_level) * vec3(1.0, 0.4, 1.2);
+    return clamp(mix(dark, lit, block_level), 0.0, 1.0);
+}
+
 vec3 lightmap_1201(float block_level, float sky_level) {
     float dimension_light = ambient_color.r;
     bool constant = ambient_color.g > 0.0;
@@ -31,5 +41,6 @@ vec3 lightmap_1201(float block_level, float sky_level) {
     if (!constant) {
         color = clamp(color - vec3(darkness_scale), 0.0, 1.0);
     }
-    return clamp(brighten_1201(color, ambient_color.w), 0.0, 1.0);
+    color = clamp(brighten_1201(color, ambient_color.w), 0.0, 1.0);
+    return flashed(color, block_level, sky_level);
 }

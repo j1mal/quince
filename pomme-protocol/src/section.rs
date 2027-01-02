@@ -286,6 +286,16 @@ impl PalettedContainer {
         }
     }
 
+    /// Vanilla `PalettedContainer.maybeHas`: whether an entry may hold a value
+    /// `wanted` asks for.
+    pub fn maybe_has(&self, mut wanted: impl FnMut(u32) -> bool) -> bool {
+        match &self.palette {
+            Palette::SingleValue(value) => wanted(*value),
+            Palette::List(values) => values.iter().any(|&value| wanted(value)),
+            Palette::Global => true,
+        }
+    }
+
     /// Stores `value`, returning the one it replaced. `registry_size` sizes
     /// the global palette should the container outgrow its own.
     pub fn get_and_set(&mut self, x: u32, y: u32, z: u32, value: u32, registry_size: usize) -> u32 {
@@ -416,6 +426,14 @@ mod tests {
             }
             assert_eq!(storage.data.len(), 4096usize.div_ceil((64 / bits) as usize));
         }
+    }
+
+    #[test]
+    fn a_container_may_have_only_what_its_palette_names() {
+        let mut states = PalettedContainer::new(Strategy::BlockStates);
+        assert!(states.maybe_has(|id| id == 0) && !states.maybe_has(|id| id == 7));
+        states.get_and_set(1, 2, 3, 7, 1000);
+        assert!(states.maybe_has(|id| id == 7) && !states.maybe_has(|id| id == 8));
     }
 
     fn container_bytes(bits: u8, palette: &[u32], longs: &[u64]) -> Vec<u8> {
