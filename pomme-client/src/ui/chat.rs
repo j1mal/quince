@@ -43,6 +43,7 @@ const MAX_MESSAGE_LEN: usize = 256;
 const INPUT_BG_ALPHA: f32 = 128.0 / 255.0;
 
 const SUGGEST_ROW_H: f32 = 12.0;
+const SUGGEST_FACE_W: f32 = 12.0;
 const MAX_SUGGESTION_ROWS: usize = 10;
 const SUGGEST_BG_ALPHA: f32 = 208.0 / 255.0;
 
@@ -372,9 +373,13 @@ pub struct ChatBuildContext<'a> {
     /// A screen (a server dialog) covers the chat: it draws as the Hud's
     /// unfocused backlog and takes no input.
     pub covered: bool,
+    /// How much higher than usual it stands, in GUI pixels.
+    pub lift: f32,
     pub command_tree: Option<&'a CommandTree>,
     pub advanced_item_tooltips: bool,
     pub key_bindings: &'a KeyBindings,
+    /// The face of the player with a name, if the suggestions show faces.
+    pub player_face: &'a dyn Fn(&str) -> Option<TextSpan>,
     pub text_width_fn: &'a dyn Fn(&str, f32) -> f32,
     pub spans_width_fn: &'a dyn Fn(&[TextSpan], f32) -> f32,
 }
@@ -420,7 +425,19 @@ impl ChatLine {
                 chat_width
             };
             let spans = legacy_format_spans(&self.spans, chat_colors);
-            wrap_spans(&spans, max_width.max(1.0), width0)
+            let lines = wrap_lines(&spans, max_width.max(1.0), width0);
+            // 1.20.1 puts a space before what goes on in the next line.
+            let indent = pomme_modpack::active().is_some();
+            let indent = indent.then(|| TextSpan::new(" ".to_owned(), common::WHITE));
+            lines
+                .into_iter()
+                .map(|(mut line, goes_on)| {
+                    if let Some(indent) = indent.as_ref().filter(|_| goes_on) {
+                        line.insert(0, indent.clone());
+                    }
+                    line
+                })
+                .collect()
         })
     }
 
@@ -520,6 +537,7 @@ impl ChatModal {
 }
 
 pub struct ChatState {
+    pub heads: crate::ui::chat_heads::ChatHeads,
     options: ChatOptions,
     messages: VecDeque<ChatLine>,
     input: TextFieldState,
@@ -609,6 +627,7 @@ impl ChatState {
             input: TextFieldState::new(MAX_MESSAGE_LEN),
             open: false,
             in_bed: false,
+            heads: Default::default(),
             sent_history: VecDeque::new(),
             history_pos: 0,
             history_buffer: String::new(),
@@ -1685,9 +1704,11 @@ impl ChatState {
             clicked,
             shift,
             covered,
+            lift,
             command_tree,
             advanced_item_tooltips,
             key_bindings,
+            player_face,
             text_width_fn,
             spans_width_fn,
         } = context;
@@ -1717,7 +1738,7 @@ impl ChatState {
         let origin = CHAT_X * unit;
         let bg_w = (render_width + 12.0) * unit;
         let screen_gui_h = screen_h / gs;
-        let chat_bottom = ((screen_gui_h - BOTTOM_MARGIN) / chat_scale).floor() * unit;
+        let chat_bottom = ((screen_gui_h - BOTTOM_MARGIN - lift) / chat_scale).floor() * unit;
         let now = Instant::now();
         // Wrap in gui units (gui scale 1), measuring styled runs: vanilla
         // wraps before scaling, and bold/fonts move its wrap points.
@@ -2044,7 +2065,8 @@ impl ChatState {
 
             let gui_w = |s: &str| text_width_fn(s, ui_fs) / gs;
             if !self.suggestions.is_empty() {
-                self.push_suggestion_list(elements, cursor, screen_w, screen_h, gs, &gui_w);
+                let screen = (screen_w, screen_h);
+                self.push_suggestion_list(elements, cursor, screen, gs, &gui_w, player_face);
             } else {
                 self.push_usage(elements, screen_w, screen_h, gs, &gui_w, &|spans| {
                     spans_width_fn(spans, ui_fs) / gs
@@ -2108,15 +2130,24 @@ impl ChatState {
         &mut self,
         elements: &mut Vec<MenuElement>,
         cursor: (f32, f32),
-        screen_w: f32,
-        screen_h: f32,
+        (screen_w, screen_h): (f32, f32),
         gs: f32,
         gui_w: &dyn Fn(&str) -> f32,
+        player_face: &dyn Fn(&str) -> Option<TextSpan>,
     ) {
         let (limit, max_offset) = self.suggestion_window();
         self.suggest_offset = self.suggest_offset.min(max_offset);
         let offset = self.suggest_offset;
-        let [x, y, w, h] = self.suggestion_rect(screen_w / gs, screen_h / gs, gui_w);
+        let [mut x, y, w, h] = self.suggestion_rect(screen_w / gs, screen_h / gs, gui_w);
+        // Faces stand left of the list, which makes room for them.
+        if x - SUGGEST_FACE_W < 3.0
+            && self
+                .suggestions
+                .iter()
+                .any(|s| player_face(&s.text).is_some())
+        {
+            x = 3.0 + SUGGEST_FACE_W;
+        }
         let fill = |elements: &mut Vec<MenuElement>, rect: [f32; 4], color| {
             push_fill(elements, rect.map(|v| v * gs), color);
         };
@@ -2146,6 +2177,19 @@ impl ChatState {
             let row_y = y + row as f32 * SUGGEST_ROW_H;
             let row_rect = [x, row_y, w, SUGGEST_ROW_H];
             fill(elements, row_rect, bg);
+            if let Some(face) = player_face(&self.suggestions[index].text) {
+                let room = [x - SUGGEST_FACE_W, row_y, SUGGEST_FACE_W, SUGGEST_ROW_H];
+                fill(elements, room, bg);
+                // The face is drawn one right of and one above its text.
+                elements.push(MenuElement::McText {
+                    x: (x - 11.0) * gs,
+                    y: (row_y + 3.0) * gs,
+                    spans: vec![face],
+                    scale: common::FONT_SIZE * gs,
+                    centered: false,
+                    shadow: false,
+                });
+            }
             self.suggestion_regions
                 .push((index, row_rect.map(|v| v * gs)));
             if mouse.0 > x && mouse.0 < x + w && mouse.1 > row_y && mouse.1 < row_y + SUGGEST_ROW_H
@@ -3249,6 +3293,17 @@ pub(crate) fn wrap_spans(
     max_w: f32,
     width0: &dyn Fn(&[TextSpan]) -> f32,
 ) -> Vec<Vec<TextSpan>> {
+    let lines = wrap_lines(spans, max_w, width0).into_iter();
+    lines.map(|(line, _)| line).collect()
+}
+
+/// As [`wrap_spans`], with whether each line goes on with the one before, which
+/// had no room for it.
+fn wrap_lines(
+    spans: &[TextSpan],
+    max_w: f32,
+    width0: &dyn Fn(&[TextSpan]) -> f32,
+) -> Vec<(Vec<TextSpan>, bool)> {
     // Per-character styles: vanilla `StringSplitter` keeps styled spaces in
     // place and drops only the space chosen as a line break.
     let mut chars: StyledLine = Vec::new();
@@ -3257,10 +3312,11 @@ pub(crate) fn wrap_spans(
         chars.extend(s.text.chars().map(|ch| (ch, style.clone())));
     }
     if chars.is_empty() {
-        return vec![Vec::new()];
+        return vec![(Vec::new(), false)];
     }
 
-    let mut lines: Vec<StyledLine> = Vec::new();
+    let mut lines = Vec::new();
+    let mut goes_on = false;
     let mut start = 0usize;
     while start < chars.len() {
         // Each character is measured with its own style, as the splitter's
@@ -3277,17 +3333,18 @@ pub(crate) fn wrap_spans(
             });
         match crate::ui::text::find_line_break(widths, max_w) {
             Some((end, next)) => {
-                lines.push(chars[start..end].to_vec());
+                lines.push((merge_chars(&chars[start..end]), goes_on));
+                goes_on = chars.get(end).is_none_or(|(ch, _)| *ch != '\n');
                 start = next;
             }
             None => {
-                lines.push(chars[start..].to_vec());
+                lines.push((merge_chars(&chars[start..]), goes_on));
                 break;
             }
         }
     }
 
-    lines.iter().map(|line| merge_chars(line)).collect()
+    lines
 }
 
 /// Vanilla `ComponentRenderUtils.clipText`: the longest prefix whose width
@@ -3851,9 +3908,11 @@ mod tests {
                 clicked: false,
                 shift: false,
                 covered: false,
+                lift: 0.0,
                 command_tree: None,
                 advanced_item_tooltips: false,
                 key_bindings: &KeyBindings::default(),
+                player_face: &|_| None,
                 text_width_fn: &text_width,
                 spans_width_fn: &spans_width,
             },

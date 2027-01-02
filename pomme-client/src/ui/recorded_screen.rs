@@ -942,13 +942,13 @@ pub fn build(
         };
         if active {
             let item = slots.get(usize::from(num)).unwrap_or(&ItemStack::Empty);
-            ctx.slot(
-                slot.x,
-                y,
-                item,
-                state.eyes.empty(usize::from(num), slot),
-                num,
-            );
+            match shown.player_menu_slot(usize::from(num)) {
+                Some(place @ 9..45) => ctx.player_slot(slot.x, y, item, num, place),
+                _ => {
+                    let empty = state.eyes.empty(usize::from(num), slot);
+                    ctx.slot(slot.x, y, item, empty, num);
+                }
+            }
         }
     }
     let (hovered, shown_cursor) = ctx.finish(cursor_item);

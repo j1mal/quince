@@ -45,6 +45,23 @@ pub enum PlayerChatValidation {
 }
 
 impl TabListPlayer {
+    #[cfg(test)]
+    pub fn named(uuid: Uuid, name: &str) -> Self {
+        Self {
+            uuid,
+            name: name.to_owned(),
+            textures: None,
+            display_name: None,
+            game_mode: 0,
+            latency: 0,
+            listed: true,
+            list_order: 0,
+            chat_session: None,
+            chat_chain_valid: true,
+            last_chat: None,
+        }
+    }
+
     pub fn validate_chat_message(
         &mut self,
         body: &SignedChatBody,
