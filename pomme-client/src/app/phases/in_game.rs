@@ -6415,8 +6415,7 @@ pub fn update_game(
         && let Some(preview) = player_preview.take()
     {
         let figure = super::figure::preview(
-            &mut game.limb_states,
-            &mut game.belt_lanterns,
+            (&mut game.limb_states, &mut game.belt_lanterns),
             &game.maps,
             (game.tick_count, partial_tick),
             &mut gfx.renderer,

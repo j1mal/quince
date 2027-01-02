@@ -26,7 +26,7 @@ const HIP: f64 = 0.25;
 const CHAIN: f64 = 0.32;
 const GRAVITY: f64 = 9.81;
 const MOST_ACCELERATION: f64 = 30.0;
-const MOST_ANGLE: f64 = 1.047_197_6;
+const MOST_ANGLE: f64 = std::f64::consts::FRAC_PI_3;
 const MOST_SPEED: f64 = 14.0;
 /// Of the hip's speed, in seconds.
 const SMOOTHING: f64 = 0.07;

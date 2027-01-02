@@ -31,8 +31,7 @@ pub fn own(entities: &[EntityRenderInfo], uuid: uuid::Uuid) -> Option<EntityRend
 
 /// `preview` with `own` in it.
 pub fn preview(
-    states: &mut LimbStates,
-    lanterns: &mut belt_lantern::Swings,
+    (states, lanterns): (&mut LimbStates, &mut belt_lantern::Swings),
     maps: &Maps,
     ticks: (u64, f32),
     renderer: &mut Renderer,
