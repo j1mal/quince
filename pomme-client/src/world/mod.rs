@@ -1,4 +1,5 @@
 pub mod bell;
+pub mod biome_zoom;
 pub mod blackboards;
 pub mod block;
 pub mod block_entity;
