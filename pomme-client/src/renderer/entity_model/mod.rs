@@ -51,6 +51,7 @@ mod ravager;
 mod shulker;
 mod shulker_bullet;
 mod silverfish;
+pub mod skin_layers;
 mod sniffer_anim;
 mod strider;
 mod tadpole;
