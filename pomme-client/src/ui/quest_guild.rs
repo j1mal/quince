@@ -405,11 +405,12 @@ impl Window {
             long = long.max(paint::button_width(frame, label, wide, true) + 20.0);
         }
         let long = long.min(cell);
-        for at in first..count.min(first + rows * columns) {
-            let (column, row) = ((at - first) % columns, (at - first) / columns);
+        for at in 0..(count - first).min(rows * columns) {
+            let (column, row) = (at % columns, at / columns);
             let x = left + EDGE + column as f32 * (cell + 16.0);
             let y = top + 40.0 + ROW * row as f32;
-            let Some((id, picture)) = SPECIALITIES.get(at) else {
+            let here = SPECIALITIES.iter().zip(&labels).nth(first + at);
+            let Some(((id, picture), label)) = here else {
                 let words = frame.broken(&t("guild.go_to_hall", &[]), cell);
                 for (row, part) in words.iter().take(3).enumerate() {
                     let at = (x, y + 10.0 * row as f32);
@@ -419,7 +420,7 @@ impl Window {
             };
             let rect = [x + ((cell - long) / 2.0).floor(), y + 6.0, long, 20.0];
             let has = guild.specialities.iter().any(|own| own == id);
-            let clicked = button(frame, rect, &labels[at], Face::Item(picture), true);
+            let clicked = button(frame, rect, label, Face::Item(picture), true);
             if has {
                 Sign::Accept.draw(frame, rect[0] + long - 20.0, y + 11.0, paint::GREEN);
             }
