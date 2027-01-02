@@ -6459,6 +6459,7 @@ pub fn update_game(
         super::leash::push_ropes(&mut custom_quads, &view);
         let lens = super::fishing::Lens::new(&gfx.renderer, core.menu.fov as f32, partial_tick);
         super::fishing::push(&mut custom_quads, &view, &lens, core.input.selected_slot());
+        super::tether::push(&mut custom_quads, &view, &lens, core.input.selected_slot());
     }
     let mut shadow_casters = if core.menu.entity_shadows && !benchmark_running {
         shadow_casters(

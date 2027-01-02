@@ -54,6 +54,10 @@ With a client export, a modded mob is drawn from its recording instead ([pack-fo
 - Some mobs are painted in layers whose colour is in their data, so a recording shows them black. `painted` in
   `modded/compat/<mod>.json` lists a type's layers: the `texture`, the data index of its `color`, and for a texture with
   `{}` in its name the index of its `pattern` and how many `patterns` there are.
+- Whips and necks are chains of boxes drawn from one entity to another, which no recording can hold. `tethers` in
+  `modded/compat/<mod>.json` gives a type's: the data index of the other entity's id (`from`), how the chain grows (`reach`),
+  one `link`, the claw at its `tip`, and either the whip it is `held` by or the `neck`'s place on its body. Indexes are as
+  with no other mod there. A mod asks who made a whip's segment; we take whoever holds the whip.
 - Mods give vanilla's mobs textures by rules only their client knows. `looks_by_id` in `modded/compat/<mod>.json` picks one
   by the mob's id (Quark's animals), `looks_by_health` by its health (Nether Expansion's blazes). `big_headed_babies`
   is Guard Villagers' own.

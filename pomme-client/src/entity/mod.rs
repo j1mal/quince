@@ -30,6 +30,7 @@ pub mod shadow;
 pub mod shulker;
 pub mod swimming;
 pub mod swirls;
+pub mod tether;
 pub mod vehicle;
 pub mod villager;
 pub mod warden;

@@ -47,6 +47,7 @@ pub(crate) mod pack_screens;
 pub mod recorded;
 pub mod saving;
 pub mod spawner;
+pub mod tether;
 pub mod tool_grid;
 pub mod views;
 pub mod worn;

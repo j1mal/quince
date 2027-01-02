@@ -36,5 +36,42 @@
         "dropped"
       ]
     }
-  ]
+  ],
+  "tethers": {
+    "alexsmobs:tendon_segment": {
+      "from": 9,
+      "reach": { "progress": 12, "ticks": 3, "retracting": 14, "claw": 15 },
+      "link": {
+        "textures": ["alexsmobs:textures/entity/murmur.png"],
+        "sheet": 128,
+        "shape": { "uv": [0, 60], "from": [-2, 0, -2], "size": [4, 16, 4] },
+        "thickness": 0.75,
+        "step": 0.5,
+        "bend": 0.05
+      },
+      "tip": {
+        "texture": "alexsmobs:textures/entity/tendon_whip_claw.png",
+        "sheet": 16,
+        "up": 12,
+        "opens": 45,
+        "parts": [
+          { "at": [0, 0, 0.7], "turn": [0.2618, 0, 0], "shape": { "uv": [0, 0], "from": [-1.5, -8, -2], "size": [3, 8, 2] } },
+          { "at": [0.5, 0, 1], "turn": [0.2618, 0, 2.1817], "shape": { "uv": [0, 0], "from": [-1.5, -8, -2], "size": [3, 8, 2] } },
+          { "at": [-0.5, 0, 1], "turn": [0.2618, 0, -2.1817], "shape": { "uv": [0, 0], "from": [-1.5, -8, -2], "size": [3, 8, 2], "mirror": true } }
+        ]
+      },
+      "held": { "item": "alexsmobs:tendon_whip", "lower": 0.3, "higher": 0.4 }
+    },
+    "alexsmobs:murmur_head": {
+      "from": 17,
+      "link": {
+        "textures": ["alexsmobs:textures/entity/murmur.png", "alexsmobs:textures/entity/murmur_angry.png"],
+        "sheet": 128,
+        "shape": { "uv": [0, 60], "from": [-2, 0, -2], "size": [4, 16, 4] },
+        "step": 1,
+        "bend": 0.01
+      },
+      "neck": { "body": "alexsmobs:murmur", "below": 0.4, "gap": 0.2 }
+    }
+  }
 }

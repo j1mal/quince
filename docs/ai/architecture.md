@@ -84,6 +84,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | Mods' animations of the player | `entity/player_action.rs`, from `player_animations` in `modded/compat/<mod>.json` and the export's GeckoLib files | `play_action` in `entity_model/player.rs`, `grip` in `entity_renderer.rs`, `UseAnim::Act` in `held_item.rs`, `carried.rs`, `net/handler.rs`, `app/core.rs` |
 | What mods' block entities add (waystone runes, cauldron contents) | `app/phases/mod_blocks.rs`, `world/cauldrons.rs` from `cauldrons` in `modded/compat/<mod>.json` | `in_game.rs`, `world/block_entity.rs`, `atlas.rs`, `render_assets.rs` |
 | Fences and walls a mod copies | `world/block/model/diagonal.rs` | `model.rs`, `condition.rs` |
+| Whips, and necks between mobs | `entity/tether.rs`, `app/phases/tether.rs`, from `tethers` in `modded/compat/<mod>.json` | `non_living.rs`, `translate/modded.rs`, one line in `in_game.rs` |
 | Mobs painted in layers | `entity/recorded/painted.rs`, from `painted` in `modded/compat/<mod>.json` | `non_living.rs`, `translate/modded.rs` |
 | Sneaking before 1.21.6 | `Sneak` in `net/translate/v770.rs`, for Pomme too | `session.rs`, `inbound.rs` |
 | What players carry | `net/carried.rs`, `app/phases/carried.rs`, from a tag in the player's entity data | the same |
