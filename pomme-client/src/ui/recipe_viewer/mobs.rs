@@ -62,7 +62,7 @@ struct Pose {
     #[serde(rename = "move")]
     by: [f32; 2],
     scale: f32,
-    /// How far over its own body lies, as a squid's on land.
+    /// How far over its own body lies: a squid's, measured in a picture.
     body: f32,
 }
 

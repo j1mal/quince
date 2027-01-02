@@ -19,7 +19,7 @@
       },
       "creatures_down": 20,
       "poses": {
-        "squid": {"turn": [50, 0], "body": -90}, "glow_squid": {"turn": [50, 0], "body": -90},
+        "squid": {"turn": [50, 0], "move": [0, 0.45], "body": 52}, "glow_squid": {"turn": [50, 0], "move": [0, 0.45], "body": 52},
         "bat": {"turn": [20, 180]}, "elder_guardian": {"scale": 0.6},
         "giant": {"move": [0, 2], "scale": 0.7}
       }
