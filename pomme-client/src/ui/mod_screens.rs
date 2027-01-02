@@ -40,6 +40,7 @@ pub struct ModScreens {
     /// Over the board it was opened from.
     pub jobs: Option<quest_jobs::Window>,
     pub ready: super::quest_ready::Ready,
+    pub boards: super::quest_way::Boards,
     pub advancements: Advancements,
     pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,
@@ -59,6 +60,8 @@ pub enum Action {
     CloseMenu,
     Waystones(crate::net::waystones::Message),
     Sound(&'static str),
+    /// A line over the hotbar.
+    Say(String),
 }
 
 impl ModScreens {
@@ -188,6 +191,17 @@ impl ModScreens {
         } else if let Some(guild) = &mut self.guild {
             if !guild.build(frame, journal, &mut actions) {
                 self.guild = None;
+            } else if std::mem::take(&mut guild.to_board) {
+                if let Some(hall) = guild.hall() {
+                    let board = super::quest_way::unpack(hall);
+                    self.boards.remember(here.dimension, board);
+                }
+                if self.boards.show(here.dimension, here.at) {
+                    self.close();
+                } else {
+                    let words = super::quest_board::t("guild.no_board", &[]);
+                    actions.push(Action::Say(words));
+                }
             }
         } else if let Some(board) = &mut self.board {
             if !board.build(frame, journal, &mut actions) {

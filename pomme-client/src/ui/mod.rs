@@ -51,6 +51,7 @@ pub mod quest_jobs;
 pub mod quest_party;
 mod quest_pick;
 pub mod quest_ready;
+pub mod quest_way;
 pub mod recipe_book;
 pub mod recipe_viewer;
 pub mod recorded_screen;
