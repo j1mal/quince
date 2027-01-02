@@ -78,7 +78,7 @@ Uses a server export plus the [client export](../modded/pack-format.md#the-clien
 | Camels | Seen beside the real client: standing, sitting, babies, saddles. Seen in game: riding, walking, the dash. Our client closed once, without an error, while mounting one; seven more mounts were fine, cause unknown |
 | Frogs, cats | Seen in game: a frog in each of its three colours, jumping, eating a slime, floating; all eleven cats in their colours (an old server never sends the list, so each was the default). The croak is only tested in code. Frogs not compared with the real client |
 | Dragons (Dragon Mounts) | Ridden in game on 2027-01-01: walking, taking off with jump, flying with beating wings, sinking with Z, getting off; the camera behind, the note on the keys, and young dragons at their size. Not compared with the real client side by side; its rules were read from the mod. The wings need a new export (`entities/`). Missing: gliding, folding the wings smoothly, the head turning, flying by camera pitch (F6, off by default) |
-| Blocks that hold you back | Cobwebs, berry bushes, powder snow and 20 blocks of mods slow you (2027-01-01; before, you walked through them at full speed). Measured in game: cobweb, berry bush, powder snow and four of mods'. Not done: for a mount, and powder snow's snowflakes |
+| Blocks that hold you back | Cobwebs, berry bushes, powder snow and 20 blocks of mods slow you (2027-01-01; before, you walked through them at full speed). Measured in game: cobweb, berry bush, powder snow and four of mods'. Powder snow throws up flakes (2027-01-02, seen in game). Not done: for a mount |
 | Lava, bubble columns, honey walls | Done and measured in game (2027-01-01; before, you fell through lava and columns did nothing): sinking and swimming up in lava, being carried up by soul sand and down by magma, sliding down honey, climbing powder snow in leather boots, dolphin's grace. Rules read from both games. Not done: boats and mounts in them, honey's particles and sound |
 | Compasses and clocks | The needles turn (2027-01-01; before, they stood still): to the world's spawn, a lodestone, the biome Nature's Compass found, and with Quark's rules the portal in the Nether and the middle of the End; they spin where there is nothing to point at. All seen in game, the rules read from the game and the mods; not compared side by side. Not done: in item frames, on the ground and for other players, the recovery compass (always spins), Deep Aether's and NetherExp's compasses and the sun clock |
 | Crossbows, tridents, spyglasses, horns | Work (2027-01-01; before, the client never started using them, so nothing was drawn or loaded on screen and riptide did nothing): loading and shooting a crossbow, drawing and throwing a trident, riptide out of water (not on dry land), the spyglass' zoom and tube, blowing a horn. Seen in game; rules read from 1.20.1, not compared side by side, sounds not listened to. Not done: riptide's spin, riptide in rain is only tested in code, other players' Quick Charge |
@@ -233,9 +233,8 @@ Don't start other GregTech tasks. This replaces goal 2's "then keep going". Bett
 Seen in game: 35 of 38 common machines; the transformer, energy hatch and drum have none. Eight compared with the real client. Only tested in code: the other
 about 690 machines. Needs `widgets.json`, `synced.json` and `fluids.json` of the same export.
 Also there since the evening: screens of held items (filters, circuit, magnet, prospector), filters inside covers, selectors, text boxes, the prospector's map with list and
-search, ender links' channels. Tried in game against a local server; most kinds were compared with the real client, not the fluid regulator, the detectors, creative and super
-tanks and the ender fluid link. Open: the bedrock ore
-map was never seen, and the coloured outline of machines. Long titles roll; the covers' modes and number fields (typing, wheel, dragging) work as in the mod.
+search, ender links' channels. Tried in game against a local server; most kinds were compared with the real client, also the fluid regulator, detectors, creative and
+super tanks and the ender fluid link. The bedrock ore map was seen in ours and checked against the mod's code only. Open: the coloured outline of machines. Long titles roll; the covers' modes and number fields (typing, wheel) work as in the mod.
 The computer monitor's two pages work, and the item list keeps clear of these screens. The real client didn't open the monitor, so it was never compared. A click
 on a prospector's map does nothing, as in the real game without a map mod.
 Later still: the voiding button shows its mode; the blast furnace's buttons, the electric drill and chainsaw, item and fluid pipes were tried by hand. GregTech tools show the
@@ -273,7 +272,7 @@ Sophisticated Storage (barrels only).
 
 ## Next
 
-Next: snowflakes in powder snow, effects on a mount.
+Next: effects on a mount (claude-2), falling dust and block markers (claude-2), the item list laid out as JEI's (lead).
 
 0. The bugs the owner found, at the top of the known problems.
 1. A real evening of play by the owner, without commands, and whatever that turns up. A scripted player got to iron tools without them in one world (2026-12-27).
