@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
+use std::time::Instant;
 
 use pomme_protocol::serverbound::GamePacket;
 use pomme_protocol::wire::write_varint;
@@ -11,6 +12,10 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::NetworkEvent;
+
+pub mod requests;
+
+use requests::{Notices, Requests, Station};
 
 const CHANNEL: &str = "waybound:main";
 /// `ForgePayloadRegistrar`'s two messages, each wrapping a named payload.
@@ -22,6 +27,9 @@ const MAX_PARTS: usize = 1678;
 const MAX_SECTIONS: usize = 4096;
 const MAX_ANSWERS: usize = 64;
 const MAX_JOURNAL_BYTES: usize = 32 << 20;
+
+/// `RequestPayloads.View`'s limit, and the station's.
+const MAX_JSON_BYTES: usize = 3 * 32_768;
 
 /// What the server says about quests.
 #[derive(Debug)]
@@ -35,6 +43,27 @@ pub enum Message {
     },
     /// The answer to a claim: the reward's or quest's id and the outcome.
     Claimed { id: String, result: String },
+    /// A Quest Board or villager that was opened, or closed.
+    Station(Value),
+    /// The requests the player has, or a cue about one.
+    Requests(Value),
+    /// A request was delivered: what it paid, and the village's new opinion.
+    Delivered {
+        request: Value,
+        standing: i64,
+        points: i64,
+    },
+}
+
+/// What a message asks for besides being kept.
+#[derive(Debug, PartialEq)]
+pub enum Heard {
+    Nothing,
+    /// A station to show.
+    Opened(Box<Station>),
+    /// The visit that is over.
+    Closed(Uuid),
+    Sound(&'static str),
 }
 
 /// The journal, put together from the server's frames.
@@ -46,6 +75,8 @@ pub struct Journal {
     /// The server's latest answers to claims, by claim id; the reader takes
     /// them out.
     pub answers: Vec<(String, String)>,
+    pub requests: Requests,
+    pub notices: Notices,
     parts: Option<Parts>,
     update: Option<Update>,
 }
@@ -70,7 +101,7 @@ impl Journal {
         &self.sections
     }
 
-    pub fn apply(&mut self, message: Message) {
+    pub fn apply(&mut self, message: Message) -> Heard {
         match message {
             Message::Part {
                 transfer,
@@ -94,7 +125,37 @@ impl Journal {
                 self.answers.truncate(MAX_ANSWERS - 1);
                 self.answers.push((id, result));
             }
+            Message::Station(station) => {
+                let closed = station.get("closed_board").and_then(Value::as_str);
+                if let Some(closed) = closed {
+                    return Uuid::parse_str(closed).map_or(Heard::Nothing, Heard::Closed);
+                }
+                match Station::read(&station) {
+                    Some(station) => return Heard::Opened(Box::new(station)),
+                    None => tracing::info!("A quest station without requests isn't shown"),
+                }
+            }
+            Message::Requests(view) => match view.get("cue").and_then(Value::as_str) {
+                Some("accepted") => return Heard::Sound("item.book.page_turn"),
+                Some("ready") if self.notices.ready(Instant::now()) => {
+                    return Heard::Sound("entity.experience_orb.pickup");
+                }
+                Some(_) => {}
+                None if view.get("hint").is_some() => {}
+                None => self.requests = Requests::read(&view),
+            },
+            Message::Delivered {
+                request,
+                standing,
+                points,
+            } => {
+                let now = Instant::now();
+                if self.notices.paid(&request, standing, points, now) {
+                    return Heard::Sound("entity.villager.work_cartographer");
+                }
+            }
         }
+        Heard::Nothing
     }
 
     /// Adds a piece; true when the journal changed. A piece that doesn't fit
@@ -208,6 +269,9 @@ pub(super) fn event(payload: &[u8]) -> Option<Result<NetworkEvent, String>> {
     let message = match kind {
         "waybound:snapshot_part" => part(&mut body),
         "waybound:reward_result" => claimed(&mut body),
+        "waybound:station_view" => station(&mut body),
+        "waybound:request_view" => json(&mut body).map(Message::Requests),
+        "waybound:request_done" => delivered(&mut body),
         _ => return None,
     };
     Some(
@@ -237,6 +301,39 @@ fn claimed(cur: &mut Cursor<&[u8]>) -> Option<Message> {
         id: utf(cur)?.to_owned(),
         result: utf(cur)?.to_owned(),
     })
+}
+
+/// `StationView`: where it is, its table, its revision, whether it is being
+/// edited, then what it has.
+fn station(cur: &mut Cursor<&[u8]>) -> Option<Message> {
+    bytes(cur, 8)?;
+    uuid(cur)?;
+    bytes(cur, 8 + 1)?;
+    json(cur).map(Message::Station)
+}
+
+fn delivered(cur: &mut Cursor<&[u8]>) -> Option<Message> {
+    Some(Message::Delivered {
+        request: json(cur)?,
+        standing: varint(cur)? as i64,
+        points: varint(cur)? as i64,
+    })
+}
+
+fn json(cur: &mut Cursor<&[u8]>) -> Option<Value> {
+    let text = utf(cur)?;
+    (text.len() <= MAX_JSON_BYTES)
+        .then(|| serde_json::from_str(text).ok())
+        .flatten()
+}
+
+/// Does something with a request: `accept`, `remove`, `turn_in`, `track`,
+/// `reroll` or `refresh`. Away from a board the `session` is nil.
+pub fn request_action(session: Uuid, operation: &str, id: &str) -> GamePacket {
+    let mut body = session.as_bytes().to_vec();
+    write_utf(&mut body, operation);
+    write_utf(&mut body, id);
+    to_server("request_action", &body)
 }
 
 /// Asks for the journal. Leaving out `#waybound/patches` gets whole sections.

@@ -41,7 +41,7 @@ pub mod maps;
 pub mod mod_blocks;
 mod moving_lights;
 mod non_living;
-mod pack_screens;
+pub(crate) mod pack_screens;
 pub mod recorded;
 pub mod saving;
 pub mod spawner;

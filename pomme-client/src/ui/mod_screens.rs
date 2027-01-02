@@ -8,6 +8,7 @@ use pomme_registry::builtin::ItemKind;
 use super::common::{self, FONT_SIZE, LINE_HEIGHT, WHITE};
 use super::mod_map::Map;
 use super::mod_map::screen::Shown;
+use super::quest_board::Board;
 use super::quest_book::QuestBook;
 use super::recipe_viewer::RecipeViewer;
 use super::text::{TextSpan, legacy_format_spans};
@@ -28,6 +29,7 @@ pub struct ModScreens {
     pub jade: super::jade::Jade,
     pub quests: QuestBook,
     pub quests_open: bool,
+    pub board: Option<Board>,
     pub inventory_buttons: super::recorded_screen::links::State,
     pub recipes: RecipeViewer,
     pub old_recipes: crate::net::old_recipes::Waiting,
@@ -52,6 +54,7 @@ impl ModScreens {
     pub fn is_open(&self) -> bool {
         self.map.screen.is_some()
             || self.quests_open
+            || self.board.is_some()
             || self.recipes.is_open()
             || self.dialogue.is_some()
             || self.waystones.is_some()
@@ -69,6 +72,8 @@ impl ModScreens {
             dialogue.leaving = true;
         } else if let Some(waystones) = &mut self.waystones {
             waystones.leaving = true;
+        } else if let Some(board) = &mut self.board {
+            board.back();
         } else {
             self.quests_open = false;
         }
@@ -78,6 +83,7 @@ impl ModScreens {
         self.map.screen = None;
         self.recipes.close();
         self.quests_open = false;
+        self.board = None;
         self.dialogue = None;
         self.waystones = None;
         self.book = None;
@@ -126,7 +132,11 @@ impl ModScreens {
             }
         } else if let Some(waystones) = &mut self.waystones {
             waystones.build(frame, here, &mut actions);
-        } else {
+        } else if let Some(board) = &mut self.board {
+            if !board.build(frame, journal, &mut actions) {
+                self.board = None;
+            }
+        } else if self.quests_open {
             self.quests.build(frame, journal, &mut actions);
         }
         self.finish(frame);
@@ -347,6 +357,13 @@ impl<'a> Frame<'a> {
             }
         }
         height
+    }
+
+    /// The lines `text` takes at a width of `w`.
+    pub fn broken(&self, text: &str, w: f32) -> Vec<String> {
+        let lines = self.wrap(text, w, WHITE).into_iter();
+        let words = |line: Vec<TextSpan>| line.into_iter().map(|span| span.text).collect();
+        lines.map(words).collect()
     }
 
     /// Never empty.

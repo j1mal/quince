@@ -37,7 +37,10 @@ final class SheetCapture {
                     // Later versions draw one row more.
                     new Part("hud/hotbar_selection", 0, 22, 24, 22, 1),
                     new Part("hud/hotbar_offhand_left", 24, 22, 29, 24),
-                    new Part("hud/hotbar_offhand_right", 53, 22, 29, 24))),
+                    new Part("hud/hotbar_offhand_right", 53, 22, 29, 24),
+                    new Part("widget/button_disabled", 0, 46, 200, 20),
+                    new Part("widget/button", 0, 66, 200, 20),
+                    new Part("widget/button_highlighted", 0, 86, 200, 20))),
             new Sheet("icons", 256, 256, icons()),
             new Sheet("bars", 256, 256, bars()),
             new Sheet("container/inventory", 256, 256, List.of(

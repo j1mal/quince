@@ -39,6 +39,7 @@ pub mod pack_prompt;
 pub mod pack_tooltips;
 pub mod pause;
 pub mod player_tab;
+pub mod quest_board;
 pub mod quest_book;
 pub mod recipe_book;
 pub mod recipe_viewer;
