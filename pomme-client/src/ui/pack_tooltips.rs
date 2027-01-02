@@ -258,13 +258,9 @@ pub fn section<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
 
 /// The part `name` of each file of a mod that is there.
 pub fn sections<T: for<'de> Deserialize<'de>>(name: &str) -> impl Iterator<Item = T> {
-    let there = |id: &&str| {
-        let pack = pomme_modpack::active();
-        pack.is_some_and(|pack| pack.has_mod(id) || client_has_mod(id))
-    };
     let files = crate::compat::FILES.iter();
     files
-        .filter(move |(id, _)| there(id))
+        .filter(|(id, _)| crate::pack_features::in_pack(id))
         .filter_map(move |(_, json)| {
             let mut file: Map<String, Value> = serde_json::from_str(json).ok()?;
             serde_json::from_value(file.remove(name)?).ok()

@@ -64,6 +64,7 @@ There is no JVM here, so a mod's Java never runs. What a mod adds reaches the cl
 | A mod's item that does what one of our keys does | `item_keys` in `modded/compat/<mod>.json`, read with `compat::item_key` | `player/interaction/mod.rs`, `app/core.rs` |
 | Creative tabs and their search | `ui/creative_tabs.rs` and `creative_tabs/jei.rs`, from the export's `creative_tabs.json` | `ui/creative_inventory.rs` (`CreativeTab::Pack`), `in_game.rs` |
 | Picking before 1.21.4, where the client does it | `player/pick.rs`, from the export's `picks.json` | `app/core.rs`, `translate_pick_item` in `net/translate/v769.rs` |
+| Which client features a pack has | `pack_features.rs`: the map, Jade's box, the bars and the effect list, each with the mod it stands for | `ui/`, `app/phases/pack_screens.rs` |
 | Recipe viewer | `recipe_table.rs` and its folder (`capped.rs`: long ingredient lists, completed from the server's item tags; `drawn.rs`: what JEI draws around the slots), `ui/recipe_viewer.rs` and its folder (`window.rs`: JEI's layout; `jei.rs`: its frames, tabs and buttons; `list_layout.rs`: the item list), `player/recipe_fill.rs` | the same |
 | Item names from the item's tag, models a mod picks in code | `names` and `stand_ins` in `modded/compat/<mod>.json`, read in `compat.rs` | the same |
 | Mods' server settings | `pomme-forge/src/config.rs`, named by `settings` in `modded/compat/<mod>.json`, read with `compat::setting` | the same |

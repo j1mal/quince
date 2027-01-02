@@ -1,0 +1,44 @@
+//! What a pack's client mods add that this client has built in. Each is on only
+//! in a pack with the mod it stands for, and looks like that mod; for another
+//! mod of the kind (JourneyMap for Xaero's) it stays off.
+//!
+//! The rest follows the pack by itself: the recipe viewer is there if JEI's
+//! recipes were recorded, and what a file of `modded/compat` switches on (the
+//! sort buttons, whether the item list waits for a search) if its mod is.
+
+use crate::ui::pack_tooltips::client_has_mod;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feature {
+    /// With its waypoints.
+    Minimap,
+    WorldMap,
+    /// The box that says what one looks at.
+    BlockInfo,
+    /// Hearts, armour and food in coloured rows.
+    Bars,
+    /// The effects one has, as a list with their times.
+    EffectList,
+}
+
+impl Feature {
+    /// The mod it stands for.
+    const fn stands_for(self) -> &'static str {
+        match self {
+            Self::Minimap => "xaerominimap",
+            Self::WorldMap => "xaeroworldmap",
+            Self::BlockInfo => "jade",
+            Self::Bars => "overflowingbars",
+            Self::EffectList => "stylisheffects",
+        }
+    }
+
+    pub fn is_on(self) -> bool {
+        in_pack(self.stands_for())
+    }
+}
+
+/// Whether the pack has the mod `id`, on its server or only in its client.
+pub fn in_pack(id: &str) -> bool {
+    pomme_modpack::active().is_some_and(|pack| pack.has_mod(id) || client_has_mod(id))
+}

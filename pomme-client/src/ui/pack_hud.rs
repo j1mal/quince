@@ -10,11 +10,12 @@ use std::sync::LazyLock;
 use pomme_item::ItemStackData;
 
 use super::common::{FONT_SIZE, SpansWidthFn, WHITE};
-use super::pack_tooltips::{armor_pictures, client_has_mod};
+use super::pack_tooltips::armor_pictures;
 use super::recorded_screen;
 use super::text::TextSpan;
 use crate::attribute::AttributeKind;
 use crate::mob_effect::{self, ActiveMobEffects, MobEffectInstance};
+use crate::pack_features::Feature;
 use crate::player::LocalPlayer;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, SpriteId, TooltipLine};
 use crate::resources::ResourceId;
@@ -106,7 +107,7 @@ const ENDLESS: i32 = 32767;
 
 /// Whether the pack lists the effects itself.
 pub fn lists_effects() -> bool {
-    client_has_mod("stylisheffects") && Sheet::EffectBackground.sprite().is_some()
+    Feature::EffectList.is_on() && Sheet::EffectBackground.sprite().is_some()
 }
 
 /// How the hearts look.
@@ -134,7 +135,7 @@ pub struct Bars {
 impl Bars {
     /// `None` without the mod.
     pub fn of_pack(player: &LocalPlayer) -> Option<Self> {
-        if !client_has_mod("overflowingbars") {
+        if !Feature::Bars.is_on() {
             return None;
         }
         Sheet::BarIcons.sprite()?;

@@ -57,11 +57,6 @@ const HIDDEN: [&str; 6] = [
     "lightning_bolt",
 ];
 
-/// The mod this stands in for.
-pub fn in_pack() -> bool {
-    pomme_modpack::active().is_some_and(|pack| pack.has_mod("jade"))
-}
-
 /// The last answer, and when the last question was.
 #[derive(Default)]
 pub struct Jade {

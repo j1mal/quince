@@ -2457,6 +2457,13 @@ pub(crate) fn stack_tooltip_lines(
     )
 }
 
+/// The translation keys of the thing called `id`, as an item and as a block.
+fn name_keys(id: &str) -> [String; 2] {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let path = path.replace('/', ".");
+    ["item", "block"].map(|kind| format!("{kind}.{namespace}.{path}"))
+}
+
 /// `component_count` is the stack's components including its item's
 /// defaults; a hover's JSON carries only the ones it changes.
 fn item_tooltip_lines_with_bindings(
@@ -2506,8 +2513,7 @@ fn item_tooltip_lines_with_bindings(
     let rarity_rgb = item_rarity_rgb(rarity);
 
     let path = id.split(':').next_back().unwrap_or(id);
-    let item_key = format!("item.minecraft.{path}");
-    let block_key = format!("block.minecraft.{path}");
+    let [item_key, block_key] = name_keys(id);
     // A `profile` is a bare name, or `{name, id, properties}`.
     let profile = component_value(components, "profile");
     let profile_name = profile.and_then(|profile| {
@@ -2962,8 +2968,8 @@ fn enchantment_level_fallback(level: i32) -> String {
 }
 
 fn enchantment_tooltip_line(id: &str, level: i32) -> TooltipLine {
-    let path = id.split(':').next_back().unwrap_or(id);
-    let key = format!("enchantment.minecraft.{path}");
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let key = format!("enchantment.{namespace}.{path}");
     let name = crate::lang::translate(&key)
         .map(str::to_owned)
         .unwrap_or_else(|| crate::lang::title_case_snake(path));
@@ -3377,6 +3383,14 @@ mod tests {
         });
         chat.previous_message_time = Some(Instant::now());
         chat
+    }
+
+    #[test]
+    fn a_mods_item_is_named_by_its_mod() {
+        let [item, block] = name_keys("everycomp:af/aether/skyroot_bench");
+        assert_eq!(item, "item.everycomp.af.aether.skyroot_bench");
+        assert_eq!(block, "block.everycomp.af.aether.skyroot_bench");
+        assert_eq!(name_keys("stone")[1], "block.minecraft.stone");
     }
 
     #[test]

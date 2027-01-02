@@ -122,8 +122,8 @@ final class ClientExport {
         if (screens.busy()) {
             ticks = SETTLE;
         }
-        // The recipes need no menu opened, only JEI.
-        toured |= "recipes".equals(System.getProperty("pomme.export.only")) && RecipeCapture.runtime() != null;
+        // These need no menu opened, only JEI.
+        toured |= List.of("recipes", "creative").contains(System.getProperty("pomme.export.only", "")) && RecipeCapture.runtime() != null;
         // Without a tour the server says nothing.
         if (++ticks < SETTLE || !toured && ticks < TOUR_LIMIT) {
             return;

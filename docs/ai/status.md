@@ -170,8 +170,8 @@ Known problems:
 - Jade's box names invisible helpers of a mod's attack ("Axe Attack", "Camera Shake") for a moment.
 - An export without `creative_tabs.json` still has only vanilla's items in the creative menu, and one without `picks.json` picks
   the item of the block's own name.
-- Some 15,000 of the creative menu's things (Every Compat's and a few more) show a name made from their id: their texts are made while
-  the game runs. The exporter has code to write them (`LangCapture`), which has not completed a run yet.
+- Names that mods make while the game runs (16,812 texts, mostly Every Compat's) are right with a pack recorded since 2027-01-02 (`assets/pommeexport/lang`, seen in game);
+  with an older one they are made from the id. Tooltips also named every mod's item from its id, whatever its mod calls it; fixed the same day.
 - The creative menu lacks the saved hotbars and their tab (Pomme has none), and Ctrl with the pick key doesn't copy a chest's contents.
 - Worn armour shimmers when enchanted, but not the armour drawn from recordings (mods'), nor with a shader pack.
 - Armour trims show on icons and worn, but not on armour drawn from recordings, nor with materials a mod adds.
@@ -290,12 +290,8 @@ Next: a mount in cobwebs, powder snow and slime, then quest boards (claude-2); m
 2. Quest boards and parties.
 3. **Mods' screens**, what is left (a second session has these tasks): the recorded but untried screens above. Not recorded: `mowziesmobs` Umvuthi's trade, `aether:accessories_backpack`, `quark:backpack`,
    `blue_skies:mount_inventory`, `amendments:lectern_edit`. The exporter's last fix (messages name their menu) is built, never run.
-   About 15,400 creative items, mostly Every Compat's, also show names made from their ids: the exporter's text export
-   (`LangCapture`) was fixed but never completed a run.
-4. The owner's request: client-side features (minimap, block info, bars, recipe viewer, quest book, ...) must follow each
-   pack: on only if the pack has that mod, matching the one it uses (another pack may have a different minimap, or none).
-   Today the map asks for `xaerominimap`, Jade for `jade`, bars for `overflowingbars`; check every such feature, and list
-   which mod each stands for in one place, so a new pack's alternative can be added there.
+4. The owner's request, that client-side features follow each pack, is done for those we have (2027-01-02): `pack_features.rs` lists which mod each
+   stands for, on the server or only in the client. Another mod of the kind (JourneyMap) has nothing yet; that is work per mod.
 5. Read compat files from a folder on disk too, so a mod can be fixed without a new build.
 
 ## Never tried

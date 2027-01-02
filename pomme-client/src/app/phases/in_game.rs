@@ -1258,11 +1258,16 @@ impl GameState {
         }
     }
 
-    /// Opens the world map or its waypoints, on a server whose pack has them.
+    /// Opens the world map or the waypoints, in a pack that has them.
     pub fn open_map(&mut self, action: Action) {
+        use crate::pack_features::Feature;
         let map = &mut self.mod_screens.map;
+        let wanted = match action {
+            Action::NewWaypoint | Action::Waypoints => Feature::Minimap,
+            _ => Feature::WorldMap,
+        };
         match action {
-            _ if !crate::ui::mod_map::in_pack() => {}
+            _ if !wanted.is_on() => {}
             Action::NewWaypoint => map.open_new(*self.player.position),
             Action::Waypoints => map.open_list(),
             _ => map.open_world(),
