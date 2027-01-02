@@ -51,7 +51,7 @@ pub fn preview(
     worn::push(&mut quads, renderer, &info, DVec3::ZERO);
     EntityPreview {
         rect: stand.rect,
-        info: Some(info),
+        infos: vec![info],
         blocks,
         quads,
     }

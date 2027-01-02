@@ -1,0 +1,8 @@
+{
+  "recipe_mobs": {
+    "justenoughprofessions:professions": {
+      "feet": [22, 62], "looks_from": [38, 80], "professions": true, "turns": -7.854,
+      "scales": {"tall": [], "tallest": 25, "wide": [], "widest": 25}
+    }
+  }
+}

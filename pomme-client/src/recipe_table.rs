@@ -45,6 +45,7 @@ pub fn get() -> Option<&'static RecipeTable> {
                 started.elapsed()
             );
             let _ = TABLE.set(table);
+            crate::ui::recipe_viewer::prepare();
         };
         let thread = std::thread::Builder::new().name("recipes".to_owned());
         if let Err(error) = thread.spawn(load) {

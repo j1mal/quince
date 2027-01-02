@@ -5,6 +5,7 @@
 mod bookmarks;
 mod jei;
 mod list_layout;
+mod mobs;
 mod window;
 
 use std::sync::LazyLock;
@@ -16,11 +17,13 @@ use pomme_registry::builtin::ItemKind;
 pub use self::bookmarks::Bookmarks;
 pub use self::jei::textures;
 use self::list_layout::Place;
+pub use self::mobs::{Mob, prepare};
 use self::window::Window;
 use super::mod_screens::{Action, Frame, GRAY, TITLE};
 use super::text_edit::{SystemClipboard, TextFieldState, TextInputEvent};
 use crate::player::recipe_fill::{self, Bench};
 use crate::recipe_table::{self, Ingredient, Recipe, RecipeTable, Role, Slot};
+use crate::renderer::pipelines::menu_overlay::MenuElement;
 /// The most recent pages Backspace goes back through.
 const MAX_BACK: usize = 64;
 
@@ -64,6 +67,9 @@ const MARKED: [f32; 4] = [0.0, 1.0, 0.0, 0.067];
 const PAGES_BACK: [f32; 4] = [0.0, 0.0, 0.0, 0.188];
 
 pub struct RecipeViewer {
+    /// Those of the recipes that show, for the renderer.
+    pub mobs: Vec<Mob>,
+    known_mobs: mobs::Mobs,
     pub marks: Bookmarks,
     /// The list shows without a search too, where a mod hides it.
     list_shown: bool,
@@ -84,6 +90,8 @@ type Around = ([f32; 3], Vec<[f32; 4]>);
 impl Default for RecipeViewer {
     fn default() -> Self {
         Self {
+            mobs: Vec::new(),
+            known_mobs: mobs::Mobs::default(),
             marks: Bookmarks::default(),
             list_shown: false,
             pages: Vec::new(),
@@ -166,6 +174,7 @@ impl RecipeViewer {
         let Some(table) = recipe_table::get() else {
             return;
         };
+        self.mobs.clear();
         let millis = self.opened.elapsed().as_millis() as u64;
         let Some(page) = self.pages.last_mut() else {
             return;
@@ -237,6 +246,9 @@ impl RecipeViewer {
             };
             let area = window.recipe(place);
             draw_recipe(frame, table, area, recipe, page, millis);
+            let corner = [area[0] + window::BOX, area[1] + window::BOX];
+            let mob = self.known_mobs.of(table, at, corner, frame.pointer.at);
+            self.mobs.extend(mob);
             let bench = bench.filter(|_| crafting);
             if recipe.named() {
                 let button = Window::beside(area, usize::from(bench.is_some()));
@@ -285,6 +297,9 @@ impl RecipeViewer {
             }
         }
 
+        if !self.mobs.is_empty() {
+            frame.elements.push(MenuElement::PictureInPicture);
+        }
         if self.marks.order_buttons(frame, window.area) {
             page.sorted = None;
             page.first = 0;

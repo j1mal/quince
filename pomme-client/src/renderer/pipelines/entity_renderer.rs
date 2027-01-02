@@ -3431,14 +3431,14 @@ impl EntityRenderer {
         self.camera_buffers[frame].write(bytes);
     }
 
-    /// Vanilla `GuiEntityRenderer`: `info`, posed in GUI pixel space by its
-    /// [`EntityRenderInfo::gui_pose`], drawn through `view_proj` and lit by
+    /// Vanilla `GuiEntityRenderer`: `infos`, each posed in GUI pixel space by
+    /// its [`EntityRenderInfo::gui_pose`], drawn through `view_proj` and lit by
     /// `Lighting.Entry.ENTITY_IN_UI`. The caller clears and scissors the box.
     pub fn draw_in_gui(
         &mut self,
         pass: &mut rhi::backend::RenderPassEncoder,
         frame: usize,
-        info: &EntityRenderInfo,
+        infos: &[EntityRenderInfo],
         view_proj: glam::Mat4,
     ) {
         let uniform = CameraUniform::with_view_proj(view_proj).with_entity_in_ui_light();
@@ -3447,7 +3447,7 @@ impl EntityRenderer {
         self.draw(
             pass,
             frame,
-            std::slice::from_ref(info),
+            infos,
             &everywhere,
             glam::DVec3::ZERO,
             glam::DVec3::ZERO,

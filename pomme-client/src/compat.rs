@@ -246,6 +246,14 @@ pub const FILES: &[(&str, &str)] = &[
         "whatareyouvotingfor",
         include_str!("../../modded/compat/whatareyouvotingfor.json"),
     ),
+    (
+        "jeresources",
+        include_str!("../../modded/compat/jeresources.json"),
+    ),
+    (
+        "justenoughprofessions",
+        include_str!("../../modded/compat/justenoughprofessions.json"),
+    ),
 ];
 
 /// Mods' menus that work as one of the game's own does, or as another of
