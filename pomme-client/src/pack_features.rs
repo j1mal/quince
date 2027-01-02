@@ -41,6 +41,8 @@ pub enum Feature {
     Crawl,
     /// A key that swaps the hotbar with a row of the inventory.
     HotbarChanger,
+    /// Clouds end nearer, with the render distance, and are seen under water.
+    NearClouds,
 }
 
 impl Feature {
@@ -63,6 +65,7 @@ impl Feature {
             Self::Tips => "immersivetips",
             Self::Crawl => "crawlondemand",
             Self::HotbarChanger => "quark",
+            Self::NearClouds => "embeddium",
         }
     }
 
