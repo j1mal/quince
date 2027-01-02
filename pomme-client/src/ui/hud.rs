@@ -715,6 +715,8 @@ pub fn build_hud(
     first_person: bool,
     gs: f32,
     attack: &AttackIndicatorState,
+    // How far what stands on the hotbar is pushed up, in GUI units.
+    lift: f32,
     text_width_fn: TextWidthFn,
 ) {
     let cx = common::gui_half_width(screen_w, gs);
@@ -850,7 +852,7 @@ pub fn build_hud(
         for span in &mut spans {
             span.color[3] *= alpha;
         }
-        let mut y = common::gui_from_bottom(screen_h, 59.0, gs);
+        let mut y = common::gui_from_bottom(screen_h, 59.0, gs) - (lift * gs).round();
         if game_mode == 1 {
             y += 14.0 * gs;
         }
@@ -897,6 +899,7 @@ pub fn build_hud(
         spans_width_fn,
     );
 
+    let hotbar_y = hotbar_y - (lift * gs).round();
     let status_bar_y = (hotbar_y - (XP_BAR_H + 1.0 + 2.0) * gs).round();
     // Vanilla Hud shares one Random across heart jitter, food shake and bubble
     // wobble, seeded once per frame; `tickCount * 312871` wraps at 32 bits.

@@ -25,6 +25,7 @@ pub mod font;
 pub mod friends;
 pub mod furnace;
 pub mod game_mode_switcher;
+pub mod hotbar_changer;
 pub mod hud;
 pub mod inventory;
 pub mod item_marks;
