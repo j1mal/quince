@@ -26,6 +26,7 @@ mod logging;
 mod mob_effect;
 mod mod_packs;
 mod net;
+mod pack_features;
 mod particle;
 mod physics;
 mod player;

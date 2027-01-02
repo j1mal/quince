@@ -21,6 +21,7 @@ use self::points::{Naming, Points};
 use self::store::Store;
 use super::common::{FONT_SIZE, WHITE};
 use super::text::TextSpan;
+use crate::pack_features::Feature;
 use crate::position::ChunkPos;
 use crate::renderer::distant::colors::DistantColors;
 use crate::renderer::pipelines::map_patch::{MAP_SIDE, MapUpload, TILE_SIDE};
@@ -42,9 +43,9 @@ const CAVE_DELAY: u32 = 20;
 /// Tiles drawn into the picture in a frame.
 const HUD_UPLOADS: usize = 64;
 
-/// The mods this stands in for.
+/// Whether the pack has any map.
 pub fn in_pack() -> bool {
-    pomme_modpack::active().is_some_and(|pack| pack.has_mod("xaerominimap"))
+    Feature::Minimap.is_on() || Feature::WorldMap.is_on()
 }
 
 /// Where a server's or world's map goes, given its distant terrain's folder.

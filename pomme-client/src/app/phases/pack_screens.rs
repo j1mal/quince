@@ -5,6 +5,7 @@ use super::Gfx;
 use super::in_game::{ContainerScreen, GameState, send_container_clicks};
 use crate::app::core::AppCore;
 use crate::net::connection::ConnectionHandle;
+use crate::pack_features::Feature;
 use crate::renderer::pipelines::menu_overlay::MenuElement;
 use crate::ui::hud;
 
@@ -141,7 +142,12 @@ pub(super) fn build_jade(
     use crate::player::interaction::HitResult;
     use crate::ui::jade;
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
-    if covered || game.hide_gui || game.show_debug || !game.position_set || !jade::in_pack() {
+    if covered
+        || game.hide_gui
+        || game.show_debug
+        || !game.position_set
+        || !Feature::BlockInfo.is_on()
+    {
         return;
     }
     let target = game.interaction.target;
@@ -213,7 +219,7 @@ pub(super) fn build_minimap(
         || game.mesh_dispatcher.distant_colors(),
     );
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
-    if !game.hide_gui && !game.show_debug && !covered {
+    if Feature::Minimap.is_on() && !game.hide_gui && !game.show_debug && !covered {
         let shown = map_shown(game);
         let at = eye.floor().as_ivec3();
         let biome = game.chunk_store.biome_id(at.x, at.y, at.z);
