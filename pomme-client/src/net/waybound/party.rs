@@ -217,6 +217,10 @@ impl PartyFile {
 }
 
 pub fn read(json: &str, now: Instant) -> Option<Said> {
+    // A list would be read as the fields in order.
+    if !json.trim_start().starts_with('{') {
+        return None;
+    }
     let file: File = serde_json::from_str(json).ok()?;
     match file.notification.as_deref() {
         Some("invite") => {
