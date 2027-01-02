@@ -25,6 +25,7 @@
     }
   },
   "mimics": { "quark:cloud": { "shows": [] } },
+  "armor_stand_flags": 4,
   "attribute_icons": {
     "other": "[+]",
     "better": "quark:attribute/upgrade",
