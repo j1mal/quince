@@ -278,6 +278,9 @@ final class WidgetTable {
             if (choose != null) {
                 List<Map<JsonArray, Boolean>> seen = new ArrayList<>();
                 List<Map<JsonArray, JsonElement>> limits = new ArrayList<>();
+                // What the screen is made with can be otherwise than with any value.
+                Map<JsonArray, Boolean> made = new LinkedHashMap<>();
+                seen(main, new JsonArray(), made, new LinkedHashMap<>());
                 try {
                     for (Object value : values) {
                         choose.invoke(from, value);
@@ -301,7 +304,8 @@ final class WidgetTable {
                     for (String name : List.of("show", "hide")) {
                         JsonArray paths = new JsonArray();
                         all.forEach((path, visible) -> {
-                            boolean changes = seen.stream().anyMatch(other -> !visible.equals(other.get(path)));
+                            boolean changes = !visible.equals(made.getOrDefault(path, visible))
+                                    || seen.stream().anyMatch(other -> !visible.equals(other.get(path)));
                             if (changes && visible == name.equals("show")) {
                                 paths.add(path);
                             }

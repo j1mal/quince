@@ -166,7 +166,11 @@ fn run_anywhere(command: &Command, core: &mut AppCore, phase: &mut AppPhase) -> 
             Ok(Value::Null)
         }
         Command::Modifiers(modifiers) => {
-            core.input.hold_harness_shift(modifiers.shift);
+            let mut held = winit::keyboard::ModifiersState::empty();
+            held.set(winit::keyboard::ModifiersState::SHIFT, modifiers.shift);
+            held.set(winit::keyboard::ModifiersState::CONTROL, modifiers.ctrl);
+            held.set(winit::keyboard::ModifiersState::ALT, modifiers.alt);
+            core.input.hold_harness_modifiers(held);
             Ok(Value::Null)
         }
         Command::Cursor { at } => phase

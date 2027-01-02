@@ -59,17 +59,11 @@ impl Limits {
         }
     }
 
-    /// The number `by` further on: 1 for a notch of the wheel, or as far as the
-    /// mouse was dragged. The mod refuses what isn't whole then.
-    pub fn turned(&self, text: &str, by: f32) -> Option<String> {
+    /// The number `by` further on.
+    pub fn turned(&self, text: &str, by: i64) -> Option<String> {
         self.range?;
-        // It writes four places at most.
-        let by = (by * 10_000.0).round() / 10_000.0;
-        if by.fract() != 0.0 || by.abs() >= COMMAS as f32 {
-            return None;
-        }
         let number = text.parse::<i64>().ok()?;
-        let next = number.checked_add(by as i64)?;
+        let next = number.checked_add(by)?;
         (next.abs() < COMMAS).then(|| self.held(&next.to_string(), text))
     }
 }
@@ -78,6 +72,12 @@ impl Limits {
 pub(super) fn wheel_hint() -> Spans {
     let hint = json!({"translate": "ldlib.gui.text_field.number.wheel", "with": ["1"]});
     spans(&hint, WHITE)
+}
+
+/// How far a notch of the wheel changes an amount of fluid, by the keys held.
+pub(super) fn amount_step(shift: bool, control: bool, alt: bool) -> i32 {
+    let by = if shift { 10 } else { 1 } * if control { 100 } else { 1 };
+    by * if alt { 1 } else { 1000 }
 }
 
 #[cfg(test)]
@@ -114,14 +114,20 @@ mod tests {
     }
 
     #[test]
+    fn keys_change_how_much_fluid_the_wheel_adds() {
+        assert_eq!(amount_step(false, false, false), 1000);
+        assert_eq!(amount_step(true, true, false), 1_000_000);
+        assert_eq!(amount_step(false, false, true), 1);
+        assert_eq!(amount_step(true, false, true), 10);
+        assert_eq!(amount_step(true, true, true), 1000);
+    }
+
+    #[test]
     fn the_wheel_goes_one_on() {
         let limits = limits("0", &["1", "2000"]);
-        assert_eq!(limits.turned("7", 1.0).as_deref(), Some("8"));
-        assert_eq!(limits.turned("1", -1.0).as_deref(), Some("1"));
-        assert_eq!(limits.turned("999", 1.0), None);
-        assert_eq!(limits.turned("x", 1.0), None);
-        assert_eq!(limits.turned("7", 12.0).as_deref(), Some("19"));
-        assert_eq!(limits.turned("7", 5.999_998).as_deref(), Some("13"));
-        assert_eq!(limits.turned("7", 0.5), None);
+        assert_eq!(limits.turned("7", 1).as_deref(), Some("8"));
+        assert_eq!(limits.turned("1", -1).as_deref(), Some("1"));
+        assert_eq!(limits.turned("999", 1), None);
+        assert_eq!(limits.turned("x", 1), None);
     }
 }

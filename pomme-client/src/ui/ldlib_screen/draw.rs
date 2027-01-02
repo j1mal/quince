@@ -13,7 +13,9 @@ use serde_json::json;
 
 use super::finds::{Channel, Land};
 use super::wire::{PRESS, Shows, State};
-use super::{Fills, Kind, Output, Picture, Screen, Spans, WHITE, Widget, fluids, limits, spans};
+use super::{
+    Fills, Kind, NOTE_GAP, Output, Picture, Screen, Spans, WHITE, Widget, fluids, limits, spans,
+};
 use crate::chat_component::{ClickEvent, HoverEvent};
 use crate::player::menu_click::ContainerKind;
 use crate::renderer::pipelines::menu_overlay::{MenuElement, TooltipLine};
@@ -37,6 +39,8 @@ const TAB_START: f32 = 8.0;
 /// The icon in a tab or side button.
 const ICON: f32 = 16.0;
 
+/// What lies over a tank under the mouse.
+const TANK_LIT: [f32; 4] = [1.0, 1.0, 1.0, 128.0 / 255.0];
 /// The edge of a field that isn't typed into.
 const FIELD_EDGE: [f32; 4] = [0.627, 0.627, 0.627, 1.0];
 const TILE: f32 = 16.0;
@@ -166,6 +170,18 @@ pub fn build(
         .iter()
         .rev()
         .find(|spot| panel.holds(cursor, spot.rect));
+    if let Some(spot) = spot.filter(|spot| matches!(spot.widget.kind, Kind::Tank { .. })) {
+        let [x, y, w, h] = spot.rect;
+        let [x, y, w, h] = panel.rect([x + 1.0, y + 1.0, w - 2.0, h - 2.0]);
+        elements.push(MenuElement::Rect {
+            x,
+            y,
+            w,
+            h,
+            corner_radius: 0.0,
+            color: TANK_LIT,
+        });
+    }
     let button = [
         input.left_pressed,
         input.right_pressed,
@@ -204,7 +220,6 @@ pub fn build(
         state.turn_number(spot, around);
     }
     state.write(screen, around);
-    state.drag_number(screen, input, cursor.0 / panel.scale, around);
 
     let mut ctx = SlotCtx::new(elements, &panel, cursor, kind, slots, cursor_item, drag);
     for (num, [x, y]) in places {
@@ -256,10 +271,10 @@ pub fn build(
 }
 
 impl State {
-    /// What a tank says of its fluid. GregTech's own lines about temperature
-    /// and state aren't known here.
+    /// What a tank says of its fluid.
     fn tank_tips(&self, spot: &Spot) -> Vec<Spans> {
-        let (Kind::Tank { shown, .. }, Some(shows)) = (&spot.widget.kind, self.shows.get(spot.at))
+        let (Kind::Tank { shown, phantom, .. }, Some(shows)) =
+            (&spot.widget.kind, self.shows.get(spot.at))
         else {
             return Vec::new();
         };
@@ -272,12 +287,15 @@ impl State {
             None => spans(&json!({"translate": "gtceu.fluid.empty"}), WHITE),
         };
         let mut lines = vec![name];
-        if *shown {
+        // A filter's fluid doesn't say how much it is.
+        if *shown && !phantom {
             let held = fluids::commas(fluid.map_or(0, |fluid| fluid.amount));
             let with = [held, fluids::commas(shows.capacity)];
             let amount = json!({"translate": "gtceu.fluid.amount", "with": with});
             lines.push(spans(&amount, WHITE));
         }
+        let look = fluid.and_then(|fluid| fluids::look(&fluid.name));
+        lines.extend(look.into_iter().flat_map(|look| look.tips.iter().cloned()));
         lines
     }
 
@@ -298,7 +316,9 @@ impl State {
         tips
     }
 
-    /// The wheel over the field that is typed in changes its number.
+    /// The wheel over the field that is typed in changes its number. LDLib has
+    /// code for dragging it too, but the real client's numbers stay as they
+    /// are.
     fn turn_number(&mut self, spot: &Spot, around: &Around) {
         if !matches!(spot.widget.kind, Kind::Field { wheel: true, .. }) {
             return;
@@ -307,7 +327,7 @@ impl State {
             return;
         };
         let now = shows.lines.first().map(|line| span_text(line));
-        let by = if around.wheel > 0.0 { 1.0 } else { -1.0 };
+        let by = if around.wheel > 0.0 { 1 } else { -1 };
         let next = shows.limits.as_ref().zip(now);
         let next = next.and_then(|(limits, now)| limits.turned(&now, by));
         let Some(next) = next.filter(|_| *at == spot.at) else {
@@ -316,40 +336,6 @@ impl State {
         let width = |text: &str| (around.width)(text, FONT_SIZE);
         field.set_value(&next, field_width(spot.widget), &width);
         self.written(spot.widget, spot.at, next, around);
-    }
-
-    /// So does dragging the mouse, from a press on the field on.
-    fn drag_number(&mut self, screen: &Screen, input: &ContainerInput, x: f32, around: &Around) {
-        let Some((at, field)) = &mut self.typing else {
-            self.dragged = None;
-            return;
-        };
-        let at = *at;
-        if input.mouse_pressed {
-            self.dragged = Some(x);
-            return;
-        }
-        if !(input.left_held || input.right_held) {
-            self.dragged = None;
-        }
-        let (Some(before), Some(widget)) = (self.dragged, screen.widgets.get(at)) else {
-            return;
-        };
-        if x == before || !matches!(widget.kind, Kind::Field { wheel: true, .. }) {
-            return;
-        }
-        self.dragged = Some(x);
-        let Some(shows) = self.shows.get(at) else {
-            return;
-        };
-        let now = shows.lines.first().map(|line| span_text(line));
-        let next = shows.limits.as_ref().zip(now);
-        let Some(next) = next.and_then(|(limits, now)| limits.turned(&now, x - before)) else {
-            return;
-        };
-        let width = |text: &str| (around.width)(text, FONT_SIZE);
-        field.set_value(&next, field_width(widget), &width);
-        self.written(widget, at, next, around);
     }
 
     /// Keeps what a field holds now and tells it, unless it held that.
@@ -544,9 +530,8 @@ impl State {
         if !matches!(spot.widget.kind, Kind::Tank { turned: true, .. }) {
             return;
         }
-        // TODO: with Alt held the mod goes by a thousandth of this.
-        let by = around.wheel.signum() as i32 * 1000;
-        let by = by * if shift { 10 } else { 1 } * if around.control { 100 } else { 1 };
+        let by = limits::amount_step(shift, around.control, around.alt);
+        let by = if around.wheel > 0.0 { by } else { -by };
         self.act(around.menu, spot.widget, AMOUNT, &by.to_be_bytes());
     }
 
@@ -880,12 +865,9 @@ impl<'a> View<'a> {
             }
             Kind::Notes(notes) => {
                 let waits = self.waits;
-                let shown = notes.iter().filter(|note| match note.waits {
-                    Some(_) => waits.is_some(),
-                    None => !note.hidden,
-                });
+                let shown = notes.iter().filter(|note| note.shows(waits.is_some()));
                 for (row, note) in shown.enumerate() {
-                    let rect = [x, y + row as f32 * (w + 2.0), w, w];
+                    let rect = [x, y + row as f32 * (w + NOTE_GAP), w, w];
                     if let Some(icon) = &note.icon {
                         self.picture(icon, rect, WHOLE, 0.0);
                     }
@@ -1295,10 +1277,10 @@ impl<'a> View<'a> {
         let typing = self.typing.filter(|(field, _)| *field == at);
         if bordered {
             let edge = if typing.is_some() { WHITE } else { FIELD_EDGE };
-            let (outer, inner) = (self.panel.rect(rect), [x + 1.0, y + 1.0, w - 2.0, h - 2.0]);
+            // 1.20.1 has the edge around a field, not in it.
+            let outer = self.panel.rect([x - 1.0, y - 1.0, w + 2.0, h + 2.0]);
             self.fill(outer, edge);
-            let inner = self.panel.rect(inner);
-            self.fill(inner, [0.0, 0.0, 0.0, 1.0]);
+            self.fill(self.panel.rect(rect), [0.0, 0.0, 0.0, 1.0]);
         }
         let left = if bordered { x + 4.0 } else { x + 2.0 };
         let top = if bordered {

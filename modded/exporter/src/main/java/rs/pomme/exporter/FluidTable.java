@@ -1,11 +1,14 @@
 package rs.pomme.exporter;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.util.Collection;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.material.Fluid;
@@ -39,6 +42,17 @@ final class FluidTable {
                 rows.put(id.toString(), row(fluid));
             } catch (Exception | LinkageError e) {
                 warn.accept(id + ": fluid's look: " + e);
+                continue;
+            }
+            if (!ModList.get().isLoaded("gtceu")) {
+                continue;
+            }
+            JsonArray tips = new JsonArray();
+            try {
+                tips(fluid, tip -> tips.add(Component.Serializer.toJsonTree(tip)));
+                rows.get(id.toString()).add("tips", tips);
+            } catch (Exception | LinkageError e) {
+                warn.accept(id + ": fluid's tooltip: " + e);
             }
         }
         JsonObject table = new JsonObject();
@@ -64,6 +78,38 @@ final class FluidTable {
             row.addProperty("color", look[0].getTintColor());
         }
         return row;
+    }
+
+    /**
+     * What GregTech's tanks say below a fluid's name. Its `TooltipsHandler` is only on a client, so this asks for the
+     * same facts. Left out: how many ingots an amount is, which needs Shift, and what a potion's own data say.
+     */
+    private static void tips(Fluid fluid, Consumer<Component> line) throws ReflectiveOperationException {
+        Object material = Class.forName(GREGTECH + "data.chemical.ChemicalHelper")
+                .getMethod("getMaterial", Fluid.class).invoke(null, fluid);
+        if (material != null && !(boolean) material.getClass().getMethod("isNull").invoke(material)
+                && material.getClass().getMethod("getChemicalFormula").invoke(material) instanceof String formula
+                && !formula.isEmpty()) {
+            line.accept(Component.literal(formula).withStyle(ChatFormatting.YELLOW));
+        }
+        FluidType type = fluid.getFluidType();
+        String state = type.isLighterThanAir() ? "gas" : "liquid";
+        Class<?> own = Class.forName(GREGTECH + "fluids.GTFluid");
+        if (own.isInstance(fluid)) {
+            state = own.getMethod("getState").invoke(fluid).toString().toLowerCase(Locale.ROOT);
+        }
+        line.accept(Component.translatable("gtceu.fluid.state_" + state));
+        if (own.isInstance(fluid)) {
+            for (Object attribute : (Collection<?>) own.getMethod("getAttributes").invoke(fluid)) {
+                attribute.getClass().getMethod("appendFluidTooltips", Consumer.class).invoke(attribute, line);
+            }
+        }
+        Object heat = Class.forName("com.gregtechceu.gtceu.utils.FormattingUtil")
+                .getMethod("formatTemperature", int.class).invoke(null, type.getTemperature());
+        line.accept(Component.translatable("gtceu.fluid.temperature", heat));
+        if (type.getTemperature() < 120) {
+            line.accept(Component.translatable("gtceu.fluid.temperature.cryogenic"));
+        }
     }
 
     /**

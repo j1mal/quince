@@ -2,23 +2,70 @@
 //! while it is open. The export has each screen once with every filter that
 //! fits; the server only says that there is something new in the group.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use parking_lot::Mutex;
 use pomme_item::ItemStack;
 use pomme_protocol::codec::Reader;
+use serde_json::Value;
 
 use super::wire::State;
-use super::{Kind, RAW, Screen, kept, page};
+use super::{Kind, MAX_DEPTH, RAW, Raw, Screen, kept, page, raw_child};
 use crate::ui::recorded_screen::RecordedScreen;
 
 /// Which of the filters that fit are in a screen, and were when it opened.
 /// The menu numbers its slots by the second.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Form {
-    now: Option<usize>,
-    opened: Option<usize>,
+    now: Option<Fit>,
+    opened: Option<Fit>,
+}
+
+/// One of the filters that fit in a screen.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Fit {
+    filter: usize,
+    /// GregTech loads a filter when it is first asked for. If that is as the
+    /// screen opens, it adds the controls once more.
+    twice: bool,
+}
+
+/// The screen `row` with a filter's controls in it twice. The slots from the
+/// second on have later numbers, by `later`.
+fn doubled(raw: &Raw, row: &Value, later: &mut u64, depth: usize) -> Option<Value> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let mut copy = row.as_object()?.clone();
+    let slot = copy.get_mut("slotReference");
+    if let Some(index) = slot.and_then(|slot| slot.get_mut("index")) {
+        *index = index.as_u64()?.checked_add(*later)?.into();
+    }
+    let count = row.get("children").and_then(Value::as_array);
+    let count = count.map_or(0, Vec::len);
+    let mut children = Vec::with_capacity(count);
+    for at in 0..count {
+        children.push(doubled(raw, raw_child(raw, row, at)?, later, depth + 1)?);
+    }
+    if row.get("filled").and_then(Value::as_bool) == Some(true) {
+        *later += children.iter().map(slots_in).sum::<u64>();
+        for at in 0..count {
+            children.push(doubled(raw, raw_child(raw, row, at)?, later, depth + 1)?);
+        }
+    }
+    if count > 0 {
+        copy.insert("children".to_owned(), children.into());
+    }
+    Some(copy.into())
+}
+
+/// How many menu slots a tree without numbered groups has.
+fn slots_in(row: &Value) -> u64 {
+    let below = row.get("children").and_then(Value::as_array);
+    let below = below.into_iter().flatten().map(slots_in).sum::<u64>();
+    u64::from(row.get("slotReference").is_some()) + below
 }
 
 /// Where a filter's controls are.
@@ -48,18 +95,22 @@ impl Screen {
         if self.page != 0 {
             return None;
         }
-        let whole = |filter: Option<usize>| match filter {
-            Some(filter) => page(*RAW.screens.get(self.place)?.with.get(filter)?, 0),
-            None => page(self.place, 0),
-        };
-        *MADE.lock().entry((self.place, form)).or_insert_with(|| {
-            let now = whole(form.now)?;
-            let root = match form.now {
-                Some(filter) => *RAW.screens.get(self.place)?.with.get(filter)?,
-                None => self.place,
+        let root = |fit: Option<Fit>| {
+            let screens = &RAW.screens;
+            let Some(fit) = fit else {
+                return Some(Cow::Borrowed(&screens.get(self.place)?.root));
             };
-            let mut screen = Screen::new(&RAW, &RAW.screens.get(root)?.root)?;
-            screen.number_as(now, whole(form.opened)?);
+            let with = *screens.get(self.place)?.with.get(fit.filter)?;
+            let root = &screens.get(with)?.root;
+            match fit.twice {
+                true => doubled(&RAW, root, &mut 0, 0).map(Cow::Owned),
+                false => Some(Cow::Borrowed(root)),
+            }
+        };
+        let made = |fit| Screen::new(&RAW, root(fit)?.as_ref());
+        *MADE.lock().entry((self.place, form)).or_insert_with(|| {
+            let mut screen = made(form.now)?;
+            screen.number_as(&made(form.now)?, &made(form.opened)?);
             (screen.place, screen.with, screen.form) = (self.place, self.with, form);
             Some(kept(screen))
         })
@@ -117,8 +168,11 @@ impl Screen {
 
     fn forms(&self) -> impl Iterator<Item = &'static Screen> {
         let opened = self.form.opened;
-        let now = (0..self.with).map(Some);
-        now.filter_map(move |now| self.formed(Form { now, opened }))
+        (0..self.with).filter_map(move |filter| {
+            let twice = false;
+            let now = Some(Fit { filter, twice });
+            self.formed(Form { now, opened })
+        })
     }
 }
 
@@ -128,8 +182,12 @@ impl State {
         if let Some(state) = Self::whole(screen, data) {
             return (screen, state);
         }
-        let with = (0..screen.with).filter_map(|filter| {
-            let (now, opened) = (Some(filter), Some(filter));
+        let fits = [false, true].into_iter().flat_map(|twice| {
+            let filters = 0..screen.with;
+            filters.map(move |filter| Fit { filter, twice })
+        });
+        let with = fits.filter_map(|fit| {
+            let (now, opened) = (Some(fit), Some(fit));
             let screen = screen.formed(Form { now, opened })?;
             Some((screen, Self::whole(screen, data)?))
         });
@@ -251,6 +309,24 @@ mod tests {
         assert_eq!(now.menu.slot_count(), 3);
         assert_eq!(now.menu.slot_of_inventory(7), Some(1));
         assert_eq!(now.filled.unwrap().filter, Some(0));
+    }
+
+    #[test]
+    fn a_filter_loaded_late_has_its_controls_twice() {
+        let raw: super::Raw = serde_json::from_str(
+            r#"{"groups": [{"slotReference": {"index": 1}}, {"children": [0, {"id": 1}]}]}"#,
+        )
+        .unwrap();
+        let root = serde_json::json!({"children": [
+            {"slotReference": {"index": 0}}, {"filled": true, "children": [1]},
+            {"slotReference": {"index": 2, "place": 7}}]});
+        let root = super::doubled(&raw, &root, &mut 0, 0).unwrap();
+        let brings = |index: u32| serde_json::json!({"children": [{"slotReference": {"index": index}}, {"id": 1}]});
+        let right = serde_json::json!({"children": [
+            {"slotReference": {"index": 0}},
+            {"filled": true, "children": [brings(1), brings(2)]},
+            {"slotReference": {"index": 3, "place": 7}}]});
+        assert_eq!(root, right);
     }
 
     #[test]

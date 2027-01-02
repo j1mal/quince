@@ -192,7 +192,9 @@ impl View<'_> {
                     if !channel.says.is_empty() {
                         let gray = argb32(0xFF55_5555);
                         let words = vec![TextSpan::new(channel.says.clone(), gray)];
-                        let place = [x + h + 2.0, y + 9.0, WORDS, 9.0];
+                        let left = WORDS - (self.around.spans_width)(&words, super::FONT_SIZE);
+                        let left = (left / 2.0).max(0.0);
+                        let place = [x + h + 2.0 + left, y + 9.0, WORDS - left, 9.0];
                         self.cut(place, &words);
                     }
                     let rect = [x, y, w, h];

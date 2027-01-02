@@ -271,9 +271,15 @@ pub(super) fn build_item_list(
         },
         None => 176.0,
     };
-    let taken = match game.open_container.as_ref().map(|open| open.screen) {
-        Some(ContainerScreen::Ldlib(screen)) => screen.outside(sw / gs, sh / gs),
-        _ => Vec::new(),
+    let taken = match &game.open_container {
+        Some(open) => match open.screen {
+            ContainerScreen::Ldlib(screen) => {
+                let waits = open.ldlib.as_ref().is_some_and(|open| open.waits.is_some());
+                screen.outside(sw / gs, sh / gs, waits)
+            }
+            _ => Vec::new(),
+        },
+        None => Vec::new(),
     };
     // The effects beside it, whose room it takes on both sides here.
     let effects = game.effects_screen_panel(sw, sh, gs).is_some()

@@ -37,6 +37,8 @@ const MAX_WIDGETS: usize = 8192;
 const MAX_SLOTS: usize = 2048;
 /// The most places beside its window that it may have.
 const MAX_AREAS: usize = 256;
+/// The room under each icon beside the window.
+const NOTE_GAP: f32 = 2.0;
 /// The deepest a picture may be made of others.
 const MAX_LAYERS: usize = 8;
 /// The most filters that fit in one screen.
@@ -372,6 +374,14 @@ struct Extra {
 }
 
 impl Extra {
+    /// Whether it shows beside the window, by whether the machine waits.
+    fn shows(&self, waits: bool) -> bool {
+        match self.waits {
+            Some(_) => waits,
+            None => !self.hidden,
+        }
+    }
+
     fn new(raw: &Raw, row: &Value) -> Option<Self> {
         let row = row.as_object()?;
         let picture = |name: &str| Picture::at(raw, row.get(name)?, 0);
@@ -677,6 +687,9 @@ pub struct Screen {
     menu: RecordedScreen,
     /// Where widgets are outside the window.
     outside: Vec<[f32; 4]>,
+    /// The icons beside the window that say something: their widget, their
+    /// corner and how large one is.
+    notes: Vec<(usize, [f32; 3])>,
 }
 
 /// Each block's screen is made once.
@@ -694,11 +707,19 @@ impl Screen {
     }
 
     /// Where it lies beside its window, on a screen of `w` by `h`. The list of
-    /// items keeps clear of it.
-    pub fn outside(&self, w: f32, h: f32) -> Vec<[f32; 4]> {
+    /// items keeps clear of it. Whether the machine waits adds an icon.
+    pub fn outside(&self, w: f32, h: f32, waits: bool) -> Vec<[f32; 4]> {
         let [left, top] = [(w - self.size[0]) / 2.0, (h - self.size[1]) / 2.0];
-        let all = self.outside.iter();
-        all.map(|&[x, y, w, h]| [left + x, top + y, w, h]).collect()
+        // The mod makes their place as high as the icons it drew in it.
+        let notes = self.notes.iter().filter_map(|&(at, [x, y, wide])| {
+            let Kind::Notes(notes) = &self.widgets.get(at)?.kind else {
+                return None;
+            };
+            let count = notes.iter().filter(|note| note.shows(waits)).count();
+            (count > 0).then_some([x, y, wide, count as f32 * (wide + NOTE_GAP)])
+        });
+        let all = self.outside.iter().copied().chain(notes);
+        all.map(|[x, y, w, h]| [left + x, top + y, w, h]).collect()
     }
 
     /// Another page of the same screen.
@@ -795,6 +816,7 @@ impl Screen {
         });
         let [_, _, w, h] = framed.or(widgets.first())?.rect;
         let slots = slots.into_iter().map(Option::flatten).collect();
+        let (outside, notes) = outside(&widgets, [w, h]);
         Some(Self {
             place: 0,
             page: 0,
@@ -803,15 +825,19 @@ impl Screen {
             form: filled::Form::default(),
             filled: filled.map(|(group, end)| filled::Filled { group, end, filter }),
             menu: RecordedScreen::of_slots(w, h, slots),
-            outside: outside(&widgets, [w, h]),
+            outside,
+            notes,
             widgets,
         })
     }
 }
 
+/// Places beside a window, and the icons there that say something.
+type Beside = (Vec<[f32; 4]>, Vec<(usize, [f32; 3])>);
+
 /// LDLib's `getGuiExtraAreas`: every widget that isn't all in the window.
-fn outside(widgets: &[Widget], [w, h]: [f32; 2]) -> Vec<[f32; 4]> {
-    let mut areas = Vec::new();
+fn outside(widgets: &[Widget], [w, h]: [f32; 2]) -> Beside {
+    let (mut areas, mut notes) = (Vec::new(), Vec::new());
     let mut open = vec![(0, [0.0, 0.0])];
     while let Some((at, [left, top])) = open.pop() {
         let Some(widget) = widgets.get(at) else {
@@ -824,12 +850,15 @@ fn outside(widgets: &[Widget], [w, h]: [f32; 2]) -> Vec<[f32; 4]> {
         if out && wide > 0.0 && high > 0.0 && !areas.contains(&area) && areas.len() < MAX_AREAS {
             areas.push(area);
         }
+        if out && matches!(widget.kind, Kind::Notes(_)) && notes.len() < MAX_AREAS {
+            notes.push((at, [x, y, wide]));
+        }
         // What is scrolled stays in its group.
         if !matches!(widget.kind, Kind::Scrolled { .. }) {
             open.extend(widget.children.iter().map(|&child| (child, [x, y])));
         }
     }
-    areas
+    (areas, notes)
 }
 
 /// The child `at` of a widget, whether it is written there or a group's.
@@ -1140,6 +1169,7 @@ mod tests {
                     "SlotWidget": ["a.SlotWidget"], "TankWidget": ["a.TankWidget"],
                     "SearchComponentWidget": ["a.SearchComponentWidget"],
                     "EnumSelectorWidget": ["a.EnumSelectorWidget", "a.WidgetGroup"],
+                    "TooltipsPanel": ["a.TooltipsPanel"],
                     "CycleButtonWidget": ["a.CycleButtonWidget"]}}"#,
         )
         .unwrap();

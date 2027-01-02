@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use gilrs::ff::{BaseEffect, Effect, EffectBuilder, Repeat, Replay};
 use gilrs::{Button, GamepadId, Gilrs};
 use winit::event::{ElementState, KeyEvent, Modifiers, MouseButton, Touch};
-use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 
 use self::touch::{TouchControls, TouchLayout, TouchOutput};
 use crate::app::TICK_RATE_MS;
@@ -52,9 +52,9 @@ pub struct InputState {
     /// Ctrl held by a harness `press`, for one frame.
     #[cfg(feature = "test-harness")]
     harness_ctrl: bool,
-    /// Shift held by harness `modifiers` until the next.
+    /// What harness `modifiers` holds until the next.
     #[cfg(feature = "test-harness")]
-    harness_shift: bool,
+    harness_modifiers: ModifiersState,
     /// A harness `press` waiting for the next frame: the key, Ctrl, and
     /// whether a focused screen also takes it.
     #[cfg(feature = "test-harness")]
@@ -211,7 +211,7 @@ impl InputState {
             #[cfg(feature = "test-harness")]
             harness_ctrl: false,
             #[cfg(feature = "test-harness")]
-            harness_shift: false,
+            harness_modifiers: ModifiersState::empty(),
             #[cfg(feature = "test-harness")]
             harness_press: None,
             #[cfg(feature = "test-harness")]
@@ -1232,26 +1232,30 @@ impl InputState {
 
     pub fn shift_held(&self) -> bool {
         #[cfg(feature = "test-harness")]
-        if self.harness_shift {
+        if self.harness_modifiers.shift_key() {
             return true;
         }
         self.modifiers.state().shift_key()
     }
 
     #[cfg(feature = "test-harness")]
-    pub fn hold_harness_shift(&mut self, held: bool) {
-        self.harness_shift = held;
+    pub fn hold_harness_modifiers(&mut self, held: ModifiersState) {
+        self.harness_modifiers = held;
     }
 
     pub fn ctrl_held(&self) -> bool {
         #[cfg(feature = "test-harness")]
-        if self.harness_ctrl {
+        if self.harness_ctrl || self.harness_modifiers.control_key() {
             return true;
         }
         self.modifiers.state().control_key()
     }
 
     pub fn alt_held(&self) -> bool {
+        #[cfg(feature = "test-harness")]
+        if self.harness_modifiers.alt_key() {
+            return true;
+        }
         self.modifiers.state().alt_key()
     }
 
