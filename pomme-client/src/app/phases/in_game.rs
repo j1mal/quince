@@ -16,7 +16,7 @@ use crate::app::level_load::LevelLoadTracker;
 use crate::app::phases::game_mods::{block_over_view, thick_fog};
 use crate::app::phases::kept_mobs::{caught_renders, kept_mob, kept_mob_render};
 use crate::app::phases::pack_screens::{
-    build_item_list, build_jade, build_minimap, build_mod_screens, send_map,
+    build_item_list, build_jade, build_minimap, build_mod_screens, mark_villagers, send_map,
 };
 use crate::app::phases::{Gfx, spawner};
 use crate::app::{TICK_RATE, input};
@@ -4375,6 +4375,7 @@ pub fn update_game(
     }
 
     if !benchmark_running {
+        mark_villagers(&mut elements, (sw, sh, gs), gfx, game);
         build_minimap(&mut elements, (sw, sh, gs), gfx, game);
         if let Some(message) = game.trader_bell.message(dt)
             && !game.hide_gui
@@ -6687,6 +6688,8 @@ pub fn update_game(
                             .and(be.skull)
                             .map(|animation| animation.value(partial_tick)),
                         head_skin,
+                        raised: pos.corner().distance(eye - glam::DVec3::splat(0.5))
+                            < crate::renderer::entity_model::skin_layers::WITHIN,
                     },
                 ))
             })

@@ -306,6 +306,8 @@ pub(super) fn build_minimap(
     );
     if map.quests.is_due(game.tick_count) {
         mark_quests(&mut map.quests, game, eye);
+        map.points.waystones =
+            crate::ui::mod_map::waystones::marks(&game.waystones, &game.dimension);
     }
     let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
     if Feature::Minimap.is_on() && !game.hud_hidden() && !game.show_debug && !covered {
@@ -316,14 +318,7 @@ pub(super) fn build_minimap(
             .and_then(|registry| registry.map.get_index(biome as usize))
             .map(|(id, _)| mod_map::biome_name(&id.to_string()))
             .unwrap_or_default();
-        let (yaw_deg, pitch_deg) = gfx.renderer.camera_effective_look_deg();
-        let camera = crate::world::waypoints::WaypointCamera {
-            position: gfx.renderer.camera_render_position(),
-            yaw_deg,
-            pitch_deg,
-            view_rot_proj: gfx.renderer.locator_projection(),
-            fov_y_deg: gfx.renderer.camera_fov_degrees(),
-        };
+        let camera = camera(gfx);
         map.build_hud(
             elements,
             &mod_map::Hud {
@@ -339,6 +334,58 @@ pub(super) fn build_minimap(
     }
     game.mod_screens.map = map;
     send_map(gfx, game);
+}
+
+fn camera(gfx: &Gfx) -> crate::world::waypoints::WaypointCamera {
+    let (yaw_deg, pitch_deg) = gfx.renderer.camera_effective_look_deg();
+    crate::world::waypoints::WaypointCamera {
+        position: gfx.renderer.camera_render_position(),
+        yaw_deg,
+        pitch_deg,
+        view_rot_proj: gfx.renderer.locator_projection(),
+        fov_y_deg: gfx.renderer.camera_fov_degrees(),
+    }
+}
+
+/// The marks over villagers who wait for what they asked for.
+pub(super) fn mark_villagers(
+    elements: &mut Vec<MenuElement>,
+    screen: (f32, f32, f32),
+    gfx: &Gfx,
+    game: &mut GameState,
+) {
+    if game.quests.requests.active.is_empty() {
+        return;
+    }
+    let mut ready = std::mem::take(&mut game.mod_screens.ready);
+    let feet = *game.player.position;
+    let eye = feet + glam::DVec3::new(0.0, game.player.eye_height.into(), 0.0);
+    let world = crate::physics::collision::CollisionWorld::new(
+        &game.chunk_store,
+        game.block_registry.block_state_table(),
+    );
+    // `LivingEntity.hasLineOfSight`.
+    let in_sight = |entity: &crate::entity::LivingEntity| {
+        let tall = crate::entity::dimensions::EntityDimensions::eye_height(entity.entity_type);
+        let to = *entity.position + glam::DVec3::new(0.0, tall.into(), 0.0);
+        world.clip(eye, to).is_none()
+    };
+    let living = &game.entity_store.living;
+    ready.look(
+        game.tick_count,
+        &game.quests.requests.active,
+        feet,
+        living.iter().map(|(id, entity)| (*id, entity)),
+        in_sight,
+    );
+    let covered = game.paused || game.dead || game.full_screen_open() || game.gui_open();
+    if !game.hud_hidden() && !game.show_debug && !covered {
+        let scoping = gfx.renderer.is_first_person() && game.interaction.scoping();
+        ready.draw(elements, screen, &camera(gfx), scoping, |id| {
+            living.get(&id)
+        });
+    }
+    game.mod_screens.ready = ready;
 }
 
 /// Hands the renderer what changed on the map.

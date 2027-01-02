@@ -11,6 +11,7 @@ mod points;
 pub mod quests;
 pub mod screen;
 mod store;
+pub mod waystones;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -86,7 +87,7 @@ pub enum Screen {
 #[derive(Default)]
 pub struct Map {
     pub screen: Option<Screen>,
-    points: Points,
+    pub points: Points,
     pub quests: quests::Quests,
     store: Store,
     painter: Option<Painter>,

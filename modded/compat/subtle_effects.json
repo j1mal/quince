@@ -15,5 +15,16 @@
     "breaths": 3,
     "lasts": 3,
     "mobs": ["villager", "wandering_trader", "witch", "pillager", "vindicator", "evoker", "illusioner"]
+  },
+  "burning": {
+    "up_to": 4.0,
+    "smoke": "minecraft:smoke",
+    "flame": "minecraft:flame",
+    "flame_half_as_often_under": 2.0,
+    "spark": "subtle_effects:short_spark {\"preset\":\"sparks\",\"type\":\"subtle_effects:preset\"}",
+    "sparks": 2,
+    "spark_speed": [0.03, 0.05, 0.03],
+    "blaze_colors": [16775239, 16766248, 13727744, 9122817],
+    "sound": {"name": "minecraft:block.fire.extinguish", "one_in": 90, "volume": 0.3}
   }
 }

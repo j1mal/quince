@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use glam::{DVec3, IVec3};
 use serde_json::Value;
 
-use super::points::Point;
+use super::points::{Look, Point};
 use crate::net::waybound::Journal;
 
 const MAX_MARKS: usize = 256;
@@ -14,8 +14,10 @@ const MAX_MARKS: usize = 256;
 const EVERY: u64 = 10;
 /// Marks nearer to each other than this share one, in pixels of the minimap.
 const SHARED: f64 = 24.0;
-/// Yellow, in the waypoints' colours.
-const COLOR: usize = 2;
+const LOOK: Look = Look {
+    rgb: [1.0, 1.0, 0.33],
+    letter: Some("!"),
+};
 
 /// A mob that a quest could ask for.
 pub struct Mob<'a> {
@@ -207,10 +209,10 @@ impl Quests {
                 Point {
                     at: mark.at.to_array(),
                     name: mark.title.clone(),
-                    color: COLOR,
+                    color: 0,
                     death: false,
                     hidden: false,
-                    quest: true,
+                    look: Some(LOOK),
                 },
             ));
         }
@@ -285,7 +287,7 @@ mod tests {
         assert!(
             points
                 .iter()
-                .all(|point| point.quest && point.name == "Hunt")
+                .all(|point| point.look == Some(LOOK) && point.name == "Hunt")
         );
         // Seen from far off they are one.
         let points = all.on_minimap(DVec3::new(0.0, 0.0, 9000.0), 1.0, 174.0);
