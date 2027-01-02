@@ -208,8 +208,6 @@ Known problems:
 - Right-clicking with a name tag doesn't open Easy Anvils' editor for it; an anvil names it.
 - Mowzie's trade buttons do nothing. The trading post's search box lacks its magnifying glass picture.
 - A placed dragon egg has its breed's looks, but Jade's box calls it "Dragon Egg" with the black picture, and breaking one shows no cracks.
-- Whips that stretch between two entities (`alexsmobs:tendon_segment`, `cataclysm:tidal_tentacle`) draw nothing. The older
-  export only had them for one entity number that happened to exist, so a recording can't show them; they need drawing code.
 
 Smaller differences still there:
 
