@@ -40,6 +40,11 @@ before those moved to other registries gets.
 
 - `rising_particles` is for steam that outlives the recording: it goes straight up
   through water and drifts once it is out (`particle/rising.rs`).
+- What drifts in a biome's air comes from the biome's synced `effects`
+  (`world/air_particles.rs`); `air_particles` adds a mod's own, in dry weather near
+  the ground. `geysers` are Subtle Effects' (`world/geysers.rs`): a block's place
+  decides whether it has one. Its bubble geysers never show, as the mod's loop
+  ends at the first kind meant for the Nether.
 - Block entities' own ticks (`idle.json`'s `entity_*`) run in every chunk up to 16 away.
   `world/block/idle.rs` finds them by the chunks' palettes, a few chunks a tick.
 

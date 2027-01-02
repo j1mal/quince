@@ -17,10 +17,12 @@ use crate::net::registry_holder::RegistryHolder;
 use crate::particle::ServerParticleKind;
 use crate::position::BlockPos;
 use crate::ui::text::TextSpan;
+use crate::world::air_particles::BiomeAir;
 use crate::world::block::FluidKind;
 use crate::world::block::idle::Entities;
 use crate::world::block::particles::{LevelParticle, on_touch};
 use crate::world::chunk::HeightmapKind;
+use crate::world::geysers::Geysers;
 use crate::world::level::LevelContext;
 use crate::world::shown_items::Around;
 
@@ -28,8 +30,11 @@ use crate::world::shown_items::Around;
 pub struct ModdedLevel {
     biome_audio: BiomeAudio,
     pub jukeboxes: Jukeboxes,
-    /// Every biome's sounds by id, and the registries they were read from.
+    /// Every biome's sounds and air by id, and the registries they were read
+    /// from.
     biome_sounds: Vec<Option<BiomeSounds>>,
+    biome_air: BiomeAir,
+    geysers: Geysers,
     read_from: Option<Arc<RegistryHolder>>,
     dimension: String,
     /// The biomes of each tag.
@@ -87,6 +92,16 @@ pub fn tick(audio: &mut AudioEngine, game: &mut GameState, camera_pos: DVec3) {
         );
     }
     tick_biome(audio, game);
+    if !game.deterministic {
+        let drifting = game.modded_level.biome_air.tick(
+            &game.chunk_store,
+            game.block_registry.block_state_table(),
+            *game.player.position,
+            game.sky_state.rain() > 0.2,
+            &mut fastrand::Rng::new(),
+        );
+        game.particle_store.add_level_particles(drifting);
+    }
 }
 
 /// What the block entities around the player give off by themselves.
@@ -99,6 +114,14 @@ fn tick_idle(game: &mut GameState) {
     let idle = &mut game.modded_level.idle;
     let mut random = fastrand::Rng::new();
     idle.tick(registry, *game.player.position, &mut level, &mut random);
+    let biomes = crate::net::connection::biome_registry(&game.registries);
+    let biome_at = |pos: BlockPos| {
+        let biome = game.chunk_store.biome_id(pos.x, pos.y, pos.z) as usize;
+        let found = biomes.and_then(|biomes| biomes.map.get_index(biome));
+        found.map_or_else(String::new, |(name, _)| name.to_string())
+    };
+    let (geysers, player) = (&mut game.modded_level.geysers, *game.player.position);
+    geysers.tick(&mut level, &game.dimension, player, biome_at);
     let LevelContext {
         particles,
         mut sounds,
@@ -190,10 +213,11 @@ fn tick_biome(audio: &mut AudioEngine, game: &mut GameState) {
         level.jukeboxes.stop_all(audio);
     }
     if !same_registries {
-        let biomes = registry
-            .into_iter()
-            .flat_map(|registry| registry.map.values());
-        level.biome_sounds = biomes.map(BiomeSounds::read).collect();
+        let biomes = || registry.into_iter().flat_map(|registry| &registry.map);
+        level.biome_sounds = biomes()
+            .map(|(_, biome)| BiomeSounds::read(biome))
+            .collect();
+        level.biome_air = BiomeAir::read(biomes().map(|(name, biome)| (name.to_string(), biome)));
         level.read_from = Some(Arc::clone(&game.registries));
     }
     let feet = game.player.position;

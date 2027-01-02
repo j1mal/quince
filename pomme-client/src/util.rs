@@ -98,6 +98,11 @@ impl JavaRandom {
         self.next(32);
     }
 
+    /// Matches `Random.next`, for up to 31 bits.
+    pub fn next_bits(&mut self, bits: u32) -> i32 {
+        self.next(bits)
+    }
+
     /// Matches `Random.nextLong`.
     pub fn next_long(&mut self) -> i64 {
         (i64::from(self.next(32)) << 32).wrapping_add(i64::from(self.next(32)))
