@@ -19,7 +19,6 @@ class Launcher : Form {
     const string Todo = "https://github.com/j1mal/quince/blob/main/docs/OWNER-TODO.md";
     static readonly string Here = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Java = @"C:\Program Files\Eclipse Adoptium\jdk-17.0.17.10-hotspot\bin\java.exe";
-    static readonly string Forge = " @libraries/net/minecraftforge/forge/1.20.1-47.4.20/win_args.txt nogui";
     static readonly Pack[] Packs = {
         new Pack { Key = "bettermc", Name = "Better MC", About = "Your own survival world. Starting takes a minute or two.",
             Folder = "survival-server", Mods = "Better MC", Port = 25592, Args = "@jvm_args.txt", World = "survival-2027" },
@@ -33,7 +32,7 @@ class Launcher : Form {
     readonly Label about = new Label(), status = new Label();
     readonly Button play, op, stop;
     readonly HashSet<string> players = new HashSet<string>();
-    Process server; Pack running; bool ready, closing;
+    Process server; Pack running; bool ready, closing; string trouble = "";
 
     Pack Chosen { get { return Packs[Math.Max(0, choices.FindIndex(c => c.Checked))]; } }
 
@@ -93,13 +92,18 @@ class Launcher : Form {
         string world = Extra("QUINCE_LAUNCHER_WORLD", pack.World);
         foreach (string needed in new[] { Java, folder, Path.Combine(Here, @"Quince\Quince.exe"), Path.Combine(Here, @"Quince\modpacks", pack.Mods) })
             if (!File.Exists(needed) && !Directory.Exists(needed)) { Say("Missing: " + needed); return; }
-        var info = new ProcessStartInfo(Java, pack.Args + Forge + " --world \"" + world + "\"") {
+        string forges = Path.Combine(folder, @"libraries\net\minecraftforge\forge");
+        string forge = Directory.Exists(forges) ? Directory.GetDirectories(forges).FirstOrDefault(d => File.Exists(Path.Combine(d, "win_args.txt"))) : null;
+        if (forge == null) { Say("There is no Forge server in " + folder); return; }
+        string start = " @libraries/net/minecraftforge/forge/" + Path.GetFileName(forge) + "/win_args.txt nogui";
+        trouble = "";
+        var info = new ProcessStartInfo(Java, pack.Args + start + " --world \"" + world + "\"") {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         players.Clear(); ready = false; running = pack;
         var started = new Process { StartInfo = info, EnableRaisingEvents = true };
         started.OutputDataReceived += (s, e) => { if (e.Data != null) Later(() => Line(e.Data)); };
-        started.ErrorDataReceived += delegate { };
+        started.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Later(() => { if (trouble == "") trouble = e.Data; }); };
         started.Exited += delegate { Later(Stopped); };
         try { started.Start(); } catch (Exception error) { running = null; Say("The server did not start: " + error.Message); return; }
         server = started;
@@ -123,7 +127,7 @@ class Launcher : Form {
         server = null; running = null; ready = false; players.Clear();
         if (closing) { Close(); return; }
         Refresh_();
-        Say(was ? "The world is saved and off." : "The server stopped before it was ready. The reason is at the end of " + folder + @"\logs\latest.log");
+        Say(was ? "The world is saved and off." : "The server stopped before it was ready. The reason is at the end of " + folder + @"\logs\latest.log. " + trouble);
     }
 
     void StartQuince(Pack pack) {

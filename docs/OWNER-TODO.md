@@ -8,7 +8,7 @@ Press **Save and stop the world** when you're done.
 
 ## First: does it start? (5 minutes)
 
-- [ ] Better MC opens your own world, with your things where you left them.
+- [ ] Better MC opens. The first start makes a new survival world; after that it is always the same one.
 - [ ] **Give me OP** works once you are in the world.
 - [ ] Create and GregTech open. Each restarts once the first time, that's normal.
 - [ ] Saving and stopping works, and the world is the same when you come back.
