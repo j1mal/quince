@@ -245,11 +245,12 @@ impl Seasons {
             climate.grass_color_modifier = modifier;
             climate.grass_color_override = Some(on_grass(own_grass));
             climate.foliage_color_override = Some(blend(
-                foliage_color(&climate, foliage),
+                foliage_color(&climate, foliage, 0, 0),
                 look.foliage,
                 look.foliage_saturation,
                 lesser,
             ));
+            climate.foliage_rule = None;
             if let Some(birch) = look.birch {
                 let birch = if lesser { mix(birch, BIRCH) } else { birch };
                 climate.dry_foliage_color_override = Some(int_to_rgb(birch as i32));

@@ -1338,6 +1338,8 @@ impl ParticleStore {
             Tint::Stem => blocks.block_state_data(state).stem_rgb(),
             Tint::Constant(color) => crate::renderer::chunk::mesher::int_to_rgb(color as i32),
             Tint::HueWave(wave) => wave.rgb(pos.x, pos.z),
+            Tint::Ripple(ripple) => ripple.rgb([pos.x, pos.y, pos.z]),
+            Tint::Noise(noise) => noise.rgb([pos.x, pos.y, pos.z]),
             tint => self.blend_tint(tint, state, pos, chunks, biome_climate, blocks),
         }
     }
@@ -1646,19 +1648,23 @@ impl ParticleStore {
                 Tint::Grass | Tint::DoubleGrass => {
                     grass_color(&climate, &self.grass_colormap, x, z)
                 }
-                Tint::Foliage => foliage_color(&climate, &self.foliage_colormap),
+                Tint::Foliage => foliage_color(&climate, &self.foliage_colormap, x, z),
                 Tint::BiomeMix(mix) => mix.rgb(if mix.grass {
                     grass_color(&climate, &self.grass_colormap, x, z)
                 } else {
-                    foliage_color(&climate, &self.foliage_colormap)
+                    foliage_color(&climate, &self.foliage_colormap, x, z)
                 }),
                 Tint::DryFoliage => dry_foliage_color(&climate, &self.dry_foliage_colormap),
                 Tint::Water => climate.water_color,
                 Tint::OfBiome(own) => own.rgb(climate.name),
                 // State/fixed colors are resolved by the caller.
-                Tint::None | Tint::Constant(_) | Tint::Redstone | Tint::Stem | Tint::HueWave(_) => {
-                    [1.0; 3]
-                }
+                Tint::None
+                | Tint::Constant(_)
+                | Tint::Redstone
+                | Tint::Stem
+                | Tint::HueWave(_)
+                | Tint::Ripple(_)
+                | Tint::Noise(_) => [1.0; 3],
             }
         })
     }

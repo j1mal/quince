@@ -348,6 +348,10 @@ impl ModelFactory {
             Tint::Stem => ModelTint::Constant(to_bytes(data.stem_rgb())),
             // TODO: one colour stands for the whole wave.
             Tint::HueWave(wave) => ModelTint::Constant(to_bytes(wave.rgb(0, 0))),
+            Tint::Ripple(ripple) => {
+                ModelTint::Constant(to_bytes(int_to_rgb(ripple.anywhere() as i32)))
+            }
+            Tint::Noise(noise) => ModelTint::Constant(to_bytes(noise.rgb([0; 3]))),
             Tint::BiomeMix(mix) => ModelTint::Constant(to_bytes(int_to_rgb(mix.anywhere() as i32))),
             // TODO: one colour stands for every biome's.
             Tint::OfBiome(own) => ModelTint::Constant(to_bytes(int_to_rgb(own.anywhere() as i32))),

@@ -26,6 +26,7 @@ pub mod model;
 pub mod particles;
 pub(crate) mod pictures;
 pub mod pipes;
+pub(crate) mod place_colours;
 mod rare_sounds;
 pub(crate) mod recorded;
 pub mod render_assets;

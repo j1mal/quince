@@ -16,6 +16,7 @@ use crate::shaderpack::block_ids::{BlockIds, PackBlockIds};
 use crate::world::block::model::{
     BakedQuad, CardinalLighting, Direction, direction_from_positions, face_positions, face_uvs,
 };
+use crate::world::block::place_colours::BiomeRule;
 use crate::world::block::render_assets::{BlockRenderView, ModelSeed, OwnedBlockRenderView, Tint};
 use crate::world::block::{
     BlockStateData, BlockStateTable, BlockTags, FaceCover, FaceMask, FluidKind, FluidModel,
@@ -410,6 +411,7 @@ pub enum GrassColorModifier {
     Swamp,
     /// This colour where a swamp has its second green.
     SwampPatches([f32; 3]),
+    Mod(BiomeRule),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -420,6 +422,8 @@ pub struct BiomeClimate {
     pub grass_color_override: Option<[f32; 3]>,
     pub grass_color_modifier: GrassColorModifier,
     pub foliage_color_override: Option<[f32; 3]>,
+    /// What a mod does with that.
+    pub foliage_rule: Option<BiomeRule>,
     pub dry_foliage_color_override: Option<[f32; 3]>,
     pub water_color: [f32; 3],
     pub name: &'static str,
@@ -434,6 +438,7 @@ impl Default for BiomeClimate {
             grass_color_override: None,
             grass_color_modifier: GrassColorModifier::None,
             foliage_color_override: None,
+            foliage_rule: None,
             dry_foliage_color_override: None,
             water_color: int_to_rgb(0x3F76E4),
             name: "",
@@ -485,6 +490,8 @@ fn tint_color(
             .block_state_data(state)
             .stem_rgb(),
         Tint::HueWave(wave) => wave.rgb(x, z),
+        Tint::Ripple(ripple) => ripple.rgb([x, y, z]),
+        Tint::Noise(noise) => noise.rgb([x, y, z]),
         Tint::OfBiome(own) => blend_color(x, z, |bx, bz| {
             own.rgb(snapshot.climate_at(bx, sample_y, bz).name)
         }),
@@ -564,13 +571,20 @@ pub fn grass_color(climate: &BiomeClimate, colormap: &Colormap, x: i32, z: i32) 
     let base = climate
         .grass_color_override
         .unwrap_or_else(|| colormap.lookup(climate.temperature, climate.downfall));
+    if let GrassColorModifier::Mod(rule) = climate.grass_color_modifier {
+        return rule.rgb(base, colormap, x, z);
+    }
     apply_grass_modifier(climate.grass_color_modifier, base, x, z)
 }
 
-pub fn foliage_color(climate: &BiomeClimate, colormap: &Colormap) -> [f32; 3] {
-    climate
+pub fn foliage_color(climate: &BiomeClimate, colormap: &Colormap, x: i32, z: i32) -> [f32; 3] {
+    let base = climate
         .foliage_color_override
-        .unwrap_or_else(|| colormap.lookup(climate.temperature, climate.downfall))
+        .unwrap_or_else(|| colormap.lookup(climate.temperature, climate.downfall));
+    match climate.foliage_rule {
+        Some(rule) => rule.rgb(base, colormap, x, z),
+        None => base,
+    }
 }
 
 pub fn dry_foliage_color(climate: &BiomeClimate, colormap: &Colormap) -> [f32; 3] {
@@ -610,7 +624,7 @@ fn blend_color_with_radius(
 
 fn apply_grass_modifier(modifier: GrassColorModifier, base: [f32; 3], x: i32, z: i32) -> [f32; 3] {
     match modifier {
-        GrassColorModifier::None => base,
+        GrassColorModifier::None | GrassColorModifier::Mod(_) => base,
         GrassColorModifier::DarkForest => {
             let r = ((to_u8(base[0]) & 0xFE) as u32 + 0x28) >> 1;
             let g = ((to_u8(base[1]) & 0xFE) as u32 + 0x34) >> 1;
@@ -642,9 +656,14 @@ pub const SWAMP_GRASS: [[f32; 3]; 2] = [
 ];
 
 fn in_swamp_patch(x: i32, z: i32) -> bool {
+    biome_noise(x, z) < -0.1
+}
+
+/// `Biome.BIOME_INFO_NOISE` as colours use it, -1 to 1.
+pub(crate) fn biome_noise(x: i32, z: i32) -> f64 {
     use std::sync::LazyLock;
     static BIOME_NOISE: LazyLock<SimplexNoise> = LazyLock::new(SimplexNoise::new_biome_info);
-    BIOME_NOISE.value_2d(x as f64 * 0.0225, z as f64 * 0.0225) < -0.1
+    BIOME_NOISE.value_2d(x as f64 * 0.0225, z as f64 * 0.0225)
 }
 
 /// `(f * 255.0).round() as u8`, without the libm call `round` compiles to.
@@ -1861,7 +1880,7 @@ impl ChunkStoreSnapshot {
     }
 
     fn foliage_color_at(&self, x: i32, y: i32, z: i32) -> [f32; 3] {
-        foliage_color(&self.climate_at(x, y, z), &self.foliage_colormap)
+        foliage_color(&self.climate_at(x, y, z), &self.foliage_colormap, x, z)
     }
 
     fn dry_foliage_color_at(&self, x: i32, y: i32, z: i32) -> [f32; 3] {

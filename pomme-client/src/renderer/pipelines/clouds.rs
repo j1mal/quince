@@ -222,6 +222,7 @@ impl CloudPipeline {
         self.camera_buffers[frame].write(bytes);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_and_draw(
         &mut self,
         pass: &mut rhi::backend::RenderPassEncoder,

@@ -9,6 +9,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use super::model::ItemTintSource;
+use super::place_colours::{NoiseColour, Ripple};
 use super::render_assets::Tint;
 use super::{FluidKind, FluidModel};
 use crate::compat::FILES;
@@ -87,6 +88,8 @@ enum Color {
     #[serde(deserialize_with = "hex_color")]
     Constant(u32),
     HueWave(HueWave),
+    Ripple(Ripple),
+    Noise(NoiseColour),
 }
 
 impl Color {
@@ -96,6 +99,8 @@ impl Color {
             Self::Foliage => Tint::Foliage,
             Self::Constant(rgb) => Tint::Constant(rgb),
             Self::HueWave(wave) => Tint::HueWave(wave),
+            Self::Ripple(ripple) => Tint::Ripple(ripple),
+            Self::Noise(noise) => Tint::Noise(noise),
         }
     }
 
@@ -106,6 +111,8 @@ impl Color {
                 Self::Grass => default_grass,
                 Self::Foliage | Self::HueWave(_) => DEFAULT_FOLIAGE,
                 Self::Constant(rgb) => rgb,
+                Self::Ripple(ripple) => ripple.anywhere(),
+                Self::Noise(noise) => noise.anywhere(),
             }
     }
 }
@@ -159,7 +166,11 @@ struct Compat {
 
 impl Compat {
     fn add(&mut self, namespace: &'static str, file: ModFile) {
-        let name = |path: String| format!("{namespace}:{path}");
+        // Another mod's copies come with their namespace.
+        let name = |path: String| match path.contains(':') {
+            true => path,
+            false => format!("{namespace}:{path}"),
+        };
         let sprite = |path| -> &'static str { name(path).leak() };
         self.mods.insert(namespace);
         for rule in file.tints {
