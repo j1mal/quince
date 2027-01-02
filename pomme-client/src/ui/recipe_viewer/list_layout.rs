@@ -11,6 +11,8 @@ const MARGIN: i32 = 6;
 const ROW_ROOM: i32 = ROW + 2;
 const COLUMNS: std::ops::RangeInclusive<i32> = 2..=9;
 const MAX_ROWS: i32 = 16;
+/// How near to an item's place something may come before nothing goes there.
+const CLEAR: i32 = 2;
 /// The most things beside a window it looks for room around.
 const MAX_AROUND: usize = 12;
 /// Farther than any screen reaches.
@@ -45,6 +47,15 @@ impl Rect {
             && other.y >= self.y
             && other.right() <= self.right()
             && other.bottom() <= self.bottom()
+    }
+
+    fn grown(self, by: i32) -> Self {
+        Self {
+            x: self.x - by,
+            y: self.y - by,
+            w: self.w + 2 * by,
+            h: self.h + 2 * by,
+        }
     }
 
     fn cells(self) -> impl Iterator<Item = Self> {
@@ -119,12 +130,13 @@ pub(super) fn place(w: f32, h: f32, left: f32, taken: &[[f32; 4]]) -> Option<Pla
     };
     let taken = taken.iter().map(|&area| around(area));
     let taken: Vec<Rect> = taken
-        .filter(|area| area.meets(reach))
+        .filter(|area| area.meets(reach.grown(CLEAR)))
         .take(MAX_AROUND)
         .collect();
-    let free = |cell: &Rect| !taken.iter().any(|area| area.meets(*cell));
+    let clear = |place: Rect| !taken.iter().any(|area| area.meets(place));
+    let free = |cell: &Rect| clear(cell.grown(CLEAR));
     let count = |grid: Rect| {
-        let pages = free(&grid.pages());
+        let pages = clear(grid.pages());
         pages.then(|| grid.cells().filter(free).count())
     };
     let best = match count(grid) {
@@ -136,7 +148,8 @@ pub(super) fn place(w: f32, h: f32, left: f32, taken: &[[f32; 4]]) -> Option<Pla
 }
 
 /// The list with the most free places that leaves room for its page buttons,
-/// then the largest, then the nearest to where it would be.
+/// then the largest, the nearest to where it would be, the widest, the highest
+/// and the one farthest to the left.
 fn elsewhere(
     room: Rect,
     grid: Rect,
@@ -148,7 +161,7 @@ fn elsewhere(
     for area in taken {
         tops.extend([area.bottom() + ROW_ROOM, area.y - ROW + ROW_ROOM]);
     }
-    let mut best: Option<((usize, i32, i32), Rect)> = None;
+    let mut best: Option<([i32; 6], Rect)> = None;
     for columns in *COLUMNS.start()..=grid.w / CELL {
         let w = columns * CELL;
         let mut lefts = vec![room.x, grid.x, room.right() - w];
@@ -167,7 +180,7 @@ fn elsewhere(
                     continue;
                 };
                 let moved = (x - grid.x).abs() + (y - grid.y).abs();
-                let score = (free, columns * rows, -moved);
+                let score = [free as i32, columns * rows, -moved, columns, -y, -x];
                 if best.is_none_or(|(other, _)| score > other) {
                     best = Some((score, here));
                 }
@@ -208,6 +221,19 @@ mod tests {
         assert_eq!(place(426.0, 240.0, 390.0, &[]), None);
     }
 
+    /// Two GregTech machines at a scale of 3, as seen in the real client.
+    #[test]
+    fn it_keeps_clear_of_an_icon_beside_the_window() {
+        let list = |icon| place(427.0, 240.0, 302.0, &[icon]).unwrap();
+        let macerator = list([302.0, 38.0, 20.0, 22.0]);
+        assert_eq!(macerator.grid.x, 313);
+        assert_eq!(macerator.cells.len(), 58);
+        // Over the page buttons, and right beside the icon is too near.
+        let collector = list([306.0, 25.0, 20.0, 22.0]);
+        assert_eq!(collector.grid.floats(), [331.0, 28.0, 90.0, 180.0]);
+        assert_eq!(collector.cells.len(), 50);
+    }
+
     #[test]
     fn it_leaves_out_places_or_moves() {
         let at = |taken: &[[f32; 4]]| place(640.0, 360.0, 408.0, taken).unwrap();
@@ -215,10 +241,10 @@ mod tests {
         assert_eq!(at(&[[408.0, 0.0, 20.0, 300.0]]), at(&[]));
         // Over a few places: they stay empty.
         let over = at(&[[460.0, 100.0, 20.0, 20.0]]);
-        assert_eq!((over.grid, over.cells.len()), (at(&[]).grid, 142));
+        assert_eq!((over.grid, over.cells.len()), (at(&[]).grid, 141));
         // Over the page buttons: the list goes beside it or under it.
         let beside = at(&[[408.0, 0.0, 70.0, 300.0]]);
-        assert_eq!(beside.grid.floats(), [478.0, 28.0, 144.0, 288.0]);
+        assert_eq!(beside.grid.floats(), [490.0, 28.0, 144.0, 288.0]);
         let under = at(&[[408.0, 0.0, 226.0, 20.0]]);
         assert_eq!(under.grid.floats(), [472.0, 42.0, 162.0, 288.0]);
         assert_eq!(
