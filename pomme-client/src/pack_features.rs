@@ -31,6 +31,10 @@ pub enum Feature {
     Zoom,
     /// Items moved by dragging over slots, and with the wheel.
     MouseTweaks,
+    /// A wandering trader nearby is told of and outlined.
+    TraderBell,
+    /// Tips on the pause and death screens.
+    Tips,
 }
 
 impl Feature {
@@ -48,6 +52,8 @@ impl Feature {
             Self::ItemMarks => "highlighter",
             Self::Zoom => "justzoom",
             Self::MouseTweaks => "mousetweaks",
+            Self::TraderBell => "traderbell",
+            Self::Tips => "immersivetips",
         }
     }
 
