@@ -718,13 +718,23 @@ impl ChunkStore {
     /// Registry id of the biome at a block position (matches the mesher's biome
     /// lookup). Returns 0 when the chunk is missing.
     pub fn biome_id(&self, x: i32, y: i32, z: i32) -> u32 {
-        super::biome_zoom::biome(self.biome_seed, [x, y, z], |[x, y, z]| {
+        self.biome_with([x, y, z], |chunk, [x, y, z]| {
+            let chunk = self.get_chunk(&chunk)?;
+            chunk.read().biome(x, y, z, self.min_y)
+        })
+    }
+
+    /// [`Self::biome_id`] with another way to read the biome kept at a place.
+    pub fn biome_with(
+        &self,
+        block: [i32; 3],
+        kept: impl Fn(ChunkPos, [i32; 3]) -> Option<u32>,
+    ) -> u32 {
+        super::biome_zoom::biome(self.biome_seed, block, |[x, y, z]| {
             let (x, z) = (x.wrapping_mul(4), z.wrapping_mul(4));
             let y = self.within(y.wrapping_mul(4));
-            let chunk_pos = ChunkPos::new(x.div_euclid(16), z.div_euclid(16));
-            self.get_chunk(&chunk_pos)
-                .and_then(|chunk| chunk.read().biome(x, y, z, self.min_y))
-                .unwrap_or_default()
+            let chunk = ChunkPos::new(x.div_euclid(16), z.div_euclid(16));
+            kept(chunk, [x, y, z]).unwrap_or_default()
         })
     }
 

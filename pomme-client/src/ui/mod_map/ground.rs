@@ -9,7 +9,6 @@ use pomme_block::BlockState;
 use crate::position::ChunkPos;
 use crate::renderer::distant::bakery::MODEL_TEXTURE_SIZE;
 use crate::renderer::distant::colors::DistantColors;
-use crate::renderer::distant::gpu::TINT_BIOMES;
 use crate::renderer::distant::models::{CAPACITY, ModelFactory, ModelTile, Models, TILE_WIDTH};
 use crate::world::chunk::{Chunk, ChunkStore, HeightmapKind};
 
@@ -54,13 +53,11 @@ pub struct Painter {
     colors: Arc<DistantColors>,
     models: ModelFactory,
     looks: HashMap<u16, Look>,
-    tints: Vec<u32>,
 }
 
 impl Painter {
     pub fn new(colors: Arc<DistantColors>) -> Self {
         Self {
-            tints: colors.tint_lut(),
             colors,
             models: ModelFactory::new(),
             looks: HashMap::new(),
@@ -74,7 +71,6 @@ impl Painter {
             self.models = ModelFactory::new();
             self.looks.clear();
         }
-        self.tints = colors.tint_lut();
         self.colors = colors;
     }
 
@@ -87,12 +83,12 @@ impl Painter {
         [self.models.info(model).fluid, model]
     }
 
-    fn color(&self, look: &Look, biome: Option<u32>) -> [f32; 3] {
-        let tint = look
-            .biome_tint
-            .zip(biome)
-            .filter(|&(_, biome)| (biome as usize) < TINT_BIOMES)
-            .and_then(|(row, biome)| self.tints.get(row * TINT_BIOMES + biome as usize));
+    /// The colour of `look` at `y` in the column.
+    fn color(&self, look: &Look, column: &Column, y: i32) -> [f32; 3] {
+        let tint = look.biome_tint.and_then(|row| {
+            let (biome, x, z) = (column.biome(y), column.x, column.z);
+            self.colors.tint_at(row, biome, x, z)
+        });
         match tint {
             Some(tint) => multiply(look.rgb, tint.to_le_bytes()),
             None => look.rgb,
@@ -125,9 +121,11 @@ impl Painter {
         });
         for (i, &top) in tops.iter().enumerate() {
             let column = Column {
+                chunks,
+                pos,
                 chunk: &chunk,
-                x: (i % 16) as i32,
-                z: (i / 16) as i32,
+                x: pos.x * 16 + (i % 16) as i32,
+                z: pos.z * 16 + (i / 16) as i32,
                 min_y: chunks.min_y(),
             };
             if let Some((color, height)) = self.column(&column, top, cave_top.is_some()) {
@@ -171,7 +169,7 @@ impl Painter {
                     continue;
                 };
                 height.get_or_insert(y);
-                let color = self.color(&look, column.biome(y));
+                let color = self.color(&look, column, y);
                 if look.alpha >= 1.0 {
                     ground = Some(color);
                     break;
@@ -203,6 +201,9 @@ impl Painter {
 }
 
 struct Column<'a> {
+    chunks: &'a ChunkStore,
+    /// Of the chunk it is in, which is being read.
+    pos: ChunkPos,
     chunk: &'a Chunk,
     x: i32,
     z: i32,
@@ -214,8 +215,18 @@ impl Column<'_> {
         self.chunk.block_state(self.x, y, self.z, self.min_y)
     }
 
-    fn biome(&self, y: i32) -> Option<u32> {
-        self.chunk.biome(self.x, y, self.z, self.min_y)
+    /// As `ChunkStore::biome_id`, without reading this chunk's lock again.
+    fn biome(&self, y: i32) -> u32 {
+        self.chunks.biome_with([self.x, y, self.z], |pos, at| {
+            let [x, y, z] = at;
+            if pos == self.pos {
+                return self.chunk.biome(x, y, z, self.min_y);
+            }
+            self.chunks
+                .get_chunk(&pos)?
+                .read()
+                .biome(x, y, z, self.min_y)
+        })
     }
 }
 

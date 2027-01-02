@@ -90,6 +90,20 @@ impl DistantColors {
     }
 }
 
+impl DistantColors {
+    /// The colour of a row of [`Self::tint_lut`] at one place, where a biome
+    /// has more than one: swamps, dark forests and some mods' biomes.
+    pub fn tint_at(&self, row: usize, biome: u32, x: i32, z: i32) -> Option<u32> {
+        let climate = self.climates.get(&biome)?;
+        Some(pack_tint(match row {
+            0 => grass_color(climate, &self.grass, x, z),
+            1 => foliage_color(climate, &self.foliage, x, z),
+            2 => dry_foliage_color(climate, &self.dry_foliage),
+            _ => climate.water_color,
+        }))
+    }
+}
+
 /// Block states' models for the mesher.
 pub(crate) struct Baking<'a> {
     colors: &'a DistantColors,
