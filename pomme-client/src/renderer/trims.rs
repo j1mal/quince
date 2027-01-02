@@ -49,7 +49,25 @@ impl Palettes {
                 });
             }
         }
+        // Structure Gel names its mods' so in code, which no atlas tells.
+        let files = resources.list_resources("textures/trims/color_palettes", &|id| {
+            id.path().ends_with(".png")
+        });
+        for (id, resource) in files.unwrap_or_default() {
+            let name = id.path().rsplit('/').next().unwrap_or_default();
+            let name = format!("{}-{}", id.namespace(), name.trim_end_matches(".png"));
+            if let Some((colors, ..)) = util::load_resource_png(resource.content()) {
+                found.insert(name, colors);
+            }
+        }
         found
+    }
+
+    /// Adds a material, unless there is one of the name already.
+    fn insert(&mut self, name: String, colors: Vec<u8>) {
+        if colors.len() == self.key.len() && self.materials.len() < MAX_PALETTES {
+            self.materials.entry(name).or_insert(colors);
+        }
     }
 
     fn add(&mut self, atlas: &serde_json::Value, palette: &dyn Fn(&str) -> Option<Vec<u8>>) {

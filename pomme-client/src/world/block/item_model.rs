@@ -910,7 +910,10 @@ impl Select {
             // TODO: a material that names a registry entry.
             Self::TrimMaterial => match stack?.component::<Trim>()?.material {
                 Holder::Direct(material) => {
-                    Some(strip_mc_prefix(&material.palette_id.to_string()).to_owned())
+                    let name = material.palette_id.to_string();
+                    let name = strip_mc_prefix(&name);
+                    let own = crate::world::trim_registry::nearest_own(name);
+                    Some(own.unwrap_or(name).to_owned())
                 }
                 Holder::Reference(_) => None,
             },

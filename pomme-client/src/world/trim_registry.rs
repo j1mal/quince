@@ -97,6 +97,19 @@ const OWN: [(&str, f32); 10] = [
     ("amethyst", 1.0),
 ];
 
+/// The material whose picture the game's own armour has for another: a mod's
+/// takes the one of the next lower number.
+pub fn nearest_own(asset_name: &str) -> Option<&'static str> {
+    let known = KNOWN.read().unwrap_or_else(PoisonError::into_inner);
+    let material = (known.materials.values()).find(|known| known.asset_name == asset_name)?;
+    nearest(material.index)
+}
+
+fn nearest(index: f32) -> Option<&'static str> {
+    let reached = OWN.iter().rev().find(|(_, least)| index >= *least);
+    reached.map(|(name, _)| *name)
+}
+
 /// The `trim_type` of `stack` in item models; below all there are without a
 /// trim.
 pub fn trim_type(stack: &ItemStackData) -> f32 {
@@ -124,6 +137,14 @@ mod tests {
     use simdnbt::owned::NbtTag;
 
     use super::*;
+
+    #[test]
+    fn a_mods_material_takes_the_next_lower_of_the_games() {
+        assert_eq!(nearest(0.808412), Some("diamond"));
+        assert_eq!(nearest(1.008412), Some("amethyst"));
+        assert_eq!(nearest(0.008412), None);
+        assert_eq!(nearest(0.3), Some("netherite"));
+    }
 
     #[test]
     fn a_material_is_read_as_the_server_sends_it() {
