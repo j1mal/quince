@@ -764,6 +764,8 @@ fn extract_biome_climate(
                     _ => GrassColorModifier::None,
                 })
                 .unwrap_or(GrassColorModifier::None);
+            let name = biome_name(&key.to_string());
+            let rules = crate::world::block::place_colours::of_biome(name);
 
             result.insert(
                 id as u32,
@@ -772,11 +774,14 @@ fn extract_biome_climate(
                     temperature: temp,
                     downfall,
                     grass_color_override,
-                    grass_color_modifier,
+                    grass_color_modifier: rules
+                        .grass
+                        .map_or(grass_color_modifier, GrassColorModifier::Mod),
+                    foliage_rule: rules.foliage,
                     foliage_color_override,
                     dry_foliage_color_override,
                     water_color,
-                    name: biome_name(&key.to_string()),
+                    name,
                 },
             );
         }

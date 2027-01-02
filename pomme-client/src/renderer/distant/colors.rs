@@ -78,7 +78,7 @@ impl DistantColors {
             let biome = biome as usize;
             let colours = [
                 grass_color(climate, &self.grass, 0, 0),
-                foliage_color(climate, &self.foliage),
+                foliage_color(climate, &self.foliage, 0, 0),
                 dry_foliage_color(climate, &self.dry_foliage),
                 climate.water_color,
             ];

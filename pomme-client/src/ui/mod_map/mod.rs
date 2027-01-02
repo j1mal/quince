@@ -496,14 +496,29 @@ impl Map {
 
         let block = shown.at.floor().as_ivec3();
         let mut line_y = y + side + frame + unit * 6.0;
-        for line in [
-            format!("{}, {}, {}", block.x, block.y, block.z),
-            hud.biome.to_owned(),
-        ] {
+        let position = format!("{}, {}, {}", block.x, block.y, block.z);
+        // Xaero counts its frame in.
+        let fits = |line: &str| (hud.width)(line, FONT_SIZE * unit) <= side + unit * 18.0;
+        for line in std::iter::once(position).chain(broken(hud.biome, fits)) {
             elements.push(text(middle.0, line_y, line, unit));
             line_y += unit * 10.0;
         }
     }
+}
+
+/// The lines of `words` below the map, broken where one more word is too wide.
+fn broken(words: &str, fits: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in words.split(' ') {
+        match lines.last_mut() {
+            Some(line) if fits(&format!("{line} {word}")) => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
 }
 
 /// Screen pixels a block takes on a 174 pixel wide map.
@@ -641,6 +656,16 @@ fn push_triangle(elements: &mut Vec<MenuElement>, corners: [(f32, f32); 3], colo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_biome_name_takes_two_lines() {
+        let fits = |line: &str| line.len() <= 14;
+        assert_eq!(broken("Dark Forest", fits), ["Dark Forest"]);
+        assert_eq!(
+            broken("Dense Mushroom Forest", fits),
+            ["Dense Mushroom", "Forest"]
+        );
+    }
 
     #[test]
     fn the_picture_is_cut_where_it_wraps() {

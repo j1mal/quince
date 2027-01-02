@@ -137,6 +137,8 @@ pub struct SkyState {
     /// How much brighter the fog is than its colour, 0..=1: the eyes' being
     /// used to the water (`LocalPlayer::water_vision`), or night vision.
     pub brighten: f32,
+    /// How far one sees under water, of the usual distance.
+    pub water_sight: f32,
     /// Vanilla `SkyRenderer.shouldRenderDarkDisc`: the eyes are below the
     /// horizon and out of water.
     pub dark_disc: bool,
@@ -164,6 +166,7 @@ impl SkyState {
             mod_sky: None,
             void_darkness: 0.0,
             brighten: 0.0,
+            water_sight: 1.0,
             dark_disc: false,
             fog_color: Vec3::ZERO,
             fluid_fog: None,

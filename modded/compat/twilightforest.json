@@ -1,4 +1,21 @@
 {
+  "tints": [
+    {"color": {"noise": {"octaves": 2, "scale": 128, "above": 128, "times": 1500, "low": 370, "high": 670, "hue": [0, 1000], "saturation": [1000, 0], "brightness": [1000, 0]}}, "blocks": ["aurora_block"]},
+    {"color": {"noise": {"octaves": 2, "scale": 128, "above": 128, "times": 1500, "low": 370, "high": 670, "hue": [0, 1000], "saturation": [500, 0], "brightness": [900, 0]}}, "blocks": ["aurora_pillar", "aurora_slab", "auroralized_glass"]},
+    {"color": {"noise": {"octaves": 2, "scale": 32, "times": 2000, "low": 400, "high": 1000, "hue": [100, 0], "saturation": [1000, -1000], "brightness": [667, 333]}}, "blocks": ["towerwood", "cracked_towerwood", "infested_towerwood", "mossy_towerwood"]},
+    {"color": {"ripple": {"steps": [[32, 16, 0], [0, 32, 16], [16, 0, 32]], "from": "#00ff00", "to": "#ff00ff"}}, "blocks": ["rainbow_oak_leaves", "everycomp:ch/twilightforest/apple_rainbow_oak_leaves", "everycomp:ch/twilightforest/cherry_rainbow_oak_leaves", "everycomp:ch/twilightforest/frosted_rainbow_oak_leaves", "everycomp:ch/twilightforest/golden_apple_rainbow_oak_leaves", "everycomp:ch/twilightforest/golden_cherry_rainbow_oak_leaves", "everycomp:ch/twilightforest/magenta_flower_rainbow_oak_leaves", "everycomp:ch/twilightforest/white_flower_rainbow_oak_leaves", "everycomp:q/twilightforest/rainbow_oak_hedge", "everycomp:q/twilightforest/rainbow_oak_leaf_carpet"]},
+    {"color": {"ripple": {"steps": [[16, 16, 16], [16, 16, 16], [16, 16, 16]], "from": "#6a9c17", "to": "#fb6c1b"}}, "blocks": ["time_leaves"]},
+    {"color": {"ripple": {"steps": [[27, 63, 39], [27, 63, 39], [27, 63, 39]], "from": "#6cccea", "to": "#606b79"}}, "blocks": ["transformation_leaves"]},
+    {"color": {"ripple": {"steps": [[31, 33, 32], [31, 33, 32], [31, 33, 32]], "from": "#fcf144", "to": "#edac09"}}, "blocks": ["mining_leaves"]},
+    {"color": {"ripple": {"steps": [[63, 63, 63], [63, 63, 63], [63, 63, 63]], "from": "#364c03", "to": "#a8c72b"}}, "blocks": ["sorting_leaves"]}
+  ],
+  "biome_tints": {
+    "twilightforest:enchanted_forest": {"grass": "rings", "foliage": "rings"},
+    "twilightforest:swamp": {"grass": {"climate": {"at": [0.8, 0.9], "mixed": "#4e0e4e"}}, "foliage": {"climate": {"at": [0.8, 0.9], "mixed": "#4e0e4e"}}},
+    "twilightforest:dark_forest": {"grass": {"climate": {"at": [0.7, 0.8], "mixed": "#1e0e4e"}}, "foliage": {"climate": {"at": [0.7, 0.8], "mixed": "#1e0e4e"}}},
+    "twilightforest:dark_forest_center": {"grass": {"patches": {"under": -0.2, "colour": "#667540", "other": "#554114"}}, "foliage": {"patches": {"under": -1.2, "colour": "#f9821e", "other": "#e94e14"}}},
+    "twilightforest:spooky_forest": {"grass": {"blend": {"from": "#c43323", "to": "#5bc423", "over": 0.6, "times": 0.1}}, "foliage": {"blend": {"from": "#ff0101", "to": "#49ff01", "over": 0.6, "times": 0.2}}}
+  },
   "emissive": ["fiery_block"],
   "giant_blocks": {
     "twilightforest:giant_cobblestone": { "texture": "minecraft:block/cobblestone" },

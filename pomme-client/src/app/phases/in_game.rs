@@ -6234,6 +6234,7 @@ pub fn update_game(
             game.flat,
         ),
         brighten: brighten(&game.player, partial_tick),
+        water_sight: super::super::modded_level::water_sight(game),
         // `Entity.getEyePosition(partialTicks)`: the position between ticks,
         // the eye height as of now.
         dark_disc: game
