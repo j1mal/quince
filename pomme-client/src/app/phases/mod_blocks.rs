@@ -493,25 +493,28 @@ const PORTSTONE_RUNES: &str = "minecraft:textures/waystone_overlays/portstone.pn
 pub const RUNES: [&str; 3] = [WAYSTONE_RUNES, SHARESTONE_RUNES, PORTSTONE_RUNES];
 const RUNES_SHEET: f32 = 256.0;
 
-/// The one box of a stone's model: its corner, its size, and its place on the
+/// A box of a model: its corner, its size, and its place on the
 /// sheet.
-struct RuneBox {
-    from: Vec3,
-    size: Vec3,
-    at: (f32, f32),
+pub(super) struct ModelBox {
+    pub from: Vec3,
+    pub size: Vec3,
+    pub at: (f32, f32),
+    pub mirror: bool,
 }
 
 /// `WaystoneModel`'s.
-const WAYSTONE_BOX: RuneBox = RuneBox {
+const WAYSTONE_BOX: ModelBox = ModelBox {
     from: vec3(-10.0, -48.0, -10.0),
     size: vec3(20.0, 28.0, 20.0),
     at: (144.0, 0.0),
+    mirror: false,
 };
 /// `SharestoneModel`'s and `PortstoneModel`'s.
-const STONE_BOX: RuneBox = RuneBox {
+const STONE_BOX: ModelBox = ModelBox {
     from: vec3(-14.0, 6.0, -14.0),
     size: vec3(28.0, 52.0, 28.0),
     at: (0.0, 0.0),
+    mirror: false,
 };
 
 /// The glowing runes of the waystones the player has activated, as
@@ -599,17 +602,41 @@ fn rune_color(block: &str) -> Option<[u8; 3]> {
     }
 }
 
-/// `ModelPart.Cube` for the one box.
 fn push_runes(
     quads: &mut Vec<CustomQuad>,
     texture: u16,
-    shape: &RuneBox,
+    shape: &ModelBox,
     pose: Mat4,
     [r, g, b]: [u8; 3],
 ) {
+    for (corners, uvs, normal) in box_faces(shape, RUNES_SHEET, pose) {
+        quads.push(CustomQuad {
+            texture: CustomTexture::Recorded(texture),
+            render: CustomRender::CutoutNoCull,
+            corners: std::array::from_fn(|i| CustomVertex {
+                position: corners[i].into(),
+                uv: uvs[i],
+                color: [r, g, b, 255],
+                normal: pack_normal(normal),
+                light: LightLevels::FULL_BRIGHT.lane(),
+            }),
+        });
+    }
+}
+
+/// `ModelPart.Cube`: the corners of each side, their places on a sheet
+/// `sheet` pixels wide and high, and where the side faces.
+pub(super) fn box_faces(
+    shape: &ModelBox,
+    sheet: f32,
+    pose: Mat4,
+) -> [([Vec3; 4], [[f32; 2]; 4], Vec3); 6] {
     let (from, size) = (shape.from, shape.size);
     let (u, v) = shape.at;
-    let corner = |x: f32, y: f32, z: f32| pose.transform_point3(from + size * vec3(x, y, z));
+    let corner = |x: f32, y: f32, z: f32| {
+        let x = if shape.mirror { 1.0 - x } else { x };
+        pose.transform_point3(from + size * vec3(x, y, z))
+    };
     let [a, b0, c, d] = [
         corner(0., 0., 0.),
         corner(1., 0., 0.),
@@ -633,21 +660,12 @@ fn push_runes(
         ([f, b0, c, g0], [u2, v1, u3, v2]),
         ([e, f, g0, h], [u3, v1, u3 + size.x, v2]),
     ];
-    for (corners, [u1, v1, u2, v2]) in faces {
-        let normal = pack_normal((corners[2] - corners[0]).cross(corners[3] - corners[1]));
-        let uvs = [(u2, v1), (u1, v1), (u1, v2), (u2, v2)];
-        quads.push(CustomQuad {
-            texture: CustomTexture::Recorded(texture),
-            render: CustomRender::CutoutNoCull,
-            corners: std::array::from_fn(|i| CustomVertex {
-                position: corners[i].into(),
-                uv: [uvs[i].0 / RUNES_SHEET, uvs[i].1 / RUNES_SHEET],
-                color: [r, g, b, 255],
-                normal,
-                light: LightLevels::FULL_BRIGHT.lane(),
-            }),
-        });
-    }
+    faces.map(|(corners, [u1, v1, u2, v2])| {
+        let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
+        let normal = if shape.mirror { -normal } else { normal };
+        let uvs = [[u2, v1], [u1, v1], [u1, v2], [u2, v2]];
+        (corners, uvs.map(|uv| uv.map(|at| at / sheet)), normal)
+    })
 }
 
 #[cfg(test)]

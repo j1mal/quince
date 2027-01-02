@@ -45,5 +45,30 @@
       "display": "ground",
       "steps": [{ "move": [0.5, 0.9, 0.5] }, { "spin_smoothly": 1 }]
     }
-  ]
+  ],
+  "tethers": {
+    "cataclysm:tidal_tentacle": {
+      "from": 9,
+      "reach": { "progress": 12, "ticks": 5, "retracting": 14, "claw": 15 },
+      "link": {
+        "textures": ["cataclysm:textures/entity/tidal_tentacle.png"],
+        "sheet": 32,
+        "shape": { "uv": [0, 0], "from": [-1, 0, -1], "size": [2, 16, 2] },
+        "step": 0.5,
+        "bend": 0.05
+      },
+      "tip": {
+        "texture": "cataclysm:textures/entity/tidal_tentacle_claws.png",
+        "sheet": 32,
+        "up": 11,
+        "parts": [
+          { "at": [0, 0, 0.7], "turn": [0.48, 0, 0], "shape": { "uv": [9, 10], "from": [-1, -6, -1], "size": [2, 6, 2] } },
+          { "at": [0, 2, 0.7], "turn": [-0.48, 0, 0], "shape": { "uv": [0, 10], "from": [-1, 0, -1], "size": [2, 6, 2] } },
+          { "at": [1, 1, 0.7], "turn": [0, 0.48, 0], "shape": { "uv": [0, 5], "from": [0, -1, -1], "size": [6, 2, 2] } },
+          { "at": [-1, 1, 0.7], "turn": [0, -0.48, 0], "shape": { "uv": [0, 0], "from": [-6, -1, -1], "size": [6, 2, 2] } }
+        ]
+      },
+      "held": { "item": "cataclysm:tidal_claws", "lower": 0.4, "higher": 0.5 }
+    }
+  }
 }

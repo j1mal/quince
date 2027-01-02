@@ -30,6 +30,7 @@ use crate::entity;
 use crate::entity::modded::{Look, ModdedEntity};
 use crate::entity::modded_mount::State;
 use crate::entity::recorded::Cue;
+use crate::entity::tether;
 use crate::net::old_recipes;
 use crate::world::contraptions::Contraption;
 
@@ -316,6 +317,8 @@ pub(super) struct Placeholder {
     paint: Vec<(u8, Vec<u8>)>,
     /// What its data says of it as a mount.
     mount: State,
+    /// And of its chain from another entity.
+    tether: tether::State,
 }
 
 impl Placeholder {
@@ -333,6 +336,7 @@ impl Placeholder {
             action: None,
             paint: Vec::new(),
             mount: State::default(),
+            tether: tether::State::default(),
         }
     }
 
@@ -399,6 +403,28 @@ impl Placeholder {
                 self.mount = state;
                 out.extend_from_slice(&[entity::modded_mount::STATE_INDEX, INT_SERIALIZER]);
                 wire::write_varint(out, state.pack() as u32);
+            }
+        }
+        if let Some(spec) = tether::of_type(recording.name()) {
+            let added = match recording.living {
+                true => AddedData::of("minecraft:pig"),
+                false => AddedData(&[]),
+            };
+            let state = tether::State::read(spec, |index| {
+                Some(self.data.get(&added.with_mods(index)?)?.as_slice())
+            });
+            let old = std::mem::replace(&mut self.tether, state);
+            if state.from != old.from {
+                out.extend_from_slice(&[tether::FROM_INDEX, INT_SERIALIZER]);
+                wire::write_varint(out, state.from as u32);
+            }
+            if state.progress != old.progress {
+                out.extend_from_slice(&[tether::PROGRESS_INDEX, FLOAT_SERIALIZER]);
+                out.extend_from_slice(&state.progress.to_be_bytes());
+            }
+            if state.flags() != old.flags() {
+                out.extend_from_slice(&[tether::FLAGS_INDEX, INT_SERIALIZER]);
+                wire::write_varint(out, state.flags() as u32);
             }
         }
         for (index, value) in self.paint.drain(..) {

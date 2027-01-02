@@ -285,6 +285,10 @@ pub struct NonLivingEntity {
     /// Which of the recording's looks its data gives.
     pub look: usize,
     pub paint: super::recorded::painted::Paint,
+    /// A chain from another entity, if its mod draws one.
+    pub tether: Option<super::tether::Tether>,
+    /// The quads of its recording that another entity is there for.
+    pub head_apart: Option<&'static std::collections::HashSet<super::tether::Place>>,
     pub walk: super::recorded::Walk,
     /// What of its recorded actions it is doing, and its age when it began.
     pub action: Option<(usize, u32)>,
@@ -377,6 +381,8 @@ impl NonLivingEntity {
             body: super::body_parts::Body::default(),
             look: 0,
             paint: Default::default(),
+            tether: None,
+            head_apart: None,
             walk: super::recorded::Walk::default(),
             action: None,
             gear: Default::default(),
@@ -1086,6 +1092,8 @@ impl NonLivingStore {
             e.recording = Some(recording);
             e.mount = super::modded_mount::of_type(recording.name())
                 .map(super::modded_mount::ModdedMount::new);
+            e.tether = super::tether::of_type(recording.name()).map(super::tether::Tether::new);
+            e.head_apart = super::tether::head_of(recording.name());
             e.interaction_size = recording.size(e.look);
         }
     }
@@ -1297,6 +1305,18 @@ impl NonLivingStore {
                 }
             }
             (index, MetaValue::Int(value)) if e.paint.set(index, value) => {}
+            (super::tether::FROM_INDEX, MetaValue::Int(from)) => {
+                e.tether.iter_mut().for_each(|tether| tether.set_from(from));
+            }
+            (super::tether::PROGRESS_INDEX, MetaValue::Float(progress)) => {
+                let tether = e.tether.iter_mut();
+                tether.for_each(|tether| tether.set_progress(progress));
+            }
+            (super::tether::FLAGS_INDEX, MetaValue::Int(flags)) => {
+                e.tether
+                    .iter_mut()
+                    .for_each(|tether| tether.set_flags(flags));
+            }
             // `HangingEntity.DATA_DIRECTION`.
             (8, MetaValue::Direction(direction)) if e.is_hanging() => {
                 e.set_direction(Direction::from_3d(direction as i32));
@@ -1473,6 +1493,9 @@ impl NonLivingStore {
                 }
             }
             e.tick_count += 1;
+            if let Some(tether) = e.tether.as_mut() {
+                tether.tick();
+            }
             if e.recording.is_some() {
                 let moved = *e.position - *e.prev_position;
                 let moved = moved.x.hypot(moved.z) as f32;

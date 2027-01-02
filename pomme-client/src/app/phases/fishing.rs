@@ -61,13 +61,23 @@ impl Lens {
 
     /// The rod's tip before the eyes (`getPlayerHandPos` in first person).
     fn tip(&self, side: f64, swing: f64) -> DVec3 {
-        let up = (self.fov.to_radians() / 2.0).tan() * NEAR;
-        let right = up * self.aspect;
-        let on_plane =
-            self.forward * NEAR + self.up * (up * -0.1) + self.right * (right * side * 0.525);
+        self.hand((side * 0.525, -0.1), swing, (0.5, -0.7))
+    }
+
+    /// A hand `right` and `up` on the near plane, a swing turning it round and
+    /// up by `turns`.
+    pub(super) fn hand(
+        &self,
+        (right, up): (f64, f64),
+        swing: f64,
+        (around, over): (f64, f64),
+    ) -> DVec3 {
+        let high = (self.fov.to_radians() / 2.0).tan() * NEAR;
+        let wide = high * self.aspect;
+        let on_plane = self.forward * NEAR + self.up * (high * up) + self.right * (wide * right);
         x_rot(
-            y_rot(on_plane * (960.0 / self.fov), swing * 0.5),
-            (swing * -0.7) as f32,
+            y_rot(on_plane * (960.0 / self.fov), swing * around),
+            (swing * over) as f32,
         )
     }
 }
@@ -94,7 +104,7 @@ fn stack(entity: &LivingEntity, slot: EquipmentSlot) -> Option<&ItemStackData> {
 }
 
 /// `selected` is the local player's hotbar slot.
-fn hands(game: &GameState, player: i32, selected: u8) -> [Option<&ItemStackData>; 2] {
+pub(super) fn hands(game: &GameState, player: i32, selected: u8) -> [Option<&ItemStackData>; 2] {
     if player == game.player.entity_id {
         let inventory = &game.player.inventory;
         let main = inventory.hotbar_slots().get(usize::from(selected));
@@ -144,6 +154,11 @@ pub fn hand_uses(game: &GameState, selected: u8) -> [HandUse; 2] {
     })
 }
 
+/// How far through a swing the hand is thrown forward.
+pub(super) fn swing(anim: f32) -> f64 {
+    f64::from(anim.max(0.0).sqrt() * std::f32::consts::PI).sin()
+}
+
 /// Where the line of `owner`'s rod starts, if the client has them.
 fn line_start(view: &View, lens: &Lens, owner: i32, selected: u8) -> Option<DVec3> {
     let game = view.game;
@@ -157,7 +172,6 @@ fn line_start(view: &View, lens: &Lens, owner: i32, selected: u8) -> Option<DVec
             -1.0
         }
     };
-    let swing = |anim: f32| f64::from(anim.max(0.0).sqrt() * std::f32::consts::PI).sin();
     if owner == game.player.entity_id {
         let player = &game.player;
         let position = *player
