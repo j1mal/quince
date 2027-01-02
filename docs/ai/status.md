@@ -5,7 +5,7 @@ Updated 2027-01-01. Keep this short and true: it is what the next session starts
 **Goal 1, main priority (owner, 2026-12-27):** finish the Better MC [FORGE] BMC4 pack (v66.1, 379 mods, Forge 47.4.20) on a server:
 completable first, then comfort and looks.
 **Goal 2, on the side (owner, 2026-12-27):** GregTech Modern on Forge 1.20.1. Start with a small test (join, place a few machines and
-pipes, open their screens, compare with the real client), report to the owner how big the job is, then keep going. BMC4 goes
+pipes, open their screens, compare with the real client), report to the owner how big the job is, then keep going (now winding down, see the section). BMC4 goes
 first for usage, the reference client and pack recording, and GregTech changes must not break it. See [GregTech Modern](#gregtech-modern).
 **Now:** it joins, looks right beside the real client, and the basics of survival work in scripted tests: crafting,
 sleeping, fighting, modded tools and armour, structures and their loot. All 144 quests were completed on the pack's
@@ -225,6 +225,9 @@ Not done or not checked:
 - `/fillbiome` on an old server needs a chunk reload to show.
 
 ## GregTech Modern
+
+**Winding down (owner, told 2027-01-02):** finish what is already started, then the LDLib and UI work, then stop GregTech.
+Don't start other GregTech tasks. This replaces goal 2's "then keep going". Better MC stays first.
 
 **Screens (2027-01-01):** the machines' and covers' screens open and work (slots, tanks, progress, buttons, lists, side tabs), as does the red icon that says why a machine waits.
 Seen in game: 35 of 38 common machines; the transformer, energy hatch and drum have none. Eight compared with the real client. Only tested in code: the other
