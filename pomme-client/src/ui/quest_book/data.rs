@@ -10,6 +10,7 @@ use super::shapes::Shape;
 use crate::net::waybound::Journal;
 use crate::net::waybound::requests::Request;
 use crate::recipe::ItemTags;
+use crate::resources::ResourceId;
 use crate::ui::common::item_display_name;
 use crate::ui::mod_screens::stack;
 use crate::ui::quest_board::{self, t, ui};
@@ -34,6 +35,14 @@ pub struct Chapter {
 pub struct Image {
     pub texture: String,
     pub rect: [f32; 4],
+}
+
+impl Image {
+    pub fn file(&self) -> Option<ResourceId> {
+        let whole = ("minecraft", self.texture.as_str());
+        let (namespace, path) = self.texture.split_once(':').unwrap_or(whole);
+        ResourceId::from_parts(namespace, path).ok()
+    }
 }
 
 pub struct Quest {

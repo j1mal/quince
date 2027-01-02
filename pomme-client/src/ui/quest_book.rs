@@ -23,6 +23,7 @@ use super::quest_board::paint::{self, Face, Sign, hex};
 use super::quest_board::{active, t, ui};
 use crate::net::waybound::{self, Journal};
 use crate::recipe::ItemTags;
+use crate::resources::{ResourceId, ResourceManager};
 
 #[derive(Default)]
 pub struct QuestBook {
@@ -143,12 +144,17 @@ impl Window {
 
 impl QuestBook {
     /// Reads the journal again after it changed.
-    pub fn refresh(&mut self, journal: &Journal, tags: &ItemTags) {
+    pub fn refresh(&mut self, journal: &Journal, tags: &ItemTags, resources: &dyn ResourceManager) {
         if self.version == journal.version {
             return;
         }
         self.version = journal.version;
         self.book = Book::read(journal, tags);
+        // A picture of a mod the pack is without is left out.
+        let there = |id: &ResourceId| matches!(resources.get_resource(id), Ok(Some(_)));
+        for chapter in &mut self.book.chapters {
+            (chapter.images).retain(|image| image.file().is_some_and(|id| there(&id)));
+        }
         if !self.book.chapters.iter().any(|c| c.id == self.chapter) {
             let first = self.book.chapters.first();
             let first = first.map(|chapter| chapter.id.clone());

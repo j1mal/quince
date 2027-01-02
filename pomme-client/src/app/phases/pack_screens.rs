@@ -35,7 +35,8 @@ pub(super) fn build_mod_screens(
     let full = game.mod_screens.recipes.is_open() || own;
     if game.mod_screens.quests_open {
         let tags = game.recipe_book.item_tags();
-        game.mod_screens.quests.refresh(&game.quests, tags);
+        let quests = &mut game.mod_screens.quests;
+        quests.refresh(&game.quests, tags, core.resources());
     }
     let screens = &mut game.mod_screens;
     let inner = screens.guild.as_mut().and_then(|guild| guild.party());
