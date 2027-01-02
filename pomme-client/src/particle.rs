@@ -26,6 +26,7 @@ use crate::world::block::{BlockStateTable, FluidKind};
 use crate::world::chunk::ChunkStore;
 
 pub mod block_colors;
+pub mod bubbles;
 mod fireworks;
 pub mod ghost;
 mod modded;
@@ -1695,12 +1696,14 @@ impl ParticleStore {
         let mut left = Vec::new();
         let mut given = Vec::new();
         let mut trails = Vec::new();
+        let mut popped = Vec::new();
         self.ghosts.retain_mut(ghost::Ghost::tick);
         let eyes = self.modded.camera_pos;
         self.particles.retain_mut(|p| {
             let alive = p.tick(chunks, block_state_table, sprites);
             p.fade_near(eyes);
             left.extend(p.leaves(alive));
+            popped.extend(p.gone_bubble(alive));
             p.gives(&mut given);
             trails.extend(p.trail(&sprites.spark).filter(|_| alive));
             alive
@@ -1708,6 +1711,7 @@ impl ParticleStore {
         for spark in trails {
             self.push(spark);
         }
+        self.pop(popped, eyes);
         self.tick_bursts(eyes);
         self.finish_modded(left);
         self.finish_recorded(given);
